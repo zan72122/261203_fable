@@ -35,6 +35,7 @@
     Wt.render();
     perf.w = perf.w * 0.9 + (g.performance.now() - tw) * 0.1;
     Wt.draw(ctx);
+    if (UZ.tracers) UZ.tracers.drawDimples(ctx);
     S.drawFront(ctx);
     if (UZ.tracers) UZ.tracers.draw(ctx);
     drawRings();

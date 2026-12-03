@@ -183,5 +183,28 @@
       }
     }
   };
+  /* ---------- 小さな渦のくぼみ（中心が少し下がって暗く見える）。重い視差計算はせず、やわらかい影を重ねる ---------- */
+  var dimSpr = null, dp = {};
+  T.drawDimples = function (ctx) {
+    if (!dimSpr) {
+      dimSpr = U.makeCanvas(96, 96);
+      var x = dimSpr.getContext('2d'), gr = x.createRadialGradient(48, 48, 0, 48, 48, 48);
+      gr.addColorStop(0, 'rgba(3,22,32,0.62)'); gr.addColorStop(0.25, 'rgba(4,26,36,0.42)');
+      gr.addColorStop(0.6, 'rgba(6,34,44,0.12)'); gr.addColorStop(1, 'rgba(6,34,44,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 96, 96);
+    }
+    for (var k = 0; k < F.vort.length; k++) {
+      var o = F.vort[k];
+      if (o.big || o.D > 0.8) continue;
+      var str = Math.abs(o.G) / (TAU * o.rc), a = U.sat((str - 0.3) / 1.2) * 0.55 * Math.min(1, o.age * 2);
+      if (a < 0.02) continue;
+      cam.P(o.x, 0, o.z, dp);
+      var w = o.rc * 1.7 * cam.scaleAt(o.x, o.z), h = w * cam.squashAt(o.x, o.z);
+      if (dp.y < cam.hy || w < 2) continue;
+      ctx.globalAlpha = a;
+      ctx.drawImage(dimSpr, dp.x - w, dp.y - h, w * 2, h * 2);
+    }
+    ctx.globalAlpha = 1;
+  };
   T.clear = function () { for (var i = 0; i < N; i++) if (alive[i]) { alive[i] = 0; free.push(i); } T.n = 0; };
 })(window);
