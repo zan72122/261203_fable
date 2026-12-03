@@ -284,7 +284,7 @@
     ctx.lineWidth = Math.max(0.8, 0.09 * k);
     ctx.beginPath(); ctx.moveTo(bs[0], bs[1]);
     ctx.quadraticCurveTo((bs[0] + hs[0]) / 2 + 0.4 * k, (bs[1] + hs[1]) / 2, hs[0], hs[1]); ctx.stroke();
-    var rb = 0.42 * k, rf = 1.15 * k * (1 + 0.02 * Math.sin(now * 1.7 + fw.ph));
+    var rb = 0.48 * k, rf = 1.4 * k * (1 + 0.02 * Math.sin(now * 1.7 + fw.ph));
     if (fw.state === 0) {
       ctx.drawImage(S.bud, hs[0] - rb, hs[1] - rb, rb * 2, rb * 2);
     } else {
