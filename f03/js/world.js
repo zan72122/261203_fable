@@ -27,22 +27,34 @@
     return c;
   }
   function renderCard(o, p, S) {
-    const bb = o.bb, pad = 3 / p;
+    const bb = o.bb, pad = 10 / p;
     const x0 = bb[0] - pad, y0 = bb[1] - pad, w = bb[2] - bb[0] + pad * 2, h = bb[3] - bb[1] + pad * 2;
     const cap = 1300;
     if (w * p > cap || h * p > cap) p = cap / Math.max(w, h);
     const cw = Math.max(2, Math.ceil(w * p)), ch = Math.max(2, Math.ceil(h * p));
     let src = o;
     if (o.kind === 'keyaki') src = Object.assign({}, o, { f: 1, lb: o.lb0 });
-    const body = G.mk(cw, ch), bx = body.getContext('2d');
-    bx.setTransform(p, 0, 0, p, -x0 * p, -y0 * p);
-    G.paintLocal(bx, src, true, S);
+    // 細い骨組みだけのもの（アーチ・雪の結晶）は本体の絵を持たない（光だけで十分）
+    let body = null;
+    if (o.kind !== 'arch' && o.kind !== 'flake') {
+      body = G.mk(cw, ch);
+      const bx = body.getContext('2d');
+      bx.setTransform(p, 0, 0, p, -x0 * p, -y0 * p);
+      G.paintLocal(bx, src, true, S);
+    }
     const light = G.mk(cw, ch), lx = light.getContext('2d');
     lx.setTransform(p, 0, 0, p, -x0 * p, -y0 * p);
     lx.globalCompositeOperation = 'lighter';
     G.stampObj(lx, src);
+    // にじみ（1/8 に縮めてから引き伸ばす）を光の絵に焼き込む: 1 枚あたりの描画回数を減らす
     const halo = shrink(light, 3);
-    return { body: body, light: light, halo: halo, x0: x0, y0: y0, w: w, h: h, px: cw * ch * 2 + halo.width * halo.height };
+    lx.setTransform(1, 0, 0, 1, 0, 0);
+    lx.globalCompositeOperation = 'lighter'; lx.globalAlpha = 0.6;
+    lx.imageSmoothingEnabled = true; lx.imageSmoothingQuality = 'high';
+    lx.drawImage(halo, 0, 0, cw, ch);
+    lx.globalAlpha = 1;
+    halo.width = halo.height = 1;
+    return { body: body, light: light, x0: x0, y0: y0, w: w, h: h, px: cw * ch * (body ? 2 : 1) };
   }
 
   // 看板を全部つくる（起動時）。メモリを抑えるため、広場のものは少し粗く、奥の舞台は細かく
@@ -191,15 +203,12 @@
       if (a <= 0.01) continue;
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = a;
-      drawCard(ctx, c.body, o, c, T);
+      if (c.body) drawCard(ctx, c.body, o, c, T);
       ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a;
       drawCard(ctx, c.light, o, c, T);
-      ctx.globalAlpha = a * 0.6;
-      drawCard(ctx, c.halo, o, c, T);
-      if (R.boost) {
-        const bst = R.boost(o);
-        if (bst > 0.01) { ctx.globalAlpha = Math.min(1, bst) * a; drawCard(ctx, c.light, o, c, T); ctx.globalAlpha = Math.min(1, bst * 0.8) * a; drawCard(ctx, c.halo, o, c, T); }
-      }
+      const bst = R.boost ? R.boost(o) : 0;
+      if (bst > 0.04) { ctx.globalAlpha = Math.min(1, bst) * a; drawCard(ctx, c.light, o, c, T); }
     }
     ctx.globalAlpha = 1;
     // 頭上のストリングライト
@@ -235,13 +244,11 @@
     for (const o of S.objs) {
       if (!o.card || (skipDeep && o.deep)) continue;
       const a = fn(o);
-      if (a <= 0.01) continue;
+      if (a <= 0.04) continue;
       const T = G.objT(o, cam);
       if (!T) continue;
       ctx.globalAlpha = Math.min(1, a);
       drawCard(ctx, o.card.light, o, o.card, T);
-      ctx.globalAlpha = Math.min(1, a * 0.9);
-      drawCard(ctx, o.card.halo, o, o.card, T);
     }
     ctx.globalAlpha = 1;
   };

@@ -170,8 +170,8 @@
   G.lightAt = lightAt;
 
   // カメラから見た雪面を低解像度のキャンバスに計算する。戻り値 {c, gx0, gy0, step, cam}
-  function groundCanvas(v, S, cam, lit, x0, x1) {
-    const step = 3, f = cam.f || G.F, h = cam.h;
+  function groundCanvas(v, S, cam, lit, x0, x1, stp) {
+    const step = stp || 3, f = cam.f || G.F, h = cam.h;
     const gx0 = x0 - 6, gy0 = 572;
     const gw = Math.ceil((x1 - x0 + 12) / step), gh = Math.ceil((1006 - gy0) / step);
     const c = G.mk(gw, gh), x = c.getContext('2d');
@@ -881,17 +881,44 @@
     return list;
   }
 
+  // 広場（カメラ A）の画面で、手前の木や家に隠れているか
+  function occludedA(S, x, y, Z, k) {
+    for (const o of S.touch) {
+      if (o.Z >= Z - 0.6) continue;
+      if (o.kind === 'conifer') {
+        const vv = (o.y - y) / o.H;
+        if (vv < -0.02 || vv > 1) continue;
+        if (Math.abs(x - o.x) < o.W * Math.pow(1 - G.clamp(vv, 0, 1), 0.86) * (k || 1)) return true;
+      } else if (o.kind === 'house') {
+        if (y > o.g.peakY && y < o.y + 4 && Math.abs(x - o.x) < o.W) return true;
+      }
+    }
+    return false;
+  }
+  G.occludedA = occludedA;
+
   // ---------------- 最初の広場（カメラ A）のレイヤー ----------------
   G.buildLayers = function (v, S) {
     const W = v.W, H = v.H;
     const L = {};
     const cam = G.camA;
     const list = visible(v, S, cam);
+    // 奥の舞台（城・並木の奥など）の電球のうち、メインツリーなどの陰に完全に隠れるものは
+    // 広場の絵には押さない（どうせ手前の木で消されるので、作る時間だけの節約）
+    const swaps = [];
+    for (const it of list) {
+      const o = it.o;
+      if (!o.deep || !o.bulbs.length) continue;
+      const keep = [];
+      for (let i = 0; i < o.bulbs.length; i++) {
+        const b = o.bulbs[i], r = b.d * 0.6;
+        if (!(occludedA(S, b.x - r, b.y - r, o.Z, 0.8) && occludedA(S, b.x + r, b.y - r, o.Z, 0.8) && occludedA(S, b.x - r, b.y + r, o.Z, 0.8) && occludedA(S, b.x + r, b.y + r, o.Z, 0.8))) keep.push(o.lb[i]);
+      }
+      swaps.push([o, o.lb]); o.lb = keep;
+    }
     L.list = list;
     const gDark = groundCanvas(v, S, cam, false, v.x0, v.x1);
-    // 点灯の地面は、視点が動くときにも使うので左右に広く計算しておく
-    const gLit = groundCanvas(v, S, cam, true, v.x0 - v.VW * 0.6, v.x1 + v.VW * 0.6);
-    L.gLit = gLit;
+    const gLit = groundCanvas(v, S, cam, true, v.x0, v.x1);
     // 消灯
     L.dark = G.mk(W, H);
     let c = L.dark.getContext('2d', { alpha: false });
@@ -944,13 +971,15 @@
     c.drawImage(L.lit, 0, 0);
     c.globalCompositeOperation = 'source-over';
 
-    // 視点が動くとき用: ケーブルを焼き込んだ地面（低解像度）
-    const gc = G.mk(gLit.c.width, gLit.c.height), gx = gc.getContext('2d');
-    gx.drawImage(gLit.c, 0, 0);
-    gx.setTransform(1 / gLit.step, 0, 0, 1 / gLit.step, -gLit.gx0 / gLit.step, -gLit.gy0 / gLit.step);
+    // 視点が動くとき用: 左右に広く、粗めに計算してケーブルを焼き込んだ地面
+    const gw = groundCanvas(v, S, cam, true, v.x0 - v.VW * 0.6, v.x1 + v.VW * 0.6, 5);
+    const gx = gw.c.getContext('2d');
+    gx.setTransform(1 / gw.step, 0, 0, 1 / gw.step, -gw.gx0 / gw.step, -gw.gy0 / gw.step);
     paintCables(gx, S, true);
-    L.gMove = { c: gc, gx0: gLit.gx0, gy0: gLit.gy0, step: gLit.step, cam: cam };
+    gx.setTransform(1, 0, 0, 1, 0, 0);
+    L.gMove = gw;
 
+    for (const sw of swaps) sw[0].lb = sw[1];
     // 雪面のきらめき候補
     L.glints = glintsFor(v, S, cam);
     return L;

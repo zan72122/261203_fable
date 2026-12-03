@@ -158,6 +158,7 @@
   }
   function prepA() {
     starA = { x: S.star.x, y: S.star.y };
+    mainByY = S.main.bulbs.slice().sort((a, b) => a.y - b.y);
     // 並木: 広場から見えている電球だけを波に使う
     for (const k of S.avenue) k.visA = k.deep ? [] : k.bulbs.filter((b) => !occludedA(b.x, b.y, k.Z));
     // 消灯後も灯っている街灯（広場から見えるもの）
@@ -283,6 +284,17 @@
       }
       if (!r.done && r.t >= r.T) { r.done = true; arrive(r); }
       if (r.t > r.T + 0.5) { runners.splice(i, 1); continue; }
+      // ツリーをのぼる光: 通ったところの電球がきらめく
+      if (r.j === 2 && r.t < r.T) {
+        const p = posAt(r, r.t);
+        if (p.y < S.main.y - 20) {
+          const mb = mainByY, lo = lowerY(mb, p.y - 34), hi = lowerY(mb, p.y + 34);
+          for (let k = 0; k < 4 && hi > lo; k++) {
+            const b = mb[lo + ((R() * (hi - lo)) | 0)];
+            if (Math.abs(b.x - p.x) < 46 && b.k === 0) fx.twinkle(b, 1, 0.55 + R() * 0.3, R() < 0.5);
+          }
+        }
+      }
       // 走ったあとの雪がきらめく
       if (r.t < r.T && R() < dt * 16) {
         const p = posAt(r, r.t);
@@ -290,6 +302,8 @@
       }
     }
   }
+  let mainByY = [];
+  function lowerY(a, y) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].y < y) lo = m + 1; else hi = m; } return lo; }
   function arrive(r) {
     if (st.mode !== 'lit' || st.act !== 'plaza') return;
     st.charge = Math.min(3, st.charge + 1); st.pulse = 1;
@@ -309,7 +323,7 @@
         if (tt < 0) continue;
         const p = posAt(r, Math.min(tt, r.T));
         if (p.v < 0.02) continue;
-        const D = clamp(18 + 0.3 * p.s, 14, 46) * (1 - k * 0.055), a = p.v * fade * (1 - k / 14);
+        const D = clamp(18 + 0.3 * p.s, 14, 46) * (1 - k * 0.055) * (r.j === 2 && p.y < S.main.y - 20 ? 1.5 : 1), a = p.v * fade * (1 - k / 14);
         ctx.globalAlpha = a;
         ctx.drawImage(G.glow(k ? 'gold' : 'spark'), p.x - D / 2, p.y - D / 2, D, D);
         if (!k) {
