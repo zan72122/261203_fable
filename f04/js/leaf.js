@@ -87,7 +87,7 @@
       // 作り直し：位置を新しい大きさへ
       x *= L.W / oldW; y *= L.H / oldH;
       if (basin) basin = D.byId[basin.id];
-      if (ch) { var key = ch.key, fr = s / ch.len; ch = null; for (var k = 0; k < D.channels.length; k++) if (D.channels[k].key === key) ch = D.channels[k]; if (ch) s = fr * ch.len; else st = 'float'; }
+      if (ch) { var key = ch.key, fr = s / ch.len; ch = null; for (var k = 0; k < D.channels.length; k++) if (D.channels[k].key === key) ch = D.channels[k]; if (ch) { s = fr * ch.len; ch.hold = true; } else st = 'rest'; }
       if (air) { air.x0 *= L.W / oldW; air.x1 *= L.W / oldW; air.y0 *= L.H / oldH; air.y1 *= L.H / oldH; }
     }
     oldW = L.W; oldH = L.H;
@@ -274,6 +274,20 @@
     if (fl > 0.01) { ctx.globalCompositeOperation = 'lighter'; put(ctx, spr[0], x, Y, kk, ang, sqL, af, 0.45 * fl); ctx.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1;
     ctx.setTransform(rs, 0, 0, rs, 0, 0);
+    // 日なたでは、ときどき葉っぱがきらっと光る（「ここにいるよ」の合図）
+    var sun = 1 - gl;
+    if (sun > 0.3 && z < 0.5) {
+      var cyc = (S.time * 0.31 + 0.2) % 1, tw = cyc < 0.16 ? Math.sin(cyc / 0.16 * Math.PI) : 0;
+      if (tw > 0.01) {
+        var gx = x + Math.cos(ang) * kk * 0.28, gy = Y + Math.sin(ang) * kk * 0.28 * sqL - 2 * sc, gr = (5 + 9 * tw) * sc;
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = tw * sun * 0.9;
+        ctx.fillStyle = 'rgba(255,250,215,0.9)';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - gr); ctx.quadraticCurveTo(gx, gy, gx + gr * 0.8, gy); ctx.quadraticCurveTo(gx, gy, gx, gy + gr);
+        ctx.quadraticCurveTo(gx, gy, gx - gr * 0.8, gy); ctx.quadraticCurveTo(gx, gy, gx, gy - gr); ctx.fill();
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
+    }
   };
 
   F.info = function () {

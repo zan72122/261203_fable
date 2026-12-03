@@ -112,14 +112,15 @@
     var P = R.puddles, p, q;
     if (st.puddle > 0.02 && rain > 0.004) {
       ripAcc += dt * (2 + 46 * rain);
-      var tot = 0; for (i = 0; i < P.length; i++) tot += P[i].g * P[i].g * P[i].R * P[i].R * P[i].sq;
-      while (ripAcc >= 1 && tot > 0) {
+      var tot = 0; for (i = 0; i < P.length; i++) tot += (P[i].gv || 0) * (P[i].gv || 0) * P[i].R * P[i].R * P[i].sq;
+      if (tot <= 0) ripAcc = 0;   // まだ水たまりがない：波紋をためこまない
+      while (ripAcc >= 1) {
         ripAcc -= 1;
         var pick = rnd() * tot;
-        for (i = 0; i < P.length; i++) { pick -= P[i].g * P[i].g * P[i].R * P[i].R * P[i].sq; if (pick <= 0) break; }
+        for (i = 0; i < P.length; i++) { pick -= (P[i].gv || 0) * (P[i].gv || 0) * P[i].R * P[i].R * P[i].sq; if (pick <= 0) break; }
         p = P[Math.min(i, P.length - 1)];
-        if (p.rip.length < 14 && p.g > 0 && p.pv > 0.01) {
-          var th = rnd() * 6.2832, rho = Math.sqrt(rnd()) * 0.9 * p.R * p.g * prad(p, th);
+        if (p.rip.length < 14 && p.gv > 0) {
+          var th = rnd() * 6.2832, rho = Math.sqrt(rnd()) * 0.9 * p.R * p.gv * prad(p, th);
           p.rip.push({ x: p.x + Math.cos(th) * rho, y: p.y + Math.sin(th) * rho * p.sq, t: 0, life: 0.75 + rnd() * 0.5, m: 0.7 + rnd() * 0.6 });
         }
       }

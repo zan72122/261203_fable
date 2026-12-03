@@ -86,7 +86,7 @@
       c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,' + f.toFixed(3) + ')';
       c.fillRect(0, 0, W, L.H); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000';
       X.fogA *= 1 - f;
-      if (rain > 0.08) { var fk = Math.min(1, rain * 1.6); c.globalAlpha = fk; c.fillStyle = fogG; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.globalAlpha = 1; c.fillStyle = '#000'; X.fogA += 0.032 * fk * (1 - X.fogA); }
+      if (rain > 0.08 && X.fogA < 0.42) { var fk = Math.min(1, rain * 1.6); c.globalAlpha = fk; c.fillStyle = fogG; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.globalAlpha = 1; c.fillStyle = '#000'; X.fogA += 0.032 * fk * (1 - X.fogA); }
       if (rain <= 0.02) {
         amount = Math.max(0, amount - f * 0.5);
         if (amount <= 0) c.clearRect(0, 0, W, L.H);
