@@ -10,7 +10,7 @@
     dir: 1,          /* +1: 左 → 右、-1: 右 → 左 */
     Umax: 3.4,       /* 本流の最大速度 m/s（実際の鳴門は最大 5m/s ほど） */
     phi: 0.28,       /* 流れの向き：右へ行くほど少し手前へ */
-    shearN: 36,      /* ずれの帯（岸からの距離） */
+    shearN: 28,      /* ずれの帯（岸からの距離） */
     vort: [],
     big: null,
     t: 0,
@@ -23,9 +23,9 @@
   /* 岸からの距離（流れに直交する座標） */
   F.ncoord = function (x, z) { return x * sphi + z * cphi; };
   /* 本流の速さの分布（0..1） */
-  F.prof = function (n) { return 0.32 + 0.68 * U.sstep(14, 62, n); };
+  F.prof = function (n) { return 0.3 + 0.7 * U.sstep(10, 52, n); };
   /* ずれの強さ（渦や泡のできやすさ） */
-  F.shear = function (n) { var d = (n - F.shearN) / 14; return Math.exp(-d * d); };
+  F.shear = function (n) { var d = (n - F.shearN) / 12; return Math.exp(-d * d); };
   F.spin = function () { return -F.dir; };   /* ずれでできる渦の回る向き */
 
   /* 流れのゆらぎ（ゆっくり蛇行） */
@@ -79,9 +79,11 @@
       var D = F.aD[i]; if (D < 0.01) continue;
       var dx = x - F.ax[i], dz = z - F.az[i], r2 = dx * dx + dz * dz;
       if (r2 > F.aDc[i] * 1.6) continue;
-      var rc2 = F.arc2[i], den = r2 + rc2, q = rc2 / den;
-      h -= D * q;
-      var k = 2 * D * q / den;
+      /* 描画と同じ形：半径 3.5rc で 0 になる */
+      var rc2 = F.arc2[i], den = r2 + rc2, q = rc2 / den, qc = 1 / 13.25, Dp = D / (1 - qc);
+      if (r2 > rc2 * 12.25) continue;
+      h -= Dp * (q - qc);
+      var k = 2 * Dp * q / den;
       gx += k * dx; gz += k * dz;
     }
     out.h = h; out.gx = gx; out.gz = gz;

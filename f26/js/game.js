@@ -31,7 +31,7 @@
   }
 
   function startGrow() {
-    var sp = F.spin(), anc = shearPoint(-6 * F.dir, -3);
+    var sp = F.spin(), anc = shearPoint(-5 * F.dir, -1);
     /* 近くのいちばん強い渦を種にする（なければ新しく） */
     var best = null, bd = 1e9;
     for (var i = 0; i < F.vort.length; i++) {
@@ -126,9 +126,9 @@
     /* ずれの帯で泡がわく（流れに運ばれて、すじになる） */
     G.foamT = (G.foamT || 0) - dt * F.S * F.S;
     while (G.foamT <= 0) {
-      G.foamT += U.rand(0.06, 0.16);
+      G.foamT += U.rand(0.05, 0.12);
       var fp = shearPoint(U.rand(-45, 30) * F.dir, U.rand(-9, 7));
-      Wt.addFoam(fp.x, fp.z, U.rand(1.2, 3.2), U.rand(0.18, 0.42));
+      Wt.addFoam(fp.x, fp.z, U.rand(1.0, 2.6), U.rand(0.3, 0.6));
     }
     /* 波紋 */
     for (var i = G.rings.length - 1; i >= 0; i--) { var r = G.rings[i]; r.t += dt; F.base(r.x, r.z, tv); r.x += tv.x * dt; r.z += tv.z * dt; if (r.t > r.L) G.rings.splice(i, 1); }
@@ -200,6 +200,7 @@
   }
   G.makeEddy = makeEddy;
 
+  G.splash = function (x, z) { ripple(x, z, 0.8); Wt.addFoam(x, z, 0.8, 0.4); if (UZ.audio) UZ.audio.play('plop', { z: z }); };
   function ripple(x, z, size) { G.rings.push({ x: x, z: z, t: 0, L: 1.6 + size * 0.4, s: size }); if (G.rings.length > 30) G.rings.shift(); }
 
   /* ---------- ゆびの光の合図 ---------- */

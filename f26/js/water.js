@@ -10,7 +10,7 @@
 
   /* ================= テクスチャ ================= */
   var NT = 256, TEX_M = 20, LACE_M = 13, ROUGH_N = 64, ROUGH_M = 150;
-  var nmX = [], nmZ = [], lace = [], NMIP = 6, rough = null;
+  var nmX = [], lace = [], NMIP = 6, rough = null, NSC = 1 / 127;
 
   function boxDown(src, n) {
     var m = n >> 1, out = new Float32Array(m * m);
@@ -21,6 +21,7 @@
     return out;
   }
 
+  function to8(a) { var o = new Uint8Array(a.length); for (var i = 0; i < a.length; i++) o[i] = Math.round(U.clamp(a[i], 0, 1) * 255); return o; }
   function buildTextures() {
     var N = NT, h = new Float32Array(N * N), r = U.rng(11), i, j, k;
     var sx = new Float32Array(N), cx = new Float32Array(N), sy = new Float32Array(N), cy = new Float32Array(N);
@@ -51,7 +52,10 @@
       }
       if (m === 0) norm = 0.2 / Math.sqrt(s2 / (n * n));
       for (i = 0; i < n * n; i++) { X[i] *= norm; Z[i] *= norm; }
-      nmX.push(X); nmZ.push(Z);
+      if (m === 0) { var mxa = 0; for (i = 0; i < n * n; i++) mxa = Math.max(mxa, Math.abs(X[i]), Math.abs(Z[i])); NSC = mxa / 127; }
+      var P8 = new Int8Array(2 * n * n);
+      for (i = 0; i < n * n; i++) { P8[2 * i] = Math.round(X[i] / NSC); P8[2 * i + 1] = Math.round(Z[i] / NSC); }
+      nmX.push(P8);
       if (m < NMIP - 1) { hm = boxDown(hm, n); n >>= 1; }
     }
     /* 泡のレース（ボロノイの境目＋むら） */
@@ -94,8 +98,8 @@
         idx.sort(function (a, b) { return lm[a] - lm[b]; });
         var eq = new Float32Array(cnt);
         for (i = 0; i < cnt; i++) eq[idx[i]] = ref[Math.floor((i + 0.5) / cnt * ref.length)] * 0.75 + lm[idx[i]] * 0.25;
-        lace.push(eq);
-      } else lace.push(lm);
+        lace.push(to8(eq));
+      } else lace.push(to8(lm));
       if (m < NMIP - 1) { lm = boxDown(lm, n); n >>= 1; }
     }
     /* あらさのむら（なめらかな「潮目」とさざ波の多い所） */
@@ -120,11 +124,29 @@
   var FR = new Float32Array(256);
   for (var q = 0; q < 256; q++) { var cc = q / 255, m5 = Math.pow(1 - cc, 5); FR[q] = 0.02 + 0.98 * m5; }
 
+  /* 鏡像を少しぼかす（波でゆれる映り込みがかくかくしないように） */
+  function blurRGBA(d, w, h) {
+    var o = new Uint8ClampedArray(d.length), i, j, c, k;
+    for (j = 0; j < h; j++) for (i = 0; i < w; i++) {
+      var i0 = i > 0 ? i - 1 : 0, i1 = i < w - 1 ? i + 1 : i;
+      for (c = 0; c < 3; c++) o[(j * w + i) * 4 + c] = (d[(j * w + i0) * 4 + c] + 2 * d[(j * w + i) * 4 + c] + d[(j * w + i1) * 4 + c]) >> 2;
+      o[(j * w + i) * 4 + 3] = 255;
+    }
+    var o2 = new Uint8ClampedArray(d.length);
+    for (j = 0; j < h; j++) for (i = 0; i < w; i++) {
+      var j0 = j > 0 ? j - 1 : 0, j1 = j < h - 1 ? j + 1 : j;
+      for (c = 0; c < 3; c++) o2[(j * w + i) * 4 + c] = (o[(j0 * w + i) * 4 + c] + 2 * o[(j * w + i) * 4 + c] + o[(j1 * w + i) * 4 + c]) >> 2;
+      o2[(j * w + i) * 4 + 3] = 255;
+    }
+    return o2;
+  }
   Wt.resize = function () {
     if (!nmX.length) buildTextures();
-    s = Wt.s = U.clamp(Wt.sBase / Math.max(0.5, V.quality), 2.2, 6);
     var W = V.W, H = V.H;
     y0 = Math.floor(cam.hy - 3);
+    /* 水面の画素数がおよそ Wt.target になるように */
+    var sb = Math.sqrt(W * (H - y0) / Wt.target);
+    s = Wt.s = U.clamp(sb / Math.max(0.45, V.quality), 2.2, 6.5);
     Wb = Math.ceil(W / s); Hb = Math.ceil((H - y0) / s);
     var n = Wb * Hb;
     pdx = new Float32Array(n); pdy = new Float32Array(n); pdz = new Float32Array(n);
@@ -174,13 +196,13 @@
       fo[id] = 0;
     }
     /* 映り込み（鏡像）と出力画像 */
-    mirror = UZ.scene.buildMirror(Wb, Hb, y0, s);
+    mirror = blurRGBA(UZ.scene.buildMirror(Wb, Hb, y0, s), Wb, Hb);
     cv = U.makeCanvas(Wb, Hb); cx2 = cv.getContext('2d');
     img = cx2.createImageData(Wb, Hb); buf32 = new Uint32Array(img.data.buffer);
     Wt.ready = true;
     Wt.y0 = y0; Wt.Wb = Wb; Wt.Hb = Hb;
   };
-  Wt.sBase = 3;
+  Wt.target = 86000;
 
   /* ================= 移流 ================= */
   var foamSrc = [];   /* 外から足す泡 {x,z,r,a} */
@@ -267,16 +289,26 @@
     tt = fo; fo = fo2; fo2 = tt;
     if (resetA) for (id = 0; id < gn; id++) { uAx[id] = offA[0]; uAz[id] = offA[1]; }
     if (resetB) for (id = 0; id < gn; id++) { uBx[id] = offB[0]; uBz[id] = offB[1]; }
-    /* 4) 渦のふちで泡がわく（小さなかたまりで足すと、流れにのばされてらせんのすじになる）。中心では吸いこまれて消える */
+    /* 4) 渦の泡：ふちのまわりのいくつかの「泡の出口」から出つづける泡は、流れに巻かれてらせんの腕になる
+          （流れの可視化の「流脈線」と同じ）。出口は流れより遅くゆっくり回る。中心では吸いこまれて消える */
     for (k = 0; k < nv; k++) {
       var o = F.vort[k], G = Math.abs(o.G), rc = o.rc;
-      var str = G / (TAU * rc);                       /* 渦のふちの速さのめやす */
-      var rate = (o.big ? 26 : 5) * U.sat(str / (o.big ? 6 : 2.2)) * (0.3 + 0.7 * Sx);
-      o.puff = (o.puff || 0) + rate * dt;
+      var str = G / (TAU * rc), pw = U.sat(str / (o.big ? 6 : 2.4)) * (0.35 + 0.65 * Sx);
+      if (!o.em) { o.em = []; var ne = o.big ? 5 : 2; for (var e = 0; e < ne; e++) o.em.push({ a: Math.random() * TAU, r: U.rand(1.6, 2.9), w: U.rand(0.7, 1.3) }); }
+      if (o.big && o.em.length < 5) o.em.push({ a: Math.random() * TAU, r: U.rand(1.6, 2.9), w: U.rand(0.7, 1.3) });
+      var spinDir = o.G > 0 ? 1 : -1, wrot = spinDir * (o.big ? 0.06 : 0.12);
+      for (var e2 = 0; e2 < o.em.length; e2++) {
+        var em = o.em[e2];
+        em.a += wrot * dt * em.w;
+        var er = rc * em.r * (o.big ? 1 : 0.8);
+        addBlob(o.x + Math.cos(em.a) * er, o.z + Math.sin(em.a) * er, rc * (o.big ? 0.22 : 0.4), 1.5 * pw * dt * em.w, 0.8);
+      }
+      /* ばらばらの小さな泡 */
+      o.puff = (o.puff || 0) + (o.big ? 9 : 2) * pw * dt;
       while (o.puff >= 1) {
         o.puff -= 1;
-        var ang = Math.random() * TAU, rr2 = rc * (o.big ? U.rand(1.0, 2.8) : U.rand(0.8, 1.8));
-        addBlob(o.x + Math.cos(ang) * rr2, o.z + Math.sin(ang) * rr2, rc * (o.big ? U.rand(0.22, 0.45) : U.rand(0.35, 0.6)), U.rand(0.35, 0.7), 0.9);
+        var ang = Math.random() * TAU, rr2 = rc * (o.big ? U.rand(1.0, 2.6) : U.rand(0.8, 1.6));
+        addBlob(o.x + Math.cos(ang) * rr2, o.z + Math.sin(ang) * rr2, rc * (o.big ? U.rand(0.2, 0.4) : U.rand(0.3, 0.5)), U.rand(0.3, 0.6), 0.85);
       }
       if (o.big && o.D > 0.3) sinkCore(o.x, o.z, rc, dt, o.D);
     }
@@ -329,7 +361,7 @@
     var i, j, k, nd = 0;
     /* 深いくぼみのある渦だけを視差の計算に使う */
     var bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
-    for (k = 0; k < nv && nd < 16; k++) if (AD[k] > 0.04) {
+    for (k = 0; k < nv && nd < 16; k++) if (AD[k] > 0.1) {
       /* くぼみは半径 3.5rc で 0 になるように（高さが連続） */
       var Rc2 = ARC[k] * 12.25, qc = ARC[k] / (Rc2 + ARC[k]);
       dXa[nd] = AX[k]; dZa[nd] = AZ[k]; dDa[nd] = AD[k] / (1 - qc); dRa[nd] = ARC[k]; dCa[nd] = Rc2; dQa[nd] = qc; dOa[nd] = AD[k]; nd++;
@@ -389,10 +421,17 @@
           if (hh !== 0) { var ox = xs - x, oz = zs - z; ax += ox; az += oz; bx += ox; bz += oz; }
         }
         /* さざ波の法線（2位相） */
-        var lod = plod[k], nX = nmX[lod], nZ = nmZ[lod], sz = NT >> lod, msk = sz - 1, sc = invT / (1 << lod);
-        var ia = (((ax * sc) | 0) & msk) + ((((az * sc) | 0) & msk) * sz);
-        var ib = (((bx * sc) | 0) & msk) + ((((bz * sc) | 0) & msk) * sz);
-        var nx = nX[ia] * wA + nX[ib] * wB, nz = nZ[ia] * wA + nZ[ib] * wB;
+        var lod = plod[k], NM = nmX[lod], sz = NT >> lod, msk = sz - 1, sc = invT / (1 << lod);
+        var ia = ((((ax * sc) | 0) & msk) + ((((az * sc) | 0) & msk) * sz)) << 1;
+        var ib = ((((bx * sc) | 0) & msk) + ((((bz * sc) | 0) & msk) * sz)) << 1;
+        var nx = (NM[ia] * wA + NM[ib] * wB) * NSC, nz = (NM[ia + 1] * wA + NM[ib + 1] * wB) * NSC;
+        if (lod === 0) {
+          /* 手前だけ：細かいさざ波を重ねる（向きを変えて 3.7 倍の細かさ） */
+          var sc2 = invT * 3.7;
+          var ja = ((((az * sc2 + 77) | 0) & 255) + ((((-ax * sc2) | 0) & 255) << 8)) << 1;
+          var jb = ((((bz * sc2 + 77) | 0) & 255) + ((((-bx * sc2) | 0) & 255) << 8)) << 1;
+          nx += (NM[ja] * wA + NM[jb] * wB) * NSC * 0.45; nz += (NM[ja + 1] * wA + NM[jb + 1] * wB) * NSC * 0.45;
+        }
         /* あらさ：本流ほど波立つ、潮目のむら */
         var rv = rough[(((x * invR) | 0) & 63) + ((((z * invR) | 0) & 63) << 6)];
         var pc_ = pch[k];
@@ -410,14 +449,20 @@
         if (ryp < 0) ryp = 0; else if (ryp >= Hb) ryp = Hb - 1;
         var mi = (ryp * Wb + rxp) * 4;
         /* 水の色：深い青緑。光の側を向いた波・泡の下の気泡で明るく、くぼみの奥は暗い */
-        var up = 0.8 + 1.1 * (Nx * sx_ + Nz * sz_) - 1.2 * (1 - Ny);
+        var up = 0.8 + 1.9 * (Nx * sx_ + Nz * sz_) - 1.4 * (1 - Ny);
         if (up < 0.35) up = 0.35;
         var aer = foam * 0.8 + turb * (1 - rv) * pc_; if (aer > 1) aer = 1;
         var mid = 0.3 + 0.45 * pc_;
         var bR = (dR + mR * mid) * up, bG = (dG + mG * mid) * up, bB = (dB + mBc * mid) * up;
         bR += (aR - bR) * aer * 0.7; bG += (aG - bG) * aer * 0.7; bB += (aB - bB) * aer * 0.7;
-        if (deep > 0) { var dk = 1 - 0.6 * deep * deep; bR *= dk; bG *= dk; bB *= dk; }
-        var cR = bR + (mir[mi] - bR) * Fr, cG = bG + (mir[mi + 1] - bG) * Fr, cB = bB + (mir[mi + 2] - bB) * Fr;
+        if (deep > 0) { var dk = 1 - 0.62 * deep * (0.4 + 0.6 * deep); bR *= dk; bG *= dk; bB *= dk; }
+        var rR = mir[mi], rG = mir[mi + 1], rB = mir[mi + 2];
+        if (deep > 0) {
+          /* くぼみの中では、映るのは空ではなく向こう側の水の壁 */
+          var oc = deep * 1.8; if (oc > 1) oc = 1;
+          rR += (bR * 0.8 - rR) * oc; rG += (bG * 0.8 - rG) * oc; rB += (bB * 0.8 - rB) * oc;
+        }
+        var cR = bR + (rR - bR) * Fr, cG = bG + (rG - bG) * Fr, cB = bB + (rB - bB) * Fr;
         /* 太陽のきらめき */
         var dn = ddx * Nx + ddy * Ny + ddz * Nz;
         var sd = (ddx - 2 * dn * Nx) * sx_ + (ddy - 2 * dn * Ny) * sy_ + (ddz - 2 * dn * Nz) * sz_;
@@ -426,7 +471,8 @@
         if (foam > 0.03) {
           var ll = plodL[k], LA = lace[ll], lsz = NT >> ll, lm = lsz - 1, lsc = invL / (1 << ll);
           var la = LA[(((ax * lsc * 0.55) | 0) & lm) + ((((az * lsc) | 0) & lm) * lsz)] * wA + LA[(((bx * lsc * 0.55) | 0) & lm) + ((((bz * lsc) | 0) & lm) * lsz)] * wB;
-          var cov = (foam * 1.15 - (1 - la)) * 2.4;
+          la *= 0.0039216;
+          var cov = (foam * 1.45 - (1 - la)) * 2.3;
           if (cov > 0) {
             if (cov > 1) cov = 1;
             cov *= 0.94;

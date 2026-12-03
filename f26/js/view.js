@@ -30,7 +30,7 @@
       var land = W >= H;
       this.f = Math.min(W / (2 * Math.tan(36 * Math.PI / 180)), H / (2 * Math.tan(26 * Math.PI / 180)));
       this.cx = W / 2; this.cy = H / 2;
-      var hy = (land ? 0.25 : 0.27) * H;              /* 水平線の高さ */
+      var hy = (land ? 0.23 : 0.25) * H;              /* 水平線の高さ */
       this.th = Math.atan((this.cy - hy) / this.f);
       this.sinT = Math.sin(this.th); this.cosT = Math.cos(this.th);
       this.hy = this.cy - this.f * Math.tan(this.th);
