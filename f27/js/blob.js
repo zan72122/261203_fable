@@ -13,17 +13,19 @@
     var w = o.w, h = o.h, T0 = o.T0 || 0, us = o.us || 0.75, rs = o.rs || 1;
     var a = kind === 'rock' ? r.range(1.5, 2.8) : r.range(1.8, 2.4), b = kind === 'rock' ? r.range(0.42, 0.75) : r.range(0.5, 0.65);
     var skew = r.range(-0.35, 0.35), ph = r() * 50, ph2 = r() * 50, ph3 = r() * 50;
-    var pad = 3, below = o.below || 0, under = o.under || 0;
-    var Wc = w * 1.12 + pad * 2, Hc = h * 1.3 + T0 * 1.6 + pad * 2 + below + under;
+    var pad = 3, below = o.below || 0, under = o.under || 0, wl = o.wl || 0;
+    var Wc = w * 1.12 + pad * 2, Hc = h * 1.3 + T0 * 1.6 + pad * 2 + below + under + wl;
     var cw = Math.max(2, Math.ceil(Wc * rs)), ch = Math.max(2, Math.ceil(Hc * rs));
-    var ox = Wc / 2, oy = Hc - pad - below - under;
+    var ox = Wc / 2, oy = Hc - pad - below - under - wl;
     var c = U.makeCanvas(cw, ch), x = c.getContext('2d'), im = x.createImageData(cw, ch), d = im.data;
     /* 列ごとの輪郭（岩の上の線・雪の上の線） */
-    var topR = new Float32Array(cw), tpR = new Float32Array(cw), topS = new Float32Array(cw), tpS = new Float32Array(cw), uu = new Float32Array(cw);
+    var wv = new Float32Array(cw), topR = new Float32Array(cw), tpR = new Float32Array(cw), topS = new Float32Array(cw), tpS = new Float32Array(cw), uu = new Float32Array(cw);
     var i, j;
     for (i = 0; i < cw; i++) {
       var xc = (i + 0.5) / rs - ox, u = xc / (w / 2);
       uu[i] = u;
+      /* 手前に張り出した所の水ぎわは画面では下に見える */
+      wv[i] = Math.abs(u) < 1 ? -wl * Math.sqrt(1 - u * u) * (0.9 + 0.2 * U.noise1(u * 4 + ph2, o.seed + 6)) : 0;
       var u2 = u - skew * (1 - u * u) * 0.45, au = Math.abs(u2);
       var tr = -1e9;
       if (au < 1) {
@@ -63,7 +65,8 @@
       var v = oy - (j + 0.5) / rs;
       for (i = 0; i < cw; i++) {
         var k = (j * cw + i) * 4, tR = topR[i], tS = topS[i];
-        if (tR < -1e8 || v > tS + 1.5 / rs || v < -below - under - 1) continue;
+        var wvi = wv[i];
+        if (tR < -1e8 || v > tS + 1.5 / rs || v < wvi - below - under - 1) continue;
         /* 岩の面の向き */
         var LR = Math.sqrt(1 + tpR[i] * tpR[i]), dd = (tR - v) / LR;
         var nx, ny, nz, dq, q, hd;
@@ -89,7 +92,7 @@
         /* 岩 */
         var rr = 0, rg = 0, rb = 0;
         if (snow < 1) {
-          var tex = 0.55 + 0.9 * nn + (fine[p] - 0.5) * 0.35, wet = wetH > 0 ? 1 - U.sstep(0, wetH, v) : 0;
+          var tex = 0.55 + 0.9 * nn + (fine[p] - 0.5) * 0.35, wet = wetH > 0 ? 1 - U.sstep(wvi, wvi + wetH, v) : 0;
           var ar = base[0] * tex * (1 - 0.45 * wet), ag = base[1] * tex * (1 - 0.45 * wet), ab = base[2] * tex * (1 - 0.4 * wet);
           var ds = Math.max(0, nx * Ls[0] + ny * Ls[1] + nz * Ls[2]), dl = Math.max(0, nx * Ll[0] + ny * Ll[1] + nz * Ll[2]), di = Math.max(0, nx * Li[0] + ny * Li[1] + nz * Li[2]);
           rr = ar * (Camb[0] * 2.2 + Csky[0] * ds + Cl[0] * dl + Ci[0] * di * 1.6);
@@ -123,18 +126,18 @@
         /* ふちのなめらかさ */
         var al = U.sat((tS - v) * rs + 0.5);
         if (!inRock && v > tR && tS - tR < 0.01) al = 0;
-        if (under > 0 && v < 0) {
+        if (under > 0 && v < wvi) {
           /* 湯の中の部分：暗く、湯の色に、深いほど見えなくなる。下へ行くほど細くなる */
-          var dk = U.sat(-v / under);
+          var dk = U.sat((wvi - v) / under);
           var edgeU = 1 - Math.abs(uu[i]) / (1 - 0.35 * dk);
           if (edgeU <= 0) continue;
           al *= U.sat(edgeU * 6);
           cr = cr * (0.55 - 0.3 * dk) + 0.045 * (0.5 + dk); cg = cg * (0.55 - 0.3 * dk) + 0.11 * (0.5 + dk); cb = cb * (0.55 - 0.3 * dk) + 0.12 * (0.5 + dk);
           al *= (1 - dk) * (1 - dk) * 0.8;
         } else {
-          al *= U.sat((v + below) * rs + 0.5);
+          al *= U.sat((v - wvi + below) * rs + 0.5);
           /* 水ぎわのぬれた光 */
-          if (under > 0 && v < 1.6) { cr += 0.05; cg += 0.06; cb += 0.08; }
+          if (under > 0 && v < wvi + 1.6) { cr += 0.05; cg += 0.06; cb += 0.08; }
         }
         d[k] = Math.min(255, Math.pow(Math.max(0, cr), 0.85) * 255);
         d[k + 1] = Math.min(255, Math.pow(Math.max(0, cg), 0.85) * 255);

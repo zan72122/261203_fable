@@ -196,7 +196,10 @@
       S.mir = false;
       rx.drawImage(c, 0, bd.r0);
     });
-    refl = rx.getImageData(0, 0, bw, bh).data;
+    /* ごく細かい波で映り込みは少しにじむ */
+    var rid = rx.getImageData(0, 0, bw, bh);
+    U.boxBlur(rid.data, bw, bh, 1);
+    refl = rid.data;
     buildBottom();
     W.yW0 = yW0;
     slopes();
@@ -205,7 +208,7 @@
   /* 底の石（湯を通して見える色）を作りおく */
   function buildBottom() {
     bot = new Uint8ClampedArray(bw * bh * 3);
-    var h = V.eyeH, L = S.lamp, waterC = [16, 36, 40];
+    var h = V.eyeH, L = S.lamp, waterC = [11, 26, 30];
     for (var j = 0; j < bh; j++) {
       var z = rowZ[j];
       for (var i = 0; i < bw; i++) {
@@ -295,10 +298,18 @@
         /* 映り込み（傾きでずれる。ずれすぎないように） */
         if (nx > 0.12) nx = 0.12; else if (nx < -0.12) nx = -0.12;
         if (nz > 0.12) nz = 0.12; else if (nz < -0.12) nz = -0.12;
-        var rx = (i + nx * KR) | 0, ry = (j + nz * KR * 0.8) | 0;
-        if (rx < 0) rx = 0; else if (rx >= w) rx = w - 1;
-        if (ry < 0) ry = 0; else if (ry >= hgt) ry = hgt - 1;
-        var ri = (ry * w + rx) << 2;
+        var fxr = i + nx * KR, fyr = j + nz * KR * 0.8;
+        if (fxr < 0) fxr = 0; else if (fxr > w - 1.001) fxr = w - 1.001;
+        if (fyr < 0) fyr = 0; else if (fyr > hgt - 1.001) fyr = hgt - 1.001;
+        var rx0 = fxr | 0, ry0 = fyr | 0, ax = fxr - rx0, ay = fyr - ry0;
+        var q00 = (ry0 * w + rx0) << 2, q10 = q00 + 4, q01 = q00 + (w << 2), q11 = q01 + 4;
+        var w00 = (1 - ax) * (1 - ay), w10 = ax * (1 - ay), w01 = (1 - ax) * ay, w11 = ax * ay;
+        var Rr = R[q00] * w00 + R[q10] * w10 + R[q01] * w01 + R[q11] * w11;
+        var Rg = R[q00 + 1] * w00 + R[q10 + 1] * w10 + R[q01 + 1] * w01 + R[q11 + 1] * w11;
+        var Rb = R[q00 + 2] * w00 + R[q10 + 2] * w10 + R[q01 + 2] * w01 + R[q11 + 2] * w11;
+        /* 灯りのようにとても明るいものは、映り込みでも明るく光る */
+        var lum = Rr + Rg + Rb;
+        if (lum > 480 && Rr > Rb * 1.25) { var bk = 1 + (lum - 480) * 0.012; if (bk > 2.3) bk = 2.3; Rr *= bk; Rg *= bk; Rb *= bk; }
         /* 底の透け */
         var tx = (i + nx * KT) | 0, ty = (j + nz * KT) | 0;
         if (tx < 0) tx = 0; else if (tx >= w) tx = w - 1;
@@ -313,7 +324,7 @@
           var m = turb[tzo + tix];
           if (m > 0.004) { m = m > 1 ? 0.62 : m * 0.62; cr += (milkR - cr) * m; cg += (milkG - cg) * m; cb += (milkB - cb) * m; }
         }
-        var r = cr + (R[ri] - cr) * F, gg = cg + (R[ri + 1] - cg) * F, bb = cb + (R[ri + 2] - cb) * F;
+        var r = cr + (Rr - cr) * F, gg = cg + (Rg - cg) * F, bb = cb + (Rb - cb) * F;
         if (r > 255) r = 255; if (gg > 255) gg = 255; if (bb > 255) bb = 255;
         out[o + i] = 0xff000000 | (bb << 16) | (gg << 8) | (r | 0);
       }

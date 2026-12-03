@@ -496,18 +496,13 @@
       /* 笠のふち */
       ctx.fillStyle = U.rgb(U.mix(sDark, stone, 0.4));
       ctx.beginPath(); ctx.moveTo(bx - cw * 0.52, cy - ch * 0.5); ctx.lineTo(bx - cw * 0.47, cy - ch * 1.0); ctx.lineTo(bx + cw * 0.47, cy - ch * 1.0); ctx.lineTo(bx + cw * 0.52, cy - ch * 0.5); ctx.closePath(); ctx.fill();
-      /* 笠の上のこんもりした雪 */
-      var p = [], n = 22, rr = U.rng(808);
-      for (var k = 0; k <= n; k++) {
-        var a = Math.PI * k / n, rx = cw * 0.55, ry = 0.3 * s;
-        var bump = 1 + 0.05 * (rr() - 0.5);
-        p.push(bx + Math.cos(a) * rx * bump, cy - ch * 0.95 - Math.pow(Math.sin(a), 0.75) * ry * bump);
+      /* 笠の上のこんもりした雪（1画素ずつ陰影をつけた絵） */
+      if (!S.lampCap || S.lampCap.key !== s) {
+        S.lampCap = YK.renderBlob({ w: cw * 1.12, h: 0.28 * s, T0: 0, rs: Math.min(V.dpr, 1.5), seed: 808, kind: 'mound', lamp: { d: [0.1, -1, 0.5], k: 0.9 }, wet: false });
+        S.lampCap.key = s;
       }
-      p.push(bx - cw * 0.56, cy - ch * 0.4, bx - cw * 0.5, cy - ch * 0.25, bx + cw * 0.5, cy - ch * 0.25, bx + cw * 0.56, cy - ch * 0.4);
-      ctx.beginPath(); smoothPath(ctx, p, true);
-      var gsn = ctx.createLinearGradient(bx - cw * 0.3, cy - 0.35 * s, bx + cw * 0.2, cy);
-      gsn.addColorStop(0, 'rgb(236,240,250)'); gsn.addColorStop(0.6, 'rgb(190,200,222)'); gsn.addColorStop(1, 'rgb(150,160,186)');
-      ctx.fillStyle = gsn; ctx.fill();
+      var lc = S.lampCap;
+      ctx.drawImage(lc.c, bx - lc.ox, cy - ch * 0.62 - lc.oy, lc.w, lc.h);
       /* 雪のふちが下から照らされる */
       ctx.beginPath(); ctx.ellipse(bx, cy - ch * 0.35, cw * 0.5, ch * 0.22, 0, 0, Math.PI);
       ctx.fillStyle = 'rgba(255,196,140,0.55)'; ctx.fill();
@@ -540,7 +535,8 @@
       rs: Math.min(V.dpr, rk.near ? 1.25 : 1.5), seed: rk.seed, kind: kind,
       lamp: { d: [dx, dy, -dz], k: 2.6 / (1 + dist2 * 0.75) },
       base: rk.near ? [0.25, 0.24, 0.235] : [0.29, 0.275, 0.26],
-      wet: kind === 'rock', under: kind === 'rock' ? Math.min(rk.h * 0.6, 0.12) * s : 0
+      wet: kind === 'rock', under: kind === 'rock' ? Math.min(rk.h * 0.6, 0.12) * s : 0,
+      wl: kind === 'rock' ? V.f * V.eyeH * rk.w * 0.22 / (z * z) : 0
     });
   }
   function drawRock(ctx, rk) {
