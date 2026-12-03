@@ -19,7 +19,7 @@
     G.thMin = Math.asin(d / G.R) + 0.02;   // 水平線より上に出る角度の範囲
     G.thMax = Math.PI - G.thMin;
     G.skyH = Math.round(H * 0.66);         // 空テクスチャが受けもつ高さ
-    G.dIn = 40.0; G.dOut = 43.9;           // 主虹（内側=むらさき, 外側=あか）
+    G.dIn = 40.3; G.dOut = 43.8;           // 主虹（内側=むらさき, 外側=あか）
     G.d2In = 50.2; G.d2Out = 54.8;         // 副虹
     return G;
   };
@@ -82,9 +82,9 @@
       var g = smooth(0.0, 0.85, t);
       var m = f * (30 + 22 * g);
       var hz = 1 - smooth(-0.05, 0.22, t);           // 水平線近くは雨で白くけむる
-      out[0] = 170 - 56 * g + m + hz * 8;
-      out[1] = 174 - 53 * g + m + hz * 8;
-      out[2] = 179 - 47 * g + m * 0.92 + hz * 8;
+      out[0] = 176 - 50 * g + m + hz * 8;
+      out[1] = 180 - 47 * g + m + hz * 8;
+      out[2] = 185 - 41 * g + m * 0.92 + hz * 8;
     }
     var col = [0, 0, 0];
     S.over = tex(function (d, j, o) {
@@ -111,27 +111,27 @@
     /* --- 遠ざかっていく雨雲の土手（暗い青灰色、てっぺんに日が当たる） --- */
     S.bank = tex(function (d, j, o) {
       var t = tArr[j];
-      var cov = 1 - smooth(0.16, 0.56, t);
+      var cov = 1 - smooth(0.24, 0.80, t);
       var ja = Math.max(0, j - 3) * tw, jb = Math.min(th - 1, j + 3) * tw;
       for (var i = 0; i < tw; i++) {
         var f = Fb[o + i];
-        var dens = f + (cov * 2 - 1) * 0.95;
+        var dens = f * 1.15 + (cov * 2 - 1) * 0.80;
         var a = smooth(-0.06, 0.20, dens);
         var p = (o + i) * 4;
         if (a <= 0.003) { d[p + 3] = 0; continue; }
         var grad = (Fb[jb + i] - Fb[ja + i]);        // 下が濃く上が薄い = 上のふち
-        var covUp = 1 - smooth(0.16, 0.56, tArr[Math.max(0, j - 3)]);
+        var covUp = 1 - smooth(0.24, 0.80, tArr[Math.max(0, j - 3)]);
         var topEdge = clamp((grad + (cov - covUp) * 1.9) * 2.6, 0, 1);
         var face = smooth(-0.05, 0.55, f);
         var r = 58 + 54 * face, g = 68 + 54 * face, b = 92 + 52 * face;
-        var lit = topEdge * (0.35 + 0.65 * smooth(0.12, 0.5, t)) * (1 - smooth(0.25, 1.0, dens) * 0.6);
+        var lit = topEdge * (0.35 + 0.65 * smooth(0.12, 0.5, t)) * (1 - smooth(0.2, 0.9, dens) * 0.75);
         r += (240 - r) * lit; g += (229 - g) * lit; b += (212 - b) * lit;
         var hz = (1 - smooth(-0.02, 0.20, t)) * 0.72;  // 遠くほど空気の色に溶ける
         r += (150 - r) * hz; g += (163 - g) * hz; b += (182 - b) * hz;
         // 遠くでまだ降っている雨のすじ
         if (t < 0.2) {
-          var st = fbm(i / tw * PX * 9, 3.3, 2, PX * 9) * 0.5 + 0.5;
-          var sh = (1 - smooth(0.02, 0.2, t)) * st * 0.28;
+          var st = fbm(i / tw * PX * 4, t * 2.0, 3, PX * 4) * 0.5 + 0.5;
+          var sh = (1 - smooth(0.02, 0.2, t)) * st * 0.20;
           r += (128 - r) * sh; g += (138 - g) * sh; b += (154 - b) * sh;
         }
         d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = a * 255;
@@ -146,7 +146,7 @@
       for (var i = 0; i < tw; i++) {
         var f = Fn[o + i];
         var dens = f - 0.20 + 0.16 * smooth(0.25, 0.95, t) - 0.5 * (1 - smooth(0.12, 0.34, t));
-        var a = smooth(0.0, 0.24, dens) * 0.93;
+        var a = smooth(-0.02, 0.30, dens) * 0.93;
         var p = (o + i) * 4;
         if (a <= 0.003) { d[p + 3] = 0; continue; }
         var grad = Fn[jb + i] - Fn[ja + i];
@@ -221,10 +221,12 @@
           var sup = 0;
           if (del < G.dIn + 0.3 && del > G.dIn - 3.2) {
             var q2 = (G.dIn + 0.3 - del);
-            sup = 0.10 * Math.exp(-q2 / 1.3) * (0.5 + 0.5 * Math.cos(q2 * 5.2));
+            sup = 0.065 * Math.exp(-q2 / 1.3) * (0.5 + 0.5 * Math.cos(q2 * 5.2));
           }
           spec(tt2, sc);
-          var aBand = env * 0.90, aSup = sup, aGl = glow;
+          var thb = Math.atan2(-dy, dx);
+          var vary = 0.86 + 0.14 * fbm(thb * 3.1 + 2.2, 0.5, 2, 256) + 0.10 * Math.abs(Math.cos(thb));
+          var aBand = env * 0.88 * vary, aSup = sup, aGl = glow;
           var at = aBand + aSup + aGl;
           if (at > 0.002) {
             // 縞はうすい桃〜緑、内側は白っぽい光
@@ -238,7 +240,7 @@
         if (del > G.dOut - 0.4 && del < G.d2Out + 0.8) {
           var dark = smooth(G.dOut - 0.2, G.dOut + 1.6, del) * (1 - smooth(G.d2In - 1.2, G.d2In + 0.5, del)) * 0.20;
           var t3 = (del - G.d2In) / (G.d2Out - G.d2In);
-          var e3 = smooth(-0.08, 0.2, t3) * (1 - smooth(0.82, 1.08, t3)) * 0.40;
+          var e3 = smooth(-0.08, 0.2, t3) * (1 - smooth(0.82, 1.08, t3)) * 0.33;
           spec(1 - t3, sc);
           var a3 = dark + e3;
           if (a3 > 0.002) {

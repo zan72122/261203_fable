@@ -1,0 +1,608 @@
+/* にじの しゅつげん — 進行・タッチ・合成
+   あめ → あめあがり（空気に水の粒がのこる）→ 日の光が粒に当たる → 色に分かれる → 空いっぱいの虹 */
+(function () {
+  'use strict';
+  var NJ = window.NJ;
+  var clamp = NJ.clamp, smooth = NJ.smooth, lerp = NJ.lerp;
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d', { alpha: false });
+  var G, S, L, F;
+  var ready = false, buildId = 0;
+  var view = { x: 0, y: 0, w: 1, h: 1 };
+  var qs = 1;                         // 重いときに内部解像度を下げる係数
+  var W = 0, H = 0;
+
+  var maskC, maskX, bowC, bowX, rayC, rayX, lmC, lmX, landC, landX, poolSp;
+  var MS = 8;                         // マスクの縮小率
+  var NB = 72;                        // 虹を方角で分けた区画の数
+  var Lb = new Float32Array(NB);      // その方角の水の粒に日が当たっている量
+  var maskDirty = true, landDirty = true, frame = 0;
+
+  var st = {
+    name: 'rain', t: 0, game: 0, rainEnd: 22, cycle: 0,
+    rain: 1, q: 0, sun: 0, fin: 0, mist: 0, fog: 0.7, gland: 0, p: 0,
+    lastTouch: -99, lastAuto: -99, fade: 0, offO: 0, offB: 0, offN: 0, offF: 0
+  };
+  var beams = [], pointers = {}, time = 0;
+  var WIND = 0.17;
+
+  /* ---------------- 画面の大きさ ---------------- */
+  function layout() {
+    var cw = window.innerWidth, ch = window.innerHeight;
+    var vw = cw, vh = ch, asp = cw / ch;
+    if (asp < 1.25) vh = cw / 1.3333; else if (asp > 2.05) vw = ch * 2.05;
+    view.w = vw; view.h = vh; view.x = (cw - vw) / 2; view.y = (ch - vh) / 2;
+    canvas.style.left = view.x + 'px'; canvas.style.top = view.y + 'px';
+    canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var w = Math.round(vw * dpr), h = Math.round(vh * dpr);
+    if (w > 1800) { h = Math.round(h * 1800 / w); w = 1800; }
+    return [w, h];
+  }
+  function applyCanvasSize() {
+    canvas.width = Math.round(W * qs); canvas.height = Math.round(H * qs);
+  }
+
+  async function build() {
+    var id = ++buildId;
+    ready = false;
+    var wh = layout();
+    W = wh[0]; H = wh[1];
+    applyCanvasSize();
+    drawLoading();
+    await NJ.pause();
+    var g = NJ.makeGeom(W, H);
+    var s = await NJ.buildSky(g);
+    if (id !== buildId) return;
+    drawLoading();
+    var l = await NJ.buildLand(g);
+    if (id !== buildId) return;
+    var f = NJ.buildFx(g, l);
+    G = g; S = s; L = l; F = f;
+    maskC = NJ.canvas(W / MS, H / MS); maskX = maskC.getContext('2d');
+    bowC = NJ.canvas(S.bw, S.bh); bowX = bowC.getContext('2d');
+    rayC = NJ.canvas(S.rw, S.rh); rayX = rayC.getContext('2d');
+    lmC = NJ.canvas(W / MS, L.h / MS); lmX = lmC.getContext('2d');
+    landC = NJ.canvas(W, L.h); landX = landC.getContext('2d');
+    poolSp = NJ.canvas(64, 64);
+    (function () {
+      var x = poolSp.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    })();
+    maskDirty = true; landDirty = true;
+    // 作り直したとき、日なたの跡は方角の記録から描きなおす
+    repaintLandMask();
+    ready = true;
+    st.fade = 0;
+  }
+  function drawLoading() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    var g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    g.addColorStop(0, '#787e86'); g.addColorStop(0.6, '#a9adb1'); g.addColorStop(1, '#6f7673');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  /* ---------------- 幾何の小物 ---------------- */
+  function binAngle(i) { return G.thMin + (G.thMax - G.thMin) * (i / (NB - 1)); }
+  function binOf(th) { return (th - G.thMin) / (G.thMax - G.thMin) * (NB - 1); }
+  function lightAt(th) {          // その方角にさす日の光（0..1）
+    var f = binOf(th), v = 0;
+    if (f > -1 && f < NB) {
+      var i = Math.floor(f), u = f - i;
+      var a = Lb[clamp(i, 0, NB - 1)], b = Lb[clamp(i + 1, 0, NB - 1)];
+      v = (a + (b - a) * u) * 0.72 * st.sun;
+    }
+    for (var k = 0; k < beams.length; k++) {
+      var d = (th - beams[k].th) / 0.085;
+      if (d > -3 && d < 3) v += beams[k].env * Math.exp(-d * d);
+    }
+    return v > 1 ? 1 : v;
+  }
+  function angleFor(x, y) {
+    var dx = x - G.Ax, dy = G.Ay - y;
+    if (dy < 0) dy = -dy;
+    if (dy < 0.14 * G.R) dy = 0.14 * G.R;
+    return clamp(Math.atan2(dy, dx), G.thMin + 0.03, G.thMax - 0.03);
+  }
+
+  /* ---------------- 光の束 ---------------- */
+  function addBeam(x, y, opt) {
+    var th = opt.th !== undefined ? opt.th : angleFor(x, y);
+    var b = {
+      th: th, x: x, y: y, born: time, held: !!opt.pt, pt: opt.pt || null, auto: !!opt.auto,
+      life: opt.life || 1.7, env: 0, sw: opt.sw || 0, note: -1, noteT: -9, fx: !!opt.fx,
+      onLand: y > G.yh + 0.02 * H && !opt.auto, ph: Math.random() * 6.28
+    };
+    beams.push(b);
+    if (beams.length > 7) {
+      for (var i = 0; i < beams.length; i++) if (!beams[i].held) { beams.splice(i, 1); break; }
+    }
+    return b;
+  }
+  function beamNote(b, vol) {
+    var n = Math.round((G.thMax - b.th) / (G.thMax - G.thMin) * 10);
+    if (n !== b.note && time - b.noteT > 0.13) { b.note = n; b.noteT = time; NJ.audio.chime(n, vol); }
+  }
+  function autoBeam(first) {
+    var th;
+    if (first) th = Math.PI * 0.64;
+    else {
+      // まだ光の当たっていない方角をえらぶ
+      var best = 0, bv = 9, tries = 6;
+      while (tries--) { var i = Math.floor(Math.random() * NB); var v = Lb[i] + Math.random() * 0.15; if (v < bv) { bv = v; best = i; } }
+      th = binAngle(best);
+    }
+    var rr = G.R * 1.02;
+    var b = addBeam(G.Ax + Math.cos(th) * rr, G.Ay - Math.sin(th) * rr, { th: th, auto: true, life: first ? 4.2 : 3.2, sw: (Math.random() < 0.5 ? -1 : 1) * 0.035 });
+    st.lastAuto = time;
+    beamNote(b, 0.42);
+  }
+  function updateBeams(dt) {
+    var deposit = (st.name === 'reveal' || st.name === 'finale');
+    for (var k = beams.length - 1; k >= 0; k--) {
+      var b = beams[k];
+      var alive = b.held || (time - b.born < b.life);
+      if (b.held && b.pt) {
+        b.x = b.pt.x; b.y = b.pt.y;
+        var tt = angleFor(b.x, b.y);
+        b.th += (tt - b.th) * Math.min(1, dt * 12);
+        b.onLand = b.y > G.yh + 0.02 * H;
+        beamNote(b, 0.5);
+      } else if (b.sw) {
+        b.th = clamp(b.th + b.sw * dt, G.thMin + 0.03, G.thMax - 0.03);
+      }
+      if (alive) b.env = Math.min(1, b.env + dt * 3.6);
+      else { b.env -= dt / 1.25; if (b.env <= 0) { beams.splice(k, 1); continue; } }
+      if (deposit && !b.fx) {
+        var age = time - b.born, sig = lerp(0.05, 0.12, smooth(0, 0.8, age));
+        var f = binOf(b.th), i0 = Math.max(0, Math.floor(f - 14)), i1 = Math.min(NB - 1, Math.ceil(f + 14));
+        var rate = 0.92 * b.env * dt;
+        for (var i = i0; i <= i1; i++) {
+          var d = (binAngle(i) - b.th) / sig;
+          var add = rate * Math.exp(-d * d);
+          if (add > 0.0004 && Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + add); maskDirty = true; }
+        }
+        paintPools(b, dt);
+      }
+    }
+  }
+  function poolList(b) {
+    // 光の束が地面にとどく場所（遠く・丘・手前）
+    var out = [], u = [Math.cos(b.th), -Math.sin(b.th)], d = G.Ay - G.yh;
+    if (b.onLand) out.push([b.x, b.y]);
+    var rho = Math.min((d - 0.04 * H) / Math.sin(b.th), 0.8 * G.R);
+    var wob = 0.75 + 0.25 * Math.sin(time * 0.9 + b.ph);
+    out.push([G.Ax + u[0] * rho * wob, G.Ay + u[1] * rho * wob]);
+    out.push([G.Ax + u[0] * rho * 0.48 * wob, G.Ay + u[1] * rho * 0.48 * wob]);
+    var rh = (d + 0.05 * H) / Math.sin(b.th);
+    if (rh < 1.3 * G.R) out.push([G.Ax + u[0] * rh, G.yh - 0.05 * H]);
+    return out;
+  }
+  function poolSize(y) {
+    var s = clamp((y - G.yh) / (H - G.yh), -0.2, 1);
+    var rx = (0.11 + 0.30 * Math.max(0, s)) * H;
+    return [rx, rx * (s < 0 ? 0.7 : (0.20 + 0.34 * s))];
+  }
+  function paintPools(b, dt) {
+    var pl = poolList(b);
+    lmX.globalAlpha = Math.min(1, b.env * dt * 2.2);
+    for (var i = 0; i < pl.length; i++) {
+      var sz = poolSize(pl[i][1]);
+      lmX.drawImage(poolSp, (pl[i][0] - sz[0]) / MS, (pl[i][1] - L.top - sz[1]) / MS, sz[0] * 2 / MS, sz[1] * 2 / MS);
+    }
+    lmX.globalAlpha = 1;
+    landDirty = true;
+  }
+  function repaintLandMask() {
+    lmX.clearRect(0, 0, lmC.width, lmC.height);
+    for (var i = 0; i < NB; i += 3) {
+      if (Lb[i] < 0.3) continue;
+      var fake = { th: binAngle(i), onLand: false, ph: i, env: 1 };
+      var pl = poolList(fake);
+      lmX.globalAlpha = Lb[i];
+      for (var k = 0; k < pl.length; k++) {
+        var sz = poolSize(pl[k][1]);
+        lmX.drawImage(poolSp, (pl[k][0] - sz[0]) / MS, (pl[k][1] - L.top - sz[1]) / MS, sz[0] * 2 / MS, sz[1] * 2 / MS);
+      }
+    }
+    lmX.globalAlpha = 1; landDirty = true;
+  }
+
+  /* ---------------- 進行 ---------------- */
+  function enter(name) {
+    st.name = name; st.t = 0;
+    if (name === 'mist') { NJ.audio.plink(0.3, 0.5); }
+    if (name === 'finale') { NJ.audio.flourish(); }
+    if (name === 'rain') {
+      st.game = 0; st.cycle++; st.rainEnd = 18;
+      for (var i = 0; i < NB; i++) Lb[i] = 0;
+      lmX.clearRect(0, 0, lmC.width, lmC.height);
+      beams.length = 0; maskDirty = true; landDirty = true;
+    }
+  }
+  function ease(cur, target, dt, tau) { return cur + (target - cur) * (1 - Math.exp(-dt / tau)); }
+
+  function update(dt) {
+    time += dt; st.t += dt; st.game += dt;
+    st.fade = Math.min(1, st.fade + dt / 1.2);
+    var i, sum = 0;
+    for (i = 0; i < NB; i++) sum += Lb[i];
+    st.p = sum / NB;
+    var qT = 0, sunT = 0, mistT = 0, fogT = 0.7, glT = 0, tauSun = 0.9;
+    switch (st.name) {
+      case 'rain':
+        st.rain = 1 - smooth(st.rainEnd - 7, st.rainEnd, st.game);
+        if (st.game >= st.rainEnd) enter('mist');
+        break;
+      case 'mist':
+        st.rain = 0; qT = 0.13; mistT = 1; fogT = 1;
+        // 仕掛け: さわらなくても、雨が上がって数秒で雲のすきまから日がさす
+        if (st.t > 3.4) { enter('reveal'); if (!beams.length) autoBeam(true); }
+        break;
+      case 'reveal':
+        st.rain = 0; qT = 0.15 + 0.5 * st.p; sunT = 1; mistT = 1; fogT = 1 - 0.45 * st.p;
+        glT = smooth(0.5, 1, st.p) * 0.5;
+        if (st.p >= 0.9) enter('finale');
+        else if (time - st.lastTouch > 4.5 && time - st.lastAuto > 4.0 && !beams.length) autoBeam(false);
+        break;
+      case 'finale':
+        st.rain = 0; sunT = 1; mistT = 0.62; glT = 1;
+        st.fin = Math.min(1, st.fin + dt / 5);
+        qT = 0.65 + 0.35 * st.fin; fogT = 0.5 - 0.22 * st.fin;
+        for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * 0.5); maskDirty = true; }
+        if (st.t > 85) enter('closing');
+        break;
+      case 'closing':
+        // 雲がもどって日がかくれる → 虹もきえる → また雨
+        st.fin = Math.max(0, st.fin - dt / 4);
+        sunT = 0; tauSun = 3.0; mistT = 0; fogT = 0.7; glT = 0;
+        qT = 0.5 * (1 - smooth(0, 9, st.t));
+        for (i = 0; i < NB; i++) if (Lb[i] > 0) { Lb[i] = Math.max(0, Lb[i] - dt / 7); maskDirty = true; }
+        st.rain = smooth(6, 13, st.t);
+        if (st.t >= 14) enter('rain');
+        break;
+    }
+    st.q = ease(st.q, qT, dt, 1.5);
+    st.sun = ease(st.sun, sunT, dt, tauSun);
+    st.mist = ease(st.mist, mistT, dt, 1.2);
+    st.fog = ease(st.fog, fogT, dt, 2.0);
+    st.gland = ease(st.gland, glT, dt, st.name === 'closing' ? 3.5 : 2.2);
+
+    st.offO += dt * 7 * G.U; st.offB += dt * 1.6 * G.U; st.offN += dt * 4.2 * G.U; st.offF += dt * 5 * G.U;
+
+    updateBeams(dt);
+    F.rainUpdate(dt, st.rain, WIND);
+    F.bigUpdate(dt, WIND, function () { NJ.audio.plink(0.2 + Math.random() * 0.6, 0.35); });
+    F.dropsUpdate(dt, time);
+    var sway = swayAngle();
+    F.heroUpdate(dt, st.name === 'rain' || st.name === 'closing' ? 0.6 + 2.6 * st.rain : (st.name === 'mist' ? 1.3 : 0.75), sway,
+      function () { NJ.audio.plink(0.15 + Math.random() * 0.5, 0.42); });
+
+    // 音
+    NJ.audio.setRain(st.rain);
+    NJ.audio.setAir(1 - st.rain);
+    NJ.audio.setPad(st.sun * (0.45 + 0.55 * st.p), st.fin);
+    if (st.sun > 0.5 && Math.random() < dt * (0.10 + 0.22 * st.p)) NJ.audio.bird();
+  }
+  function swayAngle() {
+    return 0.010 * Math.sin(time * 0.8) + 0.005 * Math.sin(time * 1.9 + 1) + F.shake * 0.03 * Math.sin(time * 22);
+  }
+
+  /* ---------------- 描画の部品 ---------------- */
+  function tile(c, tex, off, a) {
+    if (a <= 0.003) return;
+    c.globalAlpha = a;
+    var tw = S.tileW, x = -(((off % tw) + tw) % tw);
+    for (; x < W; x += tw) c.drawImage(tex, x, 0, tw + 1, G.skyH);
+    c.globalAlpha = 1;
+  }
+  function drawSky(c) {
+    var aO = 1 - smooth(0.0, 0.5, st.q), aH = 1 - smooth(0.5, 1.0, st.q);
+    if (aO < 0.997) {
+      c.drawImage(S.clear, 0, 0, 4, 256, 0, 0, W, G.skyH);
+      tile(c, S.bank, st.offB, 1);
+      tile(c, S.near, st.offN, 0.96);
+      tile(c, S.overHoles, st.offO, aH);
+    }
+    tile(c, S.over, st.offO, aO);
+  }
+  function updateMask() {
+    maskX.clearRect(0, 0, maskC.width, maskC.height);
+    maskX.globalCompositeOperation = 'lighter';
+    maskX.fillStyle = '#fff';
+    var ax = G.Ax / MS, ay = G.Ay / MS, RR = G.R * 2.7 / MS, half = (G.thMax - G.thMin) / (NB - 1) * 0.5;
+    for (var i = 0; i < NB; i++) {
+      var v = Lb[i]; if (v < 0.004) continue;
+      var a0 = binAngle(i) - half, a1 = binAngle(i) + half;
+      if (i === 0) a0 = -0.5; if (i === NB - 1) a1 = Math.PI + 0.5;
+      maskX.globalAlpha = v;
+      maskX.beginPath(); maskX.moveTo(ax, ay);
+      maskX.lineTo(ax + Math.cos(a0) * RR, ay - Math.sin(a0) * RR);
+      maskX.lineTo(ax + Math.cos(a1) * RR, ay - Math.sin(a1) * RR);
+      maskX.closePath(); maskX.fill();
+    }
+    maskX.globalAlpha = 1; maskX.globalCompositeOperation = 'source-over';
+    // 虹 = 「水の粒の輪」×「日が当たっている方角」
+    bowX.globalCompositeOperation = 'source-over';
+    bowX.clearRect(0, 0, S.bw, S.bh);
+    bowX.drawImage(maskC, 0, 0, S.bw, S.bh);
+    bowX.globalCompositeOperation = 'source-in';
+    bowX.drawImage(S.bow, 0, 0);
+    bowX.globalCompositeOperation = 'source-over';
+    maskDirty = false;
+  }
+  function wedge(c, th, hw, sc) {
+    var ax = G.Ax * sc, ay = G.Ay * sc, RR = G.R * 2.7 * sc;
+    c.beginPath(); c.moveTo(ax, ay);
+    c.lineTo(ax + Math.cos(th - hw) * RR, ay - Math.sin(th - hw) * RR);
+    c.lineTo(ax + Math.cos(th + hw) * RR, ay - Math.sin(th + hw) * RR);
+    c.closePath(); c.fill();
+  }
+  function updateRays() {
+    var sc = S.rw / W;
+    rayX.globalCompositeOperation = 'source-over';
+    rayX.clearRect(0, 0, S.rw, S.rh);
+    rayX.globalCompositeOperation = 'lighter';
+    var pa = (0.30 - 0.10 * st.fin) * st.sun * (0.9 + 0.1 * Math.sin(time * 0.6));
+    if (pa > 0.004) { rayX.globalAlpha = pa; rayX.drawImage(maskC, 0, 0, S.rw, S.rh); }
+    rayX.fillStyle = '#fff';
+    for (var k = 0; k < beams.length; k++) {
+      var b = beams[k], e = b.env * (b.fx ? 0.6 : 1);
+      rayX.globalAlpha = 0.17 * e; wedge(rayX, b.th, 0.16, sc);
+      rayX.globalAlpha = 0.30 * e; wedge(rayX, b.th, 0.092, sc);
+      rayX.globalAlpha = 0.48 * e; wedge(rayX, b.th, 0.044, sc);
+    }
+    rayX.globalAlpha = 1;
+    rayX.globalCompositeOperation = 'source-in';
+    rayX.drawImage(S.rays, 0, 0);
+    rayX.globalCompositeOperation = 'source-over';
+  }
+  function drawBow(c, gain) {
+    var full = st.name === 'finale' && st.p > 0.999;
+    var img = full ? S.bow : bowC;
+    if (st.p <= 0.0005) return;
+    c.globalAlpha = 0.46 * gain; c.drawImage(img, 0, 0, W, H);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.62 * gain; c.drawImage(img, 0, 0, W, H);
+    c.globalCompositeOperation = 'source-over';
+    if (st.fin > 0.01) {
+      c.globalAlpha = 0.55 * st.fin * gain; c.drawImage(S.bow2, 0, 0, W, H);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.55 * st.fin * gain; c.drawImage(S.bow2, 0, 0, W, H);
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.globalAlpha = 1;
+  }
+  function updateLandComposite() {
+    landX.globalCompositeOperation = 'source-over';
+    landX.clearRect(0, 0, W, L.h);
+    landX.drawImage(lmC, 0, 0, W, L.h);
+    landX.globalCompositeOperation = 'source-in';
+    landX.drawImage(L.sun, 0, 0);
+    landX.globalCompositeOperation = 'source-over';
+    landDirty = false;
+  }
+  function fogBand(y0, hh, off, a, warm) {
+    if (a <= 0.004) return;
+    var tw = S.fogTileW, x0 = -(((off % tw) + tw) % tw), x;
+    if (warm < 0.995) { ctx.globalAlpha = a * (1 - warm); for (x = x0; x < W; x += tw) ctx.drawImage(S.fogCool, x, y0, tw + 1, hh); }
+    if (warm > 0.005) { ctx.globalAlpha = a * warm; for (x = x0; x < W; x += tw) ctx.drawImage(S.fogWarm, x, y0, tw + 1, hh); }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------------- 1コマ描く ---------------- */
+  function draw() {
+    ctx.setTransform(qs, 0, 0, qs, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    var sunny = st.sun > 0.004, pd = L.puddle;
+    var bowGain = (0.86 + 0.14 * st.fin) * clamp(st.sun * 1.3, 0, 1);
+
+    if (maskDirty) updateMask();
+    if (sunny) updateRays();
+
+    // 空
+    drawSky(ctx);
+    if (sunny) drawBow(ctx, bowGain);
+    if (sunny) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
+      ctx.drawImage(rayC, 0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+
+    // 水たまり: 空をさかさまに映す（水平線で折り返す）
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pd.x0, pd.y0, pd.x1 - pd.x0, pd.y1 - pd.y0); ctx.clip();
+    ctx.translate(0, 2 * G.yh); ctx.scale(1, -1);
+    drawSky(ctx);
+    if (sunny) drawBow(ctx, bowGain * 0.9);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(26,28,26,' + (0.36 - 0.08 * st.gland).toFixed(3) + ')';
+    ctx.fillRect(pd.x0, pd.y0, pd.x1 - pd.x0, pd.y1 - pd.y0);
+    F.rippleDraw(ctx, st.gland > 0.5 ? '255,255,248' : '226,232,238');
+
+    // 地面
+    if (st.gland < 0.997) {
+      ctx.drawImage(L.over, 0, L.top);
+      if (sunny) {
+        if (landDirty && (frame % 3) === 0) updateLandComposite();
+        ctx.globalAlpha = clamp(st.sun * 1.2, 0, 1); ctx.drawImage(landC, 0, L.top); ctx.globalAlpha = 1;
+      }
+    }
+    if (st.gland > 0.003) { ctx.globalAlpha = st.gland; ctx.drawImage(L.sun, 0, L.top); ctx.globalAlpha = 1; }
+
+    // 虹は遠くの山や丘の手前にもうっすら見える（雨つぶは山より手前にもある）
+    if (sunny && st.p > 0.0005) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34 * bowGain;
+      ctx.drawImage((st.name === 'finale' && st.p > 0.999) ? S.bow : bowC, 0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+
+    // 谷の霧
+    var warm = clamp(st.sun * 0.45 + st.gland * 0.55, 0, 1);
+    fogBand(0.452 * H, 0.185 * H, st.offF, st.fog * 0.92, warm);
+    fogBand(0.548 * H, 0.135 * H, -st.offF * 0.6 + 300, st.fog * 0.6, warm);
+
+    // 光が地面にとどいた所
+    var k, b;
+    if (beams.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (k = 0; k < beams.length; k++) {
+        b = beams[k];
+        var pl = poolList(b);
+        for (var i = 0; i < pl.length; i++) {
+          var sz = poolSize(pl[i][1]);
+          ctx.globalAlpha = 0.20 * b.env;
+          ctx.drawImage(F.warm, pl[i][0] - sz[0], pl[i][1] - sz[1], sz[0] * 2, sz[1] * 2);
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    F.glintDraw(ctx, st.gland * st.sun, time);
+
+    // 空気中の水の粒
+    F.dropsDraw(ctx, st.mist, lightAt, time, 0.9 - 0.3 * st.fin);
+
+    // 雨
+    var veil = Math.max(st.rain * 0.92, 0.2 * st.mist * (1 - st.sun) + 0.06 * (1 - st.gland));
+    if (veil > 0.004) { ctx.globalAlpha = veil; ctx.drawImage(S.veil, 0, 0, 8, 128, 0, 0, W, H); ctx.globalAlpha = 1; }
+    F.splashDraw(ctx);
+    if (st.rain > 0.003) F.rainDraw(ctx, WIND, 0.55 + 0.45 * st.rain);
+    F.bigDraw(ctx, st.gland);
+
+    // 手前の枝としずく
+    var sway = swayAngle();
+    ctx.save();
+    ctx.translate(F.pivot[0], F.pivot[1]); ctx.rotate(sway); ctx.translate(-F.pivot[0], -F.pivot[1]);
+    var bl = clamp(st.gland * 0.85 + st.sun * 0.15 * st.p, 0, 1);
+    if (bl < 0.997) ctx.drawImage(F.branchO, F.bx0, 0);
+    if (bl > 0.003) { ctx.globalAlpha = bl; ctx.drawImage(F.branchS, F.bx0, 0); ctx.globalAlpha = 1; }
+    ctx.restore();
+    F.heroDraw(ctx, clamp(st.sun * (0.35 + 0.65 * st.p), 0, 1), sway);
+    F.heroGlints(ctx, st.sun * st.p, time);
+
+    // 指のところのあかり
+    for (var id in pointers) {
+      var pt = pointers[id], gs = (sunny ? 0.26 : 0.14) * H;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = sunny ? 0.42 : 0.2;
+      ctx.drawImage(sunny ? F.warm : F.white, pt.x - gs / 2, pt.y - gs / 2, gs, gs);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+
+    ctx.globalAlpha = 1 - 0.45 * st.gland;
+    ctx.drawImage(S.vignette, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+    if (st.fade < 1) { ctx.fillStyle = 'rgba(134,140,146,' + (1 - st.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  /* ---------------- タッチ ---------------- */
+  function pos(e) {
+    return { x: (e.clientX - view.x) / view.w * W, y: (e.clientY - view.y) / view.h * H };
+  }
+  function touchStart(pt) {
+    st.lastTouch = time;
+    // 枝をさわると、しずくが落ちる
+    if (pt.x > F.bx0 + F.bw * 0.1 && pt.y < F.bh * 0.9) F.shake = 1;
+    var n = st.name;
+    if (n === 'rain' || n === 'closing' || (n === 'mist' && st.t < 1.0)) {
+      if (pt.y < G.yh) { F.squeeze(pt.x, pt.y, 9); }
+      else { for (var i = 0; i < 3; i++) F.hit(pt.x + (Math.random() - 0.5) * 0.08 * H, pt.y + (Math.random() - 0.5) * 0.03 * H, 1.5); }
+      NJ.audio.plink(0.2 + Math.random() * 0.7, 0.5);
+      if (n === 'rain') st.rainEnd = Math.max(Math.max(9, st.game + 3), st.rainEnd - 1.4);
+      pt.sx = pt.x; pt.sy = pt.y;
+    } else if (n === 'mist' || n === 'reveal') {
+      if (n === 'mist') enter('reveal');
+      pt.beam = addBeam(pt.x, pt.y, { pt: pt });
+      beamNote(pt.beam, 0.55);
+      if (F.inPuddle(pt.x, pt.y)) F.addRipple(pt.x, pt.y, 1.3, 1);
+    } else if (n === 'finale') {
+      pt.beam = addBeam(pt.x, pt.y, { pt: pt, fx: true });
+      beamNote(pt.beam, 0.5);
+      if (F.inPuddle(pt.x, pt.y)) { F.addRipple(pt.x, pt.y, 1.3, 1); NJ.audio.plink(0.5, 0.4); }
+    }
+  }
+  function touchMove(pt) {
+    st.lastTouch = time;
+    var n = st.name;
+    if ((n === 'rain' || n === 'closing') && pt.sx !== undefined) {
+      var dx = pt.x - pt.sx, dy = pt.y - pt.sy;
+      if (dx * dx + dy * dy > 0.07 * H * 0.07 * H) {
+        pt.sx = pt.x; pt.sy = pt.y;
+        if (pt.y < G.yh) F.squeeze(pt.x, pt.y, 4); else F.hit(pt.x, pt.y, 1.4);
+        if (Math.random() < 0.5) NJ.audio.plink(0.2 + Math.random() * 0.7, 0.35);
+      }
+    } else if ((n === 'reveal' || n === 'finale') && !pt.beam) {
+      pt.beam = addBeam(pt.x, pt.y, { pt: pt, fx: n === 'finale' });
+    }
+    if (F.inPuddle(pt.x, pt.y) && Math.random() < 0.25) F.addRipple(pt.x, pt.y, 1.0, 0.8);
+  }
+  function down(e) {
+    e.preventDefault();
+    NJ.audio.unlock();
+    if (!ready) return;
+    var p = pos(e), pt = { x: p.x, y: p.y, beam: null };
+    pointers[e.pointerId] = pt;
+    touchStart(pt);
+  }
+  function move(e) {
+    e.preventDefault();
+    var pt = pointers[e.pointerId];
+    if (!pt || !ready) return;
+    var p = pos(e); pt.x = p.x; pt.y = p.y;
+    touchMove(pt);
+  }
+  function up(e) {
+    var pt = pointers[e.pointerId];
+    if (pt) { if (pt.beam) { pt.beam.held = false; pt.beam.pt = null; pt.beam.born = Math.max(pt.beam.born, time - pt.beam.life + 0.9); } delete pointers[e.pointerId]; }
+  }
+  canvas.addEventListener('pointerdown', down, { passive: false });
+  canvas.addEventListener('pointermove', move, { passive: false });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+
+  /* ---------------- ループ ---------------- */
+  var last = 0, slow = 0, hold = 0, paused = false;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (paused) { last = now; return; }
+    var raw = (now - last) / 1000; last = now;
+    if (!ready) return;
+    if (raw > 0.25) raw = 0.016;
+    var dt = Math.min(raw, 0.05);
+    update(dt);
+    draw();
+    frame++;
+    // 重い端末では内部解像度を一段ずつ下げる
+    hold -= raw;
+    if (hold <= 0) {
+      if (raw > 0.024) slow++; else slow = Math.max(0, slow - 1);
+      if (slow > 50 && qs > 0.6) { qs = Math.max(0.6, qs - 0.15); applyCanvasSize(); slow = 0; hold = 2.5; }
+    }
+  }
+  document.addEventListener('visibilitychange', function () {
+    paused = document.hidden;
+    if (paused) NJ.audio.suspend(); else NJ.audio.resume();
+  });
+  var rz = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(rz);
+    rz = setTimeout(function () {
+      var wh = layout();
+      if (Math.abs(wh[0] - W) > 2 || Math.abs(wh[1] - H) > 2) build();
+    }, 350);
+  });
+
+  NJ.debug = {
+    st: st, Lb: Lb, beams: beams,
+    jump: function (name) { enter(name); },
+    skip: function (sec) { var n = Math.round(sec * 30); for (var i = 0; i < n; i++) update(1 / 30); },
+    setP: function (v) { for (var i = 0; i < NB; i++) Lb[i] = v; maskDirty = true; repaintLandMask(); },
+    qs: function () { return qs; }
+  };
+
+  build().then(function () { requestAnimationFrame(function (t) { last = t; loop(t); }); });
+})();
