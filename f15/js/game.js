@@ -425,6 +425,8 @@ const Game = (function () {
   function shakeConfetti(q, imp) {
     const bb = q.b;
     if (!bb.confetti) return;
+    // 中の紙ふぶきが動くあいだは 絵にせずに描く
+    q.shakeT = q.t; q.sprite = null;
     const A = bb.ang + bb.sway, gu = Math.sin(A), gv = -Math.cos(A);
     for (const c of bb.confetti) {
       if (c.stick >= 0 && Math.random() < 0.3) c.stick = -1;
@@ -672,13 +674,17 @@ const Game = (function () {
           if (imp > 0.35) {
             q.vy = imp * 0.52; q.sqV -= imp * 0.9;
             shakeConfetti(q, imp);
-            Sound.bounce(imp / 3.2 * (q.Z < 1.6 ? 1 : 0.7));
+            Sound.bounce(imp / 3.2 * (q.Z < 1.6 ? 1 : 0.7) * (q.leaving ? 0.5 : 1));
             if (!q.landed) { q.landed = true; }
+          } else if (q.leaving) {
+            // 出ていくふうせんは ぽんぽん はねながら
+            q.vy = rr(1.0, 1.3); q.sqV -= 0.6;
+            q.angV += (q.X < 0 ? -1 : 1) * rr(1, 2.5);
           } else q.vy = 0;
-          q.vx *= 0.82; q.vz *= 0.82;
+          if (!q.leaving) { q.vx *= 0.82; q.vz *= 0.82; }
           q.angV += q.vx * 2;
         }
-        q.vx *= Math.exp(-dt * 1.2); q.vz *= Math.exp(-dt * 1.2);
+        if (!q.leaving) { q.vx *= Math.exp(-dt * 1.2); q.vz *= Math.exp(-dt * 1.2); }
       }
       // 奥の壁・手前のさかい・左右
       if (q.Z > V.Zb - q.r) { q.Z = V.Zb - q.r; q.vz = -Math.abs(q.vz) * 0.5; }
@@ -689,8 +695,9 @@ const Game = (function () {
         if (q.X < -lim) { q.X = -lim; q.vx = Math.abs(q.vx) * 0.5; }
         if (q.X > lim) { q.X = lim; q.vx = -Math.abs(q.vx) * 0.5; }
       } else {
-        q.vx += (q.X < 0 ? -1 : 1) * 0.8 * dt;
-        if (Math.abs(q.X) > q.Z * halfW + q.r * 3) { S.balls.splice(i, 1); continue; }
+        q.lt = (q.lt || 0) + dt;
+        q.vx += ((q.X < 0 ? -1 : 1) * 1.1 - q.vx) * 1.5 * dt;
+        if (Math.abs(q.X) > q.Z * halfW + q.r * 3 || q.lt > 12) { S.balls.splice(i, 1); continue; }
       }
       // 向き: 床ではねるうちに おちつく向きへ
       const tr = q.landed ? 5 : 1.6;
@@ -715,6 +722,7 @@ const Game = (function () {
       const a = S.balls[i];
       for (let j = i + 1; j < n; j++) {
         const c = S.balls[j];
+        if (a.leaving || c.leaving) continue;
         const dx = c.X - a.X, dy = c.Y - a.Y, dz = c.Z - a.Z;
         const md = a.rc + c.rc;
         const d2 = dx * dx + dy * dy + dz * dz;
@@ -783,9 +791,6 @@ const Game = (function () {
         const s = S.slots[e.slot];
         b.openNeck = false; b.pre = Math.min(1.15, b.pre + 0.07);
         b.parts.length = 0;
-        if (s.ball && s.ball !== b) {
-          // 箱にはもう新しいのがある → いま飛んだのにいれかえる
-        }
         s.ball = b; s.drop = 0; s.taken = false;
         placeLying(b, to);
         S.trayDirty = true;
@@ -896,7 +901,7 @@ const Game = (function () {
   }
   function drawBall(ctx, q) {
     const V = View;
-    if (!q.sprite && !q.b.confetti && q.landed && Math.abs(q.ang - q.rest) < 0.06 && Math.abs(q.angV) < 0.3 && q.t > 1 && !q.leaving) makeSprite(q);
+    if (!q.sprite && (!q.b.confetti || q.t - (q.shakeT || 0) > 2.5) && q.landed && Math.abs(q.ang - q.rest) < 0.06 && Math.abs(q.angV) < 0.3 && q.t > 1 && !q.leaving) makeSprite(q);
     const sx = V.px(q.X, q.Z), sy = V.py(q.Y, q.Z);
     // 影
     const fy = V.floorY(q.Z), U = V.U;

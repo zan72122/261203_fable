@@ -49,6 +49,9 @@
     Game.pointerMove(e.pointerId, p[0], p[1]);
   }, { passive: false });
   function up(e) { Game.pointerUp(e.pointerId); }
+  // iOS は指を離したときでないと音が出せないことがある
+  canvas.addEventListener('pointerup', function () { Sound.init(); });
+  document.addEventListener('touchend', function () { Sound.init(); }, { passive: true });
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('lostpointercapture', up);

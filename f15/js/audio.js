@@ -8,7 +8,7 @@ const Sound = (function () {
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
 
   function init() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') { try { ac.resume(); } catch (_) {} } return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -77,7 +77,7 @@ const Sound = (function () {
 
     // ポンプをひと押し: シュッ という空気
     pump(strength, hard) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       const s = clamp(strength, 0.3, 1);
       noise(t, 0.34, 'bandpass', 1500, 520, 0.9, 0.16 * s, 0.05);
@@ -87,19 +87,19 @@ const Sound = (function () {
     },
     // ポンプを戻す: かすかな吸い込み
     pumpUp() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       noise(now(), 0.22, 'bandpass', 800, 1300, 1.2, 0.035, 0.06);
     },
     // ふくらむたびに上がっていく音
     grow(level) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const i = clamp(Math.round(level), 0, SCALE.length - 1);
       const f = 392 * Math.pow(2, SCALE[i] / 12);
       mallet(now() + 0.05, f, 0.07);
     },
     // ゴムがきゅっとこすれる（ごく小さく）
     creak(amount) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       if (t - lastCreak < 0.25) return;
       lastCreak = t;
@@ -118,21 +118,21 @@ const Sound = (function () {
     },
     // ふうせんを選んだ
     pick() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 660, 0.18, 0.06, 'sine', 880);
       noise(t, 0.12, 'highpass', 2500, 3000, 0.7, 0.02, 0.01);
     },
     // ノズルにはまった
     attach() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 300, 0.1, 0.07, 'sine', 210);
       noise(t, 0.08, 'bandpass', 900, 700, 2, 0.03, 0.005);
     },
     // 口をむすぶ: きゅっきゅっ ＋ ちりん
     tie() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 700, 0.07, 0.035, 'triangle', 980);
       tone(t + 0.12, 760, 0.07, 0.035, 'triangle', 1060);
@@ -142,12 +142,12 @@ const Sound = (function () {
     },
     // ふわっと放る
     toss() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       noise(now(), 0.5, 'bandpass', 500, 1200, 0.8, 0.05, 0.12);
     },
     // ゆかで ぼよん
     bounce(v) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       if (t - lastBounce < 0.06) return;
       lastBounce = t;
@@ -158,7 +158,7 @@ const Sound = (function () {
     },
     // ノズルから外れて飛んでいく（ぷしゅ〜〜）
     fly(dur) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
       const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3;
@@ -193,27 +193,27 @@ const Sound = (function () {
     },
     // ノズルからぽんと外れる（割れる音ではない）
     popOff() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 420, 0.14, 0.08, 'sine', 230);
       noise(t, 0.1, 'bandpass', 1200, 600, 1.5, 0.04, 0.005);
     },
     // しぼんだゴムが箱にぽとっ
     plop() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 240, 0.1, 0.05, 'sine', 150);
     },
     // 集まった数がふえたときの小さなお祝い
     cheer(n) {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
       for (let i = 0; i < Math.min(5, 2 + n); i++) mallet(t + i * 0.11, notes[i], 0.045);
     },
     // つついたとき
     poke() {
-      if (!ok) return;
+      if (!ok || ac.state !== 'running') return;
       const t = now();
       tone(t, 260 + Math.random() * 60, 0.16, 0.05, 'sine', 180);
     },
