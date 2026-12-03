@@ -48,6 +48,7 @@
     this.canvas.width = W; this.canvas.height = H;
     this.fg.width = W; this.fg.height = H;
     this.progress = 0; this.ready = false; this.done = false;
+    this.pending = [];
     // プレビュー（1/8）→ 本描画（中央から外へ）
     const pw = Math.max(64, Math.round(W / 8)), ph = Math.max(48, Math.round(H / 8));
     this.jobs = [];
@@ -115,9 +116,13 @@
         this.ctx.imageSmoothingQuality = 'high';
         this.ctx.drawImage(this.prev, 0, 0, this.W, this.H);
         this.ready = true;
+        // プレビューより先に届いていた本描画をここで貼る（プレビューで上書きしないため）
+        const pend = this.pending; this.pending = [];
+        for (const pm of pend) this._apply(pm, 1);
       }
       return;
     }
+    if (!this.ready) { this.pending.push(m); return; }
     this.ctx.putImageData(img, m.x0, 0);
     if (m.fg) this.fctx.putImageData(new ImageData(new Uint8ClampedArray(m.fg), cw, m.H), m.x0, 0);
     this.finished += count;

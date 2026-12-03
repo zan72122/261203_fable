@@ -13,6 +13,8 @@
   const AUTO_OPEN = 38;        // 秒。触らなくてもここで放水開始
   const HINT_AT = 4;           // 秒。ここから「さわってね」の合図
   const OPEN_SEC = 2.8, CLOSE_SEC = 2.4;
+  const HOLD_OPEN = 6.0;       // 開ききってからこの秒数は閉じない（水が谷底に届くのを必ず見られる）
+  const HOLD_CLOSED = 1.2;
 
   const bg = new window.BgManager();
   const water = new window.Water();
@@ -35,6 +37,7 @@
     opened: false,       // 一度でも開いたか
     t0: performance.now(),
     lastAct: performance.now(),
+    lastStop: -1e9,
     wet: 0,
     hint: 0,
     q: 1,                // 描画品質 0.4..1
@@ -61,7 +64,7 @@
     fxC.width = Math.ceil(W * fs); fxC.height = Math.ceil(H * fs);
     miC.width = mkC.width = rbC.width = Math.ceil(W * ms);
     miC.height = mkC.height = rbC.height = Math.ceil(H * ms);
-    rbImg = window.Rainbow.build(cam, ms, 1.25);
+    rbImg = window.Rainbow.build(cam, ms, 1.5);
   }
   bg.onDone = function () {
     window.__bgTime = performance.now() - st.t0;
@@ -91,7 +94,7 @@
           y = cam.py + ty * t;
           r = S.faceR(y < 0 ? 0 : (y > 186 ? 186 : y));
         }
-        if (t <= 0 || y < 0 || y > 110) continue;
+        if (t <= 0 || y < 0 || y > 132) continue;
         const x = cam.px + dx * t, z = cam.pz + dz * t;
         if (y < S.valleyBase(x, z) - 4) continue;
         const u = Math.atan2(x, z) * S.UA, v = y;
@@ -101,7 +104,7 @@
           const sv = U.sstep(13, 4, du) * U.sstep(S.OUT_Y0 - 2, S.OUT_Y0 - 9, v) * (0.55 + 0.45 * U.fbm(u * 0.9, v * 0.04, 3));
           if (sv > wv) wv = sv;
         }
-        const base = U.sstep(84, 4, v) * U.sstep(78, 26, Math.abs(u)) * (0.45 + 0.55 * U.fbm(u / 8 + 3, v / 13, 3));
+        const base = U.sstep(130, 30, v) * U.sstep(95, 30, Math.abs(u + 6)) * (0.45 + 0.55 * U.fbm(u / 8 + 3, v / 13, 3));
         if (base * 0.9 > wv) wv = base * 0.9;
         const k4 = (j * w + i) * 4;
         d[k4] = 22; d[k4 + 1] = 28; d[k4 + 2] = 30; d[k4 + 3] = 255 * 0.46 * wv;
@@ -228,6 +231,42 @@
     }
     void k;
   }
+  /* 湖の遊覧船（放水前の静かな時間にも動きがあるように。湖の広さの手がかりにもなる） */
+  const B0 = [0, 0, 0], B1 = [0, 0, 0];
+  function drawBoat(t) {
+    const ph = t * 0.022 + 0.6;
+    const pos = function (p, o) {
+      const z = 1010 + 250 * Math.cos(p);
+      return S.project(cam, S.axisX(z) + 105 * Math.sin(p), S.LAKE, z, o);
+    };
+    pos(ph, B0); pos(ph + 0.022, B1);                   // 船尾・船首（全長およそ 24m）
+    const m = cam.F / B0[2];
+    let dx = B1[0] - B0[0], dy = B1[1] - B0[1];
+    const len = Math.hypot(dx, dy) || 1;
+    // 真後ろ・真正面から見る時も点にならないよう、最低限の幅を持たせる
+    const L = Math.max(len, 5.5 * m);
+    dx /= len; dy /= len;
+    const sx = B0[0], sy = B0[1], bx = sx + dx * L, by = sy + dy * L;
+    ctx.lineCap = 'round';
+    // 航跡
+    ctx.strokeStyle = 'rgba(232,246,244,0.42)';
+    ctx.lineWidth = Math.max(1, 0.5 * m);
+    for (let k = -1; k <= 1; k += 2) {
+      ctx.beginPath(); ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - dx * 46 * m - dy * k * 5 * m, sy - dy * 46 * m * 0.4 + k * 0.6 * m + 0.4 * m);
+      ctx.stroke();
+    }
+    // 船体・客室・屋根
+    ctx.strokeStyle = '#f4f3ee'; ctx.lineWidth = Math.max(1.5, 2.3 * m);
+    ctx.beginPath(); ctx.moveTo(sx, sy - 0.9 * m); ctx.lineTo(bx, by - 0.9 * m); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#dfe6ea'; ctx.lineWidth = Math.max(1.2, 1.9 * m);
+    ctx.beginPath(); ctx.moveTo(sx + dx * L * 0.18, sy + dy * L * 0.18 - 2.9 * m); ctx.lineTo(sx + dx * L * 0.74, sy + dy * L * 0.74 - 2.9 * m); ctx.stroke();
+    ctx.strokeStyle = '#3d5f7a'; ctx.lineWidth = Math.max(1, 0.7 * m);
+    ctx.beginPath(); ctx.moveTo(sx + dx * L * 0.2, sy + dy * L * 0.2 - 2.9 * m); ctx.lineTo(sx + dx * L * 0.72, sy + dy * L * 0.72 - 2.9 * m); ctx.stroke();
+    ctx.strokeStyle = '#e8743b'; ctx.lineWidth = Math.max(1, 0.55 * m);
+    ctx.beginPath(); ctx.moveTo(sx + dx * L * 0.15, sy + dy * L * 0.15 - 4.0 * m); ctx.lineTo(sx + dx * L * 0.77, sy + dy * L * 0.77 - 4.0 * m); ctx.stroke();
+  }
   const birds = [
     { cx: -40, cy: 150, cz: 120, rx: 95, rz: 60, ry: 22, sp: 0.115, ph: 0.0 },
     { cx: 30, cy: 128, cz: 100, rx: 70, rz: 75, ry: 16, sp: -0.14, ph: 2.1 },
@@ -316,6 +355,7 @@
   /* ---------------- 進行 ---------------- */
   function toggle(auto) {
     if (st.moving) return false;
+    if (!auto && st.opened && (performance.now() - st.lastStop) / 1000 < (st.target > 0.5 ? HOLD_OPEN : HOLD_CLOSED)) return false;
     st.target = st.target > 0.5 ? 0 : 1;
     st.moving = true;
     st.opened = true;
@@ -353,7 +393,7 @@
     if (st.moving) {
       const d = st.target > 0.5 ? dt / OPEN_SEC : -dt / CLOSE_SEC;
       st.pos = U.clamp(st.pos + d, 0, 1);
-      if (st.pos === st.target) { st.moving = false; st.lastAct = now; if (Snd) Snd.gateStop(st.target > 0.5); }
+      if (st.pos === st.target) { st.moving = false; st.lastAct = now; st.lastStop = now; if (Snd) Snd.gateStop(st.target > 0.5); }
     }
     const p = st.pos;
     st.gate = p * p * (3 - 2 * p);
@@ -408,6 +448,7 @@
       ctx.globalAlpha = 1;
     }
     tm(1);
+    drawBoat(t);
     drawPeople(t);
     if (water.jet.n > 0 && NO.indexOf('s') < 0) water.drawShadows(ctx, cam, SPR);
     drawGates(t);
@@ -432,7 +473,7 @@
           const x = miBox[0], y = miBox[1], w = miBox[2], h = miBox[3];
           if (NO.indexOf('r') < 0) {
           mkX.clearRect(x, y, w, h);
-          mkX.drawImage(miC, x, y, w, h, x, y, w, h); mkX.drawImage(miC, x, y, w, h, x, y, w, h); mkX.drawImage(miC, x, y, w, h, x, y, w, h);
+          for (let k = 0; k < 4; k++) mkX.drawImage(miC, x, y, w, h, x, y, w, h);
           rbX.globalCompositeOperation = 'copy';
           rbX.drawImage(rbImg, x, y, w, h, x, y, w, h);
           rbX.globalCompositeOperation = 'destination-in';
