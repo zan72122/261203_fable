@@ -276,7 +276,8 @@
     var tone = U.tone, LK = U.LUTK, LN = U.LUTN;
     var w0 = env.w[0], w1 = env.w[1], w2 = env.w[2], w3 = env.w[3];
     reflK = 0.12 + 0.38 * (1 - env.dayLight);
-    var emK = env.emit, fogK = env.fogK, hz = env.haze, lavaAlb = 0.032;
+    var dayHide = env.dayLight * 0.08;
+    var emK = env.emit, fogK = env.fogK, hz = env.haze, lavaAlb = 0.0145;
     var scroll = Math.floor(time * 9) ;
     var ex = env.exp;
     for (var y = box.y0; y <= box.y1; y++) {
@@ -308,8 +309,8 @@
         /* 岩・冷えた表面の色（光を受ける） */
         var li = lum[0][o] * w0 + lum[1][o] * w1 + lum[2][o] * w2 + lum[3][o] * w3;
         var ag = Math.min(1, AGE[k] / 200);
-        var alb = lavaAlb * (0.85 + 0.35 * (crack2[o] / 255)) * (1 + ag * 0.4);
-        var cr = alb * li * env.tint[0], cg = alb * li * env.tint[1], cb = alb * li * env.tint[2];
+        var alb = lavaAlb * (0.75 + 0.5 * (crack2[o] / 255)) * (1 + ag * 0.5);
+        var cr = alb * li * env.tint[0], cg = alb * li * env.tint[1] * 1.0, cb = alb * li * env.tint[2] * 1.08;
         /* 光る部分 */
         var hotFrac = hL / (tot + 0.01);
         var gr = 0, gg = 0, gb = 0;
@@ -318,7 +319,7 @@
           var flow = U.sat(Math.log(fl + 1) * 0.2 - 0.38);
           var ck = crack[o] / 255;
           var crust = U.sat(1.02 - flow * 1.15) * (0.75 + 0.25 * sstep(0.95, 0.6, t));
-          var th = crust * 0.92;
+          var th = crust * 0.92 + dayHide;
           var open = sstep(th - 0.04, th + 0.08, ck * 0.88 + 0.12 * (crack2[o] / 255));
           /* 流れている所は模様が下へ動く */
           if (flow > 0.2) open = Math.max(open, (flow - 0.2) * 1.25 * (0.35 + 0.65 * (FT[(((y - scroll) & 63) << 6) + (x & 63)] / 255)));
@@ -328,7 +329,7 @@
           var ek = open * emK * (0.55 + 0.45 * flow);
           gr = e[0] * ek; gg = e[1] * ek; gb = e[2] * ek;
           /* うっすら赤い照り（殻の下の熱） */
-          var under = sstep(0.55, 0.95, t) * 0.05 * emK * hotFrac;
+          var under = sstep(0.55, 0.95, t) * 0.05 * emK * hotFrac * (1 - env.dayLight * 0.7);
           gr += under; gg += under * 0.12;
         } else if (rt > 0.02) {
           /* まだ温かい岩：夜だけ、ひびが暗い赤に */

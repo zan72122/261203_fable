@@ -11,8 +11,8 @@
     x: 700, z: -6650, h: 270, f: 1000, hY: 600, W: 1366, H: 1024, cx: 683,
     setup: function (W, H) {
       this.W = W; this.H = H;
-      this.f = Math.min(H * 1.9, W * 1.62);
-      this.hY = H * (W >= H ? 0.585 : 0.6);
+      this.f = Math.min(H * 1.76, W * 1.55);
+      this.hY = H * (W >= H ? 0.6 : 0.62);
       this.cx = W * 0.5;
     },
     /* 世界 → 画面（CSS px）。out.s は 1m あたりの px */

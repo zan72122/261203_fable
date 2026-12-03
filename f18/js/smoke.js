@@ -62,31 +62,25 @@
     });
   }
 
-  /* やわらかい湯気の絵（ふちが薄く、すけている） */
+  /* やわらかい湯気の絵（ふちが薄く、すけていて、すじのある形） */
   function makeSoft(size, seed) {
     var c = U.makeCanvas(size, size), x = c.getContext('2d');
     var rnd = U.rng(seed), R = size / 2;
     var id = x.createImageData(size, size), d = id.data;
     var bl = [];
-    for (var i = 0; i < 6; i++) { var a = rnd() * U.TAU, rr = rnd() * 0.32; bl.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.85, 0.22 + rnd() * 0.16]); }
-    var den = new Float32Array(size * size);
+    for (var i = 0; i < 7; i++) { var a = rnd() * U.TAU, rr = rnd() * 0.36; bl.push([Math.cos(a) * rr * 0.8, Math.sin(a) * rr, 0.2 + rnd() * 0.18]); }
     for (var py = 0; py < size; py++) for (var px = 0; px < size; px++) {
       var u = (px + 0.5) / R - 1, v = (py + 0.5) / R - 1, s0 = 0;
       for (var k = 0; k < bl.length; k++) { var b = bl[k], dx = u - b[0], dy = v - b[1]; s0 += Math.exp(-(dx * dx + dy * dy) / (b[2] * b[2])); }
-      var n = U.fbm(px * 0.07 + seed * 3, py * 0.07, 4);
-      s0 *= 0.55 + 0.9 * n;
-      var rr2 = u * u + v * v; s0 *= 1 - U.sstep(0.6, 1.0, rr2);
-      den[py * size + px] = s0;
-    }
-    for (var y = 0; y < size; y++) for (var x2 = 0; x2 < size; x2++) {
-      var i0 = y * size + x2, dd = den[i0];
-      var gx = (den[Math.min(size * size - 1, i0 + 1)] - den[Math.max(0, i0 - 1)]);
-      var gy = (den[Math.min(size * size - 1, i0 + size)] - den[Math.max(0, i0 - size)]);
-      /* 左上が明るい */
-      var lit = U.clamp(0.72 + (gx * 0.6 + gy * 0.8) * 2.2 + dd * 0.08, 0.35, 1.05);
-      var o = i0 * 4;
-      d[o] = 255 * lit; d[o + 1] = 255 * lit; d[o + 2] = 255 * Math.min(1.05, lit * 1.03);
-      d[o + 3] = 255 * U.clamp(1 - Math.exp(-dd * 1.6), 0, 1);
+      /* 上下にのびるすじ（ゆらぐ湯気） */
+      var n = U.fbm(px * 0.055 + seed * 3, py * 0.022 + seed, 4), n2 = U.fbm(px * 0.11 + 40, py * 0.11 + seed * 2, 3);
+      s0 *= U.sstep(0.28, 0.78, n * 0.75 + n2 * 0.4);
+      var rr2 = u * u + v * v; s0 *= 1 - U.sstep(0.45, 1.0, rr2);
+      var o = (py * size + px) * 4;
+      /* 光の向きの陰はほとんどつけない（湯気はすけて明るい） */
+      var lit = 0.92 + 0.1 * (1 - v) * 0.5;
+      d[o] = 255 * lit; d[o + 1] = 255 * lit; d[o + 2] = 255 * Math.min(1, lit * 1.03);
+      d[o + 3] = 255 * U.clamp(1 - Math.exp(-s0 * 1.2), 0, 1);
     }
     x.putImageData(id, 0, 0);
     return c;
@@ -195,7 +189,11 @@
       var spr = (p.kind === 1 ? tinted.ash : tinted.steam)[p.spr];
       cx.globalAlpha = al;
       var d = rad * 2.2;
-      if (p.rot) {
+      if (p.kind === 0) {
+        /* 湯気は、はじめ縦長にのぼり、だんだん横にひろがる */
+        var dw = d * (0.75 + 0.55 * f), dh = d * (1.35 - 0.25 * f);
+        cx.drawImage(spr, x - dw / 2, y - dh * 0.6, dw, dh);
+      } else if (p.rot) {
         cx.setTransform(Math.cos(p.rot), Math.sin(p.rot), -Math.sin(p.rot), Math.cos(p.rot), x, y);
         cx.drawImage(spr, -d / 2, -d / 2, d, d);
       } else cx.drawImage(spr, x - d / 2, y - d / 2, d, d);

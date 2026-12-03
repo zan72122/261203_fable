@@ -230,7 +230,7 @@
     env.lights = buildLights(env);
     paintT -= dt;
     var active = !!LV.bbox();
-    if (paintT <= 0) { LV.paint(env, G.time); paintT = active ? 0.033 : 0.25; }
+    if (paintT <= 0) { LV.paint(env, G.time); paintT = active ? (quality < 0.9 ? 0.05 : 0.033) : 0.25; }
     render(env);
     if (fade > 0) {
       fade = Math.max(0, 1 - (t - startT) / 1.6);

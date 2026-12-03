@@ -25,39 +25,58 @@
     G.quakeT = 5;
   };
 
-  /* ---------- 亀裂 ---------- */
-  function addCrack(px, py, strength) {
+  /* ---------- 亀裂（なぞった線にそって割れ目がのびる） ---------- */
+  function onMountain(px, py) {
     var p = VO.pick.at(px, py);
-    if (!p || p.type !== 1) return false;
+    if (!p || p.type !== 1) return null;
     var r = Math.sqrt(p.x * p.x + p.z * p.z);
-    if (r > 4600 || p.y < 25) return false;
-    var cam = VO.cam;
-    var sPx = cam.f / p.Z;                       /* 1m が何 px か */
-    var Lm = U.rand(18, 34) / sPx * (0.8 + 0.4 * strength);
-    /* 山頂へ向かう向き（放射状の割れ目）を少しずらす */
-    var ang = Math.atan2(-p.x, -p.z) + U.rand(-0.5, 0.5);
-    var ux = Math.sin(ang), uz = Math.cos(ang), nx = uz, nz = -ux;
-    var n = 7, pts = [], jit = Lm * 0.09;
-    for (var i = 0; i < n; i++) {
-      var t = i / (n - 1) - 0.5, j = (i === 0 || i === n - 1) ? 0 : U.rand(-1, 1) * jit;
-      var x = p.x + ux * t * Lm + nx * j, z = p.z + uz * t * Lm + nz * j;
-      pts.push([x, T.h(x, z) + 0.5, z]);
-    }
-    var br = [];
-    if (Math.random() < 0.7) {
-      var k = 2 + ((Math.random() * 3) | 0), b0 = pts[k], ba = ang + (Math.random() < 0.5 ? 1 : -1) * U.rand(0.5, 1.0), bl = Lm * U.rand(0.25, 0.45);
-      var bx = b0[0] + Math.sin(ba) * bl, bz = b0[2] + Math.cos(ba) * bl;
-      var mx = (b0[0] + bx) / 2 + U.rand(-1, 1) * jit, mz = (b0[2] + bz) / 2 + U.rand(-1, 1) * jit;
-      br = [b0, [mx, T.h(mx, mz) + 0.5, mz], [bx, T.h(bx, bz) + 0.5, bz]];
-    }
-    G.cracks.push({ pts: pts, br: br, age: 0, open: 0, w: (0.9 + strength * 0.5), x: p.x, y: p.y, z: p.z, Z: p.Z, steam: 1, heat: 0 });
-    if (G.cracks.length > 46) G.cracks.shift();
-    /* 湯気 */
-    for (var s = 0; s < 3; s++) {
-      SM.add(0, p.x + U.rand(-0.3, 0.3) * Lm, p.y + 2, p.z + U.rand(-0.3, 0.3) * Lm, 0, U.rand(10, 18), 0, U.rand(9, 16) / sPx * 0.35 + 6, U.rand(3.5, 5.5), 0.75, 0.8);
-    }
-    return true;
+    if (r > 4700 || p.y < 20) return null;
+    return p;
   }
+  function worldPt(x, z) { return [x, T.h(x, z) + 0.6, z, Math.random() < 0.3 ? 1 : 0]; }
+  function steamAt(x, y, z, Z, k) {
+    var sPx = VO.cam.f / Z;
+    SM.add(0, x, y + 2, z, U.rand(-2, 2), U.rand(9, 15), U.rand(-2, 2), U.rand(14, 20) / sPx * 0.5 + 8, U.rand(4, 6), 0.34 + 0.08 * k, 1.8);
+  }
+  /* 新しい割れ目を始める */
+  function startCrack(p) {
+    var c = { pts: [worldPt(p.x, p.z)], br: [], age: 0, heat: 0, Z: p.Z, x: p.x, y: p.y, z: p.z, fade: 0, len: 0 };
+    G.cracks.push(c);
+    var tot = 0;
+    for (var i = 0; i < G.cracks.length; i++) tot += G.cracks[i].pts.length;
+    while (tot > 700 && G.cracks.length > 1) { tot -= G.cracks[0].pts.length; G.cracks.shift(); }
+    return c;
+  }
+  /* 割れ目を p までのばす（ぎざぎざに） */
+  function extendCrack(c, p, strength) {
+    var last = c.pts[c.pts.length - 1];
+    var dx = p.x - last[0], dz = p.z - last[2], L = Math.sqrt(dx * dx + dz * dz);
+    if (L < 1) return;
+    var nx = -dz / L, nz = dx / L, j = L * U.rand(0.1, 0.22) * (Math.random() < 0.5 ? -1 : 1);
+    /* 細かくぎざぎざに折れる */
+    var tm = U.rand(0.4, 0.6), mx = last[0] + dx * tm + nx * j, mz = last[2] + dz * tm + nz * j;
+    var j1 = L * U.rand(-0.12, 0.12), j2 = L * U.rand(-0.12, 0.12);
+    c.pts.push(worldPt(last[0] + dx * tm * 0.5 + nx * (j * 0.5 + j1), last[2] + dz * tm * 0.5 + nz * (j * 0.5 + j1)));
+    c.pts.push(worldPt(mx, mz));
+    c.pts.push(worldPt(mx + (p.x - mx) * 0.5 + nx * (j * 0.5 + j2), mz + (p.z - mz) * 0.5 + nz * (j * 0.5 + j2)));
+    c.pts.push(worldPt(p.x, p.z));
+    c.len += L; c.Z = p.Z; c.x = p.x; c.y = p.y; c.z = p.z;
+    /* ときどき小さな枝分かれ */
+    if (Math.random() < 0.35) {
+      var ba = Math.atan2(dx, dz) + (Math.random() < 0.5 ? 1 : -1) * U.rand(0.6, 1.3), bl = L * U.rand(0.35, 0.7);
+      var bx = mx + Math.sin(ba) * bl, bz = mz + Math.cos(ba) * bl;
+      var cx2 = (mx + bx) / 2 + U.rand(-0.15, 0.15) * bl, cz2 = (mz + bz) / 2 + U.rand(-0.15, 0.15) * bl;
+      c.br.push([worldPt(mx, mz), worldPt(cx2, cz2), worldPt(bx, bz)]);
+    }
+    if (Math.random() < 0.6) steamAt(mx, T.h(mx, mz), mz, p.Z, strength);
+  }
+  G.crackAt = function (px, py) {
+    var p = onMountain(px, py); if (!p) return false;
+    var c = startCrack(p);
+    var ang = Math.atan2(-p.x, -p.z) + U.rand(-0.4, 0.4), Lm = 26 / (VO.cam.f / p.Z);
+    extendCrack(c, { x: p.x + Math.sin(ang) * Lm, z: p.z + Math.cos(ang) * Lm, Z: p.Z }, G.energy);
+    return c;
+  };
 
   /* なぞる・さわる */
   var lastP = {};
@@ -65,23 +84,28 @@
     G.idle = 0;
     if (G.state === 'load') return;
     var lp = lastP[id];
-    if (kind === 'down') { lastP[id] = { x: x, y: y, acc: 0 }; lp = lastP[id]; }
+    if (kind === 'down') { lastP[id] = { x: x, y: y, crack: null }; lp = lastP[id]; }
     if (!lp) return;
     if (kind === 'up') { delete lastP[id]; return; }
-    var dist = kind === 'down' ? 30 : U.dist(x, y, lp.x, lp.y);
-    lp.acc += dist; lp.x = x; lp.y = y;
     var p = VO.pick.at(x, y);
-    var onMt = p && p.type === 1 && Math.sqrt(p.x * p.x + p.z * p.z) < 4600;
-    if (G.state === 'quiet' || G.state === 'unrest' || G.state === 'after') {
-      if (lp.acc >= 22 || kind === 'down') {
-        var made = addCrack(x, y, Math.min(1, G.energy));
-        lp.acc = 0;
-        if (made) {
-          G.play += 0.032;
-          if (G.state === 'after') { G.play += 0.02; if (G.t > 6) { G.state = 'quiet'; G.newCycle(); } }
-          VO.audio.play('crack', G.energy);
-          if (Math.random() < 0.5) VO.audio.play('hiss');
-          G.shake(0.6 + G.energy * 1.2, 0.35);
+    var canCrack = G.state === 'quiet' || G.state === 'unrest' || G.state === 'after';
+    if (canCrack) {
+      var mp = onMountain(x, y);
+      if (!mp) { lp.crack = null; lp.x = x; lp.y = y; }
+      else if (!lp.crack) {
+        lp.crack = kind === 'down' ? G.crackAt(x, y) : startCrack(mp); lp.x = x; lp.y = y;
+        if (kind === 'down') addPlay();
+      } else {
+        var dist = U.dist(x, y, lp.x, lp.y);
+        if (dist >= 13) {
+          /* 速くなぞっても、間をうめる */
+          var n = Math.min(6, Math.ceil(dist / 40));
+          for (var i = 1; i <= n; i++) {
+            var q = onMountain(lp.x + (x - lp.x) * i / n, lp.y + (y - lp.y) * i / n);
+            if (q) extendCrack(lp.crack, q, Math.min(1, G.energy));
+          }
+          lp.x = x; lp.y = y;
+          addPlay();
         }
       }
     } else if (G.state === 'erupt') {
@@ -91,8 +115,15 @@
         VO.audio.play('whoosh');
       }
     }
-    if (kind === 'down' && !onMt && p && p.type === 2) VO.audio.play('wave');
+    if (kind === 'down' && p && p.type === 2) VO.audio.play('wave');
   };
+  function addPlay() {
+    G.play += 0.018;
+    if (G.state === 'after' && G.t > 6) { G.state = 'quiet'; G.newCycle(); }
+    VO.audio.play('crack', G.energy);
+    if (Math.random() < 0.35) VO.audio.play('hiss');
+    G.shake(0.5 + G.energy * 1.0, 0.3);
+  }
 
   G.burst = function (k) {
     G.plumeBoost = Math.min(1.5, G.plumeBoost + k);
@@ -145,12 +176,16 @@
       ventAcc += dt * (0.6 + G.energy * 5);
       while (ventAcc > 1) { ventAcc -= 1; puffCrater(0, 0.3 + G.energy); }
       /* 亀裂の湯気 */
-      crackSteamAcc += dt * G.cracks.length * (0.08 + G.energy * 0.25);
+      var cpts = 0;
+      for (var ci = 0; ci < G.cracks.length; ci++) cpts += G.cracks[ci].pts.length;
+      crackSteamAcc += dt * Math.min(14, cpts * (0.012 + G.energy * 0.03));
       while (crackSteamAcc > 1 && G.cracks.length) {
         crackSteamAcc -= 1;
         var ck = G.cracks[(Math.random() * G.cracks.length) | 0];
+        if (ck.fade > 0.5) continue;
+        var cp = ck.pts[(Math.random() * ck.pts.length) | 0];
         var s = VO.cam.f / ck.Z;
-        SM.add(0, ck.x + U.rand(-15, 15), ck.y + 2, ck.z + U.rand(-15, 15), 0, U.rand(8, 14), 0, 7 / s * 0.35 + 5, U.rand(3, 4.5), 0.45, 0.7);
+        SM.add(0, cp[0], cp[1] + 2, cp[2], U.rand(-2, 2), U.rand(8, 14), U.rand(-2, 2), 12 / s * 0.5 + 7, U.rand(4, 6), 0.3, 1.8);
       }
     } else if (st === 'erupt') {
       var te = t;
@@ -185,16 +220,17 @@
       /* 長く何もしなければ、ふたたび静かな火山から */
       if (t > 40 && G.idle > 25) { G.state = 'quiet'; G.newCycle(); }
     }
-    /* 海に入った溶岩の湯気・溶岩の上のゆらぎ */
+    /* 海に入った溶岩の湯気・冷えていく岩からの湯気 */
     seaSteam(dt);
+    rockSteam(dt);
     /* 亀裂 */
     for (var i = 0; i < G.cracks.length; i++) {
-      var cr = G.cracks[i]; cr.age += dt; cr.open = Math.min(1, cr.open + dt * 3);
+      var cr = G.cracks[i]; cr.age += dt;
       cr.heat = U.approach(cr.heat, st === 'unrest' ? G.energy * 0.5 : st === 'erupt' ? 0.7 : 0, 0.5, dt);
     }
     if (st === 'after' && G.t > 4) {
       /* 新しい周回まで亀裂はゆっくり消える */
-      for (var k = G.cracks.length - 1; k >= 0; k--) { G.cracks[k].fade = (G.cracks[k].fade || 0) + dt * 0.05; if (G.cracks[k].fade >= 1) G.cracks.splice(k, 1); }
+      for (var k = G.cracks.length - 1; k >= 0; k--) { G.cracks[k].fade += dt * 0.05; if (G.cracks[k].fade >= 1) G.cracks.splice(k, 1); }
     }
     /* 溶岩の計算（時間を分けて） */
     if (LV.bbox()) LV.advance(dt);
@@ -249,6 +285,26 @@
     }
   }
 
+  var rockAcc = 0;
+  function rockSteam(dt) {
+    var bb = LV.rockBox; if (!bb) return;
+    var warm = G.state === 'after' ? 2.2 : (G.state === 'erupt' && G.t > G.TL.effEnd ? 3 : 0.6);
+    rockAcc += dt * warm;
+    var tries = 0;
+    while (rockAcc > 1 && tries < 30) {
+      tries++;
+      var i = bb.i0 + ((Math.random() * (bb.i1 - bb.i0 + 1)) | 0), j = bb.j0 + ((Math.random() * (bb.j1 - bb.j0 + 1)) | 0);
+      var k = j * LV.NX + i;
+      if (LV.ROCKT[k] < 0.04 && LV.H[k] < 0.5) continue;
+      if (LV.R[k] + LV.H[k] < 1) continue;
+      rockAcc -= 1;
+      var x = LV.X0 + i * LV.D, z = LV.Z0 + j * LV.D, y = LV.B[k] + LV.R[k] + LV.H[k];
+      var sea = LV.B[k] < 0;
+      SM.add(0, x, y + 3, z, U.rand(-2, 2), U.rand(10, 18), 0, U.rand(26, 44) * (sea ? 1.3 : 1), U.rand(6, 9), sea ? 0.6 : 0.42, 1.5);
+    }
+    if (tries >= 30) rockAcc = 0;
+  }
+
   /* ---------- 鳥（ゆれると林から飛び立ち、朝にもどる） ---------- */
   function flyBirds() {
     var W = VO.cam.W, H = VO.cam.H;
@@ -292,36 +348,53 @@
     var C = G.cracks; if (!C.length) return;
     var cam = VO.cam, i, j, c, p;
     var lit = env.dayLight;
-    for (i = 0; i < C.length; i++) {
-      c = C[i];
-      var a = (1 - (c.fade || 0));
-      if (a <= 0) continue;
-      var n = c.pts.length, mid = (n - 1) / 2, half = mid * c.open;
-      var sc = cam.f / c.Z;
-      var lw = Math.max(1.2, Math.min(3.2, sc * 3.5)) * c.w;
-      /* 光の縁（下側を少し明るく）→ 暗い割れ目 → 熱で赤く */
-      for (var pass = 0; pass < 3; pass++) {
-        if (pass === 0 && lit < 0.2) continue;
-        if (pass === 2 && c.heat * env.glowK < 0.03) continue;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (var pass = 0; pass < 5; pass++) {
+      if (pass <= 1 && lit < 0.2) continue;
+      if (pass === 3) { drawWide(ctx, C, cam); continue; }
+      for (i = 0; i < C.length; i++) {
+        c = C[i];
+        var a = 1 - c.fade;
+        if (a <= 0 || c.pts.length < 2) continue;
+        if (pass === 4 && c.heat * env.glowK < 0.03) continue;
+        var lw = Math.max(1.3, Math.min(3.4, cam.f / c.Z * 3.6));
         ctx.beginPath();
-        for (j = 0; j < n; j++) {
-          if (Math.abs(j - mid) > half + 0.001) continue;
+        for (j = 0; j < c.pts.length; j++) {
           p = c.pts[j]; cam.P(p[0], p[1], p[2], PP);
-          if (pass === 0) PP.y += lw * 0.6;
-          if (j === 0 || Math.abs(j - 1 - mid) > half + 0.001) ctx.moveTo(PP.x, PP.y); else ctx.lineTo(PP.x, PP.y);
+          if (pass === 1) PP.y += lw * 0.6;
+          if (j === 0) ctx.moveTo(PP.x, PP.y); else ctx.lineTo(PP.x, PP.y);
         }
-        if (c.br.length && c.open > 0.6) {
-          for (j = 0; j < c.br.length; j++) { p = c.br[j]; cam.P(p[0], p[1], p[2], PP); if (pass === 0) PP.y += lw * 0.6; if (j === 0) ctx.moveTo(PP.x, PP.y); else ctx.lineTo(PP.x, PP.y); }
+        for (var bI = 0; bI < c.br.length; bI++) {
+          var br = c.br[bI];
+          for (j = 0; j < br.length; j++) { p = br[j]; cam.P(p[0], p[1], p[2], PP); if (pass === 1) PP.y += lw * 0.5; if (j === 0) ctx.moveTo(PP.x, PP.y); else ctx.lineTo(PP.x, PP.y); }
         }
-        if (pass === 0) { ctx.strokeStyle = 'rgba(205,190,170,' + (0.35 * a * lit).toFixed(3) + ')'; ctx.lineWidth = lw * 0.8; }
-        else if (pass === 1) { ctx.strokeStyle = 'rgba(28,20,16,' + (0.88 * a).toFixed(3) + ')'; ctx.lineWidth = lw; }
-        else { ctx.strokeStyle = 'rgba(255,' + (90 + 60 * c.heat) + ',30,' + (c.heat * env.glowK * a).toFixed(3) + ')'; ctx.lineWidth = lw * 0.55; ctx.globalCompositeOperation = 'lighter'; }
-        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        if (pass === 0) { ctx.strokeStyle = 'rgba(225,215,170,' + (0.2 * a * lit * Math.min(1, c.age * 0.4)).toFixed(3) + ')'; ctx.lineWidth = lw * 4.5; }
+        else if (pass === 1) { ctx.strokeStyle = 'rgba(205,190,170,' + (0.4 * a * lit).toFixed(3) + ')'; ctx.lineWidth = lw * 0.9; }
+        else if (pass === 2) { ctx.strokeStyle = 'rgba(30,22,18,' + (0.9 * a).toFixed(3) + ')'; ctx.lineWidth = lw * 0.75; }
+        else { ctx.strokeStyle = 'rgba(255,' + ((90 + 60 * c.heat) | 0) + ',30,' + (c.heat * env.glowK * a).toFixed(3) + ')'; ctx.lineWidth = lw * 0.55; ctx.globalCompositeOperation = 'lighter'; }
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
       }
     }
   };
+
+  /* ところどころ、割れ目が広く口をあけている */
+  function drawWide(ctx, C, cam) {
+    for (var i = 0; i < C.length; i++) {
+      var c = C[i], a = 1 - c.fade;
+      if (a <= 0 || c.pts.length < 2) continue;
+      var lw = Math.max(1.3, Math.min(3.4, cam.f / c.Z * 3.6));
+      ctx.beginPath();
+      var px = 0, py = 0;
+      for (var j = 0; j < c.pts.length; j++) {
+        var p = c.pts[j]; cam.P(p[0], p[1], p[2], PP);
+        if (j > 0 && p[3]) { ctx.moveTo(px, py); ctx.lineTo(PP.x, PP.y); }
+        px = PP.x; py = PP.y;
+      }
+      ctx.strokeStyle = 'rgba(24,17,14,' + (0.85 * a).toFixed(3) + ')'; ctx.lineWidth = lw * 1.7;
+      ctx.stroke();
+    }
+  }
 
   /* なぞる合図：山はだの上を光の輪がすべる */
   G.drawHint = function (ctx) {
