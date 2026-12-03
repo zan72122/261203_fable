@@ -51,7 +51,7 @@
     var sa = p.sunAz * U.D2R, se = Math.max(p.sunE, -6) * U.D2R;
     var sx = Math.cos(se) * Math.sin(sa), sy = Math.sin(se), sz = Math.cos(se) * Math.cos(sa);
     var d = x * sx + y * sy + z * sz;
-    var gl = p.glowI * (0.9 * Math.pow(Math.max(0, d), 6) * Math.exp(-e / 14) + 0.25 * Math.exp(-e / 6) * Math.max(0, d));
+    var gl = p.glowI * (0.9 * Math.pow(Math.max(0, d), 4) * Math.exp(-e / 16) + 0.4 * Math.exp(-e / 9) * Math.max(0, d));
     out[0] += p.glow[0] * gl; out[1] += p.glow[1] * gl; out[2] += p.glow[2] * gl;
     /* 反対側の「ビーナスの帯」（もも色） */
     if (p.belt > 0) {
@@ -161,22 +161,26 @@
 
   function makeMilkyWay() {
     var W = V.W, H = V.H, M = mwLine();
-    var n = U.makeNoise(17), w = 320, h = Math.round(320 * H / W);
+    var n = U.makeNoise(17), w = 360, h = Math.round(360 * H / W);
     mwCv = U.canvas(w, h);
     var x = mwCv.getContext('2d'), id = x.createImageData(w, h), d = id.data;
+    var sc = 360 / W;
     for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
       var px = (i + 0.5) / w * W, py = (j + 0.5) / h * H;
       var q = mwDist(px, py, M), s = q.s / M.w;
-      var band = Math.exp(-s * s * 1.2) * (0.55 + 0.45 * U.sat(q.t * 1.3));
+      /* 帯のはば：場所によって太さがかわる */
+      var wv = 1 + 0.35 * n(q.t * 3, 7);
+      var band = Math.exp(-s * s * 1.3 / (wv * wv)) * (0.45 + 0.55 * U.sat(q.t * 1.4));
       if (band < 0.01) continue;
-      var u = q.t * 9, v = s * 2.2;
-      var cl = 0.55 + 0.75 * n.fbm(u, v, 5);
-      /* 暗い筋（ちりの帯） */
-      var lane = U.sstep(0.05, 0.4, Math.abs(s + 0.25 * n.fbm(u * 0.7 + 3, 1.3, 3) - 0.1));
-      var b = band * U.clamp(cl, 0, 1.4) * (0.35 + 0.65 * lane);
+      /* むら：雲のようなかたまり（向きをもたない） */
+      var cl = 0.5 + 0.5 * n.fbm(px * sc / 18, py * sc / 18, 5) + 0.35 * n.fbm(px * sc / 6, py * sc / 6, 3);
+      /* 暗い筋（ちりの帯）：中心のすこし片側にそって、ところどころ切れる */
+      var lanePos = s - 0.12 - 0.3 * n(q.t * 4, 3);
+      var lane = 1 - 0.75 * Math.exp(-lanePos * lanePos / 0.03) * U.sat(0.4 + n.fbm(px * sc / 10, py * sc / 10, 3) * 1.6);
+      var b = band * U.clamp(cl, 0, 1.6) * lane;
       var o = (j * w + i) * 4;
-      d[o] = 235; d[o + 1] = 228 + 12 * s; d[o + 2] = 215 + 30 * Math.abs(s);
-      d[o + 3] = Math.round(U.clamp(b, 0, 1) * 255);
+      d[o] = 232; d[o + 1] = 226 + 10 * s; d[o + 2] = 214 + 30 * Math.abs(s);
+      d[o + 3] = Math.round(U.clamp(b * 0.85, 0, 1) * 255);
     }
     x.putImageData(id, 0, 0);
   }
@@ -327,7 +331,7 @@
   };
 
   SKY.drawMilkyWay = function (ctx, p) {
-    var a = U.sstep(0.6, 1, p.S) * 0.3;
+    var a = U.sstep(0.6, 1, p.S) * 0.24;
     if (a < 0.01) return;
     cam.layer(ctx, 0);
     ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter';

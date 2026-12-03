@@ -9,7 +9,7 @@
   var AL = -6 * U.D2R, CA = Math.cos(AL), SA = Math.sin(AL);   /* 下から見上げる */
   var VX = 0, VY = -SA, VZ = CA;                                /* 見る向き（奥へ） */
   var DOOR = -24 * U.D2R, DOORW = 0.178, WIN = 38 * U.D2R, WINW = 0.085;
-  D.SLIT_H = 0.25;                       /* スリットの半分の幅 */
+  D.SLIT_H = 0.3;                       /* スリットの半分の幅 */
   D.SLIT_END = 112 * U.D2R;              /* スリットは天頂を少しこえる */
 
   /* ---------- 投影 ---------- */
@@ -22,7 +22,7 @@
   /* ---------- 焼きこみ（形と材質） ---------- */
   var BX0 = -1.1, BX1 = 1.1, BY0 = -1.08, BY1 = 1.03;
   var bw = 0, bh = 0, sb = 0, gid, gN, gA, gF, gO, gC;
-  var keys = [{ S: 0, exp: 1.0 }, { S: 0.22, exp: 1.05 }, { S: 0.5, exp: 1.25 }, { S: 1, exp: 1.75 }];
+  var keys = [{ S: 0, exp: 1.0 }, { S: 0.22, exp: 1.0 }, { S: 0.5, exp: 1.05 }, { S: 1, exp: 1.3 }];
   var drumN = U.makeNoise(77);
 
   function cylHit(sx, sy, R, y0, y1) {
@@ -415,32 +415,32 @@
     var e1 = ax, e2 = w;
     var back = add(C, d, -0.48), front = add(C, d, 0.72);
     parts.push({ z: pr(C)[2], f: function () {
-      cylinder(ctx, back, front, 0.18, e1, e2, white, 1.0);
-      cylinder(ctx, add(C, d, -0.48), add(C, d, -0.38), 0.172, e1, e2, dark, 1.2);      /* 主鏡のうしろ */
-      cylinder(ctx, add(C, d, -0.08), add(C, d, 0.08), 0.192, e1, e2, U.mul3(dark, 1.3), 1.2); /* 架台にとめる帯 */
-      cylinder(ctx, add(C, d, 0.6), front, 0.187, e1, e2, dark, 1.3);                     /* 先の黒い輪 */
+      cylinder(ctx, back, front, 0.2, e1, e2, white, 1.0);
+      cylinder(ctx, add(C, d, -0.48), add(C, d, -0.38), 0.19, e1, e2, dark, 1.2);      /* 主鏡のうしろ */
+      cylinder(ctx, add(C, d, -0.08), add(C, d, 0.08), 0.212, e1, e2, U.mul3(dark, 1.3), 1.2); /* 架台にとめる帯 */
+      cylinder(ctx, add(C, d, 0.6), front, 0.207, e1, e2, dark, 1.3);                     /* 先の黒い輪 */
       /* ファインダー（小さな望遠鏡） */
-      var fo = add(add(C, w, 0.245), ax, -0.07);
+      var fo = add(add(C, w, 0.265), ax, -0.07);
       cylinder(ctx, add(fo, d, 0.02), add(fo, d, 0.4), 0.035, e1, e2, U.mul3(dark, 1.1), 1.6);
       /* 先の口：手前を向いていれば、中の鏡と副鏡の支え（十字）が見える */
       var facing = -(d[0] * VX + d[1] * VY + d[2] * VZ);
       if (facing > 0.02) {
-        ellipse3(ctx, front, e1, e2, 0.187, U.css(U.mul3(dark, 0.9)));
-        ellipse3(ctx, front, e1, e2, 0.165, U.css(lt.hole));
+        ellipse3(ctx, front, e1, e2, 0.207, U.css(U.mul3(dark, 0.9)));
+        ellipse3(ctx, front, e1, e2, 0.185, U.css(lt.hole));
         /* 奥の主鏡に映る、スリットの空 */
         var mir = add(C, d, -0.36);
-        ellipse3(ctx, mir, e1, e2, 0.14, U.css(lt.mirror, 0.9));
+        ellipse3(ctx, mir, e1, e2, 0.16, U.css(lt.mirror, 0.9));
         ellipse3(ctx, front, e1, e2, 0.05, U.css(U.mul3(dark, 0.7)));
         ctx.strokeStyle = U.css(U.mul3(dark, 1.2)); ctx.lineWidth = Math.max(0.6, 0.008 * L.rW);
         ctx.beginPath();
         for (var k = 0; k < 4; k++) {
           var an = k * Math.PI / 2 + 0.3, ca2 = Math.cos(an), sa2 = Math.sin(an);
-          var p0 = pr(add(add(front, e1, 0.05 * ca2), e2, 0.05 * sa2)), p1 = pr(add(add(front, e1, 0.165 * ca2), e2, 0.165 * sa2));
+          var p0 = pr(add(add(front, e1, 0.05 * ca2), e2, 0.05 * sa2)), p1 = pr(add(add(front, e1, 0.185 * ca2), e2, 0.185 * sa2));
           ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
         }
         ctx.stroke();
       } else {
-        ellipse3(ctx, back, e1, e2, 0.172, U.css(U.mul3(dark, 0.8)));
+        ellipse3(ctx, back, e1, e2, 0.19, U.css(U.mul3(dark, 0.8)));
       }
       var tp = pr(front); D.scope.tx = tp[0]; D.scope.ty = tp[1];
     } });
@@ -549,19 +549,20 @@
   /* 時間帯ごとの、中の明るさ */
   function lights(p) {
     var S = p.S, sky = [0, 0, 0];
-    SKY.radiance(p, 0, 0.7, 0.7, sky);
-    var red = st.red, dim = 1 - U.sstep(0.3, 0.9, S) * 0.75;
-    var amb = U.mul3(sky, 0.55 * dim);
-    var redc = [0.75 * red, 0.1 * red, 0.07 * red];
-    var tube = [0.12 + amb[0] + redc[0] * 0.9, 0.12 + amb[1] + redc[1], 0.13 + amb[2] + redc[2]];
-    tube = U.mix3(tube, [0.06, 0.06, 0.08], U.sstep(0.5, 1, S) * (1 - red) * 0.7);
+    SKY.radiance(p, 0, 0.8, 0.6, sky);
+    /* スリットから入る空の光（夕方は明るく、夜はほとんどない）と、夜の観測用の暗い赤い明かり */
+    var open = U.sat(st.beta / (60 * U.D2R)), red = st.red;
+    var amb = U.mul3(sky, (0.75 - 0.55 * U.sstep(0.3, 0.95, S)) * (0.35 + 0.65 * open));
+    var redc = [0.34 * red, 0.07 * red, 0.06 * red];
+    var star = 0.05 * U.sstep(0.5, 1, S);
+    var tube = [0.07 + star + amb[0] * 2.1 + redc[0] * 0.9, 0.07 + star * 1.1 + amb[1] * 2.1 + redc[1] * 0.9, 0.08 + star * 1.5 + amb[2] * 2.0 + redc[2] * 0.9];
     return {
       tube: tube,
-      dark: [0.06 + amb[0] * 0.25 + redc[0] * 0.25, 0.06 + amb[1] * 0.25 + redc[1] * 0.2, 0.07 + amb[2] * 0.25 + redc[2] * 0.2],
-      hole: [0.015, 0.018, 0.03],
-      mirror: U.mix3(U.mul3(sky, 0.5), [0.25, 0.05, 0.05], red * 0.5),
-      wallTop: [0.05 + amb[0] * 0.25 + redc[0] * 0.35, 0.05 + amb[1] * 0.25 + redc[1] * 0.3, 0.06 + amb[2] * 0.25 + redc[2] * 0.3],
-      wallBot: [0.02 + redc[0] * 0.55, 0.02 + redc[1] * 0.4, 0.025 + redc[2] * 0.4],
+      dark: [0.035 + amb[0] * 0.2 + redc[0] * 0.2, 0.035 + amb[1] * 0.2 + redc[1] * 0.2, 0.045 + amb[2] * 0.2 + redc[2] * 0.2],
+      hole: [0.012, 0.014, 0.022],
+      mirror: U.mix3(U.mul3(sky, 0.45), [0.16, 0.03, 0.03], red * 0.6),
+      wallTop: [0.025 + amb[0] * 0.16 + redc[0] * 0.06, 0.027 + amb[1] * 0.16 + redc[1] * 0.06, 0.035 + amb[2] * 0.16 + redc[2] * 0.06],
+      wallBot: [0.012 + redc[0] * 0.12, 0.013 + redc[1] * 0.1, 0.018 + redc[2] * 0.1],
       seam: 1 - U.sstep(0.35, 1, S) * 0.75
     };
   }
@@ -574,27 +575,26 @@
       var X = LX(lx), Y = LY(ly, lz);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      /* 壁と地面にあたる光（下へ広がる） */
+      /* 壁にあたる光：ランプの下へ、ドアを照らす */
       ctx.beginPath(); ctx.rect(LX(-0.955), LY(-0.075, 0), 1.91 * R, 1.1 * R); ctx.clip();
-      var gr = ctx.createRadialGradient(X, Y + 0.18 * R, 0, X, Y + 0.18 * R, 0.62 * R);
-      gr.addColorStop(0, 'rgba(255,190,110,' + (0.4 * a).toFixed(3) + ')');
-      gr.addColorStop(0.4, 'rgba(255,160,80,' + (0.16 * a).toFixed(3) + ')');
+      ctx.save(); ctx.translate(X, Y + 0.12 * R); ctx.scale(1, 1.6);
+      var gr = ctx.createRadialGradient(0, -0.06 * R, 0, 0, 0, 0.4 * R);
+      gr.addColorStop(0, 'rgba(255,190,110,' + (0.3 * a).toFixed(3) + ')');
+      gr.addColorStop(0.3, 'rgba(255,160,80,' + (0.13 * a).toFixed(3) + ')');
       gr.addColorStop(1, 'rgba(255,140,60,0)');
-      ctx.fillStyle = gr;
-      ctx.save(); ctx.translate(X, Y + 0.18 * R); ctx.scale(1, 1.25); ctx.translate(-X, -(Y + 0.18 * R));
-      ctx.fillRect(X - R, Y - R, 2 * R, 2.4 * R);
+      ctx.fillStyle = gr; ctx.fillRect(-0.42 * R, -0.42 * R, 0.84 * R, 0.84 * R);
       ctx.restore();
       ctx.restore();
       /* ランプの本体と光 */
       ctx.fillStyle = 'rgba(30,30,32,1)';
       ctx.fillRect(X - 0.035 * R, Y - 0.05 * R, 0.07 * R, 0.035 * R);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      var hg = ctx.createRadialGradient(X, Y, 0, X, Y, 0.3 * R);
-      hg.addColorStop(0, 'rgba(255,230,180,' + (0.95 * a).toFixed(3) + ')');
-      hg.addColorStop(0.08, 'rgba(255,200,130,' + (0.6 * a).toFixed(3) + ')');
-      hg.addColorStop(0.35, 'rgba(255,170,90,' + (0.12 * a).toFixed(3) + ')');
+      var hg = ctx.createRadialGradient(X, Y - 0.005 * R, 0, X, Y - 0.005 * R, 0.22 * R);
+      hg.addColorStop(0, 'rgba(255,236,190,' + (0.95 * a).toFixed(3) + ')');
+      hg.addColorStop(0.06, 'rgba(255,205,140,' + (0.7 * a).toFixed(3) + ')');
+      hg.addColorStop(0.2, 'rgba(255,175,100,' + (0.14 * a).toFixed(3) + ')');
       hg.addColorStop(1, 'rgba(255,150,70,0)');
-      ctx.fillStyle = hg; ctx.fillRect(X - 0.3 * R, Y - 0.3 * R, 0.6 * R, 0.6 * R);
+      ctx.fillStyle = hg; ctx.fillRect(X - 0.22 * R, Y - 0.22 * R, 0.44 * R, 0.44 * R);
       ctx.restore();
     }
     var w = st.win;
@@ -608,9 +608,13 @@
       ctx.closePath();
       ctx.fillStyle = 'rgba(255,186,105,' + (0.55 * w).toFixed(3) + ')'; ctx.fill();
       var cx = LX(Math.sin(WIN) * 0.955), cy = LY(-0.41, -Math.cos(WIN) * 0.955);
-      var wg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 0.3 * R);
-      wg.addColorStop(0, 'rgba(255,180,100,' + (0.18 * w).toFixed(3) + ')'); wg.addColorStop(1, 'rgba(255,160,80,0)');
-      ctx.fillStyle = wg; ctx.fillRect(cx - 0.3 * R, cy - 0.3 * R, 0.6 * R, 0.6 * R);
+      var wg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 0.2 * R);
+      wg.addColorStop(0, 'rgba(255,180,100,' + (0.1 * w).toFixed(3) + ')'); wg.addColorStop(1, 'rgba(255,160,80,0)');
+      ctx.fillStyle = wg; ctx.fillRect(cx - 0.2 * R, cy - 0.2 * R, 0.4 * R, 0.4 * R);
+      /* 窓わくの十字 */
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = 'rgba(40,36,34,0.8)'; ctx.lineWidth = Math.max(0.7, 0.012 * R);
+      ctx.beginPath(); ctx.moveTo(cx, LY(-0.3, -Math.cos(WIN) * 0.955)); ctx.lineTo(cx, LY(-0.52, -Math.cos(WIN) * 0.955)); ctx.stroke();
       ctx.restore();
     }
   }
@@ -618,25 +622,26 @@
   var moundN = U.makeNoise(3);
   function drawMound(ctx, p, t) {
     var C = OB.land.colors(p), R = L.rW, gy = L.groundY;
-    ctx.fillStyle = U.css(C.ht);
-    ctx.beginPath();
+    var sh = new Path2D();
     var x0 = L.X0 - 1.6 * R, x1 = L.X0 + 1.6 * R;
-    ctx.moveTo(x0, OB.land.hillY(x0));
+    sh.moveTo(x0, OB.land.hillY(x0) + 2);
     for (var x = x0; x <= x1; x += R * 0.03) {
       var k = Math.abs(x - L.X0) / (1.6 * R);
       var y = gy - 0.05 * R * (1 - k * k) + moundN(x / (R * 0.12), 1) * 0.012 * R;
-      y = Math.min(y, OB.land.hillY(x));
-      ctx.lineTo(x, y);
+      sh.lineTo(x, Math.min(y, OB.land.hillY(x) + 2));
     }
-    ctx.lineTo(x1, OB.land.hillY(x1)); ctx.lineTo(x1, gy + R * 0.4); ctx.lineTo(x0, gy + R * 0.4);
-    ctx.closePath(); ctx.fill();
+    for (x = x1; x >= x0; x -= R * 0.05) sh.lineTo(x, OB.land.hillY(x) + 1.5);
+    sh.closePath();
+    ctx.fillStyle = OB.land.hillFill(ctx, C); ctx.fill(sh);
+    OB.land.grassTex(ctx, p.S, sh);
     /* 草の穂先 */
-    ctx.strokeStyle = U.css(C.ht); ctx.lineWidth = Math.max(0.8, 0.012 * R);
+    ctx.strokeStyle = U.css(C.ht); ctx.lineWidth = Math.max(0.7, 0.006 * R);
     ctx.beginPath();
-    for (x = x0 + R * 0.05; x < x1 - R * 0.05; x += R * 0.035) {
-      var k2 = Math.abs(x - L.X0) / (1.6 * R), y2 = gy - 0.05 * R * (1 - k2 * k2);
-      var hh = (0.04 + 0.05 * Math.abs(moundN(x / (R * 0.05), 4))) * R, sw = Math.sin(t * 1.3 + x * 0.05) * 0.01 * R;
-      ctx.moveTo(x, y2 + 1); ctx.lineTo(x + sw + moundN(x, 7) * 0.02 * R, y2 - hh);
+    for (var j = 0; j < 140; j++) {
+      x = x0 + R * 0.1 + (j * 0.618034 % 1) * (x1 - x0 - R * 0.2);
+      var k2 = Math.abs(x - L.X0) / (1.6 * R), y2 = gy - 0.05 * R * (1 - k2 * k2) + moundN(x / (R * 0.12), 1) * 0.012 * R;
+      var hh = (0.012 + 0.045 * Math.pow(Math.abs(moundN(x / (R * 0.03), 4)), 1.5)) * R, sw = Math.sin(t * 1.3 + x * 0.05) * 0.006 * R;
+      ctx.moveTo(x, y2 + 1.5); ctx.lineTo(x + sw + moundN(x * 0.7, 7) * 0.02 * R, y2 - hh);
     }
     ctx.stroke();
     /* ランプの光が地面にも */
@@ -654,18 +659,14 @@
   /* ---------- ほかのモジュールから使う ---------- */
   /* 望遠鏡が土星を向くための、ドームの向きと筒の高さ（寄りの構図で、筒の線が土星の点へ向かう） */
   D.aim = function () {
+    var gm = -18 * U.D2R, A = 52 * U.D2R;
+    D.aimGamma = gm; D.aimAlt = A;
     var k = cam.k; cam.set(1);
     var px = cam.tx(L.X0, 1), py = cam.ty(L.Y0 - 0.1 * CA * L.rW, 1);
     cam.set(k);
-    var th = Math.atan2(L.satX - px, -(L.satY - py));
-    var best = 1e9, bg = -35 * U.D2R, ba = 50 * U.D2R;
-    for (var gdeg = -70; gdeg <= -12; gdeg += 1) for (var adeg = 30; adeg <= 72; adeg += 1) {
-      var gm = gdeg * U.D2R, A = adeg * U.D2R;
-      var sx = Math.cos(A) * Math.sin(gm), sy = Math.sin(A) * CA - Math.cos(A) * Math.cos(gm) * SA;
-      var err = Math.abs(Math.atan2(sx, sy) - th) * 6 + Math.abs(adeg - 52) * 0.004 + Math.abs(gdeg + 34) * 0.004;
-      if (err < best) { best = err; bg = gm; ba = A; }
-    }
-    D.aimGamma = bg; D.aimAlt = ba;
+    var dx = Math.cos(A) * Math.sin(gm), dy = Math.sin(A) * CA - Math.cos(A) * Math.cos(gm) * SA;
+    L.satY = V.H * (L.land ? 0.1 : 0.15);
+    L.satX = px + dx / dy * (py - L.satY);
   };
   /* ドームの輪郭（引きの層1の座標）：u=0 左のすそ → 1 右のすそ */
   D.outline = function (u, rad) {
@@ -677,5 +678,6 @@
     var q = cam.inv(sx, sy, 1), dx = (q.x - L.X0) / L.rW, dy = (q.y - (L.Y0 - 0.25 * L.rW)) / L.rW;
     return Math.sqrt(dx * dx + dy * dy * 0.8) < (k || 1.75);
   };
+  D._region = function (a, b, c, d, e, f) { return region(a, b, c, d, e, f); };
   D.redraw = function () { for (var k = 0; k < keys.length; k++) keys[k].done = false; };
 })(window);
