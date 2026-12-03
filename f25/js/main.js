@@ -200,8 +200,12 @@
     avg /= n;
     lastAdapt = now;
     if (avg > 24 && V.quality > 0.4) {
-      ceil = V.quality * 0.95; V.quality *= 0.8; ft.length = 0;
+      V.quality *= 0.8; ft.length = 0;
       /* 背景は作り直さず、描く先だけ小さくする */
+      V.resize(); W.resize();
+    } else if (avg < 12 && V.quality < ceil) {
+      /* しぶきが終わって軽くなったら、少しずつ元の細かさへもどす */
+      V.quality = Math.min(ceil, V.quality * 1.2); ft.length = 0;
       V.resize(); W.resize();
     }
   }
