@@ -306,7 +306,7 @@
     var B = G.base, S = G.shaft, P = G.plinth, D = G.door;
 
     /* 台座 */
-    c.beginPath(); R(c, -P.hw, P.h0 - 0.6, P.hw, P.h1); c.fillStyle = shd([0.62, 0.60, 0.57], 1.1); c.fill();
+    c.beginPath(); R(c, -P.hw, P.h0, P.hw, P.h1); c.fillStyle = shd([0.62, 0.60, 0.57], 1.1); c.fill();
     c.beginPath(); R(c, -P.hw, P.h0, P.hw, P.h1 - 0.06); pat(pRust, -P.hw, P.h1);
     c.save(); c.globalCompositeOperation = 'multiply'; fillR(c, -P.hw, P.h0, P.hw, P.h1, 'rgb(170,170,175)'); c.restore();
     fillR(c, -P.hw, P.h1 - 0.06, P.hw, P.h1, lit([0.7, 0.68, 0.64]));
@@ -623,5 +623,82 @@
     x.globalCompositeOperation = 'destination-in';
     x.drawImage(src, 0, 0);
     return c2;
+  };
+})(window);
+
+/* ---------- 時間帯ごとの絵（夕方・たそがれ・夜の照明）をまとめて作る ---------- */
+(function (g) {
+  'use strict';
+  var KT = g.KT, U = KT.U, T = KT.tower, G = T.G;
+  var TAU = Math.PI * 2;
+  /* 夕方：上は夕日で金色、下は家なみのかげ。たそがれ：全体に青く暗い */
+  T.EVE = [[26, [1.12, 0.86, 0.62]], [17, [1.06, 0.80, 0.60]], [12, [0.86, 0.70, 0.62]], [7, [0.66, 0.58, 0.60]], [0, [0.56, 0.52, 0.58]]];
+  T.DUSK = [[26, [0.52, 0.46, 0.58]], [16, [0.40, 0.38, 0.52]], [0, [0.30, 0.30, 0.42]]];
+  T.bakeAll = function (s) {
+    var day = T.bake(s);
+    T.eve = T.tinted(day, s, G.H1, T.EVE);
+    T.dusk = T.tinted(day, s, G.H1, T.DUSK);
+    /* 照明：下から照らす投光器・文字盤のうしろの明かり・入口のランタン（半分の解像度） */
+    var hs = 0.5, lw = Math.round(day.width * hs), lh = Math.round(day.height * hs);
+    var lc = U.canvas(lw, lh), x = lc.getContext('2d');
+    var map = U.canvas(lw, lh), m = map.getContext('2d');
+    var ss = s * hs;
+    m.fillStyle = '#000'; m.fillRect(0, 0, lw, lh);
+    m.setTransform(ss, 0, 0, ss, -G.X0 * ss, G.H1 * ss);
+    m.globalCompositeOperation = 'lighter';
+    function blob(xc, h, rx, ry, col, a) {
+      m.save(); m.translate(xc, -h); m.scale(rx, ry);
+      var gr = m.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, U.css(col, a)); gr.addColorStop(0.5, U.css(col, a * 0.5)); gr.addColorStop(1, U.css(col, 0));
+      m.fillStyle = gr; m.beginPath(); m.arc(0, 0, 1, 0, TAU); m.fill(); m.restore();
+    }
+    var WARM = [1.0, 0.78, 0.5];
+    blob(-2.2, 1.0, 3.0, 9.0, WARM, 0.55); blob(2.2, 1.0, 3.0, 9.0, WARM, 0.55);
+    blob(0, 4.5, 4.4, 6.0, WARM, 0.35);
+    blob(-2.2, 2.75, 1.1, 1.3, [1, 0.8, 0.5], 0.9); blob(2.2, 2.75, 1.1, 1.3, [1, 0.8, 0.5], 0.9);
+    blob(0, 13.2, 4.0, 2.6, WARM, 0.55);
+    blob(0, 16.4, 3.4, 2.0, WARM, 0.35);
+    blob(0, 19.6, 3.6, 1.6, WARM, 0.25);
+    /* 文字盤はうしろから光る */
+    var C = G.clock;
+    m.beginPath(); m.arc(C.x, -C.h, C.r, 0, TAU); m.fillStyle = U.css([1.0, 0.92, 0.72], 0.95); m.fill();
+    /* 歯車の窓の中 */
+    m.beginPath(); m.arc(G.gearWin.x, -G.gearWin.h, G.gearWin.r, 0, TAU); m.fillStyle = U.css([1, 0.75, 0.45], 0.7); m.fill();
+    x.drawImage(day, 0, 0, lw, lh);
+    x.globalCompositeOperation = 'multiply';
+    x.drawImage(map, 0, 0);
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(day, 0, 0, lw, lh);
+    /* 文字盤とランタンのガラスは、それ自体が光る */
+    x.globalCompositeOperation = 'lighter';
+    x.setTransform(ss, 0, 0, ss, -G.X0 * ss, G.H1 * ss);
+    x.beginPath(); x.arc(C.x, -C.h, C.r, 0, TAU); x.fillStyle = 'rgba(120,90,40,0.55)'; x.fill();
+    for (var i = -1; i <= 1; i += 2) {
+      x.beginPath(); x.moveTo(i * 2.2 - 0.15, -2.75 + 0.22); x.lineTo(i * 2.2 + 0.15, -2.75 + 0.22); x.lineTo(i * 2.2 + 0.11, -2.75 - 0.12); x.lineTo(i * 2.2 - 0.11, -2.75 - 0.12); x.closePath();
+      x.fillStyle = 'rgba(255,200,120,0.95)'; x.fill();
+    }
+    T.light = lc;
+    return day;
+  };
+
+  /* 画面に置く（基準の座標） */
+  T.place = function () {
+    var L = KT.L;
+    return { x: L.sx(G.X0), y: L.sy(G.H1), w: (G.X1 - G.X0) * L.k, h: (G.H1 - G.H0) * L.k };
+  };
+  T.drawBody = function (ctx, P, lamps) {
+    var r = T.place();
+    KT.scene.xfade(ctx, { day: T.day, eve: T.eve, dusk: T.dusk }, P, r.x, r.y, r.w, r.h);
+    if (lamps > 0.01) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = lamps;
+      ctx.drawImage(T.light, r.x, r.y, r.w, r.h);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+  };
+  /* 時計台の座標（メートル、h 上向き）で描くための変換 */
+  T.apply = function (ctx) {
+    var L = KT.L;
+    KT.cam.apply(ctx);
+    ctx.transform(L.k, 0, 0, L.k, L.cx, L.yb);
   };
 })(window);
