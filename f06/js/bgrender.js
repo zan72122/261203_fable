@@ -203,11 +203,11 @@
       // 樹冠：個体ごとに緑を変え、下ほど暗く
       const conifer = tid < 0.5;
       const hv = tid * 7.31 % 1;
-      if (conifer) { rr = 0.060 + 0.035 * hv; gg = 0.125 + 0.05 * hv; bb = 0.058 + 0.02 * hv; }
-      else { rr = 0.095 + 0.06 * hv; gg = 0.185 + 0.065 * hv; bb = 0.055 + 0.025 * hv; }
+      if (conifer) { rr = 0.046 + 0.026 * hv; gg = 0.100 + 0.04 * hv; bb = 0.052 + 0.016 * hv; }
+      else { rr = 0.082 + 0.05 * hv; gg = 0.158 + 0.055 * hv; bb = 0.050 + 0.022 * hv; }
       const top = sstep(0, conifer ? 10 : 7.5, tree);
       const tex = 0.45 + 1.1 * fbm(x * 1.7 + y * 0.9, z * 1.7 + y * 1.3, 3);
-      const k = (0.30 + 0.80 * top) * tex;
+      const k = (0.30 + 0.80 * top) * tex * (0.78 + 0.44 * fbm(x / 70 + 1.9, z / 70 + 6.1, 2));
       rr *= k; gg *= k; bb *= k;
       dif = dif * 0.75 + 0.16;                 // 葉は光を通すので少し柔らかく
       amb *= 0.45 + 0.55 * top;

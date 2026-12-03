@@ -34,7 +34,7 @@
     this.jet = new Pool(1200);
     this.veil = new Pool(420);
     this.splash = new Pool(340);
-    this.foam = new Pool(240);
+    this.foam = new Pool(280);
     this.mist = new Pool(330);
     this.drop = new Pool(420);
     this.accB = [0, 0]; this.accC = [0, 0]; this.accS = [0, 0];
@@ -181,13 +181,13 @@
             SP.k[j] = 0.018 + 0.02 * rnd(); SP.sd[j] = rnd(); SP.ln[j] = rnd() * 2 - 1; SP.a0[j] = 0.72;
           }
         }
-        if (hitWater && rnd() < 0.30 * q) {
+        if (hitWater && rnd() < 0.42 * q) {
           const j = FO.add();
           if (j >= 0) {
             const a = rnd() * 6.283, s = 3 + 5 * rnd();
             FO.x[j] = x; FO.y[j] = S.POOL + 0.2; FO.z[j] = z;
-            FO.vx[j] = Math.cos(a) * s; FO.vy[j] = 0; FO.vz[j] = Math.sin(a) * s - 3.5;
-            FO.age[j] = 0; FO.life[j] = 4 + 4.5 * rnd(); FO.s0[j] = 7 + 6 * rnd(); FO.gr[j] = 1.8 + 1.4 * rnd();
+            FO.vx[j] = Math.cos(a) * s; FO.vy[j] = 0; FO.vz[j] = Math.sin(a) * s - 4.5;
+            FO.age[j] = 0; FO.life[j] = 5 + 5 * rnd(); FO.s0[j] = 7 + 6 * rnd(); FO.gr[j] = 1.8 + 1.4 * rnd();
             FO.sd[j] = rnd(); FO.a0[j] = 0.62 + 0.25 * rnd();
           }
         }
@@ -228,7 +228,7 @@
     /* --- 泡（水面を広がりながら下流へ） --- */
     for (let i = FO.n - 1; i >= 0; i--) {
       const dmp = Math.exp(-dt * 0.9);
-      FO.vx[i] *= dmp; FO.vz[i] = (FO.vz[i] + 3.2) * dmp - 3.2;
+      FO.vx[i] *= dmp; FO.vz[i] = (FO.vz[i] + 4.6) * dmp - 4.6;
       FO.x[i] += FO.vx[i] * dt; FO.z[i] += FO.vz[i] * dt;
       FO.age[i] += dt;
       if (FO.age[i] > FO.life[i] || S.valleyBase(FO.x[i], FO.z[i]) > S.POOL + 3) FO.kill(i);

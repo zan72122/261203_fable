@@ -185,7 +185,7 @@
         const hh = h1 / dens;                 // 0..1 個体差
         const R = 2.5 + 1.5 * h3;
         const dx = x - tx, dz = z - tz;
-        const dd = Math.sqrt(dx * dx + dz * dz) / R;
+        const dd = Math.sqrt(dx * dx + dz * dz) / R * (0.78 + 0.44 * U.vnoise(x * 0.85 + cx * 3.1, z * 0.85 + cz * 1.7));
         if (dd < 1) {
           const conifer = h2 < 0.5;
           const Ht = conifer ? 8 + 7 * hh : 6 + 4.5 * hh;

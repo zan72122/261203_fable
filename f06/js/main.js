@@ -335,6 +335,10 @@
     const r = canvas.getBoundingClientRect();
     onTap((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
   }, { passive: false });
+  // iOS は指を離した時点でないと音を出せない版があるので、そこでも解錠する
+  ['pointerup', 'touchend', 'click'].forEach(function (n) {
+    window.addEventListener(n, function () { if (Snd) Snd.unlock(); }, { passive: true });
+  });
   ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
   });
@@ -492,6 +496,8 @@
   if (params.get('auto')) { st.opened = true; st.target = 1; st.moving = true; }
   const ff = parseFloat(params.get('ff') || '0');
   if (ff > 0) { for (let i = 0; i < ff * 30; i++) step(1 / 30, performance.now()); }
+  const ff2 = parseFloat(params.get('ff2') || '0');
+  if (ff2 > 0) { st.moving = false; toggle(true); for (let i = 0; i < ff2 * 30; i++) step(1 / 30, performance.now()); }
   requestAnimationFrame(frame);
   window.__bg = bg; window.__st = st; window.__water = water;
 })();
