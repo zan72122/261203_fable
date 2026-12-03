@@ -12,8 +12,8 @@
   /* 流星群が自動ではじまる時刻（さわらなくても 60 秒以内に必ず） */
   G.SHOWER_AT = 38;
   G.SHOWER_EARLY = 14;   /* 流れ星を 5 つ流したら、この時刻からはじまる */
-  G.SHOWER_LEN = 68;
-  G.BUDGET = 46;         /* 流星群のあいだに流れる数（自動＋タップ）。連打で使いきると早めに静かになる */
+  G.SHOWER_LEN = 50;
+  G.BUDGET = 50;         /* 流星群のあいだに流れる数（自動＋タップ）。連打で使いきると早めに静かになる */
 
   G.init = function (seed) {
     G.r = U.rng(seed || ((Date.now() & 0xffff) + 7));
@@ -23,7 +23,7 @@
     G.autoPlan = [6.5, 15, 24, 31];
     G.fbPlan = [];
     var t = 6 + G.r() * 2;
-    while (t < G.SHOWER_LEN - 10) { G.fbPlan.push(t); t += 13 + G.r() * 5; }
+    while (t < G.SHOWER_LEN - 12) { G.fbPlan.push(t); t += 12 + G.r() * 4; }
     G.sat = null;
     M.onEnd = function (m, ex, ey) { TL.add(m.kind, ex, ey); };
   };
@@ -56,10 +56,10 @@
 
   /* 流星群の強さ（1 秒あたりの数）：ふえて、ピークは群れで来て、しずかになる */
   function rate(st) {
-    if (st < 3) return 0.45;
-    if (st < 10) return U.lerp(0.5, 0.85, (st - 3) / 7);
-    if (st < 40) return 0.85 + 0.6 * Math.pow(Math.max(0, Math.sin(st * 0.55)), 6) + 0.12 * Math.sin(st * 0.21);
-    if (st < 60) return U.lerp(0.85, 0.12, U.smooth((st - 40) / 20));
+    if (st < 3) return 0.5;
+    if (st < 8) return U.lerp(0.7, 1.5, (st - 3) / 5);
+    if (st < 28) return 1.45 + 0.9 * Math.pow(Math.max(0, Math.sin(st * 0.6)), 6) + 0.15 * Math.sin(st * 0.23);
+    if (st < 44) return U.lerp(1.4, 0.12, U.smooth((st - 28) / 16));
     return 0.08;
   }
 
@@ -86,13 +86,13 @@
       var st = G.showerT;
       if (G.burst && G.burst.length && st >= G.burst[0]) { G.burst.shift(); spawnAuto('m', { B: 0.9 + 0.5 * r() }); }
       G.acc += rate(st) * dt;
-      if (G.acc >= 1 && aliveSmall() < 8 && G.budget > 0) {
+      if (G.acc >= 1 && aliveSmall() < 9 && G.budget > 0) {
         G.acc -= 0.55 + 0.9 * r();
         spawnAuto('m');
         G.budget--;
       }
       /* 使いきったら、しずかになっていくところへ */
-      if (G.budget <= 0 && G.showerT < 50) G.showerT = 50;
+      if (G.budget <= 0 && G.showerT < 33) G.showerT = 33;
       if (G.fbPlan.length && st >= G.fbPlan[0]) {
         G.fbPlan.shift();
         if (!aliveFb() && G.T - G.lastFb > 6) { spawnAuto('fb'); G.budget--; }
@@ -123,7 +123,7 @@
   /* さわった場所の近くから流れ星が 1 つ（正確でなくてよい：地面をさわっても空に出る） */
   G.tap = function (x, y) {
     var since = G.T - G.lastTap;
-    var cool = G.phase === 'calm' ? 0.55 : G.phase === 'shower' ? (G.budget > 0 ? 0.28 : 1.6) : 1.5;
+    var cool = G.phase === 'calm' ? 0.55 : G.phase === 'shower' ? (G.budget > 0 ? 0.28 : 1.6) : 2.4;
     if (since < cool) return false;
     if (G.phase === 'calm' && aliveSmall() >= 2) return false;
     if (G.phase === 'after' && aliveSmall() >= 1) return false;

@@ -80,6 +80,7 @@
   }
 
   var cache = null;
+  function release(c) { if (c) { c.width = 0; c.height = 0; } }
   function computeMW(W, H, hy, mS, key) {
     var bw = Math.ceil(W * mS), bh = Math.ceil((hy + H * 0.04) * mS);
     var mw = U.makeCanvas(bw, bh), mx = mw.getContext('2d');
@@ -124,7 +125,9 @@
     var rp = bandXY(1.04, 0.015);
     sky.radiant.x = rp.x; sky.radiant.y = rp.y;
 
-    var bg = sky.bg && sky.bg.width === cw && sky.bg.height === ch ? sky.bg : U.makeCanvas(cw, ch);
+    var bg = sky.bg && sky.bg.width === cw && sky.bg.height === ch ? sky.bg : null;
+    /* iPad の Safari は古いキャンバスのメモリをなかなか手放さないので、大きさを 0 にしてから作り直す */
+    if (!bg) { release(sky.bg); bg = U.makeCanvas(cw, ch); }
     var x = bg.getContext('2d');
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
@@ -150,7 +153,7 @@
     /* 天の川：低い解像度で光の分布を計算して、ぼかして重ねる（同じ画面の大きさなら計算は 1 回だけ） */
     var mS = 0.55;
     var key = W + 'x' + H;
-    if (!cache || cache.key !== key) cache = computeMW(W, H, hy, mS, key);
+    if (!cache || cache.key !== key) { if (cache) { release(cache.mw); release(cache.blur); } cache = computeMW(W, H, hy, mS, key); }
     var bw = cache.bw, bh = cache.bh, mw = cache.mw, inten = cache.inten;
     x.imageSmoothingEnabled = true;
     try { x.imageSmoothingQuality = 'high'; } catch (e) {}
@@ -265,7 +268,8 @@
     var top = Math.floor(hy - H * 0.16);
     sky.fgY = top;
     var fw = V.canvas.width, fh = Math.ceil((H - top) * dpr) + 1;
-    var fg = sky.fg && sky.fg.width === fw && sky.fg.height === fh ? sky.fg : U.makeCanvas(fw, fh);
+    var fg = sky.fg && sky.fg.width === fw && sky.fg.height === fh ? sky.fg : null;
+    if (!fg) { release(sky.fg); fg = U.makeCanvas(fw, fh); }
     var x = fg.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, fw, fh);
     x.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
