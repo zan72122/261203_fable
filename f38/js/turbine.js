@@ -101,12 +101,13 @@
   /* 白い塗装の明るさ（法線 n） */
   function shade(n, L, base, p, lit) {
     var dif = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
-    var sky = 0.55 + 0.45 * Math.max(0, n[1]);
+    /* 空からの光（上を向くほど明るい）＋地面からの照り返し（下を向くと少し緑がかる） */
+    var sky = 0.8 + 0.3 * n[1], gnd = Math.max(0, -n[1]) * 0.22;
     var k = p.sunI * lit;
     return [
-      base[0] * (p.amb[0] * sky * 0.95 + p.sun[0] * dif * k * 0.95),
-      base[1] * (p.amb[1] * sky * 0.95 + p.sun[1] * dif * k * 0.95),
-      base[2] * (p.amb[2] * sky * 0.95 + p.sun[2] * dif * k * 0.95)
+      base[0] * (p.amb[0] * sky + p.land[0] * 0.42 * gnd + p.sun[0] * dif * k * 0.95),
+      base[1] * (p.amb[1] * sky + p.land[1] * 0.56 * gnd + p.sun[1] * dif * k * 0.95),
+      base[2] * (p.amb[2] * sky + p.land[2] * 0.25 * gnd + p.sun[2] * dif * k * 0.95)
     ];
   }
   function hz(c, p, a) { return a > 0 ? U.mix3(c, p.haze, a) : c; }
@@ -213,7 +214,7 @@
   }
 
   /* ナセル：前後 -8..3.2m、幅 3.7m、高さ 79.4..83.2m の箱 */
-  var NB = [[-8, -1.85, 79.4], [3.2, -1.85, 79.4], [3.2, 1.85, 79.4], [-8, 1.85, 79.4], [-8, -1.85, 83.3], [3.2, -1.85, 83.3], [3.2, 1.85, 83.3], [-8, 1.85, 83.3]];
+  var NB = [[-8, -1.85, 79.4], [3.2, -1.5, 79.7], [3.2, 1.5, 79.7], [-8, 1.85, 79.4], [-8, -1.85, 83.3], [3.2, -1.5, 82.9], [3.2, 1.5, 82.9], [-8, 1.85, 83.3]];
   var NF = [[0, 1, 2, 3, [0, -1, 0]], [4, 7, 6, 5, [0, 1, 0]], [1, 5, 6, 2, 'd'], [0, 3, 7, 4, '-d'], [0, 4, 5, 1, '-u'], [3, 2, 6, 7, 'u']];
   var nb = [];
   for (ii = 0; ii < 8; ii++) nb.push({ x: 0, y: 0 });
@@ -227,7 +228,7 @@
       var F = NF[i], a = nb[F[0]], b = nb[F[1]], cc = nb[F[2]];
       /* 画面での向き（裏の面は描かない） */
       var cr = (b.x - a.x) * (cc.y - a.y) - (b.y - a.y) * (cc.x - a.x);
-      if (cr >= 0) continue;
+      if (cr <= 0) continue;
       var n = F[4];
       if (n === 'd') n = d; else if (n === '-d') n = [-d[0], 0, -d[2]]; else if (n === 'u') n = u; else if (n === '-u') n = [-u[0], 0, -u[2]];
       var col = hz(tone(shade(n, p.L, [0.90, 0.91, 0.92], p, lit)), p, hzA);

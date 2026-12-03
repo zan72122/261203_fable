@@ -141,7 +141,7 @@
     CL.list.sort(function (a, b) { return b.z - a.z; });
     CL.place(true);
     /* 頭の上の雲（画面には見えず、丘に影だけ落とす） */
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < 5; i++) {
       CL.over.push({ x: 0, z: r.range(150, 2600), alt: r.range(1300, 1800), wm: r.range(500, 1200), u: r() });
     }
     for (i = 0; i < CL.over.length; i++) {

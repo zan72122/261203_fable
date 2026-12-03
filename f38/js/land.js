@@ -446,7 +446,7 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     /* 雲の影と、草が風になびいて光る帯（この層の形の中だけ） */
-    var hasSh = d.name !== 'meadow' && p.shadowA > 0.01;
+    var hasSh = (d.name === 'near' || d.name === 'hill' || d.name === 'ridgeB') && p.shadowA > 0.01;
     var hasSn = sheens && (d.name === 'near' || d.name === 'meadow' || d.name === 'hill') && WF.wind.sheens.length;
     if (!hasSh && !hasSn) return;
     ctx.save();

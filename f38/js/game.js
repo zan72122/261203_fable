@@ -16,7 +16,7 @@
     G.t = 0; G.phase = 'calm'; G.S = 0; G.touched = false; G.hintA = 0;
     G.turnAt = -1; G.duskT = 0; G.breezeAt = -1; G.lastTouch = -99;
     W.reset();
-    W.base = 0.6; W.boostMax = 2.2; W.gustMax = 3.2;
+    W.base = 0.6; W.boostMax = 1.0; W.gustMax = 1.9;
   };
 
   G.touch = function () {
@@ -50,7 +50,7 @@
     if (G.phase === 'breeze') {
       var since = t - G.breezeAt;
       /* そよ風：だんだん強く（さわらなくても回りだす）。なぞると、もっと吹く */
-      W.base = Math.min(4.6, 2.4 + since * 0.11) + 0.35 * Math.sin(t * 0.45);
+      W.base = Math.min(4.2, 2.4 + since * 0.1) + 0.3 * Math.sin(t * 0.45);
       if ((t >= G.TURN_MIN && W.energy >= G.TURN_ENERGY) || t >= G.TURN_AUTO) G.turn();
     }
     if (G.phase === 'gale') {
