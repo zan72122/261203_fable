@@ -66,8 +66,17 @@
     FX.onSatPop = function () { Au.pop(0); };
 
     resize();
-    window.addEventListener('resize', resize);
-    window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+    // 画面の大きさが変わったら、落ち着いてから一度だけ作り直す（背景の描き直しは重いので）
+    var rsTimer = 0;
+    function onResize() {
+      canvas.style.width = window.innerWidth + 'px'; canvas.style.height = window.innerHeight + 'px';
+      clearTimeout(rsTimer);
+      rsTimer = setTimeout(function () {
+        if (Math.abs(window.innerWidth - cssW) > 1 || Math.abs(window.innerHeight - cssH) > 1) resize();
+      }, 160);
+    }
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
@@ -137,9 +146,19 @@
     if (phase === 'giant') return giant;
     return wx < -300 ? small : giant;
   }
+  var wake = null;
+  function keepAwake() {
+    // 見ているだけの時間に画面が消えないように（対応している端末だけ）
+    if (wake || !navigator.wakeLock) return;
+    try {
+      wake = navigator.wakeLock.request('screen');
+      wake.then(function (w) { w.addEventListener('release', function () { wake = null; }); }, function () { wake = null; });
+    } catch (err) { wake = null; }
+  }
   function onDown(e) {
     e.preventDefault();
     Au.unlock();
+    keepAwake();
     idleT = 0;
     var w = toWorld(e.clientX, e.clientY);
     lastTouch = w;
@@ -291,7 +310,8 @@
     if (phase === 'small' && small.canPull()) rig = small;
     else if (phase === 'giant' && giant.canPull() && camT > 0.75) rig = giant;
     else if (phase === 'free' && idleT > 9) {
-      if (giant.canPull()) rig = giant; else if (small.canPull()) rig = small;
+      // 巨大な玉があるあいだは手を出さない（玉に重なって見づらいので）
+      if (giant.canPull()) rig = giant; else if (small.canPull() && !giant.hasBubble()) rig = small;
     }
     if (!rig || nPointers > 0 || idleT < 1.0 && phaseT > 2) return;
     var big = rig === giant;
@@ -349,8 +369,8 @@
     girl.update(dt, breeze);
     updateCam(dt);
     // 引いている間の音
-    Au.pull('small', 392, small.frac(), small.state === 'pull' ? Math.min(1, Math.abs(small.v) / small.c.closeH) : 0);
-    Au.pull('giant', 98, giant.frac(), giant.state === 'pull' ? Math.min(1, Math.abs(giant.v) / giant.c.closeH * 1.6) : 0);
+    Au.pull('small', 494, small.frac(), small.state === 'pull' ? Math.min(1, Math.abs(small.v) / small.c.closeH) : 0);
+    Au.pull('giant', 147, giant.frac(), giant.state === 'pull' ? Math.min(1, Math.abs(giant.v) / giant.c.closeH * 1.6) : 0);
     if (fade > 0) fade = Math.max(0, fade - dt / 0.7);
   }
 

@@ -248,8 +248,8 @@
     var q3 = (t * 0.31 + 3 * rot + 4.1) * SKK, q4 = (-t * 0.12 + 5 * rot + 2.2) * SKK;
     var W1 = 1.9 * SKK, W2 = 2.3 * SKK, W3 = 1.6 * SKK;
     var hole = o.hole || null;
-    var hx = 0, hy = 0, hz = 0, hr2 = 0, hrim2 = 0;
-    if (hole) { hx = hole.x; hy = hole.y; hz = hole.z; hr2 = hole.r * hole.r; hrim2 = (hole.r + hole.rim) * (hole.r + hole.rim); }
+    var hx = 0, hy = 0, hz = 0, hr = 0, hrim = 1;
+    if (hole) { hx = hole.x; hy = hole.y; hz = hole.z; hr = hole.r; hrim = hole.rim; }
     var x, y;
     for (y = 0; y < h; y++) {
       var off = y * w;
@@ -288,20 +288,23 @@
         var mf = (myF + mx) * 3, mb = (myB + MS1 - mx) * 3;
         var pk = PSIK[si];
 
+        // 割れているとき: 穴の中は膜なし。穴のふちは石けん水が集まって白く光る
         var keepF = 1, keepB = 1, rimF = 0, rimB = 0;
         if (hole) {
           var ddx = x + 0.5 - hx;
           var zf = nzs * rw;
           var dxy = ddx * ddx + dy2;
-          var df = dxy + (zf - hz) * (zf - hz);
-          var db = dxy + (zf + hz) * (zf + hz);
-          if (df < hr2) keepF = 0; else if (df < hrim2) rimF = 1;
-          if (db < hr2) keepB = 0; else if (db < hrim2) rimB = 1;
-          if (!keepF && !keepB) { d32[off + x] = 0; continue; }
+          var df = Math.sqrt(dxy + (zf - hz) * (zf - hz)) - hr;
+          var db = Math.sqrt(dxy + (zf + hz) * (zf + hz)) - hr;
+          keepF = df + 0.5; keepF = keepF < 0 ? 0 : (keepF > 1 ? 1 : keepF);
+          keepB = db + 0.5; keepB = keepB < 0 ? 0 : (keepB > 1 ? 1 : keepB);
+          if (keepF <= 0 && keepB <= 0) { d32[off + x] = 0; continue; }
+          if (df < hrim) { rimF = df < 0 ? 1 : 1 - df / hrim; rimF *= rimF; }
+          if (db < hrim) { rimB = db < 0 ? 1 : 1 - db / hrim; rimB *= rimB; }
         }
 
         var cr = 0, cg = 0, cb = 0, a, e, di, li, L;
-        if (keepF) {
+        if (keepF > 0) {
           a = SIN[(pk + rp1) & SM];
           a = SIN[(2 * pk + rp2 + W1 * a) & SM]; e = 0.55 * a;
           a = SIN[(3 * pk + rp3 + W2 * a) & SM]; e += 0.30 * a;
@@ -309,12 +312,12 @@
           di = ((depth + tb * e + 0.5) * 256) | 0;
           if (di < 0) di = 0; else if (di > 511) di = 511;
           li = ((DL[di] * ct * LK) | 0) * 3;
-          L = filmLUT[li]; cr = (L + (1 - L) * F) * matcap[mf];
-          L = filmLUT[li + 1]; cg = (L + (1 - L) * F) * matcap[mf + 1];
-          L = filmLUT[li + 2]; cb = (L + (1 - L) * F) * matcap[mf + 2];
-          if (rimF) { cr += 1.6; cg += 1.6; cb += 1.6; }
+          a = 1.7 * rimF;
+          L = filmLUT[li]; cr = keepF * ((L + (1 - L) * F) * matcap[mf] + a);
+          L = filmLUT[li + 1]; cg = keepF * ((L + (1 - L) * F) * matcap[mf + 1] + a);
+          L = filmLUT[li + 2]; cb = keepF * ((L + (1 - L) * F) * matcap[mf + 2] + a);
         }
-        if (keepB) {
+        if (keepB > 0) {
           a = SIN[(rp1 - pk) & SM];
           a = SIN[(rp2 - 2 * pk + W1 * a) & SM]; e = 0.55 * a;
           a = SIN[(rp3 - 3 * pk + W2 * a) & SM]; e += 0.30 * a;
@@ -322,15 +325,15 @@
           di = ((depth + tb * e + 0.5) * 256) | 0;
           if (di < 0) di = 0; else if (di > 511) di = 511;
           li = ((DL[di] * ct * LK) | 0) * 3;
-          L = filmLUT[li]; cr += (L + (1 - L) * F) * matcap[mb];
-          L = filmLUT[li + 1]; cg += (L + (1 - L) * F) * matcap[mb + 1];
-          L = filmLUT[li + 2]; cb += (L + (1 - L) * F) * matcap[mb + 2];
-          if (rimB) { cr += 1.0; cg += 1.0; cb += 1.0; }
+          a = 1.1 * rimB;
+          L = filmLUT[li]; cr += keepB * ((L + (1 - L) * F) * matcap[mb] + a);
+          L = filmLUT[li + 1]; cg += keepB * ((L + (1 - L) * F) * matcap[mb + 1] + a);
+          L = filmLUT[li + 2]; cb += keepB * ((L + (1 - L) * F) * matcap[mb + 2] + a);
         }
         var fg = F * gain;
         var ri = (cr * fg) | 0, gi = (cg * fg) | 0, bi = (cb * fg) | 0;
         ri = TONE[ri > 2047 ? 2047 : ri]; gi = TONE[gi > 2047 ? 2047 : gi]; bi = TONE[bi > 2047 ? 2047 : bi];
-        var al = (keepF && keepB) ? OCC2[fi] : OCC1[fi];
+        var al = (keepF >= 1 && keepB >= 1) ? OCC2[fi] : OCC1[fi] * (keepF + keepB);
         if (ri > al) al = ri;
         if (gi > al) al = gi;
         if (bi > al) al = bi;

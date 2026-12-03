@@ -387,7 +387,7 @@
     var hole = null;
     if (this.hole) {
       var U = this.U;
-      hole = { x: (this.hole.x - this.X0) / U, y: (this.hole.y - this.Y0) / U, z: this.hole.z / U, r: this.hole.r / U, rim: Math.max(1.3, c.rimW * 3 / U) };
+      hole = { x: (this.hole.x - this.X0) / U, y: (this.hole.y - this.Y0) / U, z: this.hole.z / U, r: this.hole.r / U, rim: Math.max(1.9, c.rimW * 3 / U) };
     }
     f.render({ time: this.time * c.flow, turb: this.turb, rot: this.time * c.spin, gain: c.gain, hole: hole });
     return true;

@@ -105,7 +105,7 @@
     var t = ac.currentTime;
     var fr = base * Math.pow(2, BB.clamp(frac, 0, 1.1) * 1.0);
     p.o1.frequency.setTargetAtTime(fr, t, 0.04);
-    p.o2.frequency.setTargetAtTime(fr * 1.503, t, 0.04);
+    p.o2.frequency.setTargetAtTime(fr * 2.004, t, 0.04);
     p.g.gain.setTargetAtTime(Math.min(0.075, speed * 0.075), t, 0.07);
   };
 
@@ -126,7 +126,7 @@
     if (!ac) return;
     var t = ac.currentTime;
     if (big) {
-      tone('sine', 150, 82, t, 0.03, 0.2, 0.9);                 // ぼわん
+      tone('sine', 220, 118, t, 0.03, 0.17, 0.9);               // ぼわん
       var notes = [261.6, 392.0, 523.3, 659.3, 784.0, 1046.5];
       for (var i = 0; i < notes.length; i++) bell(notes[i], t + 0.12 + i * 0.13, 0.075, 2.4);
       // あたたかい和音がふわっと広がる
@@ -149,7 +149,7 @@
     var t = ac.currentTime;
     if (scale > 0.6) {
       noise(t, 0.3, 2600, 500, 0.7, 0.13);
-      tone('sine', 110, 60, t, 0.008, 0.12, 0.2);
+      tone('sine', 190, 96, t, 0.008, 0.1, 0.2);
       for (var i = 0; i < 12; i++) {                            // しぶきが落ちる音
         var f = 1800 + Math.random() * 3200;
         tone('sine', f, f * 0.8, t + 0.15 + Math.random() * 0.9, 0.003, 0.012 + Math.random() * 0.012, 0.05);
