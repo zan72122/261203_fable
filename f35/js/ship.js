@@ -141,6 +141,19 @@
     const x = XS + ox, bt = halfB(XS), bw = halfW(XS) * 0.75;
     const yt = DECK + oy + 1.2, redTop = 2.5 + oy;
     const dist = cam.dist(x, 5, ZC + oz);
+    /* 船尾の角（岸壁がわの船側と、すぼまった船尾板のすきまをうめる） */
+    {
+      const ws = halfW(XS), yd = DECK + oy, yl = Math.max(0, redTop);
+      const zs = (y) => lerpZ(ZC - bt, ZC - ws, yd, y) + oz;
+      const pts = [x, yt, ZC - bt + oz, x, yd, ZC - bt + oz, x, yl, zs(yl), x - 1.5, yl, ZC - bw + oz];
+      ctx.beginPath(); GC.polyClip(ctx, pts, 4);
+      face(ctx, HULL, 0.75, -0.05, -0.66, dist); ctx.fill();
+      if (redTop > 0) {
+        const pr = [x, redTop, zs(redTop), x, 0, ZC - ws + oz, x - 2.2, 0, ZC - bw * 0.9 + oz, x - 1.5, redTop, ZC - bw + oz];
+        ctx.beginPath(); GC.polyClip(ctx, pr, 4);
+        face(ctx, RED, 0.75, -0.05, -0.66, dist); ctx.fill();
+      }
+    }
     ctx.beginPath();
     cam.p(x, yt, ZC - bt + oz); ctx.moveTo(cam.sx, cam.sy);
     cam.p(x, yt, ZC + bt + oz); ctx.lineTo(cam.sx, cam.sy);

@@ -197,8 +197,10 @@
       const x0 = i * sw;
       const hs = Math.min(M, (V.H - M) / k);
       const wob = Math.sin(t * 1.4 + i * 0.9) * 1.0;
+      /* 帯のさかいめは画面のピクセルにそろえる（重なりや すきまの線が出ないように） */
+      const xa = Math.round(x0 * V.dpr) / V.dpr, xb = Math.round((x0 + sw) * V.dpr) / V.dpr, ya = Math.round(M * V.dpr) / V.dpr;
       c.save();
-      c.beginPath(); c.rect(x0, M, sw + 0.5, V.H - M); c.clip();
+      c.beginPath(); c.rect(xa, ya, xb - xa, V.H - ya + 1); c.clip();
       c.translate(0, M); c.scale(1, -k);
       c.drawImage(rcv, (x0 - 3) * RQ, (M - hs) * RQ, (sw + 6) * RQ, hs * RQ, x0 - 3 + wob, -hs, sw + 6, hs);
       c.restore();
