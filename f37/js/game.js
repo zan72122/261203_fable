@@ -11,9 +11,9 @@
   var SH = {
     calm: { tx: 2.4, ty: 1.0, tz: 0, vw: 7.2, vh: 5.4, ay: 0.57, hy: 4.4, dz: 11.5 },
     units: { tx: 7.1, ty: 1.15, tz: 0, vw: 10.8, vh: 7.6, ay: 0.57, hy: 6.2, dz: 16.5 },
-    wide: { tx: 13.8, ty: 1.2, tz: 0, vw: 25, vh: 15, ay: 0.55, hy: 12, dz: 30 },
-    del: { tx: 22.85, ty: 1.0, tz: 0, vw: 4.8, vh: 3.7, ay: 0.56, hy: 3.7, dz: 8.2 },
-    after: { tx: 22.4, ty: 0.9, tz: 0, vw: 11.5, vh: 7.8, ay: 0.56, hy: 6.6, dz: 17 }
+    wide: { tx: 13.2, ty: 1.2, tz: 0, vw: 23, vh: 13, ay: 0.55, hy: 16, dz: 30 },
+    del: { tx: 23.05, ty: 1.1, tz: 0, vw: 4.8, vh: 3.5, ay: 0.5, hy: 5.0, dz: 7.0 },
+    after: { tx: 23.6, ty: 0.8, tz: 0, vw: 8.6, vh: 6.0, ay: 0.58, hy: 5.2, dz: 13 }
   };
   G.SH = SH;
   var tmpShot = {};
@@ -87,18 +87,18 @@
     W.v = U.toward(W.v, vT2, accel * dt * (vT2 < W.v && G.phase === 'slow' ? (0.3 + 0.7 * U.sat(W.v / 1.5)) : 1));
     P.accel = W.v < vT2 ? 1 : 0;
     /* 紙を送る */
-    var ds = W.v * dt, f0 = W.feed;
-    W.advance(ds, G.dens);
+    W.advance(W.v * dt);
     P.update(dt, G.t);
     W.build(P.rollR, P.dancerY());
-    DL.cut(f0, W.feed);
+    W.print(G.dens);
+    DL.cut();
     DL.update(dt);
     P.heat = U.approach(P.heat || 0, P.run, 0.25, dt);
     /* 夕方の光 */
     var eT = (G.phase === 'slow' ? 0.5 : G.phase === 'stop' ? 1 : 0);
     G.eve = U.approach(G.eve, eT, 0.18, dt);
     H.eve = G.eve;
-    RP.light.c = U.mix3([1, 1, 1], [1.04, 0.9, 0.76], G.eve * 0.8);
+    RP.light.c = U.mix3([1, 1, 1], [1.02, 0.95, 0.9], G.eve);
     /* 次の朝へ */
     if (G.fadeDir > 0) {
       G.fade = Math.min(1, G.fade + dt / 1.4);

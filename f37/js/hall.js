@@ -94,11 +94,14 @@
     /* 壁の色合い（夕方は窓の光が金色に） */
     var e = H.eve;
     if (e > 0.01) {
-      ctx.fillStyle = 'rgba(255,170,80,' + (0.32 * e).toFixed(3) + ')';
-      ctx.fillRect(0, cam.sy(WIN1, WZ), RP.view.W, (WIN1 - WIN0) * k);
-      ctx.fillStyle = 'rgba(60,40,70,' + (0.18 * e).toFixed(3) + ')';
-      ctx.fillRect(0, top, RP.view.W, cam.sy(WIN1, WZ) - top);
-      ctx.fillRect(0, cam.sy(WIN0, WZ), RP.view.W, bot - cam.sy(WIN0, WZ));
+      /* 夕日の窓：だいだい色に光る */
+      var wy0 = cam.sy(WIN1, WZ), wy1 = cam.sy(WIN0, WZ);
+      var gw = ctx.createLinearGradient(0, wy0, 0, wy1);
+      gw.addColorStop(0, 'rgba(255,180,90,' + (0.55 * e).toFixed(3) + ')'); gw.addColorStop(1, 'rgba(255,120,60,' + (0.6 * e).toFixed(3) + ')');
+      ctx.fillStyle = gw; ctx.fillRect(0, wy0, RP.view.W, wy1 - wy0);
+      ctx.fillStyle = 'rgba(50,40,70,' + (0.10 * e).toFixed(3) + ')';
+      ctx.fillRect(0, top, RP.view.W, wy0 - top);
+      ctx.fillRect(0, wy1, RP.view.W, bot - wy1);
     }
     /* 天井より上は暗い梁 */
     if (top > 0) {
@@ -166,7 +169,7 @@
     ctx.stroke();
     /* 夕方の日だまり */
     if (e > 0.01) {
-      ctx.fillStyle = 'rgba(255,190,110,' + (0.22 * e).toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(255,200,120,' + (0.3 * e).toFixed(3) + ')';
       for (i = i0; i <= i1; i++) for (j = 0; j < 4; j++) {
         var sx0 = i * BAY + j * 1.5 + 0.15 - 2.2, sx1 = sx0 + 1.2, zf = 2.6, zn = 0.9;
         ctx.beginPath(); D.mv(ctx, sx0, 0, zf); D.ln(ctx, sx1, 0, zf); D.ln(ctx, sx1 - 1.1, 0, zn); D.ln(ctx, sx0 - 1.1, 0, zn); ctx.closePath(); ctx.fill();
@@ -184,19 +187,21 @@
       if (i % 3 !== 2) stored.push({ x: x, z: z, y0: 1.0, R: 0.55, h: 1.0, wrap: r() < 0.6 });
     }
     for (i = 0; i < 4; i++) stored.push({ x: -8.9 + i * 1.15, z: 4.4, y0: 0, R: 0.55, h: 1.0, wrap: true });
+    stored.sort(function (a, b) { return (b.z - a.z) || (a.y0 - b.y0); });
   })();
   /* 立てた円筒（上の面はつぶれた楕円で近似） */
   function upright(ctx, o, L) {
     var k = cam.k(o.z), cx = cam.sx(o.x, o.z), y0 = cam.sy(o.y0, o.z), y1 = cam.sy(o.y0 + o.h, o.z);
     var rx = o.R * k, fy = U.clamp((cam.y - (o.y0 + o.h)) / (o.z - cam.z), 0.05, 1), ry = rx * fy;
-    var side = o.wrap ? [0.66, 0.5, 0.34] : [0.93, 0.92, 0.89];
+    var side = o.col || (o.wrap ? [0.66, 0.5, 0.34] : [0.93, 0.92, 0.89]);
     var gr = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
     gr.addColorStop(0, U.lit(side, 0.6, L)); gr.addColorStop(0.35, U.lit(side, 1.0, L)); gr.addColorStop(1, U.lit(side, 0.55, L));
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.moveTo(cx - rx, y1); ctx.lineTo(cx - rx, y0); ctx.ellipse(cx, y0, rx, ry, 0, Math.PI, 0, true); ctx.lineTo(cx + rx, y1); ctx.closePath(); ctx.fill();
     if (o.wrap) { ctx.fillStyle = U.lit([0.55, 0.42, 0.28], 1, L); ctx.fillRect(cx - rx, y1 + (y0 - y1) * 0.12, rx * 2, (y0 - y1) * 0.05); }
-    ctx.fillStyle = U.lit(o.wrap ? [0.92, 0.9, 0.86] : [0.95, 0.94, 0.91], 1.02, L);
+    ctx.fillStyle = U.lit(o.lid || (o.wrap ? [0.92, 0.9, 0.86] : [0.95, 0.94, 0.91]), 1.02, L);
     ctx.beginPath(); ctx.ellipse(cx, y1, rx, ry, 0, 0, U.TAU); ctx.fill();
+    if (o.lid) { ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = Math.max(0.6, rx * 0.06); ctx.beginPath(); ctx.ellipse(cx, y1, rx * 0.8, ry * 0.8, 0, 0, U.TAU); ctx.stroke(); return; }
     ctx.fillStyle = U.lit([0.55, 0.42, 0.3], 1, L);
     ctx.beginPath(); ctx.ellipse(cx, y1, rx * 0.16, ry * 0.16, 0, 0, U.TAU); ctx.fill();
   }
@@ -240,10 +245,10 @@
 
   /* ---------- 窓からの光の筋 ---------- */
   function drawShafts(ctx) {
-    var e = H.eve, a = 0.035 + 0.11 * e;
+    var e = H.eve, a = 0.03 + 0.2 * e;
     if (a < 0.01) return;
     var xa = cam.unx(-200, WZ), xb = cam.unx(RP.view.W + 200, WZ), i0 = Math.floor(xa / BAY) - 1, i1 = Math.floor(xb / BAY) + 1;
-    var col = U.mix3([1, 0.98, 0.92], [1, 0.72, 0.4], e);
+    var col = U.mix3([1, 0.98, 0.92], [1, 0.78, 0.45], e);
     for (var i = i0; i <= i1; i++) for (var j = 0; j < 4; j++) {
       var x0 = i * BAY + j * 1.5 + 0.2, x1 = x0 + 1.1, dz = 6.2, dx = -2.2 - 1.2 * e;
       var ax = cam.sx(x0, WZ), ay = cam.sy((WIN0 + WIN1) / 2, WZ), bx = cam.sx(x0 + dx, WZ - dz), by = cam.sy(0, WZ - dz);
@@ -278,6 +283,43 @@
     }
     ctx.globalAlpha = 1;
   };
+
+  /* ---------- 手前の床に置いてある物（引いたときに見える） ---------- */
+  /* 寝かせた予備の紙ロール（包装紙とはしのふた）、インキの缶、パレットの上の段ボール、ハンドリフト */
+  H.drawFront = function (ctx) {
+    var L = RP.light.c, i;
+    if (cam.sy(1.2, -6.0) > RP.view.H + 20) return;
+    var R = 0.55, wrap = { body: [0.68, 0.52, 0.35], shine: 0.12, cap: [0.93, 0.92, 0.88], kc: 1.0 };
+    var rolls = [[2.6, -6.6], [3.8, -6.6], [5.0, -6.6], [3.2, -7.6], [4.4, -7.6]];
+    for (i = 0; i < rolls.length; i++) {
+      var o = rolls[i];
+      wrap.marks = rollCap;
+      D.cyl(ctx, o[0], R, R, o[1], o[1] + 1.0, wrap);
+    }
+    /* インキの缶（4色のふた） */
+    var cans = [[9.0, -6.3], [9.7, -6.3], [9.0, -7.0], [9.7, -7.0]];
+    var lids = [[0.2, 0.2, 0.22], [0.1, 0.6, 0.88], [0.88, 0.15, 0.5], [0.98, 0.85, 0.1]];
+    D.box(ctx, 8.55, 10.15, 0, 0.13, -7.45, -5.85, [0.72, 0.56, 0.36]);
+    for (i = 0; i < 4; i++) {
+      var c = cans[i];
+      upright(ctx, { x: c[0], z: c[1] + 0.2, y0: 0.13, R: 0.29, h: 0.85, wrap: false, col: [0.62, 0.65, 0.68], lid: lids[i] }, L);
+    }
+    /* 段ボールのパレット */
+    D.box(ctx, 27.0, 28.2, 0, 0.13, -7.0, -5.9, [0.72, 0.56, 0.36]);
+    for (i = 0; i < 3; i++) for (var j = 0; j < 2; j++) D.box(ctx, 27.05 + i * 0.38, 27.4 + i * 0.38, 0.13 + j * 0.34, 0.45 + j * 0.34, -6.95, -5.95, [0.74, 0.6, 0.42], { kf: 0.9 });
+    /* ハンドリフト（黄） */
+    D.box(ctx, 13.0, 14.3, 0.02, 0.08, -6.6, -6.45, [0.9, 0.72, 0.15]);
+    D.box(ctx, 13.0, 14.3, 0.02, 0.08, -6.05, -5.9, [0.9, 0.72, 0.15]);
+    D.box(ctx, 14.3, 14.6, 0.02, 0.35, -6.6, -5.9, [0.9, 0.72, 0.15]);
+    ctx.strokeStyle = U.lit([0.25, 0.25, 0.27], 1, L); ctx.lineWidth = Math.max(1, 0.04 * cam.k(-6.25));
+    ctx.beginPath(); D.mv(ctx, 14.5, 0.35, -6.25); D.ln(ctx, 14.9, 1.15, -6.25); ctx.stroke();
+  };
+  function rollCap(ctx, cx, cy, R, a, st) {
+    ctx.fillStyle = U.lit([0.55, 0.42, 0.3], 1, RP.light.c);
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.16, 0, U.TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = Math.max(0.6, R * 0.02);
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.92, 0, U.TAU); ctx.stroke();
+  }
 
   /* 奥のもの（壁・床・置き場・クレーン・明かり）を描く */
   H.drawBack = function (ctx) {

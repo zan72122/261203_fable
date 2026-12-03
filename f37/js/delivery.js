@@ -4,7 +4,7 @@
   'use strict';
   var RP = g.RP, U = RP.U, cam = RP.cam, D = RP.draw, W = RP.web, A = RP.art, LY = RP.layout;
   var DL = RP.del = {};
-  var TOPY = 1.02, PH = 0.14, HS = 0.0062;       /* パイルの上の高さ・パレットの高さ・1枚の厚み（見た目） */
+  var TOPY = 1.02, PH = 0.14, HS = 0.0095;       /* パイルの上の高さ・パレットの高さ・1枚の厚み（見た目） */
   var XT = 23.25, XP0 = 23.3, XP1 = 24.0;         /* テープの終わり・パイルの位置 */
   var BIN = { x0: 21.95, x1: 22.85, z0: -1.55, z1: -0.85, h: 0.55 };
   var SLOT0 = 24.75, SLOTW = 1.05;
@@ -13,6 +13,7 @@
 
   DL.reset = function () {
     DL.sheets = [];
+    DL.lastS = undefined;
     DL.count = 0;            /* いまのパイルの枚数 */
     DL.rack = 0;             /* パイル交換中に、仮の棒の上にたまる枚数 */
     DL.waste = 0;
@@ -26,8 +27,9 @@
   };
 
   /* 紙を切る：カッターを通ったページの切れ目ごとに1枚 */
-  DL.cut = function (f0, f1) {
-    var L = W.L, s0 = f0 - W.len, s1 = f1 - W.len;
+  DL.cut = function () {
+    var L = W.L, s1 = W.feed - W.len, s0 = DL.lastS === undefined ? s1 : DL.lastS;
+    DL.lastS = Math.max(s0, s1);
     var pA = Math.floor(s0 / L) + 1, pB = Math.floor(s1 / L);
     for (var p = pA; p <= pB; p++) {
       var q = p - 1, ink = W.ink(q).slice();
@@ -153,9 +155,9 @@
   DL.drawMain = function (ctx) {
     var L = RP.light.c, i, s, blur = W.blurLevel();
     /* リフトの柱（奥） */
-    D.box(ctx, 23.12, 23.2, 0, 1.75, 0.66, 0.74, [0.36, 0.46, 0.6]);
-    D.box(ctx, 24.12, 24.2, 0, 1.75, 0.66, 0.74, [0.36, 0.46, 0.6]);
-    D.box(ctx, 23.12, 24.2, 1.68, 1.75, 0.66, 0.74, [0.36, 0.46, 0.6]);
+    D.box(ctx, 23.14, 23.2, 0, 1.5, 0.7, 0.76, [0.36, 0.46, 0.6]);
+    D.box(ctx, 24.18, 24.24, 0, 1.5, 0.7, 0.76, [0.36, 0.46, 0.6]);
+    D.box(ctx, 23.14, 24.24, 1.44, 1.5, 0.7, 0.76, [0.36, 0.46, 0.6]);
     /* テープの台 */
     var tx0 = 21.7, ty = W.y - 0.025;
     D.box(ctx, tx0, XT, ty - 0.09, ty - 0.02, -0.6, 0.6, [0.36, 0.46, 0.6], { kt: 1.0 });
@@ -176,7 +178,7 @@
     var newY = palY;
     if (DL.change > 0) {
       /* 新しいパレットは奥から来て、上がる */
-      var zIn = U.lerp(2.6, 0, U.easeInOut(U.sat((DL.change - 0.6) / 2.2)));
+      var zIn = U.lerp(-2.4, 0, U.easeInOut(U.sat((DL.change - 1.4) / 1.6)));
       var up = DL.newPal;
       newY = U.lerp(0, TOPY - PH, U.easeInOut(up));
       pallet(ctx, XP0 - 0.05, XP1 + 0.05, newY, -0.55 + zIn, 0.55 + zIn);
@@ -201,13 +203,11 @@
     }
     /* 前のストッパーとジョガー */
     var jz = 0.008 * Math.sin(DL.jog * 6.28) * U.sat(W.v * 2);
-    D.box(ctx, XP1 + 0.02, XP1 + 0.06, TOPY - 0.12, TOPY + 0.22, -0.52, 0.52, [0.3, 0.32, 0.34]);
-    D.box(ctx, XP0 + 0.1, XP1 - 0.1, TOPY - 0.1, TOPY + 0.12, 0.53 + jz, 0.56 + jz, [0.45, 0.47, 0.5]);
+    D.box(ctx, XP1 + 0.015, XP1 + 0.035, TOPY - 0.05, TOPY + 0.05, -0.48, 0.48, [0.42, 0.45, 0.5], { kt: 0.9 });
     /* リフトの柱（手前） */
-    D.box(ctx, 23.12, 23.2, 0, 1.75, -0.74, -0.66, [0.36, 0.46, 0.6]);
-    D.box(ctx, 24.12, 24.2, 0, 1.75, -0.74, -0.66, [0.36, 0.46, 0.6]);
-    D.box(ctx, 23.12, 24.2, 1.68, 1.75, -0.74, 0.74, [0.36, 0.46, 0.6]);
-    D.box(ctx, XP0 + 0.1, XP1 - 0.1, TOPY - 0.1, TOPY + 0.12, -0.56 - jz, -0.53 - jz, [0.45, 0.47, 0.5]);
+    D.box(ctx, 23.14, 23.2, 0, 0.95, -0.82, -0.76, [0.36, 0.46, 0.6]);
+    D.box(ctx, 24.18, 24.24, 0, 1.5, -0.82, -0.76, [0.36, 0.46, 0.6]);
+
     /* 着地したときの小さな風（紙の粉） */
     if (DL.landT > 0 && W.v > 0.3) {
       ctx.fillStyle = 'rgba(255,255,255,' + (0.08 * DL.landT / 0.25).toFixed(3) + ')';

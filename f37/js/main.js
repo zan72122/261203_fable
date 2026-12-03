@@ -5,7 +5,7 @@
   var canvas = document.getElementById('c');
   V.init(canvas);
   var ctx = V.ctx;
-  var speed = parseFloat(RP.param('speed', '1')) || 1;
+  var speed = parseFloat(RP.param('speed', '1')); if (!(speed >= 0)) speed = 1;
 
   H.init();
   G.init();
@@ -39,9 +39,17 @@
     for (i = 0; i < list.length; i++) list[i].f(ctx);
     DL.drawWaste(ctx);
     P.drawConsole(ctx);
+    H.drawFront(ctx);
     H.drawDust(ctx, G.t);
     /* 夕方は全体を少し金色に */
-    if (G.eve > 0.01) { ctx.fillStyle = 'rgba(255,150,60,' + (0.07 * G.eve).toFixed(3) + ')'; ctx.fillRect(0, 0, Wd, Hd); }
+    if (G.eve > 0.01) {
+      /* 夕方：上（窓の側）から金色の光、下は少し暗く */
+      var gr = ctx.createLinearGradient(0, 0, 0, Hd);
+      gr.addColorStop(0, 'rgba(255,170,80,' + (0.10 * G.eve).toFixed(3) + ')');
+      gr.addColorStop(0.5, 'rgba(255,170,90,' + (0.02 * G.eve).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(50,40,90,' + (0.14 * G.eve).toFixed(3) + ')');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, Wd, Hd);
+    }
     drawUI();
   }
 
@@ -116,7 +124,7 @@
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) V.resize(); }
     var t0 = g.performance.now();
-    var steps = speed > 1 ? Math.round(speed) : 1;
+    var steps = speed > 1 ? Math.round(speed) : speed > 0 ? 1 : 0;
     for (var s = 0; s < steps; s++) { if (autotap) autoTap(dt); G.update(dt); }
     RP.audio.update(dt, W.v, P.run);
     var t1 = g.performance.now();

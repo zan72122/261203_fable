@@ -85,6 +85,9 @@
   /* 水平な面 (x0..x1, 高さ y, z0..z1) に絵を貼る。絵の左右＝x、絵の上＝奥（z1）。奥行きの帯に分けて近似 */
   D.texFlat = function (ctx, img, su, sv, sw, sh, x0, x1, y, z0, z1, ns) {
     var dpr = V.dpr;
+    /* 面の形で切り抜く（帯の近似で、はしが段々にならないように） */
+    ctx.save();
+    ctx.beginPath(); D.flat(ctx, x0, x1, y, z0, z1); ctx.clip();
     if (!ns) {
       var hp = Math.abs(cam.sy(y, z0) - cam.sy(y, z1));
       ns = U.clamp(Math.round(hp / 26), 1, 8);
@@ -95,9 +98,9 @@
       var Cx = cam.sx(x0, zb), Cy = cam.sy(y, zb), Dx = cam.sx(x1, zb), Dy = cam.sy(y, zb), Ax = cam.sx(x0, za), Ay = cam.sy(y, za);
       var dv = va - vb;
       ctx.setTransform(dpr * (Dx - Cx) / sw, dpr * (Dy - Cy) / sw, dpr * (Ax - Cx) / dv, dpr * (Ay - Cy) / dv, dpr * Cx, dpr * Cy);
-      ctx.drawImage(img, su, vb, sw, dv, -0.15, -0.15, sw + 0.3, dv + 0.4);
+      ctx.drawImage(img, su, vb, sw, dv, -sw * 0.04, -0.15, sw * 1.08, dv + 0.4);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.restore();
   };
 
   /* 円筒（軸は z 向き、中心 (x,y)、半径 r、z0..z1）。

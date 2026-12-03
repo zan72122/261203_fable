@@ -158,18 +158,14 @@
     px = bx + 2 * RB * Math.cos(a); py = by + 2 * RB * Math.sin(a);
     list.push({ n: 'B', x: bx, y: by, r: RB, s: 1, depth: 9 });
     list.push({ n: 'P', x: px, y: py, r: RB, s: -1, depth: 8 });
-    var fr = 0.044, fd = RB + fr;
-    [40, 78, 116, 152].forEach(function (d, i) { var aa = d * Math.PI / 180; list.push({ n: 'F', x: px + fd * Math.cos(aa), y: py + fd * Math.sin(aa), r: fr, s: 1, depth: 6 }); });
-    list.push({ n: 'O', x: px + 0.285 * Math.cos(1.0), y: py + 0.285 * Math.sin(1.0), r: 0.058, s: -1, depth: 5, chrome: true });
-    list.push({ n: 'O', x: px + 0.285 * Math.cos(2.32), y: py + 0.285 * Math.sin(2.32), r: 0.058, s: -1, depth: 5, chrome: true });
-    list.push({ n: 'D', x: px + 0.0, y: py + 0.41, r: 0.05, s: 1, depth: 4 });
-    list.push({ n: 'O', x: px + 0.13, y: py + 0.5, r: 0.052, s: -1, depth: 3, chrome: true });
-    list.push({ n: 'D', x: px - 0.13, y: py + 0.5, r: 0.046, s: 1, depth: 3 });
-    list.push({ n: 'T', x: px + 0.02, y: py + 0.6, r: 0.036, s: 1, depth: 2 });   /* ダクター */
-    list.push({ n: 'K', x: px + 0.12, y: py + 0.7, r: 0.062, s: -1, depth: 1, chrome: true });   /* 元ローラー（インキ壺） */
-    /* 湿し（水）ローラー */
-    list.push({ n: 'W', x: px - 0.19, y: py - 0.06, r: 0.042, s: 1, depth: 7, water: true });
-    list.push({ n: 'W', x: px - 0.27, y: py + 0.03, r: 0.05, s: -1, depth: 7, water: true, chrome: true });
+    var fr = 0.046, fd = RB + fr;
+    [48, 100, 150].forEach(function (d, i) { var aa = d * Math.PI / 180; list.push({ n: 'F', x: px + fd * Math.cos(aa), y: py + fd * Math.sin(aa), r: fr, s: 1, depth: 6 }); });
+    list.push({ n: 'O', x: px + 0.27 * Math.cos(1.25), y: py + 0.27 * Math.sin(1.25), r: 0.062, s: -1, depth: 5, chrome: true });
+    list.push({ n: 'D', x: px + 0.17, y: py + 0.44, r: 0.05, s: 1, depth: 3 });
+    list.push({ n: 'O', x: px - 0.06, y: py + 0.47, r: 0.056, s: -1, depth: 3, chrome: true });
+    list.push({ n: 'T', x: px + 0.08, y: py + 0.6, r: 0.036, s: 1, depth: 2 });   /* ダクター */
+    list.push({ n: 'K', x: px + 0.2, y: py + 0.7, r: 0.064, s: -1, depth: 1, chrome: true });   /* 元ローラー（インキ壺） */
+    list.push({ n: 'W', x: px - 0.2, y: py - 0.05, r: 0.045, s: 1, depth: 7, water: true, chrome: true });
     return list;
   })();
   P.TRAIN = TRAIN;
@@ -177,7 +173,7 @@
   function drawUnit(ctx, u) {
     var U0 = LY.units[u], x0 = U0.x0, x1 = U0.x1, xc = U0.xc, L = RP.light.c, inkC = A.INK[u];
     var zF = -UZ, zi0 = -0.74, zi1 = 0.74;
-    var wx0 = x0 + 0.13, wx1 = x1 - 0.13, wy0 = 0.5, wy1 = 2.18;
+    var wx0 = x0 + 0.13, wx1 = x1 - 0.13, wy0 = 0.86, wy1 = 2.18;
     var feed = W.feed, iu = P.inkUp[u];
     /* --- 窓の中（中の胴とローラー） --- */
     ctx.save();
@@ -192,7 +188,7 @@
     var low = [], up = [];
     for (i = 0; i < TRAIN.length; i++) {
       e = TRAIN[i];
-      low.push({ e: e, x: xc + e.x, y: y0 - e.y, sgn: -e.s });
+      if (e.n === 'B' || e.n === 'P') low.push({ e: e, x: xc + e.x, y: y0 - e.y, sgn: -e.s });
       up.push({ e: e, x: xc + e.x, y: y0 + e.y, sgn: e.s });
     }
     var bodies = function (arr, lower) {
@@ -264,6 +260,10 @@
     ctx.fillStyle = U.lit(inkC, 1, L); ctx.beginPath(); D.rectZ(ctx, x0, 2.27, x1, 2.36, zF); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.12)';
     ctx.beginPath(); for (i = 0; i < 5; i++) D.rectZ(ctx, x0 + 0.2 + i * 0.2, 0.25, x0 + 0.32 + i * 0.2, 0.42, zF); ctx.fill();
+    /* 下の扉のつなぎ目と取っ手 */
+    ctx.strokeStyle = 'rgba(0,0,0,0.14)'; ctx.lineWidth = Math.max(0.8, 0.012 * cam.k(zF));
+    ctx.beginPath(); D.mv(ctx, xc, 0.18, zF); D.ln(ctx, xc, 0.74, zF); D.mv(ctx, x0 + 0.05, 0.76, zF); D.ln(ctx, x1 - 0.05, 0.76, zF); ctx.stroke();
+    ctx.fillStyle = U.lit([0.5, 0.52, 0.55], 1, L); ctx.beginPath(); D.rectZ(ctx, xc - 0.1, 0.5, xc - 0.04, 0.6, zF); D.rectZ(ctx, xc + 0.04, 0.5, xc + 0.1, 0.6, zF); ctx.fill();
     /* 小さな操作箱 */
     var bk = cam.k(zF);
     ctx.fillStyle = U.lit([0.36, 0.38, 0.4], 1, L); ctx.beginPath(); D.rectZ(ctx, x1 - 0.12, 0.62, x1 - 0.02, 1.0, zF - 0.01); ctx.fill();
@@ -352,8 +352,8 @@
     ctx.fillStyle = U.css(U.mix3([0.2, 0.45, 0.6], [0.95, 0.55, 0.15], heat)); ctx.beginPath(); D.rectZ(ctx, d.x1 - 0.64, 1.52, d.x1 - 0.64 + 0.33 * (0.2 + 0.8 * heat), 1.6, zF - 0.02); ctx.fill();
     ctx.fillStyle = P.run > 0.5 ? '#ffb347' : '#6a5a40'; ctx.beginPath(); ctx.arc(cam.sx(d.x1 - 0.36, zF - 0.02), cam.sy(1.74, zF - 0.02), 0.03 * k, 0, U.TAU); ctx.fill();
     /* 排気のダクト（天井へ） */
-    duct(ctx, (d.x0 + d.x1) / 2 + 0.6, d.y1, 0.3, 0.27);
-    duct(ctx, d.x0 + 0.7, d.y1, 0.0, 0.2);
+    duct(ctx, (d.x0 + d.x1) / 2 + 0.4, d.y1, 0.35, 0.2);
+
   }
   function duct(ctx, x, y0, z, r) {
     var L = RP.light.c, k = cam.k(z), sx = cam.sx(x, z), y1 = 10.5, sy0 = cam.sy(y0, z), sy1 = Math.max(-10, cam.sy(y1, z)), R = r * k;
@@ -369,7 +369,9 @@
     var L = RP.light.c, ch = LY.chill, feed = W.feed;
     var x0 = 16.55, x1 = 18.45;
     /* 奥の枠 */
-    D.box(ctx, x0, x1, 0, 2.0, 0.62, 0.74, [0.4, 0.43, 0.46], { ks: 0.6 });
+    D.box(ctx, x0, x0 + 0.1, 0, 2.0, 0.62, 0.74, [0.4, 0.43, 0.46], { ks: 0.6 });
+    D.box(ctx, x1 - 0.1, x1, 0, 2.0, 0.62, 0.74, [0.4, 0.43, 0.46], { ks: 0.6 });
+    D.box(ctx, x0, x1, 0.5, 0.62, 0.62, 0.74, [0.4, 0.43, 0.46], { ks: 0.6 });
     var st = { body: CHROME, shine: 1, cap: [0.55, 0.57, 0.6], marks: marksCyl, face: [0.5, 0.52, 0.55], noCap: true };
     st.a = 0; D.cyl(ctx, ch[0].x, ch[0].y, ch[0].r, -0.56, 0.56, st);
     D.cyl(ctx, ch[2].x, ch[2].y, ch[2].r, -0.56, 0.56, st);
@@ -391,8 +393,10 @@
     /* 手前の枠（柱と梁だけ） */
     D.box(ctx, x0, x0 + 0.1, 0, 2.0, -0.72, -0.62, [0.4, 0.43, 0.46]);
     D.box(ctx, x1 - 0.1, x1, 0, 2.0, -0.72, -0.62, [0.4, 0.43, 0.46]);
-    D.box(ctx, x0, x1, 1.9, 2.0, -0.72, 0.74, [0.4, 0.43, 0.46]);
-    D.box(ctx, x0, x1, 0, 0.12, -0.72, 0.74, [0.4, 0.43, 0.46]);
+    D.box(ctx, x0, x0 + 0.1, 1.9, 2.0, -0.72, 0.74, [0.4, 0.43, 0.46]);
+    D.box(ctx, x1 - 0.1, x1, 1.9, 2.0, -0.72, 0.74, [0.4, 0.43, 0.46]);
+    D.box(ctx, x0, x1, 1.9, 2.0, -0.72, -0.62, [0.4, 0.43, 0.46]);
+    D.box(ctx, x0, x1, 0, 0.12, -0.72, -0.62, [0.4, 0.43, 0.46]);
   }
 
   /* ---------- 冷却ローラーからシーターまで（検査灯つき） ---------- */
@@ -454,7 +458,7 @@
 
   /* ---------- 操作盤（画面に刷り上がりの絵とインキの量の棒） ---------- */
   function drawConsole(ctx) {
-    var L = RP.light.c, x0 = 18.9, x1 = 20.3, z0 = -2.55, z1 = -1.95, h = 0.95;
+    var L = RP.light.c, x0 = 16.9, x1 = 18.3, z0 = -2.55, z1 = -1.95, h = 0.95;
     D.box(ctx, x0, x1, 0, h, z0, z1, [0.6, 0.63, 0.64], { kt: 1.0 });
     /* ななめの操作面 */
     ctx.fillStyle = U.lit([0.45, 0.48, 0.5], 1, L);

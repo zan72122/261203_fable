@@ -96,30 +96,34 @@
     W.feed = 0;              /* 送った長さ */
     W.v = 0;                 /* 紙の速さ m/s */
     W.pages = {};            /* ページ番号 → [k,c,m,y] */
-    W.nip = LY.units.map(function (u) { return 0; });
+    W.lastS = [];
     W.blur = 0;
   };
   W.ink = function (p) { return W.pages[p] || ZERO; };
   var ZERO = [0, 0, 0, 0];
-  /* 送りを進めて、各ユニットの胴を通ったページに今の濃さを刷る */
-  W.advance = function (ds, dens) {
-    var f0 = W.feed, f1 = W.feed + ds;
+  /* 紙を送る */
+  W.advance = function (ds) {
+    W.feed += ds;
+    /* 古いページの記録はすてる */
+    if ((Math.floor(W.feed / L) & 63) === 0) {
+      var lim = Math.floor((W.feed - W.len) / L) - 4;
+      for (var k in W.pages) if (+k < lim) delete W.pages[k];
+    }
+  };
+  /* 各ユニットの胴を通ったページに今の濃さを刷る。
+     ダンサーが動くと通り道の長さが変わるので、胴の所の紙の位置を前のフレームから覚えておいて、その間を刷る */
+  W.print = function (dens) {
     for (var u = 0; u < 4; u++) {
-      var ln = W.lAtX(LY.units[u].xc);
-      var pA = Math.ceil((f0 - ln) / L - 0.5), pB = Math.floor((f1 - ln) / L - 0.5);
+      var sNew = W.feed - W.lAtX(LY.units[u].xc), sOld = W.lastS[u];
+      if (sOld === undefined) sOld = sNew;
+      var pA = Math.ceil(sOld / L - 0.5 + 1e-9), pB = Math.floor(sNew / L - 0.5);
       for (var p = pA; p <= pB; p++) {
         var rec = W.pages[p] || (W.pages[p] = [0, 0, 0, 0]);
         rec[u] = dens[u];
       }
-    }
-    W.feed = f1;
-    /* 古いページの記録はすてる */
-    if ((Math.floor(f1 / L) & 63) === 0) {
-      var lim = Math.floor((f1 - W.len) / L) - 4;
-      for (var k in W.pages) if (+k < lim) delete W.pages[k];
+      W.lastS[u] = Math.max(sOld, sNew);
     }
   };
-
   /* ---------- 描く ---------- */
   var tmp = {}, PAPER = A.PAPER;
   /* 平らな紙の一部（直線区間の l0..l1）を、ページごと・奥行きの帯ごとに貼る */
@@ -142,12 +146,18 @@
     var hpx = Math.abs(cam.sy(my, z0) - cam.sy(my, z1)) + Math.abs(cam.sx(mx, z0) - cam.sx(mx, z1));
     var ns = U.clamp(Math.round(hpx / 26), 1, 7);
     var feed = W.feed, TW = A.TW, TH = A.TH;
+    /* 下地の紙（継ぎ目のすきまをうめる） */
+    ctx.fillStyle = U.css(PAPER);
+    ctx.beginPath();
+    RP.draw.mv(ctx, tx, ty, z0); RP.draw.ln(ctx, bx, by, z0); RP.draw.ln(ctx, bx, by, z1); RP.draw.ln(ctx, tx, ty, z1); ctx.closePath(); ctx.fill();
     var sA = feed - lb, sB = feed - la;     /* 下流の端（小さい s）〜上流の端 */
     var p0 = Math.floor(sA / L), p1 = Math.floor((sB - 1e-6) / L);
     for (var pg = p0; pg <= p1; pg++) {
       var s0 = Math.max(sA, pg * L), s1 = Math.min(sB, (pg + 1) * L);
       if (s1 - s0 < 1e-5) continue;
-      var img = A.page(set, W.ink(pg), blur);
+      var ik = W.ink(pg);
+      if (ik[0] + ik[1] + ik[2] + ik[3] === 0) continue;   /* 何も刷っていない所は下地のまま */
+      var img = A.page(set, ik, blur);
       /* s が大きい＝上流＝絵の左 */
       var u0 = TW * (1 - (s1 / L - pg)), u1 = TW * (1 - (s0 / L - pg));
       var l0 = feed - s1, l1 = feed - s0;        /* l0 < l1 */
