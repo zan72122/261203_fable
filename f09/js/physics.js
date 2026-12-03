@@ -19,7 +19,7 @@
 
   var T = K.TUNE = { LIN_DAMP: 0.45, ANG_DAMP: 1.4, MARGIN: 0.006, SLOP: 0.0012, BETA: 0.55,
                      MU_BB: 0.32, MU_W: 0.6, E_BB: 0.16, E_W: 0.1, V_REST: 0.25, ITER: 8, PITER: 3,
-                     WS: 0.95, SLEEP_V: 0.03, SLEEP_STEPS: 45 };
+                     WS: 0.95, SLEEP_V: 0.03, SLEEP_STEPS: 45, WEAR: 0.15 };
   var NW = 4;
 
   function Cell(chamber, layer, radii, kinds) {
@@ -31,6 +31,8 @@
     this.a = new Float64Array(n); this.w = new Float64Array(n);
     this.r = new Float64Array(n); this.im = new Float64Array(n); this.ii = new Float64Array(n);
     this.kind = new Int16Array(n);
+    this.born = new Int32Array(n); this.wear = new Float32Array(n); this.ret = new Uint8Array(n);
+    this.lev = 0;                                  // 0..1 while a finger holds the grains up
     for (var i = 0; i < n; i++) {
       var r = radii[i], m = r * r;
       this.r[i] = r; this.im[i] = 1 / m; this.ii[i] = 2 / (m * r * r); this.kind[i] = kinds[i];
@@ -124,11 +126,12 @@
     var ci = this.ci, cj = this.cj, cnx = this.cnx, cny = this.cny, cjn = this.cjn, cjt = this.cjt,
         ctg = this.ctg, ckey = this.ckey, wsJn = this.wsJn, wsJt = this.wsJt, wsStamp = this.wsStamp;
     var i, j, k, it, nx, ny, tx, ty, ri, rj, vn, vt, kn, kt, dj, djt, old, nw, mx, Px, Py, pcx, pcy, wvx, wvy;
-    var stamp = ++this.stamp, prevStamp = stamp - 1, nk = n + NW;
+    var stamp = ++this.stamp, prevStamp = stamp - 1, nk = n + NW, wearA = this.wear;
 
     this.walls(theta);
-    var ld = Math.max(0, 1 - T.LIN_DAMP * dt), ad = Math.max(0, 1 - T.ANG_DAMP * dt), g = P.G * dt;
+    var lev = this.lev, ld = Math.max(0, 1 - (T.LIN_DAMP + 2.5 * lev) * dt), ad = Math.max(0, 1 - T.ANG_DAMP * dt), g = P.G * dt * (1 - 1.15 * lev);
     for (i = 0; i < n; i++) { vy[i] += g; vx[i] *= ld; vy[i] *= ld; w[i] *= ad; }
+    if (lev > 0) for (i = 0; i < n; i++) { vx[i] += (Math.random() - 0.5) * lev * 1.6 * dt; vy[i] += (Math.random() - 0.5) * lev * 1.2 * dt; w[i] += (Math.random() - 0.5) * lev * 6 * dt; }
 
     this.collect();
     var m = this.m, hitV = 0, hitR = 0;
@@ -142,6 +145,7 @@
       if (pen >= 0) {
         if (vn < -T.V_REST) {
           ctg[k] = -(j >= 0 ? T.E_BB : T.E_W) * vn;
+          var wr = (-vn - T.V_REST) * T.WEAR; wearA[i] += wr; if (j >= 0) wearA[j] += wr;
           if (-vn > hitV) { hitV = -vn; hitR = j >= 0 ? Math.min(ri, r[j]) : ri; }
         } else ctg[k] = 0;
       } else ctg[k] = pen / dt;
@@ -191,7 +195,7 @@
     this.solvePositions(T.PITER, T.BETA);
 
     this.hitV = hitV; this.hitR = hitR; this.energy = e / (n || 1);
-    if (omega === 0 && maxV2 < T.SLEEP_V * T.SLEEP_V) {
+    if (omega === 0 && lev === 0 && maxV2 < T.SLEEP_V * T.SLEEP_V) {
       if (++this.still > T.SLEEP_STEPS) {
         this.awake = false; this.energy = 0;
         for (i = 0; i < n; i++) { vx[i] = 0; vy[i] = 0; w[i] = 0; }
@@ -206,6 +210,57 @@
     this.wake();
   };
 
+  // replace one grain with another (same slot, so nothing is reallocated)
+  Cell.prototype.setSlot = function (i, kind, r, x, y, vx, vy, born, wear, ret) {
+    var m = r * r, nk = this.n + NW, j;
+    this.kind[i] = kind; this.r[i] = r; this.im[i] = 1 / m; this.ii[i] = 2 / (m * r * r);
+    this.x[i] = x; this.y[i] = y; this.vx[i] = vx || 0; this.vy[i] = vy || 0; this.w[i] = 0; this.a[i] = Math.random() * TAU;
+    this.born[i] = born; this.wear[i] = wear || 0; this.ret[i] = ret ? 1 : 0;
+    for (j = 0; j < nk; j++) this.wsStamp[i * nk + j] = 0;
+    for (j = 0; j < this.n; j++) this.wsStamp[j * nk + i + NW] = 0;
+    this.wake();
+  };
+  Cell.prototype.oldest = function (except) {
+    var b = Infinity, k = 0;
+    for (var i = 0; i < this.n; i++) if (i !== except && this.born[i] < b) { b = this.born[i]; k = i; }
+    return k;
+  };
+  // a fingertip on the glass: grains near (px, py) hop; returns the grains it moved
+  Cell.prototype.poke = function (px, py, R, s, rnd) {
+    var hit = [];
+    for (var i = 0; i < this.n; i++) {
+      var dx = this.x[i] - px, dy = this.y[i] - py, d = Math.sqrt(dx * dx + dy * dy) || 1e-6, reach = R + this.r[i];
+      if (d >= reach) continue;
+      var f = s * Math.sqrt(1 - d / reach);
+      this.vx[i] += dx / d * f * 0.55 + (rnd() - 0.5) * f * 0.4; this.vy[i] -= f * (0.75 + rnd() * 0.5); this.w[i] += (rnd() - 0.5) * 14 * f;
+      this.wear[i] += f * 0.03; hit.push(i);
+    }
+    if (hit.length) this.wake();
+    return hit;
+  };
+  // positions are stored in the chamber's own frame, so they survive any wheel angle
+  Cell.prototype.dump = function (theta) {
+    var c = Math.cos(-theta), s = Math.sin(-theta), out = [];
+    for (var i = 0; i < this.n; i++) {
+      var x = this.x[i], y = this.y[i];
+      out.push([K.Kinds.get(this.kind[i]).key, +(x * c - y * s).toFixed(4), +(x * s + y * c).toFixed(4), +this.a[i].toFixed(2),
+                +this.wear[i].toFixed(3), this.born[i], this.ret[i], +this.r[i].toFixed(4)]);
+    }
+    return out;
+  };
+  Cell.prototype.load = function (arr, theta) {
+    if (!arr || arr.length !== this.n) return false;
+    var c = Math.cos(theta), s = Math.sin(theta);
+    for (var i = 0; i < this.n; i++) {
+      var g = arr[i], kind = K.Kinds.id(g[0]), r = g[7] || K.Kinds.get(kind).r, m = r * r;
+      this.kind[i] = kind; this.r[i] = r; this.im[i] = 1 / m; this.ii[i] = 2 / (m * r * r);
+      this.x[i] = g[1] * c - g[2] * s; this.y[i] = g[1] * s + g[2] * c; this.a[i] = g[3];
+      this.vx[i] = 0; this.vy[i] = 0; this.w[i] = 0; this.wear[i] = g[4]; this.born[i] = g[5]; this.ret[i] = g[6];
+    }
+    this.stamp += 2; this.relax(theta, 20); this.wake();
+    return true;
+  };
+
   function rng(seed) {
     var s = seed >>> 0;
     return function () {
@@ -218,13 +273,13 @@
 
   // CHAMBERS (content.js) -> world of cells, already settled under gravity
   K.buildWorld = function (seed) {
-    var rnd = rng(seed), kinds = [], cells = [];
+    var rnd = rng(seed), cells = [];
     K.CHAMBERS.forEach(function (ch, ci) {
       ['B', 'A'].forEach(function (layer) {
         var radii = [], kidx = [];
         ch[layer].forEach(function (spec) {
-          var id = kinds.length;
-          kinds.push({ id: id, chamber: ci, layer: layer, shape: spec[0], tint: spec[1], r: spec[2], seed: (rnd() * 1e9) | 0 });
+          var id = K.Kinds.id(K.baseKey(spec));
+          rnd();                                     // (keeps the original random sequence, so the first picture is unchanged)
           for (var q = 0; q < spec[3]; q++) { radii.push(spec[2] * (0.94 + rnd() * 0.12)); kidx.push(id); }
         });
         // shuffle so kinds are mixed through the pile
@@ -233,6 +288,7 @@
           t = kidx[i]; kidx[i] = kidx[j]; kidx[j] = t;
         }
         var cell = new Cell(ci, layer, radii, kidx);
+        for (i = 0; i < cell.n; i++) { cell.born[i] = i - 100000; cell.ret[i] = layer === 'A' ? 1 : 0; }
         for (i = 0; i < cell.n; i++) {
           var ang = cell.aCenter + (rnd() - 0.5) * P.DELTA * 0.7;
           var rad = Math.sqrt(0.12 + rnd() * 0.7);
@@ -244,6 +300,6 @@
         cells.push(cell);
       });
     });
-    return { cells: cells, kinds: kinds, rnd: rnd };
+    return { cells: cells, rnd: rnd };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

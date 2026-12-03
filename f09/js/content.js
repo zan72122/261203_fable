@@ -41,4 +41,50 @@
       B: [['pebble', '#ffd9f0', 0.062, 7], ['pebble', '#cdeeff', 0.058, 6], ['pebble', '#e4ffc8', 0.066, 6]]
     }
   ];
+
+  /* ---- what the child can choose (案1) ---- */
+  // the glass colours on the shelf, in rainbow order (+ pink last), as transmittances
+  K.PCOLORS = ['#f0303a', '#ff8a1c', '#ffd21a', '#3cc84a', '#35c8f0', '#2f5cf0', '#9a4cf0', '#ff5aa8'];
+  // the shapes in the jars: [shape, radius in wheel units]
+  K.PSHAPES = [['bead', 0.042], ['ring', 0.036], ['star', 0.046], ['heart', 0.046], ['flower', 0.048], ['tri', 0.044],
+               ['drop', 0.044], ['diamond', 0.042]];
+  K.START = { colors: [0, 2, 5], shapes: [0, 2, 3] };                  // three of each at first
+  K.UNLOCK = { colors: [3, 7, 1, 4, 6], shapes: [4, 6, 5, 1, 7], every: 4 }; // one more every 4 grains put in
+
+  // sea glass washed up by the tide: [tint, how often it turns up]. The order of
+  // rarity follows real beaches: clear, brown and green are common, blues are
+  // occasional, purple and yellow are rare, red and orange are very rare.
+  K.SEA = [['#e6efe9', 22], ['#a9662e', 18], ['#3f9a52', 18], ['#9fd04e', 8], ['#9fd6e6', 8], ['#2f56c8', 6],
+           ['#a585d6', 4], ['#ecd062', 4], ['#d63848', 1.5], ['#f08236', 1.5]];
+  K.GLOW_WEIGHT = 3;                                                     // glow-in-the-dark glass, occasional
+
+  /* ---- the secrets (案4): four paths of three ----
+     reward: a grain (descriptor) or a light. */
+  K.TREASURES = [
+    { path: 0, grain: { s: 'prism', t: ['#f6f9ff'], r: 0.05 } },                                         // にじ 1
+    { path: 0, light: 'rainbow' },                                                                      // にじ 2
+    { path: 0, grain: { s: 'drop', t: ['#ff4a4a', '#ff9a2a', '#ffe22a', '#4ad04a', '#3ab8ff', '#9a5aff'], r: 0.05 } }, // にじ 3
+    { path: 1, grain: { s: 'star', t: ['#fff2b0'], r: 0.046, f: 'glow' } },                             // よる 1
+    { path: 1, grain: { s: 'star', t: ['#ffc824'], r: 0.052, f: 'gold' } },                             // よる 2
+    { path: 1, light: 'lantern' },                                                                      // よる 3
+    { path: 2, grain: { s: 'pearl', t: ['#f3ede4'], r: 0.044 } },                                       // うみ 1
+    { path: 2, grain: { s: 'seaglass', t: ['#6fd8e0', '#e8fbff'], r: 0.05 } },                          // うみ 2
+    { path: 2, grain: { s: 'opal', t: ['#eef2f6'], r: 0.048 } },                                        // うみ 3
+    { path: 3, grain: { s: 'flower', t: ['#ff8ac8', '#ffd84a'], r: 0.05 } },                            // はな 1
+    { path: 3, grain: { s: 'flower', t: ['#ffc030', '#ff7a1c'], r: 0.056, f: 'gold' } },                // はな 2
+    { path: 3, grain: { s: 'tiara', t: ['#ffd86a', '#ff6ab0', '#5ad0ff'], r: 0.056 } }                  // はな 3
+  ];
+
+  /* ---- lights behind the far end of the tube (案2) ----
+     dark: how dark it is there (0 day .. 1 night) — glow glass shows in the dark. */
+  K.LIGHTS = {
+    auto: {},                                                            // follows the real clock
+    candle: { top: '#3a2414', bot: '#20120a', dark: 0.62, spots: [[0.5, 0.55, 0.62, '#ffcf8a', 1]], anim: 'candle' },
+    water: { top: '#bff4f0', bot: '#5fc8d8', dark: 0.3, anim: 'water' },
+    rainbow: { rainbow: true, dark: 0.04 },
+    lantern: { top: '#151a30', bot: '#0d1020', dark: 0.78,
+               spots: [[0.2, 0.3, 0.32, '#ffc878', 1], [0.75, 0.22, 0.28, '#ff9a6a', 1], [0.5, 0.7, 0.36, '#ffe0a0', 1],
+                       [0.12, 0.82, 0.26, '#ffb070', 0.9], [0.88, 0.75, 0.3, '#ffd890', 0.9]] }
+  };
+  K.TUBES = ['tri60', 'tri45', 'tri30', 'sq', 'w2'];
 })(typeof window !== 'undefined' ? window : globalThis);

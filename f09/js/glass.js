@@ -285,25 +285,154 @@
     outline(g, path, T, 0.3, 0.03);
   };
 
-  // how large each shape is drawn relative to its collision disc, and how it glints
-  var SHAPE = {
-    bead: [1.0, 1], ring: [1.0, 1], ohajiki: [1.0, 1], hexgem: [1.1, 2], tri: [1.36, 2], square: [1.2, 2],
-    diamond: [1.3, 2], rod: [1.3, 2], candy: [1.3, 1], star: [1.3, 2], heart: [1.14, 1], flower: [1.12, 1],
-    drop: [1.2, 1], moon: [1.18, 1], mille: [1.0, 1], pebble: [0.86, 0]
+  // sea glass: a shard tumbled by the waves until every edge is soft
+  PAINT.seaglass = function (g, o) {
+    var T = o.T, n = 8, pts = [], k;
+    for (k = 0; k < n; k++) { var a = k * TAU / n + (o.rnd() - 0.5) * 0.5, r = 0.72 + o.rnd() * 0.28; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    var path = function (g) { trace(g, pts, 0.3); };
+    var gr = g.createRadialGradient(-0.12, -0.12, 0.05, 0, 0, 1);
+    gr.addColorStop(0, rgb(T, 0.5)); gr.addColorStop(0.65, rgb(T, 0.95)); gr.addColorStop(1, rgb(T, 1.7));
+    path(g); g.fillStyle = gr; g.fill();
+    g.save(); path(g); g.clip(); edgeDark(g, path, T, 0.14, [0.34, 0.2, 0.1]); g.restore();
+    outline(g, path, T, 0.4, 0.03);
   };
 
-  // kinds -> sprites sized for the current pixels-per-wheel-unit
-  K.buildSprites = function (kinds, pxPerUnit) {
-    kinds.forEach(function (kd) {
-      var sh = SHAPE[kd.shape], R = kd.r * sh[0] * pxPerUnit, S = Math.ceil(R * 2 + 6);
-      if (S % 2) S++;
-      var c = mk(S, S), g = c.getContext('2d'), tints = kd.tint.split('|').map(hex);
-      g.translate(S / 2, S / 2); g.scale(R, R);
-      PAINT[kd.shape](g, { T: tints[0], T2: tints[1], T3: tints[2], rnd: K.rng(kd.seed) });
-      kd.sprite = c; kd.half = S / 2; kd.glint = sh[1]; kd.drawR = R; kd.reach = kd.r * sh[0];
+  // a clear prism: white light comes out of it as a spectrum
+  PAINT.prism = function (g, o) {
+    var pts = polyPts(3, -PI / 2, 1), C = [0.95, 0.97, 1], path = function (g) { trace(g, pts, 0.1); };
+    path(g); g.fillStyle = rgb(C, 1); g.fill();
+    g.save(); path(g); g.clip();
+    var lg = g.createLinearGradient(-0.85, 0.55, 0.85, -0.25);
+    ['#ff4a4a', '#ff9a2a', '#ffe22a', '#4ad04a', '#3ab8ff', '#4a5aff', '#b04aff'].forEach(function (c, i) { lg.addColorStop(i / 6, c); });
+    g.globalAlpha = 0.5; g.fillStyle = lg; g.fillRect(-1, -1, 2, 2); g.globalAlpha = 1;
+    var inner = scalePts(pts, 0.55);
+    g.lineWidth = 0.025; g.strokeStyle = 'rgba(255,255,255,0.7)';
+    for (var k = 0; k < 3; k++) { g.beginPath(); g.moveTo(pts[k][0], pts[k][1]); g.lineTo(inner[k][0], inner[k][1]); g.stroke(); }
+    trace(g, inner, 0); g.stroke();
+    g.restore();
+    outline(g, path, [0.6, 0.65, 0.8], 0.5, 0.035);
+  };
+
+  // pearl-like milky glass with a faint play of colour
+  PAINT.pearl = function (g, o) {
+    var T = o.T, gr = g.createRadialGradient(-0.25, -0.3, 0.05, 0, 0, 1);
+    gr.addColorStop(0, rgb(T, 0.2)); gr.addColorStop(0.55, rgb(T, 0.9)); gr.addColorStop(0.85, rgb(T, 1.8)); gr.addColorStop(1, rgb(T, 2.8, 0.85));
+    circ(g, 0, 0, 1); g.fillStyle = gr; g.fill();
+    g.save(); circ(g, 0, 0, 1); g.clip(); g.lineCap = 'round'; g.lineWidth = 0.14;
+    [['rgba(255,170,210,0.35)', 0.72, 3.4, 4.6], ['rgba(150,230,210,0.3)', 0.58, 0.3, 1.5], ['rgba(190,190,255,0.28)', 0.82, 1.9, 2.8]].forEach(function (a) {
+      g.strokeStyle = a[0]; g.beginPath(); g.arc(0, 0, a[1], a[2], a[3]); g.stroke();
     });
-    // light from the front catching the glass, composited with 'lighter':
-    // a small crisp window highlight for round things, a sparkle for cut facets
+    g.restore();
+    outline(g, function (g) { circ(g, 0, 0, 0.985); }, T, 0.4, 0.03);
+  };
+
+  // opal: milky glass with flecks of every colour inside
+  PAINT.opal = function (g, o) {
+    PAINT.pearl(g, o);
+    g.save(); circ(g, 0, 0, 0.93); g.clip();
+    var cols = ['rgba(60,210,130,0.55)', 'rgba(50,140,255,0.55)', 'rgba(255,80,160,0.5)', 'rgba(255,160,30,0.5)', 'rgba(150,80,255,0.5)'];
+    for (var i = 0; i < 24; i++) {
+      var a = o.rnd() * TAU, d = Math.sqrt(o.rnd()) * 0.8, sz = 0.07 + o.rnd() * 0.12;
+      g.fillStyle = cols[i % 5]; g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, sz, sz * 0.55, o.rnd() * PI, 0, TAU); g.fill();
+    }
+    g.restore();
+  };
+
+  // glow-in-the-dark glass: milky in daylight (its light is added in the dark)
+  PAINT.glowbead = function (g, o) {
+    PAINT.bead(g, o);
+    g.save(); circ(g, 0, 0, 0.95); g.clip();
+    for (var i = 0; i < 30; i++) { var a = o.rnd() * TAU, d = Math.sqrt(o.rnd()) * 0.85; circ(g, Math.cos(a) * d, Math.sin(a) * d, 0.025 + o.rnd() * 0.03); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fill(); }
+    g.restore();
+  };
+
+  // a little glass tiara
+  PAINT.tiara = function (g, o) {
+    var T = o.T, T2 = o.T2 || [1, 0.4, 0.7], T3 = o.T3 || [0.35, 0.8, 1];
+    var path = function (g) {
+      g.beginPath(); g.moveTo(-0.95, 0.6); g.lineTo(-0.86, 0.02); g.lineTo(-0.66, -0.28); g.lineTo(-0.4, 0.1); g.lineTo(0, -0.92);
+      g.lineTo(0.4, 0.1); g.lineTo(0.66, -0.28); g.lineTo(0.86, 0.02); g.lineTo(0.95, 0.6); g.quadraticCurveTo(0, 0.36, -0.95, 0.6); g.closePath();
+    };
+    var lg = g.createLinearGradient(0, -0.9, 0, 0.6); lg.addColorStop(0, rgb(T, 0.5)); lg.addColorStop(0.6, rgb(T, 1.0)); lg.addColorStop(1, rgb(T, 1.8));
+    path(g); g.fillStyle = lg; g.fill();
+    g.save(); path(g); g.clip(); edgeDark(g, path, T, 0.12, [0.3, 0.16]); g.restore();
+    [[0, -0.5, 0.16, T2], [-0.62, -0.02, 0.11, T3], [0.62, -0.02, 0.11, T3], [-0.3, 0.32, 0.08, T2], [0.3, 0.32, 0.08, T2]].forEach(function (j) {
+      var gr = g.createRadialGradient(j[0] - j[2] * 0.3, j[1] - j[2] * 0.3, 0, j[0], j[1], j[2]);
+      gr.addColorStop(0, rgb(j[3], 0.3)); gr.addColorStop(0.7, rgb(j[3], 1)); gr.addColorStop(1, rgb(j[3], 2.2));
+      circ(g, j[0], j[1], j[2]); g.fillStyle = gr; g.fill();
+    });
+    outline(g, path, T, 0.6, 0.035);
+  };
+
+  // shape -> [drawn size relative to the collision disc, glint (0 none, 1 round, 2 cut facet), has corners that wear away]
+  var SHAPE = K.SHAPE = {
+    bead: [1.0, 1, 0], ring: [1.0, 1, 0], ohajiki: [1.0, 1, 0], hexgem: [1.1, 2, 1], tri: [1.36, 2, 1], square: [1.2, 2, 1],
+    diamond: [1.3, 2, 1], rod: [1.3, 2, 1], candy: [1.3, 1, 1], star: [1.3, 2, 1], heart: [1.14, 1, 1], flower: [1.12, 1, 0],
+    drop: [1.2, 1, 1], moon: [1.18, 1, 1], mille: [1.0, 1, 0], pebble: [0.86, 0, 0],
+    seaglass: [0.96, 1, 0], prism: [1.32, 2, 1], pearl: [1.0, 1, 0], opal: [1.0, 1, 0], glowbead: [1.0, 1, 0], tiara: [1.25, 2, 1]
+  };
+  var NATIVE = { flower: 2, mille: 3, tiara: 3 };        // shapes that already use more than one tint
+  K.PAINT = PAINT;
+
+  function paintShape(g, s, T, seed) { PAINT[s](g, { T: T[0], T2: T[1], T3: T[2], rnd: K.rng(seed) }); }
+  function yellowish(T) { return T[0] > 0.8 && T[1] > 0.6 && T[2] < 0.5; }
+
+  // one grain kind, at one stage of wear, for the current pixels-per-wheel-unit
+  K.paintKind = function (kd, stage, k) {
+    var d = kd.d, sh = SHAPE[d.s] || SHAPE.bead, R = d.r * sh[0] * k, S = Math.ceil(R * 2 + 6), i, e;
+    if (S % 2) S++;
+    var tints = d.t.map(hex), c = mk(S, S), g = c.getContext('2d');
+    var setup = function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(S / 2, S / 2); g.scale(R, R); };
+    setup(g); paintShape(g, d.s, tints, kd.seed);
+    // more colours than the shape has of its own: fused-in bands of glass
+    var nat = NATIVE[d.s] || 1;
+    if (tints.length > nat) {
+      var extra = tints.slice(nat), n = extra.length + 1, w = 0.26, tmp = mk(S, S), tg = tmp.getContext('2d');
+      for (e = 0; e < extra.length; e++) {
+        tg.setTransform(1, 0, 0, 1, 0, 0); tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, S, S);
+        setup(tg); var tt = tints.slice(); tt[0] = extra[e]; paintShape(tg, d.s, tt, kd.seed);
+        tg.globalCompositeOperation = 'destination-in'; tg.rotate(0.6); tg.beginPath();
+        for (var b = -12; b < 12; b++) tg.rect((b * n + e + 1) * w - 1.6, -2, w, 4);
+        tg.fillStyle = '#000'; tg.fill();
+        g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(tmp, 0, 0);
+      }
+    }
+    // a small shape of another colour fused inside (how millefiori is made)
+    if (d.m && PAINT[d.m]) {
+      var mt = mk(S, S), mg = mt.getContext('2d'); setup(mg); mg.scale(0.44, 0.44);
+      var mT = tints.length > 1 ? tints[tints.length - 1] : (yellowish(tints[0]) ? hex('#ff5a8a') : hex('#ffd23a'));
+      paintShape(mg, d.m, [mT, tints[0], tints[0]], kd.seed + 7);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.drawImage(mt, 0, 0); g.globalCompositeOperation = 'source-over';
+    }
+    setup(g);
+    // wear: corners knocked off, then the whole surface frosted like sea glass
+    var sea = kd.sea, frost = sea ? 1 : stage >= 2 ? 1 : stage === 1 ? 0.35 : 0;
+    if (sh[2] && stage > 0 && !sea) {
+      var cr = stage === 1 ? 0.9 : 0.79;
+      g.globalCompositeOperation = 'destination-in'; circ(g, 0, 0, cr); g.fill();
+      g.globalCompositeOperation = 'source-atop'; g.lineWidth = 0.08; g.strokeStyle = rgba(tints[0], 2.6, 0.4); circ(g, 0, 0, cr - 0.03); g.stroke();
+    }
+    if (frost > 0) {
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(255,255,255,' + (0.1 + 0.18 * frost).toFixed(3) + ')'; g.fillRect(-1.4, -1.4, 2.8, 2.8);
+      var rr = K.rng(kd.seed + 31 * stage);
+      for (i = 0; i < 60 * frost; i++) {
+        var a = rr() * TAU, dd = Math.sqrt(rr()) * 1.05;
+        circ(g, Math.cos(a) * dd, Math.sin(a) * dd, 0.015 + rr() * 0.035);
+        g.fillStyle = i % 3 ? 'rgba(255,255,255,0.22)' : 'rgba(40,30,30,0.08)'; g.fill();
+      }
+    }
+    g.globalCompositeOperation = 'source-over'; g.setTransform(1, 0, 0, 1, 0, 0);
+    var glint = sh[1];
+    if (frost >= 1 && glint === 2) glint = 1;            // a frosted surface no longer flashes
+    if (/gold/.test(d.f)) glint = 2;
+    return { c: c, half: S / 2, drawR: R, glint: glint, soft: frost >= 1 };
+  };
+
+  // light from the front catching the glass, composited with 'lighter':
+  // a small crisp window highlight for round things, a sparkle for cut facets,
+  // and the blue-green afterglow of glow-in-the-dark glass
+  K.buildGlints = function () {
     var G = 48, hi = mk(G * 2, G * 2), g1 = hi.getContext('2d');
     g1.translate(G, G); g1.rotate(-0.7); g1.scale(1, 0.58);
     var gr = g1.createRadialGradient(0, 0, 0, 0, 0, G);
@@ -318,6 +447,10 @@
     for (var q = 0; q < 4; q++) {
       g2.rotate(Math.PI / 2); g2.beginPath(); g2.moveTo(0, -G * 0.07); g2.quadraticCurveTo(G * 0.3, 0, G * 0.98, 0); g2.quadraticCurveTo(G * 0.3, 0, 0, G * 0.07); g2.closePath(); g2.fill();
     }
-    return { hi: hi, spark: sp, glintHalf: G };
+    var gl = mk(G * 2, G * 2), g3 = gl.getContext('2d');
+    var lg = g3.createRadialGradient(G, G, 0, G, G, G);
+    lg.addColorStop(0, 'rgba(170,255,220,0.95)'); lg.addColorStop(0.35, 'rgba(90,240,200,0.55)'); lg.addColorStop(1, 'rgba(40,200,170,0)');
+    g3.fillStyle = lg; g3.fillRect(0, 0, G * 2, G * 2);
+    return { hi: hi, spark: sp, glow: gl };
   };
 })();
