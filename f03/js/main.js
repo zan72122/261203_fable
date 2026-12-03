@@ -86,20 +86,34 @@
     const T = G.objT(o, cam);
     return T ? { x: T.x + T.k * (lx - o.ax), y: T.y + T.k * (ly - o.ay), k: T.k } : { x: 0, y: 300, k: 1 };
   }
-  function ensureView() {
-    st.needView = false;
-    if (V && V.j === st.j && V.view === view) return;
-    freeView();
-    const t0 = performance.now(), J = JOURNEYS[st.j];
-    V = G.buildView(view, S, J.cam);
-    V.j = st.j; V.view = view;
+  // 行き先の静止画: 静かな時間に 1フレーム1段ずつ作る（stepView）。急ぐときは残りをまとめて作る（ensureView）
+  let pend = null;
+  function stepView(all) {
+    if (V && V.j === st.j && V.view === view) { st.needView = false; pend = null; return; }
+    if (pend && (pend.j !== st.j || pend.view !== view)) pend = null;
+    if (!pend) { freeView(); pend = { j: st.j, view: view, it: G.buildViewSteps(view, S, JOURNEYS[st.j].cam), ms: 0, n: 0, worst: 0 }; }
+    let r;
+    do {
+      const t0 = performance.now();
+      r = pend.it.next();
+      const ms = performance.now() - t0;
+      pend.ms += ms; pend.n++; pend.worst = Math.max(pend.worst, ms); (pend.each || (pend.each = [])).push(Math.round(ms));
+    } while (all && !r.done);
+    if (r.done) { finishView(r.value, pend); pend = null; st.needView = false; }
+  }
+  function ensureView() { stepView(true); }
+  function finishView(nv, p) {
+    const J = JOURNEYS[p.j];
+    V = nv;
+    V.j = p.j; V.view = p.view;
     if (J.sky) hillFront(V.lit);
     // さわって光をためる場所（城の星 / 雪の結晶）と、メインツリーの星
-    V.focus = st.j === 1 ? screenOf(S.flake, 0, -S.flake.cy * S.flake.u, J.cam) : screenOf(S.castle, S.castle.star[0], S.castle.star[1], J.cam);
+    V.focus = p.j === 1 ? screenOf(S.flake, 0, -S.flake.cy * S.flake.u, J.cam) : screenOf(S.castle, S.castle.star[0], S.castle.star[1], J.cam);
     V.mainStar = screenOf(S.main, S.star.x, S.star.y, J.cam);
-    if (q.get('log')) console.log('view', st.j, 'ms', Math.round(performance.now() - t0));
+    if (q.get('log')) console.log('view', p.j, 'ms', Math.round(p.ms), 'steps', p.n, 'worst step ms', Math.round(p.worst), p.each.join(','));
   }
   function freeView() {
+    pend = null;
     if (!V) return;
     V.lit.width = V.lit.height = 1;
     if (V.bloom) V.bloom.width = V.bloom.height = 1;
@@ -499,7 +513,7 @@
       st.env = 0; st.bulbs = 0;
       st.adapt = Math.max(0, st.adapt - dt * 0.2);
       st.darkIdle += dt;
-      if (st.needView && st.darkIdle > 1.2) ensureView();
+      if (st.needView && st.darkIdle > 1.2) stepView(false);
       // 星のまたたきと流れ星
       if (stars.length && R() < dt * 3.5) { const s = stars[(R() * stars.length) | 0]; fx.starFlash(s.x, s.y, false); }
       st.nextMeteor -= dt;
@@ -592,9 +606,9 @@
     if (a === 'plaza') {
       st.sinceTrip += dt;
       updateRunners(dt);
-      if (st.needView && st.sinceTrip > 2.5 && !fx.shells.length && !runners.length) ensureView();
+      if (st.needView && st.sinceTrip > 2.5 && ((!fx.shells.length && !runners.length) || st.sinceTrip > 6)) stepView(false);
       const tNow = st.trips === 0 ? st.litTime : st.sinceTrip;
-      const ready = tNow > (st.trips === 0 ? 8 : 28), autoAt = st.trips === 0 ? 26 : 52;
+      const ready = tNow > (st.trips === 0 ? 8 : 16), autoAt = st.trips === 0 ? 26 : 52;
       // しばらくさわらなくても、光の粒がひとりでに走って物語が進む
       st.autoRun -= dt;
       if (runPhase() && tNow > autoAt - 7 && st.autoRun <= 0 && runners.length < 2) {

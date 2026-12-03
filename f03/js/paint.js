@@ -850,19 +850,28 @@
   G.paintCanopyCam = paintCanopyCam; G.stampCanopyCam = stampCanopyCam; G.stampRopesCam = stampRopesCam;
 
   // 電球だけの層: 奥から順に、手前のものの本体で後ろの電球を隠しながら重ねる
-  function bulbLayer(v, S, list, cam, ropes, canopy) {
+  // slice > 0 のときは、およそ slice ミリ秒ごとに yield する（描く順番と結果は同じ）
+  function* bulbSteps(v, S, list, cam, ropes, canopy, slice) {
     const c = G.mk(v.W, v.H), x = c.getContext('2d');
     if (ropes) { setT(x, v); x.globalCompositeOperation = 'lighter'; stampRopesCam(x, S, cam, 1); }
+    let t0 = performance.now();
     for (const it of list) {
       applyT(x, v, it.o, it.T);
       x.globalCompositeOperation = 'destination-out';
       paintLocal(x, it.o, true, S);
       x.globalCompositeOperation = 'lighter';
       stampObj(x, it.o);
+      if (slice > 0 && performance.now() - t0 > slice) { yield; t0 = performance.now(); }
     }
     if (canopy) { setT(x, v); x.globalCompositeOperation = 'lighter'; stampCanopyCam(x, S, cam, 1); }
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     return c;
+  }
+  function bulbLayer(v, S, list, cam, ropes, canopy) {
+    const it = bulbSteps(v, S, list, cam, ropes, canopy, 0);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
   }
 
   function glintsFor(v, S, cam) {
@@ -986,11 +995,13 @@
   };
 
   // ---------------- ほかの視点の点灯レイヤー（城の前・虹のトンネル・反対側の全景） ----------------
-  G.buildView = function (v, S, cam) {
+  // 行き先の静止画を数段に分けて作る（1段ごとに yield。広場が止まって見えないよう 1フレームに1段ずつ進められる）
+  G.buildViewSteps = function* (v, S, cam) {
     const W = v.W, H = v.H;
     const list = visible(v, S, cam);
     const g = groundCanvas(v, S, cam, true, v.x0, v.x1);
     const V = { cam: cam, list: list };
+    yield;
     // 前景
     const fg = G.mk(W, H);
     let c = fg.getContext('2d');
@@ -1001,9 +1012,11 @@
     for (const it of list) { applyT(c, v, it.o, it.T); streaksObj(c, it.o); }
     c.globalCompositeOperation = 'source-over';
     for (const it of list) { applyT(c, v, it.o, it.T); paintLocal(c, it.o, true, S); }
+    yield;
     // 電球
-    const bulbs = bulbLayer(v, S, list, cam, true, true);
+    const bulbs = yield* bulbSteps(v, S, list, cam, true, true, 35);
     letterbox2(bulbs.getContext('2d'), v);
+    yield;
     const bloom = buildBloom(bulbs);
     // まとめる
     V.lit = G.mk(W, H);
@@ -1024,6 +1037,7 @@
     V.ground = g;
     // 作業用キャンバスはすぐ手放す（iPad のキャンバスメモリ節約）
     fg.width = fg.height = 1; bulbs.width = bulbs.height = 1;
+    yield;
     // この視点でさわれるもの（画面座標の電球を持たせる）
     V.objs = [];
     V.twinklers = [];
@@ -1042,6 +1056,12 @@
     }
     V.glints = glintsFor(v, S, cam);
     return V;
+  };
+  G.buildView = function (v, S, cam) {
+    const it = G.buildViewSteps(v, S, cam);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
   };
   function letterbox2(ctx, v) {
     if (v.oy <= 0) return;
