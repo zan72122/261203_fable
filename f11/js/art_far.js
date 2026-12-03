@@ -23,20 +23,22 @@
     if (P.back > 0.5) { lx = -0.25; ly = 0.75; }
     const n = Math.round(9 + w / 16), puffs = [];
     for (let i = 0; i < n; i++) {
-      const u = r(), env = Math.pow(Math.sin(Math.PI * HB.clamp(u, 0.03, 0.97)), 0.8);
-      const pr = (0.15 + 0.22 * r()) * h * (0.42 + 0.78 * env);
-      const px = cx + (u - 0.5) * (w - pr * 2.1);
+      const u = 0.06 + 0.88 * r(), env = Math.pow(Math.sin(Math.PI * u), 0.8);
+      const pr = (0.17 + 0.2 * r()) * h * (0.5 + 0.7 * env);
+      const px = cx + (u - 0.5) * (w - pr * 2.3);
       const py = base - pr * 0.62 - r() * h * 0.30 * env;
       puffs.push([px, py, pr]);
     }
-    for (let i = 0; i < 6; i++) {   // 底の平らな部分
-      const u = (i + 0.5) / 6, pr = h * (0.13 + 0.05 * r());
-      puffs.push([cx + (u - 0.5) * (w - pr * 2.6), base - pr * 0.5, pr]);
+    for (let i = 0; i < 7; i++) {   // 底の平らな部分
+      const u = (i + 0.5) / 7, pr = h * (0.15 + 0.05 * r());
+      puffs.push([cx + (u - 0.5) * (w - pr * 3.2), base - pr * 0.5, pr]);
     }
     puffs.sort((a, b) => b[2] - a[2]);
-    for (const q of puffs) blob(ctx, q[0] - lx * q[2] * 0.14, q[1] - ly * q[2] * 0.20, q[2], sh, 0.80);
-    for (const q of puffs) blob(ctx, q[0] + lx * q[2] * 0.20, q[1] + ly * q[2] * 0.22, q[2] * 0.86, lit, 0.92);
-    for (const q of puffs) if (q[2] > h * 0.2) blob(ctx, q[0] + lx * q[2] * 0.3, q[1] + ly * q[2] * 0.34, q[2] * 0.5, lit, 0.5);
+    const night = P.stars > 0.5 ? 0.6 : 1;
+    /* かげ（光と反対側へ少しずらす）→ 日なた → いちばん明るい芯 */
+    for (const q of puffs) blob(ctx, q[0] - lx * q[2] * 0.10, q[1] - ly * q[2] * 0.12, q[2] * 0.97, sh, 0.86 * night);
+    for (const q of puffs) blob(ctx, q[0] + lx * q[2] * 0.10, q[1] + ly * q[2] * 0.12, q[2] * 0.93, lit, 0.94 * night);
+    for (const q of puffs) if (q[2] > h * 0.2) blob(ctx, q[0] + lx * q[2] * 0.28, q[1] + ly * q[2] * 0.32, q[2] * 0.5, lit, 0.5 * night);
     /* 底を平らに削る */
     ctx.globalCompositeOperation = 'destination-out';
     const g = ctx.createLinearGradient(0, base - h * 0.04, 0, base + h * 0.10);

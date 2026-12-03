@@ -35,7 +35,7 @@
       skyTop: hex('#2c3c7a'), skyMid: hex('#86689f'), skyLow: hex('#ee8a6a'), skyHor: hex('#ffc66c'),
       sun: [1.16, 0.76, 0.48], amb: [0.47, 0.43, 0.60], haze: hex('#f0a271'), hazeK: 1.15,
       cloudLit: hex('#ffb27c'), cloudShade: hex('#69598c'),
-      sunX: -238, sunY: -60, sunVis: 1, sunCol: hex('#fff3c8'), glowCol: hex('#ff9a3c'), glowK: 1.0,
+      sunX: -78, sunY: -50, sunVis: 1, sunCol: hex('#fff3c8'), glowCol: hex('#ff9a3c'), glowK: 1.0,
       moonVis: 0, stars: 0.05,
       waterFar: hex('#6f5674'), waterNear: hex('#1a2c4a'), glint: hex('#ffd7a0'), glintK: 0.95,
       lights: 0.45, lightX: -0.9, back: 1
