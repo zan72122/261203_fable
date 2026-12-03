@@ -63,9 +63,12 @@
   }
 
   /* ずっと鳴っている音の大きさ（a: 圧力のたまり具合） */
+  var lastLevel = 0;
   A.level = function (a, holding) {
     if (!this.ok) return;
     var t = ac.currentTime;
+    if (t - lastLevel < 0.1) return;
+    lastLevel = t;
     simG.gain.setTargetAtTime(0.004 + 0.035 * a + (holding ? 0.01 : 0), t, 0.3);
     rumG.gain.setTargetAtTime(0.18 * a * a, t, 0.4);
     windG.gain.setTargetAtTime(0.04 + 0.02 * Math.sin(t * 0.3), t, 1);

@@ -5,13 +5,19 @@
   var DEG = U.DEG;
 
   /* ---------- 湯だまりの形 ---------- */
-  var NT = 360, Rtab = new Float32Array(NT + 1);
+  var NT = 360, Rtab = new Float32Array(NT + 1), Wtab = new Float32Array(NT + 1);
   (function () {
     for (var i = 0; i <= NT; i++) {
       var th = i / NT * U.TAU, c = Math.cos(th), s = Math.sin(th);
       Rtab[i] = 5.3 + 0.9 * (vn(c * 1.2 + 11, s * 1.2 + 11) - 0.5) + 0.4 * (vn(c * 3 + 3, s * 3 + 7) - 0.5);
+      /* 縁の幅（場所によって太い・細い） */
+      Wtab[i] = 0.32 + 0.5 * vn(c * 2.6 + 21, s * 2.6 + 5) + 0.18 * vn(c * 7 + 2, s * 7 + 9);
     }
   })();
+  function Wof(th) {
+    var u = ((th / U.TAU) % 1 + 1) % 1 * NT, i = u | 0, f = u - i;
+    return Wtab[i] + (Wtab[i + 1] - Wtab[i]) * f;
+  }
   function Rof(th) {
     var u = ((th / U.TAU) % 1 + 1) % 1 * NT, i = u | 0, f = u - i;
     return Rtab[i] + (Rtab[i + 1] - Rtab[i]) * f;
@@ -131,24 +137,26 @@
           var px = x0 + (i + 0.5) / s, x = (px - cx) * z / f;
           var dxw = x - vx, dzw = z - vz, r = Math.sqrt(dxw * dxw + dzw * dzw);
           if (r > Rm + 0.3) continue;
-          var th = Math.atan2(dzw, dxw), D = depth(r, th);
+          var th = Math.atan2(dzw, dxw), D = r < rv ? 1.98 + (rv - r) * 5 : depth(r, th);
           var ax = (px - cx) / f, l2 = Math.sqrt(ax * ax + len * len);
           var cosI = (dyv / f) / l2;
           var R = 0.02 + 0.98 * Math.pow(1 - cosI, 5);
           skyCol(Math.asin(cosI), sk);
           /* 湯の中を通ってくる色 */
-          if (D > 5) {
-            var k = U.sstep(rv, rv * 0.35, r);
-            U.mix3(ventE, deep, k, ct);
-          } else {
-            var fl = r < r1 ? floorF : floorS, path = D * 1.35;
-            var nz = 0.92 + 0.16 * fbm(x * 2.2, z * 2.2, 3);
-            for (var q = 0; q < 3; q++) {
-              var T = Math.exp(-[1.25, 0.32, 0.2][q] * path);
-              ct[q] = fl[q] * nz * T + scat[q] * (1 - T);
-            }
-            if (r < r1) { var kk = U.sstep(r1, rv, r) * 0.6; ct[0] = U.lerp(ct[0], ventE[0], kk); ct[1] = U.lerp(ct[1], ventE[1], kk); ct[2] = U.lerp(ct[2], ventE[2], kk); }
+          /* 底の色（浅い所は段々の模様が透ける）→ 深さで青緑にしずむ。境目はなめらかに */
+          var kf = U.sstep(r1 + 0.45, r1 - 0.45, r);
+          var trw = 0.5 + 0.5 * Math.sin(r * 11 + fbm(x * 0.9, z * 0.9, 2) * 5);
+          var nz = (0.88 + 0.2 * fbm(x * 2.2, z * 2.2, 3)) * (0.92 + 0.12 * trw * (1 - kf));
+          var path = D * 1.35;
+          for (var q = 0; q < 3; q++) {
+            var fl = U.lerp(floorS[q], floorF[q], kf) * nz;
+            var T = Math.exp(-[1.25, 0.32, 0.2][q] * path);
+            ct[q] = fl * T + scat[q] * (1 - T);
           }
+          var kd = U.sstep(r1 - 0.2, rv - 0.1, r) * 0.7;
+          ct[0] = U.lerp(ct[0], ventE[0], kd); ct[1] = U.lerp(ct[1], ventE[1], kd); ct[2] = U.lerp(ct[2], ventE[2], kd);
+          var kv = U.sstep(rv + 0.15, rv * 0.3, r);
+          ct[0] = U.lerp(ct[0], deep[0], kv); ct[1] = U.lerp(ct[1], deep[1], kv); ct[2] = U.lerp(ct[2], deep[2], kv);
           var o = (j * w + i) * 4;
           d[o] = R * sk[0] + (1 - R) * ct[0];
           d[o + 1] = R * sk[1] + (1 - R) * ct[1];
@@ -264,7 +272,7 @@
       for (var i3 = 0; i3 < w; i3++, o += 4) {
         var px3 = -M + (i3 + 0.5) / gs, x = (px3 - cx) * z / f;
         var dx = x - vx, dz = z - vz, dd = Math.sqrt(dx * dx + dz * dz);
-        var th = Math.atan2(dz, dx), R = dd < 8 ? Rof(th) : 6;
+        var th = Math.atan2(dz, dx), R = dd < 8 ? Rof(th) : 6, RW = dd < 8 ? Wof(th) : 0.55;
         var L1 = fbm(x * 0.03, z * 0.03, 3);
         var r, gg, b;
         /* 起伏（太陽は後ろなので、こちらを向いた面が明るい） */
@@ -273,7 +281,7 @@
         /* 湯だまりの底・縁・外の地面を、境目では画素の幅でなめらかにつなぐ（ギザギザ防止） */
         var fpm = Math.min(0.25, fp * 0.6);
         var kB = dd < R + fpm ? U.sstep(R + fpm, R - fpm, dd) : 0;
-        var kO = dd > R + 0.55 - fpm ? U.sstep(R + 0.55 - fpm, R + 0.55 + fpm, dd) : 0;
+        var kO = dd > R + RW - fpm ? U.sstep(R + RW - fpm, R + RW + fpm, dd) : 0;
         var kR = 1 - kB - kO; if (kR < 0) kR = 0;
         var ar = 0, ag = 0, ab = 0;
         if (kB > 0) {
@@ -288,9 +296,16 @@
         }
         if (kR > 0) {
           /* 縁：つぶつぶの白い珪華 */
-          var bead = fbm(x * 7, z * 7, oc(7, 3)), k0 = (dd - R) / 0.55;
-          var lip = 0.96 + 0.12 * bead - 0.18 * U.sstep(0.25, 0, k0);
-          r = 222 * lip; gg = 216 * lip; b = 204 * lip;
+          /* つぶつぶの盛り上がり。水ぎわはぬれて灰色、外へ向かって白っぽく、ところどころ黄土色 */
+          var bead = fbm(x * 7, z * 7, oc(7, 3)), bead2 = fbm(x * 2.2 + 3, z * 2.2, oc(2.2, 3)), k0 = (dd - R) / RW;
+          var lip = 0.9 + 0.22 * bead;
+          r = U.lerp(184, 226, bead2) * lip; gg = U.lerp(178, 219, bead2) * lip; b = U.lerp(166, 204, bead2) * lip;
+          var ochre = U.sstep(0.6, 0.75, fbm(x * 1.3 + 9, z * 1.3, 2)) * 0.35;
+          r = U.lerp(r, 196, ochre); gg = U.lerp(gg, 160, ochre); b = U.lerp(b, 112, ochre);
+          var wl = U.sstep(0.35, 0, k0);
+          r = U.lerp(r, 150, wl * 0.55); gg = U.lerp(gg, 156, wl * 0.55); b = U.lerp(b, 152, wl * 0.55);
+          var outer = U.sstep(0.75, 1, k0) * 0.12;
+          r *= 1 - outer; gg *= 1 - outer; b *= 1 - outer;
           ar += r * kR; ag += gg * kR; ab += b * kR;
         }
         if (kO > 0) {

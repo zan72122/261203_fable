@@ -10,7 +10,7 @@
     cycle: 0, idle: 0, holding: false, holdT: 0,
     shake: 0, push: 0, pushV: 0,
     hist: [],           /* 噴いた時刻（確認用） */
-    extra: 0, levFrom: 0, pend: [],
+    extra: 0, levFrom: 0, pend: [], lastTap: -9,
     act: function () { return U.sstep(0.03, 1, this.p); },
 
     update: function (dt) {
@@ -31,7 +31,7 @@
           this.p += this.nat * dt;
           if (this.holding) {
             this.holdT += dt;
-            this.p += 0.075 * dt;
+            this.p += 0.065 * dt;
             /* 押し続けると、ときどき湯がぐっと持ち上がる */
             if (this.holdT > 0.55) { this.holdT = 0; P.kick(0.9 + 2.0 * a); this.bubbleBurst(2); }
           }
@@ -133,7 +133,9 @@
       if (this.phase !== 'rest') return false;
       this.holding = true; this.holdT = 0;
       var before = this.act();
-      this.p = Math.min(1, this.p + 0.042);
+      /* 間をあけずに連打しても一気には上がらない（盛り上がる途中を見られるように） */
+      var gap = this.t - this.lastTap; this.lastTap = this.t;
+      this.p = Math.min(1, this.p + 0.04 * (gap < 0.3 ? 0.5 : 1));
       var a = this.act();
       /* 押した力が地下を伝わって、少しあとで湯が持ち上がる */
       this.pend.push({ t: this.t + 0.16, a: a });
