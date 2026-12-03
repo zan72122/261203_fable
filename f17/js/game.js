@@ -233,7 +233,7 @@
       cam.frame(-10, 10, soilYp - 4.5, soilYp + p.hypH + 9, 0.8, 0.8);
     } else {
       var b = this.bbox();
-      if (ph === 'support') { this.axT = 0.56; }
+      if (ph === 'support') { this.axT = 0.585; }
       var y1 = Math.max(b.y1 + 4, soilYp + 16);
       /* 支柱の先も少し見せる（つるの行き先） */
       if (this.support && this.support.ins > 0.3) y1 = Math.max(y1, Math.min(this.support.height * cT + 4, b.y1 + 34));
@@ -249,10 +249,31 @@
         var fb = this.flowerBox();
         if (fb) { x0 = fb.x0 - 14; x1 = fb.x1 + 14; y0 = fb.y0 - 12; y1 = fb.y1 + 12; if (y1 - y0 < 50) { var my = (y0 + y1) / 2; y0 = my - 25; y1 = my + 25; } }
       }
-      cam.frame(x0, x1, y0, y1, 0.74, U.lerp(0.8, 0.95, tallK));
-      if (cam.ts > 34) cam.ts = 34;
+      /* 支柱えらび：左に並ぶ支柱の絵と、右のじょうろに鉢がかからない大きさに */
+      /* 水やりの最中は、土がしみていく様子が見えるよう鉢の上まで入れる */
+      if (AG.can.state !== 'rest') { y0 = Math.min(y0, soilYp - 9); x0 = Math.min(x0, -14); x1 = Math.max(x1, 14); }
+      cam.frame(x0, x1, y0, y1, 0.74, U.lerp(0.8, 0.95, tallK), ph === 'support' ? 18 * V.H / 1024 : 34 * V.H / 1024);
+      this.keepPotClear();
     }
     if (snap) { cam.ax = this.axT; cam.ay = this.ayT; cam.snap(); }
+  };
+  /* 左下の種袋・右下の色水に、鉢（画面の下のほう）が重ならないように目標をずらす */
+  G.keepPotClear = function () {
+    var W = V.W, P = AG.pot, left = 0, right = W;
+    var Pk = AG.packs, Cu = AG.cup;
+    if (Pk.target > 0.5 && Pk.modeT === 1) left = Pk.items[4].mx + Pk.pw * 0.7 * 0.55 + 8;
+    if (Cu.show > 0.3 || Cu.n > 0) { var cp = Cu.pos(); right = cp.x - cp.h * 1.2 - 8; }
+    if (left <= 0 && right >= W) return;
+    var potTopY = V.H * this.ayT - (P.yRim * cam.cosT - P.Rt * cam.sinT - cam.ty) * cam.ts;
+    if (potTopY > V.H) return; /* 鉢が画面の外なら気にしない */
+    var R = P.Rt + 0.6;
+    for (var it = 0; it < 3; it++) {
+      var sL = W * this.axT + (-R - cam.tx) * cam.ts, sR = W * this.axT + (R - cam.tx) * cam.ts;
+      if (sR - sL > right - left) { cam.ts *= Math.max(0.6, (right - left) / (sR - sL)); continue; }
+      if (sL < left) cam.tx -= (left - sL) / cam.ts;
+      else if (sR > right) cam.tx += (sR - right) / cam.ts;
+      break;
+    }
   };
   G.flowerBox = function () {
     var p = this.plant, b = null, cT = cam.cosT, sT = cam.sinT;

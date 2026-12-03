@@ -335,16 +335,18 @@
     var set = AG.leafSpr.sets[nd.set];
     this.blitLeaf(ctx, set, B, fr.n, fr.t, fr.w, fr.len, fr.fold, (1 - nd.leafG) * 0.45, 1);
     /* 水やりのあとの水玉 */
-    if (nd.drops > 0.02 && fr.len * s > 30) {
+    if (nd.drops > 0.02 && fr.len * s > 64) {
       var k, rnd = nd.k * 13.1;
       for (k = 0; k < 3; k++) {
         var u = (U.hash(rnd + k) - 0.5) * 0.5, v = 0.25 + U.hash(rnd + k * 3.3) * 0.5;
         var px = B.x + fr.w.x * u * fr.len * fr.fold + fr.t.x * v * fr.len, py = B.y + fr.w.y * u * fr.len * fr.fold + fr.t.y * v * fr.len, pz = B.z + fr.w.z * u * fr.len * fr.fold + fr.t.z * v * fr.len;
         var X = sx(px, pz), Y = sy(py, pz), r = Math.max(1.5, 0.22 * s * (0.6 + U.hash(rnd + k * 7) * 0.6));
         ctx.globalAlpha = Math.min(1, nd.drops);
-        ctx.fillStyle = 'rgba(40,70,30,0.35)'; ctx.beginPath(); ctx.arc(X + r * 0.15, Y + r * 0.2, r, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(220,240,230,0.5)'; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.arc(X - r * 0.35, Y - r * 0.35, r * 0.3, 0, TAU); ctx.fill();
+        /* 水のつぶ：葉の色がすけて、下に小さな影、上に光の点 */
+        ctx.fillStyle = 'rgba(20,44,18,0.22)'; ctx.beginPath(); ctx.arc(X + r * 0.2, Y + r * 0.25, r, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(190,226,190,0.2)'; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(235,255,235,0.3)'; ctx.beginPath(); ctx.arc(X + r * 0.25, Y + r * 0.35, r * 0.45, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(X - r * 0.35, Y - r * 0.38, r * 0.22, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1;
       }
     }

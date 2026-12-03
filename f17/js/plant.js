@@ -163,7 +163,7 @@
   /* 支柱がないとき：上へ伸びながら先がゆっくり円をえがく（回旋運動） */
   Vine.prototype.freeShape = function (t) {
     var pts = this.pts, n = pts.length, L = Math.max(this.L, 0.01), B = this.base;
-    var amp = U.sstep(5, 24, L) * 0.85, droop = U.sstep(26, 55, L) * 0.9;
+    var amp = 0.22 + U.sstep(5, 24, L) * 0.63, droop = U.sstep(26, 55, L) * 0.9;
     var Ls = AG.light.L;
     var ph = this.nutPh + t * 0.85;
     var x = B.x, y = B.y, z = B.z, i;
@@ -176,6 +176,9 @@
         var dx = Ls.x * 0.12 * fr + Math.sin(ph - fr * 1.2) * amp * fr * fr + rx * fr;
         var dz = Ls.z * 0.06 * fr + Math.cos(ph - fr * 1.2) * amp * fr * fr + rz * fr;
         var dy = 1 - droop * fr * fr * 1.6;
+        /* 先端はうなずくように曲がり、まわりながら支えをさがす */
+        var tipK = U.sstep(L - 3.2, L, s) * U.sstep(2, 6, L) * 1.1;
+        dx += Math.sin(ph) * tipK; dz += Math.cos(ph) * tipK; dy -= tipK * 0.55;
         var dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
         x += dx / dl * ds; y += dy / dl * ds; z += dz / dl * ds;
       }

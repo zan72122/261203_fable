@@ -131,7 +131,12 @@
         bg.addColorStop(0, 'rgba(255,250,220,0.10)'); bg.addColorStop(0.8, 'rgba(255,250,220,0.12)'); bg.addColorStop(1, 'rgba(255,250,220,0)');
         bx.fillStyle = bg; bx.beginPath(); bx.arc(px, py, pr, 0, U.TAU); bx.fill();
       }
-      this.bokeh = b;
+      /* 遠景と玉ぼけは一枚にまとめておく（毎フレームの重ね塗りを減らす） */
+      var lx = this.land.getContext('2d');
+      lx.globalCompositeOperation = 'lighter'; lx.globalAlpha = 0.7;
+      lx.drawImage(b, 0, 0, this.land.width, this.land.height);
+      lx.globalCompositeOperation = 'source-over'; lx.globalAlpha = 1;
+      this.bokeh = null;
     },
 
     buildStars: function () {
@@ -295,10 +300,6 @@
       }
       /* 遠景 */
       ctx.drawImage(this.land, 0, 0, W, H);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.7 * (1 - this.nightK) * (1 - this.cover * 0.6);
-      ctx.drawImage(this.bokeh, 0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       /* 遠景の明るさ */
       var dark = 1 - this.amb;
       if (dark > 0.01) {

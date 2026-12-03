@@ -302,7 +302,7 @@
     layout: function () {
       var W = V.W, H = V.H, h = H * 0.3;
       this.h = h;
-      var xs = [W * 0.075, W * 0.175, W * 0.3];
+      var xs = [W * 0.07, W * 0.165, W * 0.28];
       this.items = [{ type: 'pole', x: xs[0] }, { type: 'lantern', x: xs[1] }, { type: 'fan', x: xs[2] }];
       for (var i = 0; i < 3; i++) this.items[i].y = H * 0.93;
     },

@@ -61,10 +61,11 @@
     },
     snap: function () { this.x = this.tx; this.y = this.ty; this.s = this.ts; },
     /* 投影後の y 範囲 [y0,y1] と x 範囲 [x0,x1] が収まるように目標を決める */
-    frame: function (x0, x1, y0, y1, fx, fy) {
+    frame: function (x0, x1, y0, y1, fx, fy, maxS) {
       fx = fx || 0.8; fy = fy || 0.8;
       var sx = V.W * fx / Math.max(1, x1 - x0), sy = V.H * fy / Math.max(1, y1 - y0);
       this.ts = Math.min(sx, sy);
+      if (maxS && this.ts > maxS) this.ts = maxS;
       this.tx = (x0 + x1) / 2 + (0.5 - this.ax) * V.W / this.ts;
       this.ty = (y0 + y1) / 2 + (this.ay - 0.5) * V.H / this.ts;
     }
