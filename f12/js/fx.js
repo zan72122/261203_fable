@@ -47,7 +47,7 @@
 
   /* 「あたり」：予兆の色をさわっていたら、その子たちの上にきらきら */
   Fx.stars = function (th, gi) {
-    var r = this.rnd, i, rim = W.Rc * W.rFlat, c = PB.PAL[gi];
+    var r = this.rnd, i, rim = W.Rc * W.rFlat, c = PB.PAL[PB.colorOf(gi)];
     for (i = 0; i < 9 && this.sr.length < MAXR; i++) {
       var a = th + (r() - 0.5) * 0.7, rho = rim + (r() - 0.3) * 0.8;
       this.sr.push({ x: Math.cos(a) * rho, y: Math.sin(a) * rho, z: 1.3 + r() * 0.9, vz: 0.5 + r() * 0.6,
@@ -105,7 +105,7 @@
         p.a = Math.max(0, p.a - dt * 4);
         /* 空気が出てくるとき、いっしょに外へ */
         if (open && cloth.Q < -12 && Fx.rnd() < dt * 1.5) { p.hid = false; p.rho = rim + 0.1; p.vr = 2 + Fx.rnd() * 2.5; p.z = 0.25; }
-        else if (G.mode === 'play' && G.A < 0.02 && cloth.apex < 0.1 && Fx.rnd() < dt * 0.5) {
+        else if (G.mode === 'play' && G.A < 0.02 && cloth.dome < 0.1 && Fx.rnd() < dt * 0.5) {
           p.hid = false; p.rho = rim + 2.5 + Fx.rnd() * 3; p.vr = -0.6; p.z = 0.1;
         }
         continue;

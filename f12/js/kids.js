@@ -25,7 +25,7 @@
         hz: W.zDown, vz: 0, zT: W.zDown, zGoal: W.zDown, wait: 0,
         rr: W.Rc * W.rFlat, vr: 0, rOff: (rnd() - 0.5) * 0.10, step: rnd() * 6,
         sc: 0.93 + rnd() * 0.13, ph: rnd() * 6.283, lag: 0.03 + rnd() * 0.16,
-        g: (i * 8 / n) | 0, cap: CAPS[(i * 8 / n) | 0], skin: SKIN[(rnd() * 4) | 0], hair: HAIR[(rnd() * 4) | 0],
+        g: (i * 8 / n) | 0, cap: CAPS[PB.colorOf((i * 8 / n) | 0)], skin: SKIN[(rnd() * 4) | 0], hair: HAIR[(rnd() * 4) | 0],
         shorts: SHORTS[(rnd() * 4) | 0], shoes: SHOES[(rnd() * 4) | 0],
         style: (rnd() * 4) | 0, depth: 0, J: new Float32Array(60), sx: 0, cz: 0, k: 1, far: false,
         /* ふりつけ：手の高さの目標 zC、腰の落とし具合 cq（予兆）、ジャンプ、うれしさ、見る向き */
@@ -67,7 +67,7 @@
           k.wait = k.lag + da / (n / 2) * this.spread;
         }
       }
-      if (!chore) k.cq = 0;
+      if (!chore) { k.cq = 0; k.gazeT = 0; }
       k.cqS += (k.cq - k.cqS) * eq;
       if (k.hop > 0 || k.hopV > 0) { k.hopV -= 9.8 * dt; k.hop += k.hopV * dt; if (k.hop <= 0) { k.hop = 0; k.hopV = 0; } }
       if (k.joy > 0) k.joy = Math.max(0, k.joy - dt * 0.45);
@@ -86,11 +86,13 @@
     this.meanZ = mz / n; this.meanR = mr / n;
     /* 布の縁へ：子どもの持つ帯は手の高さ、あいだは少したるむ */
     var ren = this.ren, NT = ren.NT, per = NT / n, j;
+    /* 予兆の子は、布の縁を小さくぱたぱたゆらす（遠くからでも布のふちのふるえで気づける） */
+    for (i = 0; i < n; i++) { k = L[i]; k.hzE = k.hz + (k.cqS > 0.05 ? k.cqS * 0.07 * Math.sin(time * 9.5 + k.g * 1.3 + (i & 3) * 0.5) : 0); }
     for (i = 0; i < n; i++) {
       var a = L[i], b = L[(i + 1) % n];
       for (j = 0; j < per; j++) {
         var t = j / per, col = i * per + j;
-        var z = a.hz + (b.hz - a.hz) * t, r = a.rr + (b.rr - a.rr) * t;
+        var z = a.hzE + (b.hzE - a.hzE) * t, r = a.rr + (b.rr - a.rr) * t;
         if (j) { var lf = PB.smooth(0.1, 0.8, z); z -= 0.085 * lf; r -= 0.05 * lf; }
         ren.rimZ[col] = z; ren.rimR[col] = r;
       }

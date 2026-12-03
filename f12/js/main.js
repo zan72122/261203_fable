@@ -82,10 +82,10 @@
         break;
       case 'reset':
         /* 余韻：みんなで布を低く持ったまま少しずつ下がる。すきまと布から空気がぬけていく */
-        if (G.modeT < 5.5) {
-          G.zT = W.zLow; G.A = Math.max(0, G.A - dt / 5.2); ctrl.cLeak = 1.6;
-        } else { G.zT = W.zHold; ctrl.cLeak = 25; G.A = 0; }
-        if ((G.modeT > 6.5 && cloth.apex < 0.15) || G.modeT > 12) {
+        if (G.modeT < 4.8) {
+          G.zT = W.zLow; G.A = Math.max(0, G.A - dt / 4.6); ctrl.cLeak = 2.6;
+        } else { G.zT = W.zHold; ctrl.cLeak = 30; G.A = 0; }
+        if ((G.modeT > 6.5 && cloth.dome < 0.15) || G.modeT > 12) {
           G.A = 0; G.giant = false; kids.spread = 0.34;
           G.roundStart = G.time; Chore.startRound(); setMode('play');
         }
@@ -248,6 +248,7 @@
   /* 検証用 */
   PB.debug = {
     advance: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) tick(STEP); render(); },
+    step: function () { tick(STEP); },
     /* th: さわった向き（省略時は画面の点 px,py から） */
     press: function (th, px, py) {
       G.pointers = 1; G.trig = 1.0; G.trigNew = true; G.idle = 0; G.everTap = true;

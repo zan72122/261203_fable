@@ -27,20 +27,23 @@
   };
 
   /* ---- 1回ごとの段取り ---- */
+  /* 段取りの中の数字は区画（子ども4人の組）。色で書くときは cg() で区画に直す */
   function one(gs) { return { k: 'one', g: gs }; }
   function run(g0, dir) { return { k: 'run', g0: g0, dir: dir }; }
   function two(g0) { return { k: 'two', g0: g0 }; }
   var ALL = { k: 'all' };
+  var R = 0, O = 1, Y = 2, GR = 3, B = 5, P = 6, K = 7;      // 赤 橙 黄 緑 (水4) 青 紫 桃
+  function cg(c) { return PB.groupOf(c); }
 
   function program(r) {
-    /* 1回目：赤 → 青 → 色の順に一周 → みんなで */
-    if (r === 0) return [one([0]), one([5]), run(0, 1), ALL];
+    /* 1回目：赤 → 青 → 色の順に一周（赤 橙 黄 …）→ みんなで */
+    if (r === 0) return [one([cg(R)]), one([cg(B)]), run(cg(R), 1), ALL];
     /* 2回目：ちがう色から。腰を落とした子を見つければ予想できる */
-    if (r === 1) return [one([3]), one([7]), run(3, 1), ALL];
+    if (r === 1) return [one([cg(GR)]), one([cg(K)]), run(cg(GR), 1), ALL];
     /* 3回目：波が反対まわりに進む（予兆も反対どなりが浅く腰を落とす） */
-    if (r === 2) return [one([6]), one([2]), run(6, -1), ALL];
+    if (r === 2) return [one([cg(P)]), one([cg(Y)]), run(cg(P), -1), ALL];
     /* 4回目：向かい合う2色がいっしょに → 両側から波が始まって、反対側で出会う */
-    if (r === 3) return [one([1]), one([1, 5]), two(1), ALL];
+    if (r === 3) return [one([cg(O)]), one([cg(O), cg(B)]), two(cg(O)), ALL];
     /* 5回目から：組み合わせを変えて（同じ並びが続かないように） */
     var rnd = C.rnd, tries = 0, steps, sig;
     do {
@@ -80,7 +83,8 @@
   function setLvl(gi, v) {
     var prev = C.lvl[gi];
     C.lvl[gi] = v;
-    if (v > prev + 0.2 && PB.Audio) PB.Audio.event('omen', gi, v);
+    /* 手番のはじめの予兆だけ「とん」と鳴らす（一周する波の先走りは、音なしで姿勢だけ） */
+    if (v > prev + 0.2 && C.phase !== 'act' && PB.Audio) PB.Audio.event('omen', PB.colorOf(gi), v);
   }
 
   /* その色の4人が跳び上がって布を持ち上げる → 少しおくれて布に波 */
@@ -91,7 +95,7 @@
     at(0.16, function () {
       C.ren.addWave(PB.sectAngle(gi), amp, o);
       if (PB.Fx) PB.Fx.puff(PB.sectAngle(gi), amp);
-      if (PB.Audio) PB.Audio.event('wave', o.note != null ? o.note : gi, amp);
+      if (PB.Audio) PB.Audio.event('wave', o.note != null ? o.note : PB.colorOf(gi), amp);
       C.look = PB.sectAngle(gi);
     });
   }

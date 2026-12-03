@@ -13,6 +13,10 @@
   var SECT = 12;               // 帯何本で色が変わるか（1色＝子ども4人ぶん。8色で布を一周）
   /* 帯 j の色の区画。子ども4人がちょうど1色の中に立つよう、帯1本ぶんずらす */
   function sectOf(j) { return (((j + 1) % NT) / SECT) | 0; }
+  /* 区画 g（子ども 4g..4g+3）の色。正面（手前）に 赤 橙 黄 緑 が左から並ぶように4つずらす */
+  var COFF = 4;
+  function colorOf(g2) { return (g2 + COFF) % 8; }
+  function groupOf(c) { return (c + 8 - COFF) % 8; }
   /* ナイロンの8色（赤 橙 黄 緑 水 青 紫 桃）。布のまわりを虹の順に一周する */
   var PAL = [
     [232, 44, 52], [246, 132, 30], [253, 214, 44], [70, 184, 78],
@@ -49,7 +53,7 @@
       this.crA[j] = (rnd() - 0.5) * 2; this.crP[j] = rnd() * 6.283;
       this.crB[j] = (rnd() - 0.5) * 2; this.crQ[j] = rnd() * 6.283;
       this.order.push(j);
-      var c = PAL[sectOf(j)];
+      var c = PAL[colorOf(sectOf(j))];
       this.albR[j] = c[0] / 255; this.albG[j] = c[1] / 255; this.albB[j] = c[2] / 255;
       this.rimZ[j] = cloth.rimZ; this.rimR[j] = cloth.rimR;
     }
@@ -280,6 +284,12 @@
     ctx.beginPath();
     for (i = 2; i <= N; i++) {
       var row = i * NT;
+      /* 地面に近い内側の輪の影は、縁の輪の影の中におさまる（布の下にかくれる）ので省く */
+      if (i < N - 3) {
+        var mz = 0;
+        for (j = 0; j < NT; j += 4) if (Z[row + j] > mz) mz = Z[row + j];
+        if (mz < 0.9) continue;
+      }
       for (j = 0; j < NT; j += 2) {
         var a = row + j;
         cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o);
@@ -293,7 +303,7 @@
     var infl = PB.smooth(0.5, 2.5, cl.apex), g, PALc = PAL;
     if (infl > 0.05) {
       for (g = 0; g < NT / SECT; g++) {
-        var ja = (g * SECT + NT - 1) % NT, c = PALc[g], jj;
+        var ja = (g * SECT + NT - 1) % NT, c = PALc[colorOf(g)], jj;
         ctx.beginPath();
         for (i = 0; i <= N; i += 2) {
           a = i * NT + ja; cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o);
@@ -421,7 +431,7 @@
 
   PB.ClothRenderer = ClothRenderer;
   PB.PAL = PAL;
-  PB.sectOf = sectOf;
+  PB.sectOf = sectOf; PB.colorOf = colorOf; PB.groupOf = groupOf;
   /* 色の区画 g（0..7）のまんなかの向き。子ども 4g..4g+3 が持つ */
   PB.sectAngle = function (g2) { return PB.TAU * (SECT * g2 + 4.5) / NT; };
 })(typeof window !== 'undefined' ? window : globalThis);

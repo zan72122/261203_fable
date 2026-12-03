@@ -38,6 +38,7 @@
     }
     this.w[N] = 0;
     this.apex = 0;   // いちばん高いところ
+    this.dome = 0;
   }
 
   Cloth.prototype.volume = function () {
@@ -121,8 +122,9 @@
       }
     }
     this.rimR = c.rimR; this.rimZ = c.rimZ;
-    var ap = 0; for (i = 0; i <= N; i++) if (z[i] > ap) ap = z[i];
+    var ap = 0, dm = 0; for (i = 0; i <= N; i++) { if (z[i] > ap) ap = z[i]; if (i <= N - 6 && z[i] > dm) dm = z[i]; }
     this.apex = ap;
+    this.dome = dm;  // 縁の近くを除いた、布のなかほどの高さ（空気でふくらんでいる量）
 
     /* 横ゆれ・ふくらみのゆれ（ばね） */
     var kS = 5.5, dS = 1.1;
