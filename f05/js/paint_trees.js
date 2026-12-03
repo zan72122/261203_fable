@@ -180,7 +180,7 @@
     }
     if (!snow) {
       // 葉のつぶつぶ(質感)
-      const grain = S.noiseTile(128, 44, 2, T.def.seed, (t) => [255, 255, 255, sstep(0.5, 0.7, t) * 255]);
+      const grain = T.grain || (T.grain = S.noiseTile(128, 44, 2, T.def.seed, (t) => [255, 255, 255, sstep(0.5, 0.7, t) * 255]));
       ctx.save();
       ctx.globalCompositeOperation = 'source-atop';
       ctx.globalAlpha = 0.26;
@@ -594,13 +594,13 @@
     const T = buildSusuki(def);
     const ppm = S.F / def.z;
     const base = S.P(def.x, 0, def.z);
-    const wd = def.h * ppm * 1.25;
+    const wd = def.h * ppm * 1.02;
     return {
       name: 'susuki',
       z: def.z,
       baseY: base[1],
       baseX: base[0],
-      baseR: 0.3 * ppm,
+      baseR: 0.15 * ppm,
       bbox: { x: Math.floor(base[0] - wd), y: Math.floor(base[1] - def.h * ppm * 1.2), w: Math.ceil(wd * 2), h: Math.ceil(def.h * ppm * 1.2 + 10) },
       levels: ['snowB', 'snowC'],
       paint: (ctx, mode) => paintSusuki(T, ctx, mode),

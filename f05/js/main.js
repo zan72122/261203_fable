@@ -399,6 +399,8 @@
       }
     }
 
+    if (st.frame % 3 === 0) S.flushLands(layers);
+
     // 雪片
     const active = st.phase === 'snow' || st.phase === 'finale';
     let target = active && st.snowT > 1.2 ? 60 + 500 * st.snowI + (st.snowT > 1.2 && st.snowI < 0.05 && st.phase === 'snow' ? 30 : 0) : 0;
@@ -573,8 +575,9 @@
     // 降る雪のかすみ(遠くほど白くかすむ)
     const hz = (0.12 + 0.5 * st.snowI) * wO;
     if (hz > 0.01) {
-      g = c.createLinearGradient(0, 120, 0, 470);
-      g.addColorStop(0, 'rgba(208,214,222,' + hz * 0.5 + ')');
+      g = c.createLinearGradient(0, 100, 0, 470);
+      g.addColorStop(0, 'rgba(208,214,222,0)');
+      g.addColorStop(0.4, 'rgba(208,214,222,' + hz * 0.5 + ')');
       g.addColorStop(1, 'rgba(214,220,228,' + hz + ')');
       c.fillStyle = g;
       c.fillRect(0, 100, W, 372);
@@ -759,9 +762,12 @@
     // さわってね(手の絵と波紋)
     let ha = 0;
     if (st.phase !== 'finale' && st.phase !== 'reset') {
-      if (!st.touched) ha = sstep(2.2, 3.4, st.T);
-      else if (st.idle > 22) ha = sstep(22, 23.5, st.idle) * (1 - sstep(31, 32, st.idle));
-      if (st.idle > 32) st.idle = 0;
+      if (!st.touched) {
+        // はじめは出しっぱなし。雪が降りだしたら、ときどき出す
+        const cyc = st.T % 22;
+        ha = st.T < 13 ? sstep(2.2, 3.4, st.T) * (1 - sstep(12, 13, st.T)) : sstep(0, 1.2, cyc) * (1 - sstep(7, 8, cyc));
+      } else if (st.idle > 22) ha = sstep(22, 23.5, st.idle) * (1 - sstep(30, 31, st.idle));
+      if (st.idle > 44) st.idle = 0;
     }
     if (ha > 0.01) {
       const cyc = (st.T % 1.8) / 1.8;

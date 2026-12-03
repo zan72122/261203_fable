@@ -456,8 +456,8 @@
     for (let y = 0; y < h; y++) {
       const v = y / h;
       for (let x = 0; x < w; x++) {
-        const n = nz.fbm(x / 110, y / 44, 5, 0);
-        const n2 = nz.fbm(x / 110 + 0.05, y / 44 - 0.16, 4, 0);
+        const n = nz.fbm((x / w) * 6, y / 44, 5, 6);
+        const n2 = nz.fbm((x / w) * 6 + 0.05, y / 44 - 0.16, 4, 6);
         const cover = sstep(0.56 - v * 0.08, 0.78, n) * (0.25 + 0.75 * sstep(0.02, 0.3, v)) * (1 - sstep(0.86, 1, v));
         const sh = clamp(0.5 + (n2 - n) * 6, 0, 1);
         d[p++] = lerp(196, 255, sh);

@@ -28,12 +28,12 @@
     if (alpha <= 0.02) return;
     ctx.save();
     ctx.globalAlpha = alpha;
-    const g = ctx.createRadialGradient(x, y, rx * 0.1, x, y, rx);
-    g.addColorStop(0, 'rgba(244,247,251,1)');
-    g.addColorStop(0.6, 'rgba(240,244,249,0.85)');
-    g.addColorStop(1, 'rgba(236,241,247,0)');
     ctx.translate(x, y);
     ctx.scale(1, 0.3);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+    g.addColorStop(0, 'rgba(244,247,251,1)');
+    g.addColorStop(0.55, 'rgba(240,244,249,0.8)');
+    g.addColorStop(1, 'rgba(236,241,247,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, S.TAU);
@@ -58,22 +58,19 @@
     ctx.beginPath();
     ctx.rect(x - 80, y0 - def.h * ppm - 80, 160, def.h * ppm + 80);
     ctx.clip();
+    const gR = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
+    gR.addColorStop(0, '#e2544a');
+    gR.addColorStop(0.45, '#cf3a32');
+    gR.addColorStop(1, '#8e2420');
+    const gW = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
+    gW.addColorStop(0, '#fbfaf6');
+    gW.addColorStop(0.45, '#ecebe6');
+    gW.addColorStop(1, '#a9aaa8');
     for (let k = 0; k < n; k++) {
       const ya = y0 - (k * band - d) * ppm,
         yb = y0 - ((k + 1) * band - d) * ppm;
       if (yb > y0) continue;
-      const red = (n - 1 - k) % 2 === 0;
-      const g = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
-      if (red) {
-        g.addColorStop(0, '#e2544a');
-        g.addColorStop(0.45, '#cf3a32');
-        g.addColorStop(1, '#8e2420');
-      } else {
-        g.addColorStop(0, '#fbfaf6');
-        g.addColorStop(0.45, '#ecebe6');
-        g.addColorStop(1, '#a9aaa8');
-      }
-      ctx.fillStyle = g;
+      ctx.fillStyle = (n - 1 - k) % 2 === 0 ? gR : gW;
       ctx.fillRect(x - hw, yb, hw * 2, ya - yb + 0.5);
     }
     ctx.restore();
@@ -177,6 +174,6 @@
     }
     const c = st.cap[i];
     cap(ctx, p[0], Math.min(yTop, p[1] + 2), hw * (1.3 + 0.75 * c), (0.03 + 0.3 * c) * ppm * sstep(0, 0.12, c), st.lit);
-    mound(ctx, p[0], p[1] + 2, hw * (3.4 + 2.6 * clamp(d, 0, 1)), st.cover[i]);
+    mound(ctx, p[0], p[1] + 2, hw * (2.6 + 2.0 * clamp(d, 0, 1)), st.cover[i]);
   };
 })();

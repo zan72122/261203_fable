@@ -120,8 +120,8 @@
   House.paint = function (ctx, mode) {
     const snow = mode === 'snowB';
     const r = S.rng(77);
-    const grain = S.noiseTile(128, 40, 2, 55, (t) => [255, 255, 255, sstep(0.48, 0.7, t) * 255]);
-    const blot = S.noiseTile(128, 5, 3, 56, (t) => [255, 255, 255, sstep(0.45, 0.75, t) * 255]);
+    const grain = House._g || (House._g = S.noiseTile(128, 40, 2, 55, (t) => [255, 255, 255, sstep(0.48, 0.7, t) * 255]));
+    const blot = House._b || (House._b = S.noiseTile(128, 5, 3, 56, (t) => [255, 255, 255, sstep(0.45, 0.75, t) * 255]));
     const pat = (tile, col) => ctx.createPattern(S.tint(tile, col), 'repeat');
 
     const roofQ = [hp(H.eu, H.ey, rF), hp(H.eu, H.ey, H.rl), hp(0, H.hr, H.rl), hp(0, H.hr, rF)];
@@ -412,82 +412,155 @@
 
   // ---- 屋根に積もった雪の層(毎フレーム) ---------------------------------
   // t: 厚み(m)。sy: 沈み(px)。lit: 0=くもり 1=日なた
+  const LIPN = 12;
+  const lipPts = [];
+  for (let k = 0; k <= LIPN; k++) lipPts.push([0, 0]);
   House.drawSnow = function (ctx, t, sy, lit) {
     if (t <= 0.01) return;
     const a = sstep(0.0, 0.14, t);
-    const lip = 0.18 + 0.22 * t; // 軒先のせり出し
-    const cy = H.hr + t * 1.12; // 棟の雪の高さ
+    const lip = 0.16 + 0.24 * t; // 軒先のせり出し
+    const cy = H.hr + t * 0.95; // 棟の雪の高さ
+    const sunny = lit > 0.5;
     const q = (u, y, w) => {
       const p = hp(u, y, w);
       return [p[0], p[1] + sy];
     };
-    // 右屋根面の雪の上面
-    const eU = H.eu + NR[0] * t + DN[0] * lip,
-      eY = H.ey + NR[1] * t + DN[1] * lip;
     const wf = rF - 0.12 * t,
       wb = H.rl + 0.1 * t;
-    const e1 = q(eU, eY, wf),
-      e2 = q(eU, eY, wb),
-      c2 = q(0, cy, wb),
+    // 軒先の雪のふち(でこぼこ)
+    for (let k = 0; k <= LIPN; k++) {
+      const f = k / LIPN;
+      const w = lerp(wf, wb, f);
+      const lk = lip * (1 + 0.42 * Math.sin(k * 2.1 + 0.7) + 0.22 * Math.sin(k * 4.7 + 1.9));
+      const tk = t * (1 + 0.07 * Math.sin(k * 3.3 + 0.4));
+      const p = q(H.eu + NR[0] * tk + DN[0] * lk, H.ey + NR[1] * tk + DN[1] * lk, w);
+      lipPts[k][0] = p[0];
+      lipPts[k][1] = p[1];
+    }
+    const e1 = lipPts[0],
+      e2 = lipPts[LIPN];
+    const c2 = q(0, cy, wb),
       c1 = q(0, cy, wf);
     const b1 = q(H.eu, H.ey, rF),
       b2 = q(H.eu, H.ey, H.rl);
     const ap = q(0, H.hr, rF);
+    const eU = H.eu + NR[0] * t + DN[0] * lip,
+      eY = H.ey + NR[1] * t + DN[1] * lip;
     const l1 = q(-eU, eY, wf),
       lb = q(-H.eu, H.ey, rF);
     ctx.save();
     ctx.globalAlpha = a;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    const lipPath = (rev) => {
+      if (!rev) {
+        for (let k = 1; k <= LIPN; k++) {
+          const p0 = lipPts[k - 1],
+            p1 = lipPts[k];
+          ctx.quadraticCurveTo(p0[0], p0[1] + (k % 2 ? 1.5 : 0) * t, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
+        }
+        ctx.lineTo(e2[0], e2[1]);
+      } else {
+        for (let k = LIPN - 1; k >= 0; k--) {
+          const p0 = lipPts[k + 1],
+            p1 = lipPts[k];
+          ctx.quadraticCurveTo(p0[0], p0[1] + (k % 2 ? 0 : 1.5) * t, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
+        }
+        ctx.lineTo(e1[0], e1[1]);
+      }
+    };
 
     // 軒先の厚み(下向きの面: 陰)
     ctx.beginPath();
     ctx.moveTo(b1[0], b1[1]);
     ctx.lineTo(b2[0], b2[1]);
     ctx.lineTo(e2[0], e2[1]);
-    ctx.lineTo(e1[0], e1[1]);
+    lipPath(true);
     ctx.closePath();
-    let g = ctx.createLinearGradient(0, e1[1], 0, b1[1]);
-    g.addColorStop(0, lit > 0.5 ? '#dfe7f3' : '#dce3ed');
-    g.addColorStop(1, lit > 0.5 ? '#aebfdb' : '#b9c5d6');
+    let g = ctx.createLinearGradient(0, e1[1] - 4, 0, b1[1]);
+    g.addColorStop(0, sunny ? '#d4dff0' : '#d6dee9');
+    g.addColorStop(1, sunny ? '#9fb3d4' : '#aebbd0');
     ctx.fillStyle = g;
     ctx.fill();
 
     // 上面
     ctx.beginPath();
     ctx.moveTo(e1[0], e1[1]);
-    ctx.lineTo(e2[0], e2[1]);
+    lipPath(false);
     ctx.lineTo(c2[0], c2[1]);
     ctx.lineTo(c1[0], c1[1]);
     ctx.closePath();
-    g = ctx.createLinearGradient(c1[0], c1[1], e1[0], e1[1]);
-    g.addColorStop(0, '#fbfcfe');
-    g.addColorStop(0.7, lit > 0.5 ? '#e9eef7' : '#edf1f6');
-    g.addColorStop(1, lit > 0.5 ? '#d9e2f0' : '#e2e8f0');
+    g = ctx.createLinearGradient(c1[0], c1[1], e1[0] + 40, e1[1]);
+    if (sunny) {
+      g.addColorStop(0, '#f6f9fd');
+      g.addColorStop(0.45, '#e6edf8');
+      g.addColorStop(1, '#cfdbee');
+    } else {
+      g.addColorStop(0, '#f7f9fc');
+      g.addColorStop(0.5, '#eceff5');
+      g.addColorStop(1, '#dde3ec');
+    }
     ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = '#f3f6fa';
-    ctx.lineWidth = Math.min(10, 2 + t * 6);
+    ctx.strokeStyle = sunny ? '#eef3fa' : '#eef1f6';
+    ctx.lineWidth = Math.min(8, 1.5 + t * 5);
     ctx.stroke();
+    // 奥へ向かってわずかに霞む + 雪のたわみ
+    ctx.save();
+    ctx.clip();
+    g = ctx.createLinearGradient(e1[0], 0, e2[0], 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.0)');
+    g.addColorStop(0.25, 'rgba(255,255,255,0.35)');
+    g.addColorStop(1, 'rgba(196,208,226,0.35)');
+    ctx.fillStyle = g;
+    ctx.fillRect(c1[0] - 20, c1[1] - 20, e2[0] - c1[0] + 200, b1[1] - c1[1] + 120);
+    // 雪のたわみ(ごくうすく、ゆるい波)
+    const sag = 0.035 + 0.06 * sstep(0.2, 1.0, t);
+    for (const f of [0.3, 0.63]) {
+      const u = H.eu * (1 - f) + NR[0] * t,
+        y = H.ey + (H.hr - H.ey) * f + NR[1] * t;
+      const span = wb - wf;
+      const p0 = q(u, y, wf + span * 0.04),
+        p1 = q(u, y + 0.25, wf + span * 0.3),
+        p2 = q(u, y - 0.2, wf + span * 0.62),
+        p3 = q(u, y + 0.1, wf + span * (f > 0.5 ? 0.9 : 0.97));
+      ctx.strokeStyle = 'rgba(150,170,206,' + sag + ')';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,' + sag * 2.4 + ')';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1] + 6);
+      ctx.bezierCurveTo(p1[0], p1[1] + 6, p2[0], p2[1] + 6, p3[0], p3[1] + 6);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // 手前の切り口(山形の白い帯)
-    const midR = q(H.eu * 0.5 + NR[0] * t * 1.04, (H.ey + H.hr) * 0.5 + NR[1] * t * 1.04, wf);
-    const midL = q(-H.eu * 0.5 - NR[0] * t * 1.04, (H.ey + H.hr) * 0.5 + NR[1] * t * 1.04, wf);
-    const top = q(0, cy + t * 0.1, wf);
+    // 外側の線は屋根と平行に t だけ外へ。てっぺんだけ丸める
+    const off = (sg, f, k) => q(sg * (H.eu * (1 - f) + NR[0] * t * k), H.ey + (H.hr - H.ey) * f + NR[1] * t * k, wf);
+    const midL = off(-1, 0.5, 1.06),
+      midR = off(1, 0.5, 1.06);
+    const topL = off(-1, 0.93, 1),
+      topR = off(1, 0.93, 1);
+    const top = q(0, H.hr + t * 1.34, wf);
     ctx.beginPath();
     ctx.moveTo(lb[0], lb[1]);
     ctx.lineTo(l1[0], l1[1]);
-    ctx.quadraticCurveTo(midL[0], midL[1], (midL[0] + top[0]) / 2, (midL[1] + top[1]) / 2 - t * 1.2);
-    ctx.quadraticCurveTo(top[0], top[1] - t * 3, (midR[0] + top[0]) / 2, (midR[1] + top[1]) / 2 - t * 1.2);
+    ctx.quadraticCurveTo(midL[0], midL[1], topL[0], topL[1]);
+    ctx.quadraticCurveTo(top[0], top[1], topR[0], topR[1]);
     ctx.quadraticCurveTo(midR[0], midR[1], e1[0], e1[1]);
     ctx.lineTo(b1[0], b1[1]);
     ctx.lineTo(ap[0], ap[1]);
     ctx.closePath();
     g = ctx.createLinearGradient(l1[0], 0, e1[0], 0);
-    if (lit > 0.5) {
-      g.addColorStop(0, '#fffdf8');
-      g.addColorStop(0.5, '#f6f8fc');
-      g.addColorStop(1, '#dfe7f2');
+    if (sunny) {
+      g.addColorStop(0, '#fffdf6');
+      g.addColorStop(0.45, '#fbfbfb');
+      g.addColorStop(1, '#e4ebf5');
     } else {
       g.addColorStop(0, '#f6f8fb');
       g.addColorStop(0.5, '#eff3f7');
@@ -495,7 +568,7 @@
     }
     ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = lit > 0.5 ? '#fbfcfe' : '#f1f4f8';
+    ctx.strokeStyle = sunny ? '#fdfdfc' : '#f1f4f8';
     ctx.lineWidth = Math.min(7, 1.5 + t * 4);
     ctx.stroke();
     // 茅との境の、うすい陰
@@ -514,41 +587,45 @@
         if (f === 0.7 && t < 0.85) continue;
         const tt = t * f;
         const a1 = q(-H.eu - NR[0] * tt, H.ey + NR[1] * tt, wf),
-          a2 = q(0, H.hr + tt * 1.12, wf),
-          a3 = q(H.eu + NR[0] * tt, H.ey + NR[1] * tt, wf);
+          a2 = q(-NR[0] * tt * 0.9, H.hr * 0.93 + H.ey * 0.07 + NR[1] * tt, wf),
+          a3 = q(0, H.hr + tt * 1.3, wf),
+          a4 = q(NR[0] * tt * 0.9, H.hr * 0.93 + H.ey * 0.07 + NR[1] * tt, wf),
+          a5 = q(H.eu + NR[0] * tt, H.ey + NR[1] * tt, wf);
         ctx.beginPath();
         ctx.moveTo(a1[0], a1[1]);
-        ctx.quadraticCurveTo(a2[0], a2[1] - tt * 20, a3[0], a3[1]);
+        ctx.lineTo(a2[0], a2[1]);
+        ctx.quadraticCurveTo(a3[0], a3[1], a4[0], a4[1]);
+        ctx.lineTo(a5[0], a5[1]);
         ctx.stroke();
       }
     }
     ctx.restore();
   };
 
-  // 家の根もとの雪(沈んだ分をかくす、なだらかな縁)
+  // 家の根もとの雪(沈んだ分の境目をなだらかに)
   House.drawBase = function (ctx, depth, alpha) {
     if (alpha <= 0.01) return;
     const bl = House.baseLine();
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const wd = 5 + depth * 16;
-    ctx.strokeStyle = '#e9eef5';
-    ctx.lineWidth = wd;
-    ctx.beginPath();
-    ctx.moveTo(bl[0][0] - 6, bl[0][1] + wd * 0.3);
-    ctx.lineTo(bl[1][0], bl[1][1] + wd * 0.34);
-    ctx.lineTo(bl[2][0] + 6, bl[2][1] + wd * 0.3);
-    ctx.stroke();
-    ctx.strokeStyle = '#f4f7fb';
-    ctx.lineWidth = wd * 0.55;
-    ctx.beginPath();
-    ctx.moveTo(bl[0][0] - 6, bl[0][1] + wd * 0.44);
-    ctx.lineTo(bl[1][0], bl[1][1] + wd * 0.5);
-    ctx.lineTo(bl[2][0] + 6, bl[2][1] + wd * 0.44);
-    ctx.stroke();
+    const wd = 7 + depth * 12;
+    const passes = [
+      [1.0, 0.28, '#e3e9f1'],
+      [0.62, 0.5, '#ebeff5'],
+      [0.3, 0.9, '#f2f5f9'],
+    ];
+    for (const p of passes) {
+      ctx.globalAlpha = alpha * p[1];
+      ctx.strokeStyle = p[2];
+      ctx.lineWidth = wd * p[0];
+      const dy = wd * 0.5 - wd * p[0] * 0.5 + 1;
+      ctx.beginPath();
+      ctx.moveTo(bl[0][0] - 8, bl[0][1] + dy + 1);
+      ctx.quadraticCurveTo((bl[0][0] + bl[1][0]) / 2, (bl[0][1] + bl[1][1]) / 2 + dy - 2, bl[1][0], bl[1][1] + dy + 2);
+      ctx.quadraticCurveTo((bl[1][0] + bl[2][0]) / 2, (bl[1][1] + bl[2][1]) / 2 + dy - 1.5, bl[2][0] + 8, bl[2][1] + dy);
+      ctx.stroke();
+    }
     ctx.restore();
   };
-
 })();

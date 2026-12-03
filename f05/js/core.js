@@ -224,8 +224,18 @@
   };
 
   // 白タイルを色つきにする
+  const tintCache = new Map();
   S.tint = function (tile, color) {
+    // 同じ組み合わせは作り直さない(やり直しのたびに一時キャンバスを増やさない)
+    let per = tintCache.get(tile);
+    if (!per) {
+      per = new Map();
+      tintCache.set(tile, per);
+    }
+    const hit = per.get(color);
+    if (hit) return hit;
     const m = S.mk(tile.width, tile.height);
+    per.set(color, m.c);
     m.ctx.drawImage(tile, 0, 0);
     m.ctx.globalCompositeOperation = 'source-in';
     m.ctx.fillStyle = color;

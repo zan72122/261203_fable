@@ -105,13 +105,13 @@
     // まばらな点(降りはじめの、うっすら白い粒)
     for (let k = 0; k < 8; k++) {
       m = S.mk(BR, BR);
-      const n = 9 + k * 2;
+      const n = 4 + k;
       for (let i = 0; i < n; i++) {
         const a = r() * S.TAU,
-          d = Math.sqrt(r()) * 25;
+          d = Math.pow(r(), 0.42) * 27;
         const x = 32 + Math.cos(a) * d,
           y = 32 + Math.sin(a) * d,
-          rr = r.r(1.6, 4.6);
+          rr = r.r(1.4, 4.4);
         g = m.ctx.createRadialGradient(x, y, rr * 0.35, x, y, rr);
         g.addColorStop(0, 'rgba(255,255,255,1)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -270,8 +270,18 @@
   };
 
   // ---- 着地(スタンプ) ---------------------------------------------------
+  // 着地はためておき、数フレームに一度まとめて写す
+  // (毎フレーム work を書きかえると、表示用の転送のたびに複製が起きるため)
+  const queue = [];
+  S.land = function (layers, x, y) {
+    if (queue.length < 400) queue.push(x, y);
+  };
+  S.flushLands = function (layers) {
+    for (let i = 0; i < queue.length; i += 2) landNow(layers, queue[i], queue[i + 1]);
+    queue.length = 0;
+  };
   const sz = [0, 0];
-  S.land = function (layers, x, y, sizeK) {
+  function landNow(layers, x, y, sizeK) {
     const v = G.at(x, y);
     S.stampSize(x, y, sz);
     const k = (0.75 + Math.random() * 0.55) * (sizeK || 1);
@@ -289,7 +299,7 @@
         rry = rrx * 0.85;
       }
       if (v < S.V_B) {
-        stampLayer(ly, 'snowB', x, y, rrx * 1.25, rry * 1.25, 0.92, brushes.speck[(Math.random() * 8) | 0]);
+        stampLayer(ly, 'snowB', x, y, rrx * 1.7, rry * 1.7, 0.92, brushes.speck[(Math.random() * 8) | 0]);
       } else if (v < S.V_C || !ly.lv.snowC) {
         stampLayer(ly, 'snowB', x, y, rrx, rry, 0.55, brushes.lumpy[(Math.random() * 5) | 0]);
       } else {
@@ -297,7 +307,7 @@
         stampLayer(ly, 'snowC', x, y, rrx * big, rry * big, 0.5, brushes.lumpy[(Math.random() * 5) | 0]);
       }
     }
-  };
+  }
 
   // ---- 雪片 ------------------------------------------------------------
   const MAXF = 760;
