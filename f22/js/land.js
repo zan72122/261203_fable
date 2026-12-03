@@ -97,6 +97,10 @@
       c.drawImage(ter.cv, -M, ter.y0, W + 2 * M, H + M - ter.y0);
       drawDetails(c, W, H);
       drawPosts(c, false);
+      /* ごく弱い周辺減光（写真のように） */
+      var vg = c.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.45, W * 0.5, H * 0.48, Math.hypot(W, H) * 0.62);
+      vg.addColorStop(0, 'rgba(20,30,40,0)'); vg.addColorStop(1, 'rgba(20,30,40,0.16)');
+      c.fillStyle = vg; c.fillRect(-M, -M, W + 2 * M, H + 2 * M);
       this.bg = bg;
       this.buildWater();
       this.buildMs = g.performance.now() - t0;
@@ -266,7 +270,13 @@
         /* 起伏（太陽は後ろなので、こちらを向いた面が明るい） */
         var hA = o11 > 0 ? fbm(x * 1.1, z * 1.1, o11) : 0.5, hB = o11 > 0 ? fbm(x * 1.1, (z - 0.25) * 1.1, o11) : 0.5;
         var relief = 1 + U.clamp((hA - hB) * 0.4, -0.05, 0.05) * U.sat(o11);
-        if (dd < R) {
+        /* 湯だまりの底・縁・外の地面を、境目では画素の幅でなめらかにつなぐ（ギザギザ防止） */
+        var fpm = Math.min(0.25, fp * 0.6);
+        var kB = dd < R + fpm ? U.sstep(R + fpm, R - fpm, dd) : 0;
+        var kO = dd > R + 0.55 - fpm ? U.sstep(R + 0.55 - fpm, R + 0.55 + fpm, dd) : 0;
+        var kR = 1 - kB - kO; if (kR < 0) kR = 0;
+        var ar = 0, ag = 0, ab = 0;
+        if (kB > 0) {
           /* 湯だまりの底（湯が引いたときに見える） */
           var Dp = depth(dd, th), tr = 0.5 + 0.5 * Math.sin(dd * 11 + fbm(x * 0.9, z * 0.9, 2) * 5);
           if (Dp > 5) { var kv = U.sstep(rv, rv * 0.4, dd); r = U.lerp(34, 10, kv); gg = U.lerp(98, 46, kv); b = U.lerp(118, 70, kv); }
@@ -274,12 +284,16 @@
           else { r = 164 + tr * 14; gg = 172 + tr * 12; b = 166 + tr * 8; }
           var nz2 = 0.9 + 0.2 * fbm(x * 3, z * 3, o3);
           r *= nz2; gg *= nz2; b *= nz2;
-        } else if (dd < R + 0.55) {
+          ar += r * kB; ag += gg * kB; ab += b * kB;
+        }
+        if (kR > 0) {
           /* 縁：つぶつぶの白い珪華 */
           var bead = fbm(x * 7, z * 7, oc(7, 3)), k0 = (dd - R) / 0.55;
           var lip = 0.96 + 0.12 * bead - 0.18 * U.sstep(0.25, 0, k0);
           r = 222 * lip; gg = 216 * lip; b = 204 * lip;
-        } else {
+          ar += r * kR; ag += gg * kR; ab += b * kR;
+        }
+        if (kO > 0) {
           /* 珪華の広場 → 外側は草地 */
           var dS = dd + (L1 - 0.5) * 16 + (fbm(x * 0.12, z * 0.12, 3) - 0.5) * 6;
           var sinter = U.sstep(24, 17, dS);
@@ -339,7 +353,9 @@
               r = U.lerp(r, P.col[0], inr); gg = U.lerp(gg, P.col[1], inr); b = U.lerp(b, P.col[2], inr);
             }
           }
+                  ar += r * kO; ag += gg * kO; ab += b * kO;
         }
+        r = ar; gg = ag; b = ab;
         r *= relief; gg *= relief; b *= relief;
         /* 遠くはかすむ */
         r = U.lerp(r, haze[0], hzk); gg = U.lerp(gg, haze[1], hzk); b = U.lerp(b, haze[2], hzk);

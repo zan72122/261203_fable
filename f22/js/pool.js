@@ -141,14 +141,14 @@
       /* 波紋 */
       for (var r = 0; r < this.ripples.length; r++) {
         var rp = this.ripples[r], zc = vz + rp.z;
-        var amp = rp.a * Math.exp(-rp.t * 1.3) / Math.sqrt(1 + rp.r * 0.8);
-        if (amp < 0.02) continue;
+        var amp = rp.a * Math.exp(-rp.t * 1.3) / Math.sqrt(1 + rp.r * 0.8) * U.sstep(0.05, 0.35, rp.r);
+        if (amp < 0.03) continue;
         var ex = V.sx(V.vx + rp.x, zc), ey = V.sy(lev, zc), rx = f * rp.r / zc, ry = rx * (E - lev) / zc;
         var lw = Math.max(1, f * 0.06 / zc);
         ctx.lineWidth = lw;
-        ctx.strokeStyle = U.rgba(236, 248, 252, Math.min(0.7, amp * 0.6));
+        ctx.strokeStyle = U.rgba(236, 248, 252, Math.min(0.6, amp * 0.5));
         ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, 0, 0, U.TAU); ctx.stroke();
-        ctx.strokeStyle = U.rgba(30, 70, 86, Math.min(0.4, amp * 0.3));
+        ctx.strokeStyle = U.rgba(30, 70, 86, Math.min(0.3, amp * 0.22));
         ctx.beginPath(); ctx.ellipse(ex, ey + lw * 1.2, rx, ry, 0, 0, U.TAU); ctx.stroke();
       }
       /* 泡 */
@@ -169,9 +169,11 @@
       ctx.beginPath();
       for (var e = N / 2; e <= N; e++) { var pp = this.ptsL[e % N]; if (e === N / 2) ctx.moveTo(pp.x, pp.y); else ctx.lineTo(pp.x, pp.y); }
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(70,80,80,0.25)'; ctx.lineWidth = 1.5;
+      /* 手前の水ぎわ（湯が引いているときは手前の縁にかくれる） */
+      var nearPts = drained ? this.pts0 : this.ptsL;
+      ctx.strokeStyle = drained ? 'rgba(40,60,64,0.3)' : 'rgba(70,80,80,0.25)'; ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (var e2 = 0; e2 <= N / 2; e2++) { var p2 = this.ptsL[e2]; if (e2 === 0) ctx.moveTo(p2.x, p2.y + 1); else ctx.lineTo(p2.x, p2.y + 1); }
+      for (var e2 = 0; e2 <= N / 2; e2++) { var p2 = nearPts[e2]; if (e2 === 0) ctx.moveTo(p2.x, p2.y + 1); else ctx.lineTo(p2.x, p2.y + 1); }
       ctx.stroke();
     },
 

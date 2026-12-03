@@ -56,13 +56,13 @@
     var per = 1.7, k = (G.t % per) / per;
     /* 指先（白い丸）が下りてきて、地面を押す */
     var down = U.smooth(k / 0.3), lift = U.smooth((k - 0.7) / 0.3);
-    var fy = sy - 46 * (1 - down) - 46 * lift, fr = 17 * (1 - 0.12 * down * (1 - lift));
-    ctx.fillStyle = U.rgba(255, 255, 255, 0.55 * hintA * (1 - lift));
+    var fy = sy - 56 * (1 - down) - 56 * lift, fr = 23 * (1 - 0.12 * down * (1 - lift));
+    ctx.fillStyle = U.rgba(255, 255, 255, 0.6 * hintA * (1 - lift));
     ctx.beginPath(); ctx.ellipse(sx, fy, fr, fr * (1 - 0.2 * down * (1 - lift)), 0, 0, U.TAU); ctx.fill();
-    ctx.strokeStyle = U.rgba(255, 255, 255, 0.8 * hintA * (1 - lift)); ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = U.rgba(255, 255, 255, 0.85 * hintA * (1 - lift)); ctx.lineWidth = 3; ctx.stroke();
     if (k > 0.28) {
       var kk = (k - 0.28) / 0.72;
-      ring(ctx, sx, sy, z, 0.2 + U.easeOut(kk) * 1.3, 0.6 * hintA * (1 - kk), 3);
+      ring(ctx, sx, sy, z, 0.2 + U.easeOut(kk) * 1.5, 0.7 * hintA * (1 - kk), 3.5);
       if (kk > 0.2) ring(ctx, sx, sy, z, 0.2 + U.easeOut((kk - 0.2) / 0.8) * 0.8, 0.4 * hintA * (1 - kk), 2);
     }
   }
@@ -76,6 +76,7 @@
     LD.drawBg(ctx);
     J.drawWet(ctx);
     P.draw(ctx);
+    J.drawReflection(ctx);
     J.drawShadow(ctx);
     P.drawBump(ctx);
     S.draw(ctx);
@@ -130,11 +131,11 @@
   /* 1段目：粒の数と湯気の解像度、2段目から：画面の解像度。下げたあとは手前の画質までしか戻さない */
   var ft = [], lastAdapt = 0, level = 0, bad = [0, 0, 0, 0, 0];
   var levels = [
-    { q: 1, steam: 0.6, max: 320, res: 1 },
-    { q: 0.75, steam: 0.5, max: 260, res: 1 },
-    { q: 0.7, steam: 0.45, max: 230, res: 0.8 },
-    { q: 0.6, steam: 0.4, max: 200, res: 0.64 },
-    { q: 0.5, steam: 0.35, max: 170, res: 0.5 }
+    { q: 1, steam: 0.5, max: 280, res: 1 },
+    { q: 0.75, steam: 0.45, max: 240, res: 1 },
+    { q: 0.7, steam: 0.4, max: 210, res: 0.8 },
+    { q: 0.6, steam: 0.36, max: 190, res: 0.64 },
+    { q: 0.5, steam: 0.32, max: 160, res: 0.5 }
   ];
   function setLevel(l) {
     level = l; var L = levels[l];
