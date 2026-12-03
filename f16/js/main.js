@@ -59,7 +59,7 @@
     var W = V.W, H = V.H;
     G.plants.length = 0;
     var heroX = W * (0.33 + Math.random() * 0.05);
-    G.hero = addPlant({ X: V.XFromSx(heroX, 1.0), z: 1.0, hero: true, state: 'flower', autoT: 24 });
+    G.hero = addPlant({ X: V.XFromSx(heroX, 1.1), z: 1.1, hero: true, state: 'flower', autoT: 24 });
     // 中くらいの距離
     var mids = [];
     var nMid = 8;
@@ -131,15 +131,29 @@
     var z = p.z;
     var X = V.XFromSx(_sp[0], z), Y = V.C - (_sp[1] - V.horizon) * z;
     var dX = best.x * ca + best.y * sa, dY = best.y * ca - best.x * sa;
+    var sp2 = 0.2 + Math.random() * 0.25;
+    var wm = Math.sqrt(wx * wx + wy * wy), wk = wm > 260 ? 260 / wm : 1;
     var s2 = S.spawn({
-      X: X, Y: Math.max(1, Y), z: z, vx: wx * 0.45 + dX * 30, vy: wy * 0.3 + dY * 30 + 20,
+      X: X, Y: Math.max(1, Y), z: z, vx: wx * wk * sp2 + dX * (50 + Math.random() * 80) + (Math.random() - 0.5) * 50, vy: wy * wk * sp2 * 0.6 + dY * (50 + Math.random() * 80) + 30 + (Math.random() - 0.3) * 40,
       size: 0.76 * p.Rb, white: p.white, ang: Math.atan2(dX, dY), from: p.id
     });
     if (s2 && p.z < 3) TP.audio.ev('release', p.head.x, p.z < 1.6 ? 1 : 0.5);
   };
 
   // 種が地面に落ちた
+  function spaceFree(sx, z) {
+    var P = G.plants, r = 0.122 * V.H / z;
+    for (var i = 0; i < P.length; i++) {
+      var q = P[i];
+      if (q.dead) continue;
+      var qx = V.sx(q.X, q.z), rq = q.Rb / q.z;
+      if (Math.abs(q.z - z) / z < 0.28 && Math.abs(qx - sx) < Math.max(r, rq) * 1.5) return false;
+    }
+    return true;
+  }
+
   G.onSeedLand = function (s, sx, gy) {
+    var forced = !!s.planted;
     if (s.z < 7.5) TP.Seeds.addLanded(s, sx, gy);
     if (s.z < 1.0 || s.z > 9.5 || sx < V.W * 0.03 || sx > V.W * 0.97) return;
     var P = G.plants, alive = 0, near = 0, mid = 0;
@@ -149,24 +163,103 @@
       alive++;
       if (q.z < 1.45) near++; else if (q.z < 3) mid++;
     }
-    var prob = alive < 12 ? 0.16 : (alive < 24 ? 0.08 : 0.05);
-    if (Math.random() > prob) return;
-    if (alive >= 46) return;
-    if (s.z < 1.45 && near >= 3) return;
-    if (s.z >= 1.45 && s.z < 3 && mid >= 12) return;
-    var r = 0.122 * V.H / s.z;
-    for (i = 0; i < P.length; i++) {
-      q = P[i];
-      if (q.dead) continue;
-      var qx = V.sx(q.X, q.z);
-      var rq = q.Rb / q.z;
-      if (Math.abs(q.z - s.z) / s.z < 0.28 && Math.abs(qx - sx) < Math.max(r, rq) * 1.5) return;
+    var z = s.z, X = s.X, x = sx;
+    // 手前に大きな株がひとつもなければ、近くに落ちた種から育てる
+    if (!forced && near === 0 && s.z < 1.8 && sx > V.W * 0.1 && sx < V.W * 0.9 && G.t - (G.nearForceT || -99) > 3) {
+      z = 1.05 + Math.random() * 0.3; X = V.XFromSx(sx, z); forced = true; G.nearForceT = G.t;
     }
-    var p = addPlant({ X: s.X, z: s.z, state: 'sprout', white: s.white, autoT: 26 + Math.random() * 26, budWait: 0.4 + Math.random() * 3 });
+    if (!forced) {
+      var prob = alive < 12 ? 0.16 : (alive < 24 ? 0.08 : 0.05);
+      if (Math.random() > prob) return;
+    }
+    if (alive >= (forced ? 52 : 46)) return;
+    if (z < 1.45 && near >= (forced ? 4 : 3)) return;
+    if (z >= 1.45 && z < 3 && mid >= (forced ? 15 : 12)) return;
+    if (!spaceFree(x, z)) {
+      if (!forced) return;
+      var step = 0.122 * V.H / z * 1.6, okx = null;
+      for (var k = 1; k <= 2 && okx === null; k++) {
+        if (spaceFree(x + step * k, z) && x + step * k < V.W * 0.95) okx = x + step * k;
+        else if (spaceFree(x - step * k, z) && x - step * k > V.W * 0.05) okx = x - step * k;
+      }
+      if (okx === null) return;
+      x = okx; X = V.XFromSx(x, z);
+    }
+    var gy2 = V.groundY(z);
+    var p = addPlant({ X: X, z: z, state: 'sprout', white: s.white, autoT: 26 + Math.random() * 26, budWait: (s.planted ? 0.3 : 0.4) + Math.random() * (s.planted ? 1 : 3) });
     p.grow = 0;
-    G.fx.push({ k: 'sprout', x: sx, y: gy, t: 0, life: 1.4, r: 40 * V.k / s.z });
-    TP.audio.ev('sprout', sx);
+    G.fx.push({ k: 'sprout', x: x, y: gy2, t: 0, life: 1.4, r: 40 * V.k / z });
+    TP.audio.ev('sprout', x);
   };
+
+  // ------------------------------------------------------------------
+  // 指で綿毛をつかまえる → はなした所に植わる
+  function catchNear(q, x, y, rad, max) {
+    if (q.caught.length >= max) return 0;
+    var L = TP.Seeds.list, n = 0, r2 = rad * rad;
+    for (var i = L.length - 1; i >= 0 && q.caught.length < max; i--) {
+      var s = L[i];
+      if (s.caught || s.t < 0.35 || s.z < 0.6) continue;
+      var dx = s.sx - x, dy = s.sy - y;
+      if (dx * dx + dy * dy > r2) continue;
+      s.caught = true;
+      q.caught.push({ s: s, a: Math.random() * 6.28, r: 10 + Math.random() * 18, ox: dx, oy: dy, k: 0 });
+      n++;
+    }
+    if (n) {
+      TP.audio.pluck(523.25 * Math.pow(2, (q.caught.length % 5) * 2 / 12), 0.05, TP.audio.panX(x));
+    }
+    return n;
+  }
+
+  function releaseCaught(q) {
+    var C = q.caught;
+    if (!C.length) return;
+    var x = q.x, y = q.y;
+    var plant = y > V.horizon + 8;
+    for (var i = 0; i < C.length; i++) {
+      var c = C[i], s = c.s;
+      s.caught = false;
+      var px = x + Math.cos(c.a) * c.r * 1.6, py = y - 12 * V.k + Math.sin(c.a) * c.r * 0.5;
+      if (plant) {
+        // 指の下の地面へふわっと下りる
+        var z = TP.clamp(V.C / Math.max(4, py + 14 * V.k - V.horizon), 1.0, 9.0);
+        s.z = z; s.X = V.XFromSx(px + (i - C.length / 2) * 26 * V.k, z); s.Y = 22 + i * 8;
+        s.planted = true;
+      } else {
+        s.Y = Math.max(5, V.C - (py - V.horizon) * s.z); s.X = V.XFromSx(px, s.z);
+      }
+      s.vx = (Math.random() - 0.5) * 20; s.vy = 6; s.t = 0.5; s.ang = 0; s.angV = 0;
+      TP.Seeds.list.push(s);
+    }
+    if (plant) TP.audio.ev('open', x);
+    G.fx.push({ k: 'ring', x: x, y: y, t: 0, life: 0.6, r: 24 * V.k });
+    q.caught = [];
+  }
+
+  function drawCaught(c) {
+    var d = V.dpr;
+    for (var id in pointers) {
+      var q = pointers[id];
+      if (!q.caught || !q.caught.length) continue;
+      c.setTransform(d, 0, 0, d, 0, 0);
+      var gr = c.createRadialGradient(q.x, q.y - 14 * V.k, 0, q.x, q.y - 14 * V.k, 60 * V.k);
+      gr.addColorStop(0, 'rgba(255,255,240,0.35)'); gr.addColorStop(1, 'rgba(255,255,240,0)');
+      c.fillStyle = gr; c.beginPath(); c.arc(q.x, q.y - 14 * V.k, 60 * V.k, 0, 6.2832); c.fill();
+      for (var i = 0; i < q.caught.length; i++) {
+        var cc = q.caught[i], s = cc.s;
+        cc.k = Math.min(1, cc.k + 0.08);
+        var tx = q.x + Math.cos(cc.a + G.t * 0.8) * cc.r * 1.6, ty = q.y - 12 * V.k + Math.sin(cc.a + G.t * 0.8) * cc.r * 0.5;
+        var px = TP.lerp(q.x + cc.ox, tx, TP.smooth(cc.k)), py = TP.lerp(q.y + cc.oy, ty, TP.smooth(cc.k));
+        var oz = s.z;
+        s.z = TP.clamp(s.z, 1.0, 1.7);
+        s.sx = px; s.sy = py; s.ang = Math.sin(G.t * 2 + cc.a) * 0.25;
+        TP.Seeds.drawOne(c, s, 1);
+        s.z = oz;
+      }
+    }
+    c.setTransform(d, 0, 0, d, 0, 0); c.globalAlpha = 1;
+  }
 
   // ------------------------------------------------------------------
   // 突風
@@ -183,9 +276,9 @@
     var whites = 0, total = 0;
     for (var i = 0; i < G.plants.length; i++) { total++; if (G.plants[i].white) whites++; }
     for (i = 0; i < n; i++) {
-      var z = 1.1 + Math.pow(Math.random(), 1.3) * 6;
+      var z = Math.random() < 0.4 ? 0.55 + Math.random() * 0.65 : 1.2 + Math.pow(Math.random(), 1.3) * 5.5;
       var sx = dir > 0 ? -30 : V.W + 30;
-      var sy = V.H * (0.04 + Math.random() * 0.62);
+      var sy = V.H * (0.04 + Math.random() * (z < 1.2 ? 0.8 : 0.62));
       var Y = V.C - (sy - V.horizon) * z;
       if (Y < 20) Y = 20 + Math.random() * 60;
       S.spawn({ X: V.XFromSx(sx, z), Y: Y, z: z, vx: dir * 160, vy: 10, size: 0.76 * 0.122 * V.H * (0.9 + Math.random() * 0.2), white: Math.random() < whites / Math.max(1, total), ang: dir * 0.4 });
@@ -217,7 +310,7 @@
     e.preventDefault();
     TP.audio.unlock();
     var x = e.clientX, y = e.clientY;
-    pointers[e.pointerId] = { x: x, y: y, t: performance.now(), sx: x, sy: y, st: performance.now(), len: 0, vx: 0, vy: 0 };
+    var q0 = pointers[e.pointerId] = { x: x, y: y, t: performance.now(), sx: x, sy: y, st: performance.now(), len: 0, vx: 0, vy: 0, caught: [], spd: 0 };
     G.idle = 0; G.everTouched = true;
     if (TP.butterflies.poke(x, y)) TP.audio.ev('butterfly', x);
     var p = pickPlant(x, y);
@@ -241,6 +334,7 @@
       p.swayV += 1.5;
       return;
     }
+    if (catchNear(q0, x, y, 64 * V.k, 6)) return;
     TP.wind.addTap(x, y, 240);
     G.fx.push({ k: 'ring', x: x, y: y, t: 0, life: 0.6, r: 30 * V.k });
     TP.audio.ev('tap', x);
@@ -258,7 +352,9 @@
     q.vx = q.vx * 0.4 + vx * 0.6; q.vy = q.vy * 0.4 + vy * 0.6;
     var dist = Math.sqrt(dx * dx + dy * dy);
     q.len += dist;
+    q.spd = Math.sqrt(q.vx * q.vx + q.vy * q.vy);
     G.idle = 0;
+    if (q.spd < 320) catchNear(q, x, y, 50 * V.k, 6);
     if (dist > 2) {
       var steps = Math.min(6, Math.ceil(dist / (26 * V.k)));
       for (var i = 1; i <= steps; i++) TP.wind.addStroke(q.x + dx * i / steps, q.y + dy * i / steps, q.vx, q.vy);
@@ -276,6 +372,8 @@
   }
 
   function onUp(e) {
+    var q = pointers[e.pointerId];
+    if (q) releaseCaught(q);
     delete pointers[e.pointerId];
   }
 
@@ -313,7 +411,9 @@
     for (i = P.length - 1; i >= 0; i--) if (P[i].dead) P.splice(i, 1);
     G.balls = balls; G.flowers = flowers;
     // はじめての大きな風（60秒以内に一面の綿毛）
-    if (!G.firstGust && ((G.t > 22 && balls >= 7) || G.t > 45)) {
+    var pending = 0;
+    for (i = 0; i < P.length; i++) { var ps = P[i].state; if (ps === 'flower' || ps === 'opening' || ps === 'closing' || ps === 'lying' || ps === 'rising' || ps === 'unfurl') pending++; }
+    if (!G.firstGust && ((G.t > 24 && balls >= 6 && pending <= Math.max(2, balls * 0.12)) || G.t > 45)) {
       G.firstGust = true;
       startGust(1, 220);
     }
@@ -321,7 +421,7 @@
     if (G.firstGust && G.t - G.lastGust > 55 && balls >= 5 && G.idle > 10) startGust(Math.random() < 0.8 ? 1 : -1, 170);
     if (G.gustSpawn > 0) {
       G.gustSpawn -= dt;
-      var rate = 55;
+      var rate = 80;
       G.gustAcc = (G.gustAcc || 0) + rate * dt;
       var n = Math.floor(G.gustAcc); G.gustAcc -= n;
       if (n > 0) spawnIncoming(n, G.gustDir);
@@ -333,6 +433,11 @@
     if (alive < 6 && TP.Seeds.list.length < 30 && G.rainT < 0) {
       G.rainT = 6;
       spawnIncoming(26, 1);
+    }
+    for (var pid in pointers) {
+      var pq = pointers[pid];
+      pq.spd *= 0.9;
+      if (pq.spd < 200 && pq.caught.length < 6) catchNear(pq, pq.x, pq.y, 46 * V.k, 6);
     }
     TP.Seeds.update(dt, G);
     TP.grass.update(dt);
@@ -500,7 +605,7 @@
     var P = G.plants;
     // スプライトの描きなおし（近いものを優先、1フレームに数個まで）
     P.sort(function (a, b) { return b.z - a.z; });
-    var budget = 4;
+    var budget = 3;
     for (var i = P.length - 1; i >= 0; i--) {
       var r = P[i].refreshSprite(false);
       if (r === 'defer' && budget > 0) { P[i].renderSprite(P[i].sprKeyNow()); budget--; }
@@ -532,6 +637,7 @@
     si = S.drawRange(ctx, 99, 0, si);
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1;
     drawFx(ctx);
+    drawCaught(ctx);
     TP.scene.drawOverlay(ctx);
     drawHint(ctx);
   }

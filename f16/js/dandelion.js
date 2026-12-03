@@ -297,6 +297,10 @@
       } else {
         this.relAcc *= 0.9;
       }
+      // 残り少ない綿毛は、しぜんにぽろぽろ落ちていく
+      var frac = this.nOn / this.nSeeds;
+      var trickle = frac < 0.35 ? 0.12 : 0.004;
+      if (Math.random() < this.nOn * trickle * dt) game.releaseSeed(this, _w[0] + 20, 10, 40);
     }
   };
 
@@ -418,6 +422,8 @@
         bx: b0x, by: b0y, bz: b0z, dx: dx, dy: dy, dz: dz, l: l, wx: -sa * hw2, wy: ca * hw2, bul: -0.08,
         nx: ca, ny: sa, c: TP.rgb(c), front: front });
     }
+    // 花床（中心の黄色い台）
+    if (E > 0.15) els.push({ k: 2, d: -0.18 });
     els.sort(function (a, b) { return a.d - b.d; });
 
     // 射影
@@ -428,6 +434,15 @@
     ctx.lineJoin = 'round';
     for (i = 0; i < els.length; i++) {
       var e = els[i];
+      if (e.k === 2) {
+        var dr = 0.25 * S * lerp(0.5, 1, E), dyc = PY(0, 0, 0.08 * E);
+        var dg = ctx.createRadialGradient(0, dyc - dr * 0.2 * st, 0, 0, dyc, dr);
+        dg.addColorStop(0, p.white ? '#f4dc80' : '#f0a400');
+        dg.addColorStop(1, p.white ? '#f8e8a8' : '#f8c418');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.ellipse(0, dyc, dr, dr * st, 0, 0, 6.2832); ctx.fill();
+        continue;
+      }
       ctx.beginPath();
       if (e.k === 0) {
         var bx0 = e.bx, by0 = e.by, bz0 = e.bz;
@@ -640,13 +655,13 @@
         var ca = Math.cos(b.a), sa = Math.sin(b.a);
         if ((sa >= 0) !== front) continue;
         var elv = outer ? (p.white ? -0.6 : -1.25) : -1.2 - 0.15 * b.cj;
-        var len = (outer ? 0.30 : 0.50) * b.len;
+        var len = (outer ? 0.24 : 0.42) * b.len;
         var b0x = 0.09 * ca, b0y = -0.16;
         var ce = Math.cos(elv), se = Math.sin(elv);
         var tx = b0x + ce * ca * len, ty = b0y + se * len;
         var mx = b0x + ce * ca * len * 0.5 + ca * 0.05, my = b0y + se * len * 0.5 + 0.04;
         var hw = b.wid * (outer ? 0.28 : 0.18), wx = -sa * hw;
-        var c = TP.mix(outer ? BRACT_OUT : BRACT, [120, 116, 70], 0.5);
+        var c = TP.mix(outer ? BRACT_OUT : BRACT, [150, 146, 92], 0.55);
         if (p.brown) c = TP.mix(c, BROWN, p.brown);
         c = shade(c, front ? 0.45 : 0.2, false);
         ctx.beginPath();
@@ -754,6 +769,28 @@
     else if (m === 2) at = renderFlower(c, this, Sf, this.o, this.w, 1, true);
     else if (m === 3) at = renderBall(c, this, Sb, this.e, this.lod);
     else if (m === 4) at = renderBald(c, this, Sb, this.lod);
+    if ((m === 1 || m === 2) && this.o > 0.25) {
+      var oa = TP.smooth((this.o - 0.25) / 0.5);
+      var Sf2 = Sf * (m === 1 ? this.bud : 1);
+      c.globalCompositeOperation = 'source-atop';
+      var rg = c.createRadialGradient(0, -0.04 * Sf2, 0, 0, 0, Sf2 * 1.05);
+      if (this.white) {
+        rg.addColorStop(0, 'rgba(200,170,60,' + (0.30 * oa).toFixed(3) + ')');
+        rg.addColorStop(0.32, 'rgba(210,190,110,' + (0.10 * oa).toFixed(3) + ')');
+      } else {
+        rg.addColorStop(0, 'rgba(206,104,0,' + (0.34 * oa).toFixed(3) + ')');
+        rg.addColorStop(0.32, 'rgba(226,130,0,' + (0.12 * oa).toFixed(3) + ')');
+      }
+      rg.addColorStop(0.62, 'rgba(255,255,255,0)');
+      rg.addColorStop(1, 'rgba(255,252,230,' + (0.12 * oa).toFixed(3) + ')');
+      c.fillStyle = rg; c.fillRect(-size / 2, -size / 2, size, size);
+      var lg = c.createLinearGradient(Sf2 * 0.9, -Sf2 * 0.8, -Sf2 * 0.9, Sf2 * 0.8);
+      lg.addColorStop(0, 'rgba(255,255,235,0.14)');
+      lg.addColorStop(0.5, 'rgba(255,255,255,0)');
+      lg.addColorStop(1, 'rgba(110,80,10,0.16)');
+      c.fillStyle = lg; c.fillRect(-size / 2, -size / 2, size, size);
+      c.globalCompositeOperation = 'source-over';
+    }
     // 光の向きで陰をつける（右上が明るい）
     if (m === 3) {
       c.globalCompositeOperation = 'source-atop';
@@ -779,9 +816,9 @@
     this.leafKey = key;
     var sc = dpr / z;
     var Lmax = this.Lb * 0.52;
-    var w = Math.ceil(Lmax * 2.3 * sc), h = Math.ceil(Lmax * 0.95 * sc + Lmax * 0.6 * sc * 0.42 / z + 4);
+    var w = Math.ceil(Lmax * 2.3 * sc), h = Math.ceil(Lmax * 1.05 * sc + Lmax * 0.9 * sc * 0.42 / z + 6);
     if (!this.leafSpr || this.leafSpr.back.width !== w || this.leafSpr.back.height !== h) {
-      this.leafSpr = { back: TP.makeCanvas(w, h), front: TP.makeCanvas(w, h), ox: w / 2, oy: Math.ceil(Lmax * 0.85 * sc) };
+      this.leafSpr = { back: TP.makeCanvas(w, h), front: TP.makeCanvas(w, h), ox: w / 2, oy: Math.ceil(Lmax * 0.95 * sc) };
     }
     var LS = this.leafSpr;
     var cb = LS.back.getContext('2d'), cf = LS.front.getContext('2d');
@@ -800,7 +837,7 @@
       // 葉の局所 (u:長さ方向, v:幅方向) → 画面
       var proj = function (u, v, out) {
         var along = u * len;
-        var hgt = (Math.sin(lift) * u - lf.droop * u * u * 1.2) * len;
+        var hgt = (Math.sin(lift) * u - lf.droop * u * u * 1.2) * len - cph * v * len * 0.9 * (1 - u * 0.3);
         var hor = Math.cos(lift) * along;
         var X = cph * hor - sph * v * len;
         var Zc = sph * hor + cph * v * len;
@@ -997,8 +1034,9 @@
       var S = this.spr;
       if (m === 3 && this.e > 0.3 && glowSpr) {
         // ふわっとした光のにじみ
-        var R = this.Rb / this.z * (0.4 + 0.6 * this.e) * (0.5 + 0.5 * this.nOn / this.nSeeds);
-        ctx.globalAlpha = this.alpha * 0.55 * Math.min(1, (this.e - 0.3) / 0.4);
+        var fr = this.nOn / this.nSeeds;
+        var R = this.Rb / this.z * (0.4 + 0.6 * this.e) * (0.6 + 0.4 * fr);
+        ctx.globalAlpha = this.alpha * 0.55 * Math.min(1, (this.e - 0.3) / 0.4) * fr;
         ctx.drawImage(glowSpr, -S.ax / d - R * 1.45, -S.ay / d - R * 1.45, R * 2.9, R * 2.9);
         ctx.globalAlpha = this.alpha;
       }

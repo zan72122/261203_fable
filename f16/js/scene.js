@@ -30,10 +30,12 @@
       // 太陽のまわりのかすみ
       var sx = this.sun.x, sy = this.sun.y;
       g = c.createRadialGradient(sx, sy, 0, sx, sy, H * 0.75);
-      g.addColorStop(0, 'rgba(255,252,236,0.9)');
-      g.addColorStop(0.08, 'rgba(255,248,222,0.55)');
-      g.addColorStop(0.3, 'rgba(255,244,214,0.18)');
-      g.addColorStop(1, 'rgba(255,244,214,0)');
+      g.addColorStop(0, 'rgba(255,253,240,0.95)');
+      g.addColorStop(0.04, 'rgba(255,251,232,0.8)');
+      g.addColorStop(0.12, 'rgba(255,248,226,0.45)');
+      g.addColorStop(0.3, 'rgba(255,246,222,0.17)');
+      g.addColorStop(0.6, 'rgba(255,246,222,0.05)');
+      g.addColorStop(1, 'rgba(255,246,222,0)');
       c.fillStyle = g; c.fillRect(0, 0, W, hz + 4);
       c = cv.getContext('2d');
       c.scale(d, d);
@@ -55,23 +57,59 @@
       };
       ridge(hz - H * 0.055, H * 0.035, 0.004, 'rgba(150,182,206,0.85)', 3);
       ridge(hz - H * 0.025, H * 0.022, 0.007, 'rgba(126,164,170,0.9)', 7);
-      // 木立：丸い樹冠をならべる（右から光）
-      var trees = [];
-      for (var x = -30; x < W + 30; x += 6 + r() * 14) {
-        var big = r() < 0.18;
-        var rad = (big ? 18 + r() * 22 : 8 + r() * 12) * V.k;
-        trees.push({ x: x, y: hz - rad * (0.3 + r() * 0.5) + 2, r: rad, c: r() });
-      }
-      trees.sort(function (a, b) { return a.y - b.y; });
-      for (var i = 0; i < trees.length; i++) {
-        var t = trees[i];
-        var base = TP.mix([86, 128, 98], [110, 148, 100], t.c);
-        var tg = fc.createRadialGradient(t.x + t.r * 0.35, t.y - t.r * 0.4, t.r * 0.1, t.x, t.y, t.r * 1.1);
-        tg.addColorStop(0, TP.rgb(TP.mix(base, [196, 214, 170], 0.45)));
-        tg.addColorStop(0.6, TP.rgb(base));
-        tg.addColorStop(1, TP.rgb(TP.mix(base, [60, 92, 80], 0.5)));
-        fc.fillStyle = tg;
-        fc.beginPath(); fc.arc(t.x, t.y, t.r, 0, 6.2832); fc.fill();
+      // 木立：いくつもの葉のかたまりでできた樹冠（右上から光）。奥の列は青くかすむ
+      var rows = [
+        { n: 1.0, y: hz - H * 0.018, sz: 0.75, col: [118, 152, 136], hl: [196, 214, 196], sh: [92, 122, 120], cone: 0.1 },
+        { n: 1.0, y: hz + 1, sz: 1.0, col: [86, 128, 82], hl: [176, 204, 140], sh: [56, 90, 66], cone: 0.12 }
+      ];
+      for (var ri = 0; ri < rows.length; ri++) {
+        var row = rows[ri];
+        var trees = [];
+        for (var x = -40; x < W + 40;) {
+          var big = r() < 0.22;
+          var rad = (big ? 20 + r() * 26 : 9 + r() * 14) * V.k * row.sz;
+          var cone = r() < row.cone;
+          trees.push({ x: x, y: row.y - rad * (0.2 + r() * 0.5), r: rad, c: r(), cone: cone, h: rad * (cone ? 1.5 + r() * 0.6 : 1) });
+          x += rad * (0.9 + r() * 0.9);
+        }
+        for (var i = 0; i < trees.length; i++) {
+          var t = trees[i];
+          var base = TP.mix(row.col, row.sh, t.c * 0.4);
+          if (t.cone) {
+            // 針葉樹
+            fc.fillStyle = TP.rgb(TP.mix(base, row.sh, 0.3));
+            fc.beginPath(); fc.moveTo(t.x - t.r * 0.8, row.y + 2); fc.lineTo(t.x, row.y - t.h); fc.lineTo(t.x + t.r * 0.8, row.y + 2); fc.fill();
+            fc.fillStyle = TP.rgb(TP.mix(base, row.hl, 0.25));
+            fc.beginPath(); fc.moveTo(t.x, row.y - t.h); fc.lineTo(t.x + t.r * 0.8, row.y + 2); fc.lineTo(t.x + t.r * 0.15, row.y + 2); fc.fill();
+            continue;
+          }
+          var nb = 6 + ((r() * 6) | 0), blobs = [];
+          for (var j = 0; j < nb; j++) {
+            var aa = r() * 6.283, rr = Math.sqrt(r()) * t.r * 0.62;
+            blobs.push({ x: t.x + Math.cos(aa) * rr, y: t.y + Math.sin(aa) * rr * 0.8, r: t.r * (0.38 + r() * 0.3) });
+          }
+          // 陰の層 → 本体 → 光の層
+          fc.fillStyle = TP.rgb(TP.mix(base, row.sh, 0.6));
+          fc.beginPath();
+          for (j = 0; j < nb; j++) { fc.moveTo(blobs[j].x - 2 + blobs[j].r, blobs[j].y + 3); fc.arc(blobs[j].x - 2, blobs[j].y + 3, blobs[j].r, 0, 6.2832); }
+          fc.fill();
+          fc.fillStyle = TP.rgb(base);
+          fc.beginPath();
+          for (j = 0; j < nb; j++) { fc.moveTo(blobs[j].x + blobs[j].r * 0.92, blobs[j].y); fc.arc(blobs[j].x, blobs[j].y, blobs[j].r * 0.92, 0, 6.2832); }
+          fc.fill();
+          fc.fillStyle = TP.rgb(TP.mix(base, row.hl, 0.45), 0.8);
+          fc.beginPath();
+          for (j = 0; j < nb; j++) {
+            if (blobs[j].x < t.x - t.r * 0.2 || blobs[j].y > t.y + t.r * 0.2) continue;
+            var hx = blobs[j].x + blobs[j].r * 0.25, hy = blobs[j].y - blobs[j].r * 0.3, hr = blobs[j].r * 0.55;
+            fc.moveTo(hx + hr, hy); fc.arc(hx, hy, hr, 0, 6.2832);
+          }
+          fc.fill();
+        }
+        // 木の根元の暗がり
+        g = fc.createLinearGradient(0, row.y - 6, 0, row.y + 3);
+        g.addColorStop(0, 'rgba(40,70,50,0)'); g.addColorStop(1, 'rgba(40,70,50,0.35)');
+        fc.fillStyle = g; fc.fillRect(0, row.y - 6, W, 9);
       }
       // かすみ
       g = fc.createLinearGradient(0, hz - H * 0.12, 0, hz + 6);
@@ -93,7 +131,7 @@
         var py = hz + (H - hz) * Math.pow(r(), 1.3);
         var zz = V.zFromGroundY(py);
         var rw = (260 + r() * 400) / zz, rh = rw * (0.08 + 0.1 / zz);
-        c.fillStyle = r() < 0.55 ? 'rgba(220,236,150,0.10)' : 'rgba(30,70,20,0.10)';
+        c.fillStyle = r() < 0.55 ? 'rgba(220,236,150,0.07)' : 'rgba(30,70,20,0.06)';
         c.beginPath(); c.ellipse(r() * W, py, rw, rh, 0, 0, 6.2832); c.fill();
       }
       // 草の筋（遠くは細かく、近くは大きく）
@@ -113,18 +151,18 @@
       }
       for (i = 0; i < cols.length; i++) { c.fillStyle = cols[i]; c.fill(paths[i]); }
       // 小さな草花（シロツメクサ・オオイヌノフグリ・ホトケノザ）
-      for (i = 0; i < 260; i++) {
+      for (i = 0; i < 200; i++) {
         y0 = hz + 4 + (H - hz) * Math.pow(r(), 0.8);
         z = V.zFromGroundY(y0);
         var rr2 = (3.2 + r() * 2) / z;
         x0 = r() * W;
         var kind = r();
-        if (kind < 0.45) {
+        if (kind < 0.12) {
           // シロツメクサ：白い玉
           var cg = c.createRadialGradient(x0 + rr2 * 0.3, y0 - rr2 * 1.4, 0, x0, y0 - rr2, rr2 * 1.2);
-          cg.addColorStop(0, 'rgba(255,255,255,0.95)'); cg.addColorStop(1, 'rgba(220,226,200,0.8)');
+          cg.addColorStop(0, 'rgba(250,250,240,0.8)'); cg.addColorStop(1, 'rgba(206,214,186,0.7)');
           c.fillStyle = cg; c.beginPath(); c.arc(x0, y0 - rr2, rr2, 0, 6.2832); c.fill();
-        } else if (kind < 0.8) {
+        } else if (kind < 0.7) {
           // オオイヌノフグリ：小さな青
           c.fillStyle = 'rgba(96,130,220,0.9)';
           c.beginPath(); c.arc(x0, y0 - rr2 * 0.3, rr2 * 0.55, 0, 6.2832); c.fill();

@@ -8,7 +8,7 @@
     list: [],
     landed: [],
     spr: null,
-    max: 1600,
+    max: 1300,
 
     // ---- スプライト ----
     build: function () {
@@ -21,8 +21,8 @@
         c.translate(px, py);
         // にじむ光
         var g = c.createRadialGradient(0, -bl * 0.05, 0, 0, -bl * 0.05, bl * 1.05);
-        g.addColorStop(0, 'rgba(255,255,255,0.20)');
-        g.addColorStop(0.6, 'rgba(255,255,255,0.06)');
+        g.addColorStop(0, 'rgba(255,255,255,0.10)');
+        g.addColorStop(0.6, 'rgba(255,255,255,0.03)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
         c.fillStyle = g; c.beginPath(); c.arc(0, -bl * 0.05, bl * 1.05, 0, 6.2832); c.fill();
         // くちばし（細い柄）
@@ -103,7 +103,9 @@
         size: o.size, white: !!o.white, ang: o.ang || 0, angV: 0,
         spin: Math.random() * 6.28, spinV: 0.4 + Math.random() * 1.2,
         view: (Math.random() * 3) | 0, t: 0, wob: Math.random() * 6.28,
-        dz: (Math.random() - 0.62) * 0.16, from: o.from || 0, sx: 0, sy: 0
+        dz: (Math.random() - 0.6) * 0.18, from: o.from || 0, sx: 0, sy: 0,
+        tau: 0.22 + Math.random() * 0.2, vt: 27 + Math.random() * 14,
+        wa: 16 + Math.random() * 26, wf: 0.7 + Math.random() * 1.4
       };
       this.list.push(s);
       return s;
@@ -112,19 +114,25 @@
     update: function (dt, game) {
       var L = this.list, n = 0;
       var W = V.W, H = V.H;
-      var tau = 0.30, vt = 46;
       for (var i = 0; i < L.length; i++) {
         var s = L[i];
+        if (s.caught) continue;
         s.t += dt;
         TP.wind.world(s.X, s.Y, s.z, _w);
         var sx = V.sx(s.X, s.z), sy = V.sy(s.Y, s.z);
         TP.wind.puff(sx, sy, _f);
-        var ux = _w[0] + _f[0] * s.z, uy = _w[1] - _f[1] * s.z;
+        // 指の風は強すぎないように（画面上で毎秒 ~340px まで）
+        var fx = _f[0], fy = _f[1], fm = Math.sqrt(fx * fx + fy * fy);
+        if (fm > 340) { fx *= 340 / fm; fy *= 340 / fm; }
+        var ux = _w[0] + fx * s.z, uy = _w[1] - fy * s.z;
+        // 1粒ごとの小さな渦（かさのまわりの乱れ）
+        ux += s.wa * Math.sin(s.t * s.wf + s.wob);
+        uy += s.wa * 0.8 * Math.cos(s.t * s.wf * 1.31 + s.wob * 2.0);
         // dv/dt = (u - v)/τ - g を陰的に解く（終端速度 = vt）
-        var a = dt / tau;
+        var a = dt / s.tau;
         var gk = s.t < 0.5 ? 0.25 + 1.5 * s.t : 1;
         s.vx = (s.vx + a * ux) / (1 + a);
-        s.vy = (s.vy + a * (uy - vt * gk)) / (1 + a);
+        s.vy = (s.vy + a * (uy - s.vt * gk)) / (1 + a);
         s.X += s.vx * dt;
         s.Y += s.vy * dt;
         // 奥行き：風下（奥）へ少しずつ流れる
