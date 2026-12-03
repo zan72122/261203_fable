@@ -334,11 +334,10 @@
   }
 
   /* ---------- 霧と虹（画面の 1/4 の大きさの絵で） ---------- */
-  var mc, mx, rc, rx, bc, bx, puff, MS = 0.25, bowKey = '', lut = null;
+  var mc, mx, rc, rx, puff, MS = 0.25, bowKey = '', lut = null;
   W.initMist = function () {
     mc = U.canvas(4, 4); mx = mc.getContext('2d');
     rc = U.canvas(4, 4); rx = rc.getContext('2d');
-    bc = U.canvas(4, 4); bx = bc.getContext('2d');
     puff = U.canvas(64, 64);
     var p = puff.getContext('2d'), gr = p.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -348,50 +347,49 @@
   function sizeLayers() {
     var w = Math.max(16, Math.round(V.W * MS)), h = Math.max(16, Math.round(V.H * MS));
     if (mc.width !== w || mc.height !== h) {
-      mc.width = rc.width = bc.width = w; mc.height = rc.height = bc.height = h; bowKey = '';
+      mc.width = rc.width = w; mc.height = rc.height = h; bowKey = '';
     }
   }
-  /* 虹の色の表：太陽と反対の点からの角度（30°〜60°、0.05°ごと） */
+  /* 虹の色の表：太陽と反対の点からの角度（30°〜56°、0.2°ごと）。
+     主虹（赤が外側 42.4°、紫が内側 40.5°）、副虹（色が逆、約51°、うすい）、主虹の内側は少し明るい。 */
+  var TH0 = 30, TH1 = 56, TSTEP = 0.2;
   function buildLut() {
     var waves = [[42.37, [1, 0, 0]], [42.2, [1, 0.22, 0]], [41.95, [1, 0.55, 0]], [41.72, [0.95, 0.9, 0]], [41.38, [0.15, 1, 0.12]],
       [41.03, [0, 0.62, 1]], [40.72, [0.1, 0.2, 1]], [40.45, [0.42, 0, 0.9]]];
-    var n = 600, L = new Float32Array(n * 3), i, k, mx2 = 0;
+    var n = Math.round((TH1 - TH0) / TSTEP) + 1, L = [], i, k, mx2 = 0;
     for (i = 0; i < n; i++) {
-      var th = 30 + i * 0.05, r = 0, gg = 0, b = 0;
+      var th = TH0 + i * TSTEP, r = 0, gg = 0, b = 0;
       for (k = 0; k < waves.length; k++) {
         var d1 = (th - waves[k][0]) / 0.42, e1 = Math.exp(-d1 * d1);
         var th2 = 50.4 + (42.37 - waves[k][0]) * 1.75, d2 = (th - th2) / 0.6, e2 = 0.2 * Math.exp(-d2 * d2);
         var c = waves[k][1];
         r += c[0] * (e1 + e2); gg += c[1] * (e1 + e2); b += c[2] * (e1 + e2);
       }
-      /* 虹の内側は少し明るい */
       var inner = th < 40.6 ? 0.55 * Math.exp(-(40.6 - th) / 3.5) : 0;
       r += inner; gg += inner; b += inner;
-      L[i * 3] = r; L[i * 3 + 1] = gg; L[i * 3 + 2] = b;
+      L.push([th, r, gg, b]);
       mx2 = Math.max(mx2, r, gg, b);
     }
-    for (i = 0; i < n * 3; i++) L[i] /= mx2;
+    for (i = 0; i < n; i++) { L[i][1] /= mx2; L[i][2] /= mx2; L[i][3] /= mx2; }
     return L;
   }
-  /* 虹の絵（霧があるかどうかに関係なく、空いっぱいの「虹の位置」の絵）。太陽が動いたら作りなおす */
-  function bakeBow() {
-    var w = bc.width, h = bc.height, im = bx.createImageData(w, h), d = im.data;
-    var el = SK.elDeg * D, az = SK.az, ax = Math.sin(az) * Math.cos(el), ay = -Math.sin(el), azz = Math.cos(az) * Math.cos(el);
-    var sc = SK.sunCol, inten = SK.sunI;
-    var sr = sc[0] * inten, sg = sc[1] * inten, sb = sc[2] * inten;
-    for (var j = 0; j < h; j++) {
-      var v = cam.sy2v((j + 0.5) / MS);
-      for (var i = 0; i < w; i++) {
-        var u = cam.sx2u((i + 0.5) / MS), inv = 1 / Math.sqrt(u * u + v * v + 1);
-        var c = (u * ax + v * ay + azz) * inv, th = Math.acos(U.clamp(c, -1, 1)) / D;
-        var p = (j * w + i) * 4, idx = Math.round((th - 30) / 0.05);
-        if (idx < 0 || idx >= 600) { d[p + 3] = 0; continue; }
-        var r = lut[idx * 3] * sr, gg = lut[idx * 3 + 1] * sg, b = lut[idx * 3 + 2] * sb, m = Math.max(r, gg, b);
-        if (m < 0.004) { d[p + 3] = 0; continue; }
-        d[p] = r / m * 255; d[p + 1] = gg / m * 255; d[p + 2] = b / m * 255; d[p + 3] = Math.min(255, m * 255 * 1.5);
-      }
+  /* 虹は、太陽と反対の点を中心にした円（画面の上では、虹の頂上で合わせた円で近似）。
+     円の半径は角度ごとに像面の上で計算して、放射状のグラデーションの色の止まりにする */
+  var bowGrad = null;
+  function makeBowGrad() {
+    var el = Math.max(0.5, SK.elDeg) * D, az = SK.az, ca = Math.cos(az), k = MS;
+    var ua = Math.tan(az), va = -Math.tan(el) / ca;
+    var cx = (cam.ox + cam.f * ua) * k, cy = (cam.oy - cam.f * va) * k;
+    function rad(thDeg) { var a = thDeg * D - el; if (a > 1.45) a = 1.45; return (Math.tan(a) + Math.tan(el)) / ca * cam.f * k; }
+    var r0 = rad(TH0), r1 = rad(TH1);
+    var gr = rx.createRadialGradient(cx, cy, Math.max(0, r0), cx, cy, r1);
+    var sc = SK.sunCol, inten = SK.sunI, sr = sc[0] * inten, sg = sc[1] * inten, sb = sc[2] * inten;
+    for (var i = 0; i < lut.length; i++) {
+      var q = lut[i], r = q[1] * sr, gg = q[2] * sg, b = q[3] * sb, m = Math.max(r, gg, b, 1e-4);
+      var t = (rad(q[0]) - r0) / (r1 - r0);
+      gr.addColorStop(U.clamp(t, 0, 1), 'rgba(' + Math.round(r / m * 255) + ',' + Math.round(gg / m * 255) + ',' + Math.round(b / m * 255) + ',' + Math.min(1, m * 1.5).toFixed(3) + ')');
     }
-    bx.putImageData(im, 0, 0);
+    bowGrad = gr;
   }
 
   /* 霧を描く。虹の強さ bowK（0..1） */
@@ -428,10 +426,11 @@
     /* 虹：虹の絵を、霧のあるところだけ残す */
     var bowOn = bowK > 0.01 && SK.sunI > 0.05;
     if (bowOn) {
-      var key = Math.round(SK.elDeg * 8) + ':' + Math.round(cam.f) + ':' + Math.round(cam.ox) + ':' + Math.round(cam.oy) + ':' + mc.width;
-      if (key !== bowKey) { bowKey = key; bakeBow(); }
+      var key = Math.round(SK.elDeg * 10) + ':' + Math.round(cam.f) + ':' + Math.round(cam.ox) + ':' + Math.round(cam.oy) + ':' + mc.width;
+      if (key !== bowKey) { bowKey = key; makeBowGrad(); }
       rx.globalCompositeOperation = 'copy';
-      rx.drawImage(bc, 0, 0);
+      rx.fillStyle = bowGrad;
+      rx.fillRect(0, 0, rc.width, rc.height);
       rx.globalCompositeOperation = 'destination-in';
       rx.drawImage(mc, 0, 0);
       rx.globalCompositeOperation = 'source-over';
