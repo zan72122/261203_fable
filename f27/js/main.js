@@ -44,14 +44,15 @@
     Sp.drawSurface(ctx);
     Sn.drawSurface(ctx);
     /* ふちの岩（水の上に重ねる） */
-    var rt = S.rimTop;
+    var r0 = Math.round(S.rimTop * dpr), r1 = Math.min(S.rim.height, Math.round(S.rimBot * dpr));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(S.rim, 0, Math.round(rt * dpr), S.rim.width, S.rim.height - Math.round(rt * dpr), 0, Math.round(rt * dpr), S.rim.width, S.rim.height - Math.round(rt * dpr));
+    if (r1 > r0) ctx.drawImage(S.rim, 0, r0, S.rim.width, r1 - r0, 0, r0, S.rim.width, r1 - r0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     Sp.draw(ctx);
     /* 灯籠のゆらぎ */
     if (G.lampK > 1.01) S.drawLampGlow(ctx, (G.lampK - 1) * 3);
     St.draw(ctx, G.lampK);
+    S.drawNear(ctx);
     Sn.draw(ctx, true, G.lampK);
     Sn.drawFalling(ctx);
     S.drawBranch(ctx, G.branchSway, G.branchDrop);

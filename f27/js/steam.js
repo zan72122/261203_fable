@@ -18,11 +18,12 @@
     var r = U.rng(seed), ox = r() * 50, oy = r() * 50;
     for (var j = 0; j < TS; j++) for (var i = 0; i < TS; i++) {
       var u = (i + 0.5) / TS * 2 - 1, v = (j + 0.5) / TS * 2 - 1;
-      var rr = kind === 1 ? Math.sqrt(u * u * 0.55 + v * v * 2.2) : Math.sqrt(u * u + v * v);
+      var rr = kind === 1 ? Math.sqrt(u * u * 0.8 + v * v * 2.2) : Math.sqrt(u * u + v * v);
       /* ふちもゆらぐ */
       rr *= 0.85 + 0.3 * U.fbm(u * 1.5 + ox * 2, v * 1.5 + oy, 3, seed + 3);
       if (rr >= 1) continue;
-      var fall = Math.pow(1 - rr * rr, 1.4);
+      /* 絵のふちでは必ず透明にする（引きのばしたときに直線の切れ目が出ないように） */
+      var fall = Math.pow(1 - rr * rr, 1.4) * U.sstep(0, 0.22, 1 - Math.abs(u)) * U.sstep(0, 0.22, 1 - Math.abs(v));
       var nx = kind === 1 ? u * 1.8 : u * 2.6, ny = kind === 1 ? v * 6 : v * 2.6;
       var n = U.fbm(nx + ox, ny + oy, 5, seed);
       /* すじ（うねった細い膜） */

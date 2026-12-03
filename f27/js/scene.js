@@ -573,10 +573,12 @@
       ctx.restore();
     });
   }
-  function drawRim(ctx) {
+  /* skipNear: 手前の角の岩は湯けむりより手前なので、あとで別に描く */
+  function drawRim(ctx, skipNear) {
     var sp = S.spout;
     for (var i = 0; i < S.rocks.length; i++) {
       var rk = S.rocks[i];
+      if (skipNear && rk.near) continue;
       if (rk.spout) { drawRock(ctx, rk); drawSpoutPipe(ctx); }
       else drawRock(ctx, rk);
     }
@@ -673,13 +675,25 @@
     rim.width = Math.round(W * dpr); rim.height = Math.round(H * dpr);
     var rx = rim.getContext('2d');
     rx.setTransform(dpr, 0, 0, dpr, 0, 0); rx.clearRect(0, 0, W, H);
-    drawRim(rx);
+    drawRim(rx, true);
     /* 岩の層が実際に絵を持つ上端（水の上に重ねる範囲を小さくする） */
     var yTop = H;
-    for (var i = 0; i < S.rocks.length; i++) { var rk = S.rocks[i]; yTop = Math.min(yTop, V.py(rk.h * 1.35 + 0.15, rk.z)); }
+    for (var i = 0; i < S.rocks.length; i++) { var rk = S.rocks[i]; if (rk.near) continue; yTop = Math.min(yTop, V.py(rk.h * 1.35 + 0.15, rk.z)); }
     S.rimTop = Math.max(0, Math.floor(yTop));
+    /* 下の端も（手前の角の岩は別に描くので、層の下半分は空） */
+    var yBot = S.rimTop + 1;
+    for (i = 0; i < S.rocks.length; i++) {
+      rk = S.rocks[i]; if (rk.near || !rk.img) continue;
+      yBot = Math.max(yBot, V.py(0, rk.z) + 0.006 * V.sc(rk.z) - rk.img.oy + rk.img.h + 2);
+    }
+    S.rimBot = Math.min(H, Math.ceil(yBot));
     void prepRock;
     buildBranch();
+  };
+
+  /* 手前の角の岩（湯けむりの上に重ねる） */
+  S.drawNear = function (ctx) {
+    for (var i = 0; i < S.rocks.length; i++) if (S.rocks[i].near) drawRock(ctx, S.rocks[i]);
   };
 
   /* 水面の映り込み：呼ぶ側で座標の変換を決めておく */
