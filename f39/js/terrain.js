@@ -1,0 +1,206 @@
+/* ロープウェイ — 地形を毎フレーム描く（画面の1列ずつ、手前から奥へたどる）
+   小さい解像度の画像に描いて、画面に拡大して貼る。カメラが止まっている間は
+   細かい解像度で少しずつ描き直して、ふわっと入れかえる。 */
+(function (g) {
+  'use strict';
+  var RW = g.RW, U = RW.U, V = RW.view, W = RW.world;
+  var T = RW.terrain = {
+    rs: 0.5,              /* 画面1px あたりの画素（動いているとき） */
+    stat: { ms: 0, samples: 0 },
+    cloudOn: 0,           /* 雲海を地面として描く（カメラが雲の上） */
+    snapsT: [300, 700, 1500, 3200],
+    hz: [200, 210, 220],  /* かすみの色（地平線） */
+    hzSun: [255, 230, 200],
+    fogK: 1
+  };
+
+  function Buf(w, h) {
+    this.w = w; this.h = h;
+    this.cv = U.makeCanvas(w, h);
+    this.cx = this.cv.getContext('2d');
+    this.img = this.cx.createImageData(w, h);
+    this.pix = new Uint32Array(this.img.data.buffer);
+    this.top = new Float32Array(w);
+    this.snaps = T.snapsT.map(function () { return new Float32Array(w); });
+    this.cam = null;
+  }
+  T.lo = null; T.hi = null;
+  T.ensure = function (which, rs) {
+    var w = Math.max(8, Math.round(V.W * rs)), h = Math.max(8, Math.round(V.H * rs));
+    var b = T[which];
+    if (!b || b.w !== w || b.h !== h) { b = T[which] = new Buf(w, h); b.rs = rs; }
+    b.rs = w / V.W;
+    return b;
+  };
+
+  /* 大気：高さで薄くなるかすみ */
+  var Y0 = -200, HS = 900, RHO = 1 / 9000;
+  T.setAir = function (rho, hs) { RHO = rho; HS = hs; };
+  var EXPT = new Float32Array(1025);
+  for (var i = 0; i <= 1024; i++) EXPT[i] = Math.exp(-i / 64);
+  function ex(x) { /* exp(-x) を表で（0..16） */
+    if (x >= 16) return 0;
+    var f = x * 64, k = f | 0;
+    return EXPT[k] + (EXPT[k + 1] - EXPT[k]) * (f - k);
+  }
+
+  /* 光線と地図の長方形の交わり [t0,t1] */
+  function slab(gr, cx, cz, dx, dz) {
+    var t0 = 0, t1 = 1e9, a, b, tmp;
+    if (Math.abs(dx) < 1e-9) { if (cx < gr.x0 || cx > gr.x1) return null; }
+    else { a = (gr.x0 - cx) / dx; b = (gr.x1 - cx) / dx; if (a > b) { tmp = a; a = b; b = tmp; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+    if (Math.abs(dz) < 1e-9) { if (cz < gr.z0 || cz > gr.z1) return null; }
+    else { a = (gr.z0 - cz) / dz; b = (gr.z1 - cz) / dz; if (a > b) { tmp = a; a = b; b = tmp; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+    return t1 > t0 ? [t0, t1] : null;
+  }
+
+  /* 列 u0..u1 を描く */
+  T.render = function (B, u0, u1, opt) {
+    var t0ms = U.now();
+    var bw = B.w, bh = B.h, rs = B.rs, pix = B.pix, top = B.top, snaps = B.snaps, nS = snaps.length, snT = T.snapsT;
+    var fb = V.f * rs, oxb = V.ox * rs, oyb = V.oy * rs;
+    var cx = V.x, cy = V.y, cz = V.z, fx = V.fx, fz = V.fz, rx = V.rx, rz = V.rz;
+    var near = W.near, mid = W.mid, far = W.far;
+    var cloud = T.cloudOn > 0.01, cLift = (1 - T.cloudOn) * 260;
+    var hz = T.hz, hzS = T.hzSun, sunX = T.sunDirX, sunZ = T.sunDirZ, sunPow = T.sunPow;
+    var STEP = opt && opt.step || 0.011, tMax = 36000;
+    var camA = Math.exp(-(cy - Y0) / HS) * RHO * T.fogK;
+    var hmax = W.hmax, samples = 0;
+    var nCOL = near.COL, nH = near.H, nCH = near.CH, nCC = near.CCOL, nnx = near.nx, nx0 = near.x0, nz0 = near.z0, ninv = near.inv, nnz = near.nz;
+    for (var u = u0; u < u1; u++) {
+      var k = (u + 0.5 - oxb) / fb;
+      var dX = fx + k * rx, dZ = fz + k * rz, q = Math.sqrt(dX * dX + dZ * dZ);
+      /* この列のかすみの色（太陽の方ほど明るい） */
+      var cosS = (dX * sunX + dZ * sunZ) / q, sk = cosS > 0 ? Math.pow(cosS, 6) * sunPow : 0;
+      var hr = hz[0] + (hzS[0] - hz[0]) * sk, hg = hz[1] + (hzS[1] - hz[1]) * sk, hb = hz[2] + (hzS[2] - hz[2]) * sk;
+      var sN = slab(near, cx, cz, dX, dZ), sM = slab(mid, cx, cz, dX, dZ);
+      var nA = sN ? sN[0] : 1e9, nB = sN ? Math.min(sN[1], 1400) : -1, nBl = nB - 380;
+      var mB = sM ? Math.min(sM[1], 7000) : -1, mBl = mB - 1800;
+      var ybuf = bh, si = 0, prevR = -1, prevG = 0, prevB = 0, prevY = bh, cont = false;
+      for (var r0 = 0; r0 < nS; r0++) snaps[r0][u] = bh;
+      var t = opt && opt.t0 || 12;
+      while (t < tMax) {
+        var X = cx + dX * t, Z = cz + dZ * t, h, ch = -1e9, gr, col = 0, ccol = 0, bl = 0;
+        samples++;
+        if (t >= nA && t < nB) {
+          /* 近くの地図：高さも色も双線形 */
+          var fxx = (X - nx0) * ninv, fzz = (Z - nz0) * ninv, ix = fxx | 0, iz = fzz | 0;
+          if (ix > nnx - 2) ix = nnx - 2; if (iz > nnz - 2) iz = nnz - 2; if (ix < 0) ix = 0; if (iz < 0) iz = 0;
+          var tx = fxx - ix, tz = fzz - iz, kk = iz * nnx + ix;
+          var a0 = nH[kk], a1 = nH[kk + 1], a2 = nH[kk + nnx], a3 = nH[kk + nnx + 1];
+          h = (a0 + (a1 - a0) * tx) * (1 - tz) + (a2 + (a3 - a2) * tx) * tz;
+          if (cloud) { a0 = nCH[kk]; a1 = nCH[kk + 1]; a2 = nCH[kk + nnx]; a3 = nCH[kk + nnx + 1]; ch = (a0 + (a1 - a0) * tx) * (1 - tz) + (a2 + (a3 - a2) * tx) * tz - cLift; }
+          gr = near;
+          if (t > nBl) { bl = (t - nBl) / 380; var hm = mid.h(X, Z); h += (hm - h) * bl; }
+        } else if (sM && t < mB) {
+          gr = mid;
+          h = mid.h(X, Z);
+          if (cloud) ch = cloudH(mid, X, Z) - cLift;
+          if (t > mBl) { bl = (t - mBl) / 1800; var hf = far.h(X, Z); h += (hf - h) * bl; }
+        } else {
+          gr = far;
+          h = far.h(X, Z);
+          if (cloud) ch = cloudH(far, X, Z) - cLift;
+        }
+        /* 地球の丸み（遠くは少し下がる） */
+        var dist = t * q;
+        var drop = dist * dist * 6.7e-8;
+        var hh = (ch > h ? ch : h) - drop;
+        var ys = oyb - fb * (hh - cy) / t;
+        if (ys < ybuf) {
+          /* 色 */
+          var cr, cg, cb, c;
+          if (gr === near) c = bilCol(near.COL, kk, tx, tz, nnx); else c = nearestCol(gr.COL, gr, X, Z);
+          if (bl > 0 && gr === near) { var c2 = nearestCol(mid.COL, mid, X, Z); c = lerpCol(c, c2, bl); }
+          if (ch > h - 30) {
+            var cc = gr === near ? bilCol(nCC, kk, tx, tz, nnx) : nearestCol(gr.CCOL, gr, X, Z);
+            /* 雲が地面にかかる所は、うすくとける */
+            var th = U.sstep(-12, 30, ch - h);
+            c = lerpCol(c, cc, th);
+          }
+          cr = c & 255; cg = (c >> 8) & 255; cb = (c >> 16) & 255;
+          /* かすみ */
+          var dy = hh - cy, od;
+          if (dy > 1 || dy < -1) { var e = dy / HS; od = camA * dist * (1 - Math.exp(-e)) / e; } else od = camA * dist;
+          var fa = 1 - ex(od);
+          cr += (hr - cr) * fa; cg += (hg - cg) * fa; cb += (hb - cb) * fa;
+          /* 塗る（前の点とつながっているなら縦になめらかに） */
+          var yTop = ys < 0 ? 0 : Math.ceil(ys), yBot = Math.ceil(ybuf);
+          if (yBot > bh) yBot = bh;
+          var n = yBot - yTop;
+          if (n > 0) {
+            var base = yTop * bw + u;
+            if (cont && n > 1) {
+              var dr = (prevR - cr) / n, dg = (prevG - cg) / n, db = (prevB - cb) / n, rr = cr, g2 = cg, b2 = cb;
+              for (var y = 0; y < n; y++) {
+                pix[base] = (255 << 24) | ((b2 | 0) << 16) | ((g2 | 0) << 8) | (rr | 0);
+                rr += dr; g2 += dg; b2 += db; base += bw;
+              }
+            } else {
+              var pv = (255 << 24) | ((cb | 0) << 16) | ((cg | 0) << 8) | (cr | 0);
+              for (var y2 = 0; y2 < n; y2++) { pix[base] = pv; base += bw; }
+            }
+          }
+          /* 上のはしの1画素はかかった分だけ（あとで α に） */
+          ybuf = ys;
+          prevR = cr; prevG = cg; prevB = cb; cont = true;
+          if (ybuf <= 0) break;
+        } else cont = false;
+        while (si < nS && t > snT[si]) { snaps[si][u] = ybuf; si++; }
+        var dt = t * STEP;
+        if (dt < 0.6) dt = 0.6;
+        t += dt;
+        /* これより奥はもう見えない（いちばん高い山でも今の線より下） */
+        if (hmax > cy && oyb - fb * (hmax - cy) / t >= ybuf) break;
+      }
+      for (; si < nS; si++) snaps[si][u] = ybuf;
+      top[u] = ybuf;
+      /* 空の部分は透明に。上のはしは半透明 */
+      var yt = ybuf < 0 ? 0 : ybuf, yi = Math.ceil(yt);
+      for (var y3 = 0, p = u; y3 < yi - 1 && y3 < bh; y3++, p += bw) pix[p] = 0;
+      if (yi - 1 >= 0 && yi - 1 < bh) {
+        var cov = yi - yt;
+        var pp = (yi - 1) * bw + u;
+        pix[pp] = cov > 0.02 && prevR >= 0 ? ((Math.round(cov * 255) << 24) | ((prevB | 0) << 16) | ((prevG | 0) << 8) | (prevR | 0)) >>> 0 : 0;
+      }
+    }
+    T.stat.samples = samples;
+    T.stat.ms = U.now() - t0ms;
+  };
+
+  function cloudH(gr, x, z) {
+    var fx = (x - gr.x0) * gr.inv, fz = (z - gr.z0) * gr.inv;
+    var nx = gr.nx, ix = fx | 0, iz = fz | 0;
+    if (ix < 0) ix = 0; else if (ix > nx - 2) ix = nx - 2;
+    if (iz < 0) iz = 0; else if (iz > gr.nz - 2) iz = gr.nz - 2;
+    var tx = fx - ix, tz = fz - iz, k = iz * nx + ix, H = gr.CH;
+    var a = H[k], b = H[k + 1], c = H[k + nx], d = H[k + nx + 1];
+    return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+  }
+  function nearestCol(A, gr, x, z) {
+    var ix = Math.round((x - gr.x0) * gr.inv), iz = Math.round((z - gr.z0) * gr.inv);
+    if (ix < 0) ix = 0; else if (ix > gr.nx - 1) ix = gr.nx - 1;
+    if (iz < 0) iz = 0; else if (iz > gr.nz - 1) iz = gr.nz - 1;
+    return A[iz * gr.nx + ix];
+  }
+  function bilCol(A, k, tx, tz, nx) {
+    var a = A[k], b = A[k + 1], c = A[k + nx], d = A[k + nx + 1];
+    var w0 = (1 - tx) * (1 - tz), w1 = tx * (1 - tz), w2 = (1 - tx) * tz, w3 = tx * tz;
+    var r = (a & 255) * w0 + (b & 255) * w1 + (c & 255) * w2 + (d & 255) * w3;
+    var gg = ((a >> 8) & 255) * w0 + ((b >> 8) & 255) * w1 + ((c >> 8) & 255) * w2 + ((d >> 8) & 255) * w3;
+    var bb = ((a >> 16) & 255) * w0 + ((b >> 16) & 255) * w1 + ((c >> 16) & 255) * w2 + ((d >> 16) & 255) * w3;
+    return (255 << 24) | ((bb | 0) << 16) | ((gg | 0) << 8) | (r | 0);
+  }
+  function lerpCol(a, b, t) {
+    var r = (a & 255) + ((b & 255) - (a & 255)) * t;
+    var gg = ((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t;
+    var bb = ((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t;
+    return (255 << 24) | ((bb | 0) << 16) | ((gg | 0) << 8) | (r | 0);
+  }
+
+  /* 全部を描いて画像にする */
+  T.full = function (B) {
+    T.render(B, 0, B.w);
+    B.cx.putImageData(B.img, 0, 0);
+  };
+})(window);
