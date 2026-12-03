@@ -98,6 +98,9 @@
       this.img = this.ctx.createImageData(bw, bh);
       this.u32 = new Uint32Array(this.img.data.buffer);
       this.wet = new Float32Array(N);
+      /* 水路の上では水が少し深く見える（砂の上の流れの光りを隠す） */
+      var xd = this.xd = new Float32Array(N);
+      for (var k = 0; k < N; k++) xd[k] = Math.min(0.3, 3.5 * (G.top[k] - G.tops[k]));
       this.re = new Float32Array(N); this.ra = new Uint8Array(N); this.ci = new Float32Array(N);
       this.rowLevA = new Uint8Array(bh); this.rowLevB = new Uint8Array(bh); this.rowBil = new Uint8Array(bh);
       this.rowFog = new Float32Array(bh); this.rowMaxTop = new Float32Array(bh); this.rowMinTop = new Float32Array(bh); this.rowClear = new Uint8Array(bh);
@@ -130,8 +133,8 @@
           this.ci[i] = -vy;
           this.re[i] = Math.asin(-vy) * R2D * 4;
           var ai = Math.atan2(a, dzv) * R2D + 50.5; this.ra[i] = ai < 0 ? 0 : ai > 100 ? 100 : ai | 0;
-          if (G.top[i] > mt) mt = G.top[i];
-          if (G.top[i] < mn) mn = G.top[i];
+          if (G.tops[i] > mt) mt = G.tops[i];
+          if (G.tops[i] < mn) mn = G.tops[i];
         }
         this.rowMaxTop[r] = mt; this.rowMinTop[r] = mn;
       }
@@ -140,7 +143,7 @@
     /* L: 平均の潮位、tn: 0..1（満潮ほど大きい）, t: 時刻 */
     update: function (dt, L, tn, t) {
       var G = this.G, bw = G.bw, bh = G.bh, u32 = this.u32;
-      var H = G.h, TOP = G.top, X = G.x, RE = this.re, RA = this.ra, CI = this.ci, WET = this.wet;
+      var H = G.h, TOP = G.tops, X = G.x, XD = this.xd, RE = this.re, RA = this.ra, CI = this.ci, WET = this.wet;
       var tab = this.t32, hzR = this.hzR, hzG = this.hzG, hzB = this.hzB;
       var rxA = this.rxA, rzA = this.rzA, rxB = this.rxB, rzB = this.rzB;
       var c, r, i;
@@ -266,7 +269,7 @@
           if (ei < 0) ei = 0; else if (ei > 199) ei = 199;
           var ai = RA[i] + ((gx * 2 * R2D) | 0); if (ai < 0) ai = 0; else if (ai > 100) ai = 100;
           var sv = tab[(ei | 0) * 101 + ai];
-          var di = (dL * 512) | 0; if (di > 1024) di = 1024;
+          var di = ((dL + XD[i]) * 512) | 0; if (di > 1024) di = 1024;
           var Tr = TRANS[di];
           var frd = fr * dark, om = (1 - fr) * (1 - Tr);
           var cr = LIN[sv & 255] * frd + BR[di] * om, cg = LIN[(sv >> 8) & 255] * frd + BG[di] * om, cb = LIN[sv >> 16] * frd + BB[di] * om;

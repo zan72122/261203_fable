@@ -129,7 +129,10 @@
       lite++;
       if (lite === 1) TD.water.interlace = true;
       else if (lite === 2) { V.quality = 0.62; V.resize(); }
-      else if (lite === 3) { WS = 0.4; build(); }
+      else if (lite === 3) {
+        /* 海の格子だけ作り直す（焼き込んだ砂はそのまま使う） */
+        WS = 0.4; TD.water.init(TD.ter.buildGrid(V.W, V.H, WS));
+      }
     }
     TD.timing.avg = avg; TD.timing.lite = lite;
   }

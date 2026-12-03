@@ -175,6 +175,24 @@
         }
       }
 
+      /* 浜の斜面：寄せ波の跡の細い線（カスプで弧になる）と、引き波の細い筋 */
+      var face = sstep(LH + 0.02, LH - 0.05, h) * sstep(LH - 0.42, LH - 0.30, h);
+      var seep = 0;
+      if (face > 0 && nearDetail) {
+        var cusp = 0.05 * Math.abs(Math.sin(x * Math.PI / 9.5 + 0.4 * pn(x * 0.05, 2.0)));
+        var hu = (h + cusp + 0.012 * pn(x * 0.35, 5.5) + 0.003 * pn(x * 3, z * 3)) / 0.055;
+        var li = Math.floor(hu), fr0 = hu - li;
+        var lineK = (0.4 + 0.6 * U.hash(li * 3.7)) * face;
+        var ln = sstep(0.10, 0.0, fr0) * lineK, lit2 = sstep(0.0, 0.10, fr0) * sstep(0.22, 0.10, fr0) * lineK;
+        ar *= 1 - 0.22 * ln; ag *= 1 - 0.24 * ln; ab *= 1 - 0.26 * ln;
+        ar *= 1 + 0.10 * lit2; ag *= 1 + 0.10 * lit2; ab *= 1 + 0.08 * lit2;
+        /* 引き波の筋（斜面の下の方） */
+        var rl = Math.abs(pn(x * 2.2 + 0.6 * pn(z * 0.8, x * 0.3), z * 0.35 + 4.0));
+        var rill = sstep(0.06, 0.0, rl) * sstep(LH - 0.12, LH - 0.30, h) * face;
+        ar *= 1 - 0.11 * rill; ag *= 1 - 0.11 * rill; ab *= 1 - 0.10 * rill;
+        /* 斜面のすそは地下水がしみ出して鏡のよう */
+        seep = sstep(LH - 0.18, LH - 0.36, h) * face;
+      }
       /* 光：空の明るさ ＋ 低い太陽 */
       var ndl = nx * SUN.x + ny * SUN.y + nz * SUN.z; if (ndl < 0) ndl = 0;
       var amb = 0.40 + 0.25 * ny;
@@ -204,13 +222,13 @@
           var ci = -dv; if (ci < 0) ci = 0;
           var f5 = 1 - ci; f5 = f5 * f5 * f5 * f5 * f5;
           fr = 0.02 + 0.98 * f5;
-          gloss = (0.5 + 0.5 * Math.max(trough, film * 0.75)) * wet;
+          gloss = (0.5 + 0.5 * Math.max(trough, film * 0.75, seep * 0.9)) * wet;
           /* 凸面は早く乾いて光らない */
           gloss *= 1 - 0.5 * sstep(0.0, 0.004, rB[c]);
           skyLin(Math.atan2(rx, rz), Math.asin(ry), sky);
           var kf = fr * gloss;
           /* くぼみの水膜は下の砂も少し暗く */
-          var dk = 1 - 0.25 * trough;
+          var dk = 1 - 0.25 * Math.max(trough, seep * 0.6);
           cr = cr * dk * (1 - kf) + sky[0] * kf; cg = cg * dk * (1 - kf) + sky[1] * kf; cb = cb * dk * (1 - kf) + sky[2] * kf;
           /* 太陽のきらめき（面が太陽の方を向いた所） */
           var sd2 = rx * SUN.x + ry * SUN.y + rz * SUN.z;

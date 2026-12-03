@@ -306,9 +306,10 @@
     }
     /* ごく浅いものは水たまりにしない。水路には流れる水を少し残す。
        pool: 水たまりの水面の高さ（水たまりでなければ -99） */
-    var pool = G.pool = new Float32Array(N);
+    var pool = G.pool = new Float32Array(N), S = G.tops = new Float32Array(N);
     for (i = 0; i < N; i++) {
       if (F[i] - h[i] < 0.004) F[i] = h[i];
+      S[i] = F[i];   /* 海から見た面：水路を流れる水は、海が来たら海の一部になる */
       var cc = G.chan[i] / 255;
       if (cc > 0.05) { var fl = h[i] + cc * 0.075; if (fl > F[i]) F[i] = fl; }
       pool[i] = F[i] > h[i] + 0.0005 ? F[i] : -99;

@@ -13,7 +13,7 @@
     var c = (P3.x * Gd.ws) | 0, r = ((P3.y - Gd.y0) * Gd.ws) | 0;
     if (c < 0 || r < 0 || c >= Gd.bw || r >= Gd.bh) return -99;
     var i = r * Gd.bw + c, top = Gd.top[i], h = Gd.h[i];
-    if (L > top) return L;
+    if (L > Gd.tops[i]) return L;
     if (top > h + 0.003) return top;
     return -99;
   }

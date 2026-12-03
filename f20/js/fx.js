@@ -12,7 +12,7 @@
       var Gd = TD.water.G, ws = Gd.ws;
       var c = Math.min(Gd.bw - 1, Math.max(0, (sx * ws) | 0)), r = Math.min(Gd.bh - 1, Math.max(0, ((sy - Gd.y0) * ws) | 0));
       var i = r * Gd.bw + c, top = Gd.top[i], h = Gd.h[i];
-      if (L > top) return { k: 'sea', x: q.x, z: q.z, lev: L, depth: L - h };
+      if (L > Gd.tops[i]) return { k: 'sea', x: q.x, z: q.z, lev: L, depth: L - h };
       if (top > h + 0.003) return { k: 'pool', x: q.x, z: q.z, lev: top, depth: top - h };
       return { k: 'sand', x: q.x, z: q.z, lev: h };
     },
