@@ -286,7 +286,7 @@
       var ci = k % NX, cj = (k / NX) | 0;
       var x = LV.X0 + ci * LV.D + U.rand(-9, 9), z = LV.Z0 + cj * LV.D + U.rand(-9, 9);
       /* 海に入った所から、大きくまとまってわき上がる */
-      SM.add(0, x, 4, z, U.rand(-4, 4), U.rand(16, 26), U.rand(-3, 3), U.rand(38, 58), U.rand(8, 11), 0.72, 1.4);
+      SM.add(0, x, 4, z, U.rand(-4, 4), U.rand(24, 36), U.rand(-3, 3), U.rand(28, 44), U.rand(7, 10), 0.62, 1.6);
     }
   }
 
@@ -294,7 +294,7 @@
   function rockSteam(dt) {
     var bb = LV.rockBox; if (!bb) return;
     var warm = G.state === 'after' ? 2.2 : (G.state === 'erupt' && G.t > G.TL.effEnd ? 3 : 0.6);
-    rockAcc += dt * warm * (1 - 0.5 * (G.dayLight || 0));
+    rockAcc += dt * warm * 0.7 * (1 - 0.5 * (G.dayLight || 0));
     var tries = 0;
     while (rockAcc > 1 && tries < 30) {
       tries++;
@@ -305,7 +305,7 @@
       rockAcc -= 1;
       var x = LV.X0 + i * LV.D, z = LV.Z0 + j * LV.D, y = LV.B[k] + LV.R[k] + LV.H[k];
       var sea = LV.B[k] < 0;
-      SM.add(0, x, y + 3, z, U.rand(-2, 2), U.rand(8, 14), 0, U.rand(24, 40) * (sea ? 1.3 : 1), U.rand(6, 9), (sea ? 0.45 : 0.28) * (1 - 0.55 * (G.dayLight || 0)), 1.5);
+      SM.add(0, x, y + 3, z, U.rand(-2, 2), U.rand(10, 16), 0, U.rand(18, 30) * (sea ? 1.3 : 1), U.rand(5, 8), (sea ? 0.32 : 0.2) * (1 - 0.5 * (G.dayLight || 0)), 1.6);
     }
     if (tries >= 30) rockAcc = 0;
   }

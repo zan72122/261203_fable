@@ -74,7 +74,7 @@
       for (var k = 0; k < bl.length; k++) { var b = bl[k], dx = u - b[0], dy = v - b[1]; s0 += Math.exp(-(dx * dx + dy * dy) / (b[2] * b[2])); }
       /* 上下にのびるすじ（ゆらぐ湯気） */
       var n = U.fbm(px * 0.055 + seed * 3, py * 0.022 + seed, 4), n2 = U.fbm(px * 0.11 + 40, py * 0.11 + seed * 2, 3);
-      s0 *= 0.5 + 0.5 * U.sstep(0.2, 0.85, n * 0.75 + n2 * 0.4);
+      s0 *= 0.32 + 0.68 * U.sstep(0.2, 0.85, n * 0.75 + n2 * 0.4);
       var rr2 = u * u + v * v; s0 *= 1 - U.sstep(0.45, 1.0, rr2);
       var o = (py * size + px) * 4;
       /* 光の向きの陰はほとんどつけない（湯気はすけて明るい） */
