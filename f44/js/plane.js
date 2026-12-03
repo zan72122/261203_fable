@@ -637,6 +637,46 @@
     ctx.globalCompositeOperation = 'source-over';
   };
 
+  /* エンジンのうしろの熱のゆらぎ：うしろの景色を横に少しずらして写しなおす */
+  var hzc = null, hzx = null, ha = {}, hb = {};
+  PL.drawHaze = function (ctx, t, k) {
+    /* 重い端末で解像度を下げたときは、やめる */
+    if (k < 0.03 || V.quality < 0.95) return;
+    axes();
+    var dpr = V.dpr, cv = ctx.canvas;
+    for (var side = -1; side <= 1; side += 2) {
+      PL.toWorld(2.4, 2.75, 9.7 * side, tp); cam.proj(tp[0], tp[1], tp[2], ha);
+      PL.toWorld(-75, 4.6, 9.7 * side * 1.15, tp2); cam.proj(tp2[0], tp2[1], tp2[2], hb);
+      if (ha.s <= 0 || hb.s <= 0) continue;
+      var ra = 1.3 * ha.s, rb = 7 * hb.s;
+      var dx = hb.x - ha.x, dy = hb.y - ha.y, dl = Math.sqrt(dx * dx + dy * dy);
+      var nx = dl > 0.5 ? -dy / dl : 0, ny = dl > 0.5 ? dx / dl : 1, rr = Math.max(ra, rb);
+      var bx = Math.floor(Math.max(0, Math.min(ha.x, hb.x) - rr - 3)), by = Math.floor(Math.max(0, Math.min(ha.y, hb.y) - rr - 3));
+      var bx2 = Math.ceil(Math.min(cam.W, Math.max(ha.x, hb.x) + rr + 3)), by2 = Math.ceil(Math.min(cam.H, Math.max(ha.y, hb.y) + rr + 3));
+      var bw = bx2 - bx, bh = by2 - by;
+      if (bw < 4 || bh < 3 || bw * bh > cam.W * cam.H * 0.12) continue;
+      if (!hzc) { hzc = document.createElement('canvas'); hzx = hzc.getContext('2d'); }
+      var pw = Math.ceil(bw * dpr), ph = Math.ceil(bh * dpr);
+      if (hzc.width < pw || hzc.height < ph) { hzc.width = Math.max(hzc.width, pw); hzc.height = Math.max(hzc.height, ph); }
+      hzx.clearRect(0, 0, pw, ph);
+      hzx.drawImage(cv, bx * dpr, by * dpr, pw, ph, 0, 0, pw, ph);
+      ctx.save();
+      ctx.beginPath();
+      if (dl > rr) {
+        ctx.moveTo(ha.x + nx * ra, ha.y + ny * ra); ctx.lineTo(hb.x + nx * rb, hb.y + ny * rb);
+        ctx.lineTo(hb.x - nx * rb, hb.y - ny * rb); ctx.lineTo(ha.x - nx * ra, ha.y - ny * ra);
+      } else ctx.arc((ha.x + hb.x) / 2, (ha.y + hb.y) / 2, rr, 0, PI * 2);
+      ctx.clip();
+      var amp = (0.5 + 1.1 * k) * Math.min(1.6, 0.4 + ha.s * 0.6), rh = 2;
+      ctx.globalAlpha = 0.9;
+      for (var y = 0; y < bh; y += rh) {
+        var o = Math.sin(t * 21 + (by + y) * 0.85 + side) * amp + Math.sin(t * 13.7 - (by + y) * 0.37) * amp * 0.5;
+        ctx.drawImage(hzc, 0, y * dpr, pw, rh * dpr, bx + o, by + y, bw, rh);
+      }
+      ctx.restore();
+    }
+  };
+
   /* 機体の大きさ（画面の px）と、目からの距離 */
   PL.screenSize = function () {
     var dx = PL.x - cam.x, dy = PL.y + FC - cam.y, dz = PL.z - cam.z;

@@ -99,7 +99,7 @@
     for (i = 0; i < 70; i++) {
       var sx2 = Math.floor((-420 + rnd() * 1250) / 12) * 12, sz2 = 8 + Math.floor(rnd() * 5.5) * 12;
       var sw2 = 12 * (1 + Math.floor(rnd() * 3));
-      W.slabs.push({ p: quad(sx2, sz2, sx2 + sw2, Math.min(sz2 + 12, TZ - tw - 6), 0.01), a: 0.03 + rnd() * 0.05, dark: rnd() < 0.65 ? 1 : 0 });
+      W.slabs.push({ p: quad(sx2, sz2, sx2 + sw2, Math.min(sz2 + 12, TZ - tw - 6), 0.01), a: 0.02 + rnd() * 0.035, dark: rnd() < 0.7 ? 1 : 0 });
     }
 
     /* 白いしるし：滑走路の端のしま（ピアノの鍵盤のような） */

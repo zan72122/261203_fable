@@ -60,8 +60,12 @@
     for (var oi = 0; oi < objs.length; oi++) {
       W.drawLights(ctx, t, night, objs[oi][0], prev, G);
       if (objs[oi][1]) PL.drawOther(ctx, t, W, objs[oi][1]);
-      /* 雲の中に入ると、うすく見える */
-      else PL.draw(ctx, t, W, 1 - cover * 0.9);
+      else {
+        /* 地上で力いっぱい回っているときは、うしろの景色がゆらぐ */
+        if (PL.y < 40) PL.drawHaze(ctx, t, U.sat((G.n1 - 0.55) / 0.35) * (1 - PL.y / 40));
+        /* 雲の中に入ると、うすく見える */
+        PL.draw(ctx, t, W, 1 - cover * 0.9);
+      }
       prev = objs[oi][0];
     }
     W.drawLights(ctx, t, night, 0, prev, G);
