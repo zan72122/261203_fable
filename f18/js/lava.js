@@ -176,18 +176,22 @@
       }
     }
     if (sw > 0) out.push({ x: sx / sw, y: sh / sw + 80, z: sz / sw, r: 900, a: Math.min(0.6, n * 0.004) });
-    var so = LV.steamOut;
+    var so = LV.steamOut, sl = LV.seaLight;
     if (so.length) {
       var ax = 0, az = 0, aw = 0;
       for (var m = 0; m < so.length; m += 2) { var kk = so[m], ww = so[m + 1]; ax += (X0 + (kk % NX) * D) * ww; az += (Z0 + ((kk / NX) | 0) * D) * ww; aw += ww; }
-      if (aw > 0) out.push({ x: ax / aw, y: 60, z: az / aw, r: 650, a: Math.min(0.7, 0.2 + aw * 0.05) });
-    }
+      if (aw > 0) {
+        if (!sl) sl = LV.seaLight = { x: ax / aw, z: az / aw, a: 0 };
+        sl.x += (ax / aw - sl.x) * 0.3; sl.z += (az / aw - sl.z) * 0.3; sl.a = Math.min(0.85, sl.a * 0.7 + 0.3 * (0.6 + aw * 0.08));
+      }
+    } else if (sl) sl.a *= 0.85;
+    if (sl && sl.a > 0.02) out.push({ x: sl.x, y: 80, z: sl.z, r: 800, a: sl.a });
     return out;
   };
 
   /* ---------- 重ね描き ---------- */
   var PK, pw, ph, mapU, mapV, lum, crack, crack2, cv, cx2, img, glowCv, glowCx, glowImg, gw, gh;
-  var pxIdx;
+  var pxIdx, emB, rip;
   LV.buildMap = function () {
     PK = VO.pick; pw = PK.w; ph = PK.h;
     var n = pw * ph;
@@ -213,10 +217,18 @@
         lum[q][p] = (VV.sun[0] + VV.sun[1] + VV.sun[2]) / 3 * ndl + (VV.amb[0] + VV.amb[1] + VV.amb[2]) / 3 * up;
       }
       /* ひび（溶岩の表面の割れ目の網） */
-      var c1 = 1 - Math.abs(U.vn(x / 17 + 3, z / 17 + 5) * 2 - 1);
-      var c2 = 1 - Math.abs(U.vn(x / 7 + 11, z / 7 + 2) * 2 - 1);
-      crack[p] = Math.round(255 * U.clamp(c1 * 0.65 + c2 * 0.35, 0, 1));
-      crack2[p] = Math.round(255 * U.vn(x / 5 + 7, z / 5 + 1));
+      var c1 = 1 - Math.abs(U.vn(x / 34 + 3, z / 34 + 5) * 2 - 1);
+      var c2 = 1 - Math.abs(U.vn(x / 13 + 11, z / 13 + 2) * 2 - 1);
+      var cc = U.clamp(c1 * 0.7 + c2 * 0.3, 0, 1);
+      crack[p] = Math.round(255 * cc * cc * cc * cc);
+      crack2[p] = Math.round(255 * U.vn(x / 9 + 7, z / 9 + 1));
+    }
+    emB = new Float32Array(n * 3);
+    rip = new Uint8Array(n);
+    for (var p2 = 0; p2 < n; p2++) {
+      if (PK.type[p2] !== 2) continue;
+      var xx = PK.wx[p2], zz = PK.wz[p2];
+      rip[p2] = Math.round(255 * U.vn(xx * 0.02, zz * 0.09));
     }
     cv = U.makeCanvas(pw, ph); cx2 = cv.getContext('2d');
     img = cx2.createImageData(pw, ph);
@@ -231,9 +243,9 @@
   var EM = new Float32Array(3);
   function emit(t) {
     /* 黒体の色をおおまかに */
-    var r = sstep(0.12, 0.5, t), gg = sstep(0.45, 1.0, t), b = sstep(0.85, 1.1, t);
-    var I = 0.25 + 3.2 * Math.pow(U.sat((t - 0.1) / 0.9), 2.0);
-    EM[0] = r * 1.0 * I; EM[1] = (gg * 0.42 + r * 0.05) * I; EM[2] = b * 0.12 * I;
+    var r = sstep(0.12, 0.5, t), gg = sstep(0.5, 1.0, t), b = sstep(0.88, 1.1, t);
+    var I = 0.2 + 2.4 * Math.pow(U.sat((t - 0.1) / 0.9), 2.0);
+    EM[0] = r * 1.0 * I; EM[1] = (gg * 0.36 + r * 0.06) * I; EM[2] = b * 0.08 * I;
     return EM;
   }
 
@@ -259,18 +271,24 @@
     /* 画面の範囲：セルの範囲の角を投影 */
     var box = LV.screenBox(LV.rockBox);
     if (!box) return;
+    box.y1 = ph - 1;   /* 海に映る光の分 */
     var d = img.data, gd = glowImg.data;
     var tone = U.tone, LK = U.LUTK, LN = U.LUTN;
     var w0 = env.w[0], w1 = env.w[1], w2 = env.w[2], w3 = env.w[3];
+    reflK = 0.12 + 0.38 * (1 - env.dayLight);
     var emK = env.emit, fogK = env.fogK, hz = env.haze, lavaAlb = 0.032;
     var scroll = Math.floor(time * 9) ;
     var ex = env.exp;
     for (var y = box.y0; y <= box.y1; y++) {
       var o = y * pw + box.x0;
       for (var x = box.x0; x <= box.x1; x++, o++) {
-        var o4 = o * 4;
+        var o4 = o * 4, e3 = o * 3;
+        emB[e3] = 0; emB[e3 + 1] = 0; emB[e3 + 2] = 0;
         var u = mapU[o];
-        if (u < 0) { d[o4 + 3] = 0; continue; }
+        if (u < 0) {
+          if (PK.type[o] === 2) waterRefl(d, o, o4, x, y, time, ex, tone, LK, LN); else d[o4 + 3] = 0;
+          continue;
+        }
         var v = mapV[o];
         var iu = u | 0, iv = v | 0, fu = u - iu, fv = v - iv;
         var k = iv * NX + iu;
@@ -278,7 +296,10 @@
         var hL = H[k] * w00 + H[k + 1] * w10 + H[k + NX] * w01 + H[k + NX + 1] * w11;
         var rL = R[k] * w00 + R[k + 1] * w10 + R[k + NX] * w01 + R[k + NX + 1] * w11;
         var tot = hL + rL;
-        if (tot < 0.25) { d[o4 + 3] = 0; continue; }
+        if (tot < 0.25) {
+          if (PK.type[o] === 2) waterRefl(d, o, o4, x, y, time, ex, tone, LK, LN); else d[o4 + 3] = 0;
+          continue;
+        }
         var a = sstep(0.25, 1.4, tot);
         var qL = Q[k] * w00 + Q[k + 1] * w10 + Q[k + NX] * w01 + Q[k + NX + 1] * w11;
         var t = hL > 0.05 ? qL / hL : 0;
@@ -293,15 +314,22 @@
         var hotFrac = hL / (tot + 0.01);
         var gr = 0, gg = 0, gb = 0;
         if (t > 0.12 && hotFrac > 0.05) {
-          var flow = U.sat(fl * 0.35);
+          /* 流れの速さ（対数）：速い所は殻が割れて明るい。止まった所は黒い殻に光るひび */
+          var flow = U.sat(Math.log(fl + 1) * 0.2 - 0.38);
           var ck = crack[o] / 255;
-          /* 表面の固まり具合：冷えるほど・流れが遅いほど覆われる */
-          var crust = U.sat(1.25 - t * 1.25 - flow * 0.55);
-          var open = sstep(crust - 0.12, crust + 0.12, ck * 0.85 + 0.15 * (crack2[o] / 255));
-          if (flow > 0.05) open = Math.max(open, flow * (0.5 + 0.5 * (FT[(((y - scroll) & 63) << 6) + (x & 63)] / 255)));
+          var crust = U.sat(1.02 - flow * 1.15) * (0.75 + 0.25 * sstep(0.95, 0.6, t));
+          var th = crust * 0.92;
+          var open = sstep(th - 0.04, th + 0.08, ck * 0.88 + 0.12 * (crack2[o] / 255));
+          /* 流れている所は模様が下へ動く */
+          if (flow > 0.2) open = Math.max(open, (flow - 0.2) * 1.25 * (0.35 + 0.65 * (FT[(((y - scroll) & 63) << 6) + (x & 63)] / 255)));
           open *= hotFrac;
-          var e = emit(t * (0.82 + 0.18 * open));
-          gr = e[0] * open * emK; gg = e[1] * open * emK; gb = e[2] * open * emK;
+          var hotness = t * (0.7 + 0.18 * open + 0.12 * flow);
+          var e = emit(hotness);
+          var ek = open * emK * (0.55 + 0.45 * flow);
+          gr = e[0] * ek; gg = e[1] * ek; gb = e[2] * ek;
+          /* うっすら赤い照り（殻の下の熱） */
+          var under = sstep(0.55, 0.95, t) * 0.05 * emK * hotFrac;
+          gr += under; gg += under * 0.12;
         } else if (rt > 0.02) {
           /* まだ温かい岩：夜だけ、ひびが暗い赤に */
           var dull = sstep(0.05, 0.6, rt) * sstep(0.55, 0.85, crack[o] / 255) * 0.5;
@@ -311,6 +339,7 @@
         var Zp = PK.Z[o], ext = Math.exp(-Zp * fogK);
         cr = cr * ext + hz[0] * (1 - ext); cg = cg * ext + hz[1] * (1 - ext); cb = cb * ext + hz[2] * (1 - ext);
         cr += gr * ext; cg += gg * ext; cb += gb * ext;
+        emB[e3] = gr * ext; emB[e3 + 1] = gg * ext; emB[e3 + 2] = gb * ext;
         var i0 = (cr * ex * LK) | 0, i1 = (cg * ex * LK) | 0, i2 = (cb * ex * LK) | 0;
         d[o4] = tone[i0 > LN ? LN : i0]; d[o4 + 1] = tone[i1 > LN ? LN : i1]; d[o4 + 2] = tone[i2 > LN ? LN : i2];
         d[o4 + 3] = (a * 255) | 0;
@@ -338,6 +367,28 @@
     glowCx.putImageData(glowImg, 0, 0, gx0, gy0, gx1 - gx0 + 1, gy1 - gy0 + 1);
     dirty = box;
   };
+
+  /* 海に映る溶岩の光（波で縦にゆれて、すじになる） */
+  var reflK = 0.4;
+  function waterRefl(d, o, o4, x, y, time, ex, tone, LK, LN) {
+    var src = PK.msrc[o];
+    if (src < 0) { d[o4 + 3] = 0; return; }
+    var rp = rip[o] / 255;
+    var off = Math.round((rp - 0.5) * 8 + Math.sin(time * 1.7 + y * 0.45 + rp * 6) * 1.6);
+    var s2 = src + off * pw;
+    if (s2 < 0 || s2 >= pw * ph) s2 = src;
+    var q = s2 * 3, r = emB[q], gg = emB[q + 1], b = emB[q + 2];
+    if (r + gg + b < 0.01) { var q2 = src * 3; r = emB[q2]; gg = emB[q2 + 1]; b = emB[q2 + 2]; if (r + gg + b < 0.01) { d[o4 + 3] = 0; return; } }
+    var k = reflK * (0.35 + 1.0 * rp * rp);
+    r *= k * ex; gg *= k * ex; b *= k * ex;
+    var m = Math.max(r, gg, b);
+    var al = U.sat(m * 1.6);
+    if (al < 0.01) { d[o4 + 3] = 0; return; }
+    var inv = 1 / Math.max(m, 0.5);
+    var i0 = (r * inv * 0.9 * LK) | 0, i1 = (gg * inv * 0.75 * LK) | 0, i2 = (b * inv * 0.7 * LK) | 0;
+    d[o4] = tone[i0 > LN ? LN : i0]; d[o4 + 1] = tone[i1 > LN ? LN : i1]; d[o4 + 2] = tone[i2 > LN ? LN : i2];
+    d[o4 + 3] = (al * 255) | 0;
+  }
 
   LV.unionBox = function (a, b) {
     if (!a) return b; if (!b) return a;

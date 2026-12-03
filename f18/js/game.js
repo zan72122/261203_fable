@@ -163,7 +163,7 @@
       /* 湧き出しが止まったら、表面から早めに冷えて黒くなる（時間を縮めて見せる） */
       LV.params.coolMul = te < TL.effEnd + 4 ? 1 : 1 + Math.min(9, (te - TL.effEnd - 4) * 0.35);
       /* 噴煙 */
-      ventAcc += dt * (2 + 10 * G.intensity) * (te < TL.effEnd + TL.effFade ? 1 : 0.2);
+      ventAcc += dt * (3 + 15 * G.intensity) * (te < TL.effEnd + TL.effFade ? 1 : 0.2);
       while (ventAcc > 1) { ventAcc -= 1; puffCrater(1, G.intensity); }
       /* 火のしぶき */
       bombAcc += dt * 34 * Math.max(0, G.intensity - 0.15) * (te < TL.effEnd + 6 ? 1 : 0);
@@ -228,7 +228,7 @@
       SM.add(0, x, T.RIM_H - 10, z, U.rand(-2, 2), U.rand(14, 22) * (0.6 + k * 0.6), 0, U.rand(30, 55) * (0.6 + k * 0.5), U.rand(7, 11), 0.32 + 0.35 * Math.min(1, k), 1.4);
     } else {
       var vy = U.rand(90, 150) * (0.55 + 0.45 * k);
-      SM.add(1, x * 0.6, T.RIM_H, z * 0.6, U.rand(-6, 6), vy, U.rand(-6, 6), U.rand(70, 120), U.rand(15, 22), 0.82, 1.0);
+      SM.add(1, x * 0.4, T.RIM_H + 10, z * 0.4, U.rand(-8, 8), vy, U.rand(-8, 8), U.rand(40, 70), U.rand(16, 22), 0.95, 1.0);
     }
   }
 
@@ -237,14 +237,15 @@
     if (!so.length) return;
     var tot = 0;
     for (var i = 1; i < so.length; i += 2) tot += so[i];
-    steamAcc += dt * Math.min(9, 1 + tot * 0.25);
-    var n = so.length / 2;
+    steamAcc += dt * Math.min(22, 4 + tot * 0.5);
     while (steamAcc > 1) {
       steamAcc -= 1;
-      var k = so[((Math.random() * n) | 0) * 2];
+      /* 多く冷えている所ほど選ばれやすい */
+      var pick = Math.random() * tot, k = so[0];
+      for (var m = 1; m < so.length; m += 2) { pick -= so[m]; if (pick <= 0) { k = so[m - 1]; break; } }
       var ci = k % NX, cj = (k / NX) | 0;
       var x = LV.X0 + ci * LV.D + U.rand(-9, 9), z = LV.Z0 + cj * LV.D + U.rand(-9, 9);
-      SM.add(0, x, 4, z, U.rand(-3, 3), U.rand(22, 36), U.rand(-2, 2), U.rand(25, 45), U.rand(6, 9), 0.7, 1.6);
+      SM.add(0, x, 4, z, U.rand(-3, 3), U.rand(22, 34), U.rand(-2, 2), U.rand(22, 36), U.rand(7, 10), 0.9, 1.2);
     }
   }
 

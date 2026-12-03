@@ -4,49 +4,98 @@
   'use strict';
   var VO = g.VO, U = VO.U;
   var SM = VO.smoke = { puffs: [], bombs: [] };
-  var MAXP = 260, MAXB = 170;
+  var MAXP = 300, MAXB = 170;
   var sprites = { steam: [], ash: [] };
   var cv, cx, sw, sh, sscale = 0.5;
   var PP = {};
 
-  /* もこもこした煙の絵（上から光が当たる） */
-  function makePuff(size, seed, base, shade) {
+  /* もこもこした煙の絵：大小の球を重ねた形を、左上からの光で陰をつける */
+  function makePuff(size, seed, base, shade, rim) {
     var c = U.makeCanvas(size, size), x = c.getContext('2d');
     var rnd = U.rng(seed), R = size / 2;
     var id = x.createImageData(size, size), d = id.data;
-    /* こぶ（小さな球）をいくつか重ねた形 */
-    var lumps = [];
-    for (var i = 0; i < 9; i++) {
-      var a = rnd() * U.TAU, rr = rnd() * 0.42;
-      lumps.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.85 - 0.05, 0.32 + rnd() * 0.22]);
-    }
-    lumps.push([0, 0, 0.5]);
+    var balls = [[0, 0.05, 0.5]];
+    for (var i = 0; i < 7; i++) { var a = rnd() * U.TAU, rr = 0.18 + rnd() * 0.22; balls.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.8 - 0.06, 0.26 + rnd() * 0.16]); }
+    for (var j = 0; j < 16; j++) { var a2 = rnd() * U.TAU, r2 = 0.38 + rnd() * 0.18; balls.push([Math.cos(a2) * r2, Math.sin(a2) * r2 * 0.82 - 0.04, 0.09 + rnd() * 0.1]); }
+    var lx = -0.62, ly = -0.55, lz = 0.56;
     for (var py = 0; py < size; py++) for (var px = 0; px < size; px++) {
       var u = (px + 0.5) / R - 1, v = (py + 0.5) / R - 1;
-      var dens = 0, ny = 0, nx = 0;
-      for (var k = 0; k < lumps.length; k++) {
-        var L = lumps[k], dx = u - L[0], dy = v - L[1], q = (dx * dx + dy * dy) / (L[2] * L[2]);
-        if (q < 1) { var w = (1 - q) * (1 - q); dens += w; nx += dx / L[2] * w; ny += dy / L[2] * w; }
+      var best = -1, nx = 0, ny = 0, nz = 0;
+      for (var k = 0; k < balls.length; k++) {
+        var b = balls[k], dx = u - b[0], dy = v - b[1], q = b[2] * b[2] - dx * dx - dy * dy;
+        if (q > 0) { var hz = Math.sqrt(q) + b[2] * 0.4; if (hz > best) { best = hz; nx = dx / b[2]; ny = dy / b[2]; nz = Math.sqrt(q) / b[2]; } }
       }
-      var nz = U.vn(px * 0.18 + seed * 13, py * 0.18) * 0.5 + U.vn(px * 0.45 + 7, py * 0.45 + seed) * 0.3;
-      dens = dens * (0.75 + nz * 0.5);
-      var al = U.sstep(0.05, 0.6, dens);
-      /* 光：左上から */
-      var lit = U.clamp(0.62 - (nx * 0.35 + ny * 0.55) / (dens + 0.3) + (nz - 0.4) * 0.3, 0.12, 1.1);
       var o = (py * size + px) * 4;
-      d[o] = base[0] * lit + shade[0] * (1 - lit);
-      d[o + 1] = base[1] * lit + shade[1] * (1 - lit);
-      d[o + 2] = base[2] * lit + shade[2] * (1 - lit);
-      d[o + 3] = al * 255;
+      if (best < 0) { d[o + 3] = 0; continue; }
+      var nn = U.vn(px * 0.22 + seed * 7, py * 0.22) - 0.5, n2 = U.vn(px * 0.6 + 3, py * 0.6 + seed) - 0.5;
+      nx += nn * 0.5; ny += n2 * 0.5;
+      var l = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= l; ny /= l; nz /= l;
+      var dif = Math.max(0, nx * lx + ny * ly + nz * lz);
+      var lit = U.clamp(0.28 + dif * 0.85 + nn * 0.12, 0, 1.15);
+      var edge = U.sstep(0, 0.22, best - 0.04 + nn * 0.08);
+      var rimL = Math.pow(1 - nz, 3) * rim;
+      d[o] = Math.min(255, base[0] * lit + shade[0] * (1 - lit) + rimL * 60);
+      d[o + 1] = Math.min(255, base[1] * lit + shade[1] * (1 - lit) + rimL * 60);
+      d[o + 2] = Math.min(255, base[2] * lit + shade[2] * (1 - lit) + rimL * 60);
+      d[o + 3] = 255 * edge * (0.85 + 0.15 * (n2 + 0.5));
+    }
+    x.putImageData(id, 0, 0);
+    return c;
+  }
+
+  /* 時間帯の色をかけた絵（かけ算で陰影は残す） */
+  var tinted = { steam: [], ash: [] }, tintKey = '';
+  function retint(m) {
+    var key = (m[0] | 0) + ',' + (m[1] | 0) + ',' + (m[2] | 0);
+    if (key === tintKey) return;
+    tintKey = key;
+    ['steam', 'ash'].forEach(function (kind) {
+      for (var i = 0; i < sprites[kind].length; i++) {
+        var b = sprites[kind][i], c = tinted[kind][i];
+        if (!c) { c = tinted[kind][i] = U.makeCanvas(b.width, b.height); }
+        var x = c.getContext('2d');
+        x.globalCompositeOperation = 'copy'; x.drawImage(b, 0, 0);
+        x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgb(' + key + ')'; x.fillRect(0, 0, c.width, c.height);
+        x.globalCompositeOperation = 'destination-in'; x.drawImage(b, 0, 0);
+        x.globalCompositeOperation = 'source-over';
+      }
+    });
+  }
+
+  /* やわらかい湯気の絵（ふちが薄く、すけている） */
+  function makeSoft(size, seed) {
+    var c = U.makeCanvas(size, size), x = c.getContext('2d');
+    var rnd = U.rng(seed), R = size / 2;
+    var id = x.createImageData(size, size), d = id.data;
+    var bl = [];
+    for (var i = 0; i < 6; i++) { var a = rnd() * U.TAU, rr = rnd() * 0.32; bl.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.85, 0.22 + rnd() * 0.16]); }
+    var den = new Float32Array(size * size);
+    for (var py = 0; py < size; py++) for (var px = 0; px < size; px++) {
+      var u = (px + 0.5) / R - 1, v = (py + 0.5) / R - 1, s0 = 0;
+      for (var k = 0; k < bl.length; k++) { var b = bl[k], dx = u - b[0], dy = v - b[1]; s0 += Math.exp(-(dx * dx + dy * dy) / (b[2] * b[2])); }
+      var n = U.fbm(px * 0.07 + seed * 3, py * 0.07, 4);
+      s0 *= 0.55 + 0.9 * n;
+      var rr2 = u * u + v * v; s0 *= 1 - U.sstep(0.6, 1.0, rr2);
+      den[py * size + px] = s0;
+    }
+    for (var y = 0; y < size; y++) for (var x2 = 0; x2 < size; x2++) {
+      var i0 = y * size + x2, dd = den[i0];
+      var gx = (den[Math.min(size * size - 1, i0 + 1)] - den[Math.max(0, i0 - 1)]);
+      var gy = (den[Math.min(size * size - 1, i0 + size)] - den[Math.max(0, i0 - size)]);
+      /* 左上が明るい */
+      var lit = U.clamp(0.72 + (gx * 0.6 + gy * 0.8) * 2.2 + dd * 0.08, 0.35, 1.05);
+      var o = i0 * 4;
+      d[o] = 255 * lit; d[o + 1] = 255 * lit; d[o + 2] = 255 * Math.min(1.05, lit * 1.03);
+      d[o + 3] = 255 * U.clamp(1 - Math.exp(-dd * 1.6), 0, 1);
     }
     x.putImageData(id, 0, 0);
     return c;
   }
 
   SM.init = function () {
-    for (var i = 0; i < 4; i++) {
-      sprites.steam.push(makePuff(72, 11 + i * 7, [252, 252, 255], [150, 160, 178]));
-      sprites.ash.push(makePuff(72, 51 + i * 5, [168, 160, 152], [62, 58, 58]));
+    for (var i = 0; i < 6; i++) {
+      sprites.steam.push(makeSoft(96, 11 + i * 7));
+      sprites.ash.push(makePuff(112, 51 + i * 5, [196, 190, 184], [70, 66, 66], 0.3));
     }
     SM.sprites = sprites;
   };
@@ -68,7 +117,7 @@
       P.splice(oi, 1);
     }
     var p = { kind: kind, x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, r: r, life: life, age: 0, a: alpha, grow: grow || 1,
-      spr: (Math.random() * 4) | 0, rot: Math.random() * U.TAU, spin: (Math.random() - 0.5) * 0.15 };
+      spr: (Math.random() * 6) | 0, rot: 0, spin: 0 };
     P.push(p);
     return p;
   };
@@ -98,7 +147,11 @@
         p.vy *= Math.exp(-dt * 0.12);
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      p.r += dt * p.grow * (p.kind === 1 ? (14 + Math.abs(p.vy) * 0.18) : 3.2 + p.r * 0.05);
+      /* 画面の上へ出ていったものは消す */
+      var cam = VO.cam, Zc = p.z - cam.z;
+      if (Zc > 1 && cam.hY - cam.f * (p.y - p.r * 1.2 - cam.h) / Zc < -20) { P.splice(i, 1); continue; }
+      /* まわりの空気を巻きこんで太る（上がった距離に比例） */
+      p.r += dt * p.grow * (p.kind === 1 ? (4 + Math.abs(p.vy) * 0.13 + (p.y > 2600 ? 12 : 0)) : 2.6 + Math.abs(p.vy) * 0.09 + p.r * 0.02);
       p.rot += p.spin * dt;
     }
     var B = SM.bombs, G = 9.8 * 3.2;
@@ -119,6 +172,10 @@
   /* 煙を板に描く。env.tint, env.lit（溶岩の照り返し）など */
   SM.draw = function (ctx, env, view) {
     var P = SM.puffs, cam = VO.cam;
+    var ta = env.tintA, mt = [255 + (env.tint8[0] - 255) * ta, 255 + (env.tint8[1] - 255) * ta, 255 + (env.tint8[2] - 255) * ta];
+    /* 少しずつしか変わらないので、8段階ごとに作り直す */
+    mt[0] = Math.round(mt[0] / 8) * 8; mt[1] = Math.round(mt[1] / 8) * 8; mt[2] = Math.round(mt[2] / 8) * 8;
+    retint(mt);
     cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.clearRect(0, 0, sw, sh);
     if (!P.length) return;
@@ -135,7 +192,7 @@
       var f = p.age / p.life;
       var al = p.a * U.sstep(0, 0.12, f) * (1 - U.sstep(0.55, 1, f));
       if (al < 0.01) continue;
-      var spr = (p.kind === 1 ? sprites.ash : sprites.steam)[p.spr];
+      var spr = (p.kind === 1 ? tinted.ash : tinted.steam)[p.spr];
       cx.globalAlpha = al;
       var d = rad * 2.2;
       if (p.rot) {
@@ -148,7 +205,6 @@
     cx.globalAlpha = 1;
     /* 時間帯の色にそめる */
     cx.globalCompositeOperation = 'source-atop';
-    if (env.tintA > 0.01) { cx.fillStyle = U.rgb(env.tint8, env.tintA); cx.fillRect(0, 0, sw, sh); }
     /* 溶岩の照り返し（下から） */
     var L = env.lights;
     for (var j = 0; j < L.length; j++) {

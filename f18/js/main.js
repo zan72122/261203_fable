@@ -28,10 +28,10 @@
 
   /* ---------- 時間帯のまぜ具合 ---------- */
   var VP = {
-    day: { tint8: [255, 255, 255], tintA: 0, lt: [1, 1, 1], exp: 1.0, emit: 0.45, glow: 0.3, bombA: 0.75, glowK: 0.1, dayLight: 1 },
-    dusk: { tint8: [255, 150, 105], tintA: 0.3, lt: [1.25, 0.85, 0.7], exp: 1.15, emit: 0.8, glow: 0.75, bombA: 0.95, glowK: 0.65, dayLight: 0.5 },
-    night: { tint8: [20, 26, 44], tintA: 0.8, lt: [0.75, 0.85, 1.25], exp: 1.6, emit: 1.0, glow: 1.15, bombA: 1, glowK: 1, dayLight: 0 },
-    dawn: { tint8: [255, 196, 178], tintA: 0.2, lt: [1.15, 0.95, 0.95], exp: 1.1, emit: 0.65, glow: 0.55, bombA: 0.85, glowK: 0.5, dayLight: 0.6 }
+    day: { tint8: [255, 255, 255], tintA: 0, lt: [1, 1, 1], exp: 1.0, emit: 0.3, glow: 0.15, bombA: 0.75, glowK: 0.1, dayLight: 1 },
+    dusk: { tint8: [255, 160, 125], tintA: 0.45, lt: [1.25, 0.85, 0.7], exp: 1.15, emit: 0.8, glow: 0.75, bombA: 0.95, glowK: 0.65, dayLight: 0.5 },
+    night: { tint8: [34, 42, 70], tintA: 0.85, lt: [0.75, 0.85, 1.25], exp: 1.6, emit: 1.0, glow: 1.15, bombA: 1, glowK: 1, dayLight: 0 },
+    dawn: { tint8: [255, 200, 185], tintA: 0.3, lt: [1.15, 0.95, 0.95], exp: 1.1, emit: 0.65, glow: 0.55, bombA: 0.85, glowK: 0.5, dayLight: 0.6 }
   };
   var envO = { w: [1, 0, 0, 0], tint8: [0, 0, 0], tintA: 0, tint: [1, 1, 1], exp: 1, emit: 0.5, glow: 0.4, bombA: 0.8, glowK: 0.3, dayLight: 1,
     fogK: 1 / 40000, haze: [0.6, 0.7, 0.8], lights: [], idx: 0, f: 0 };
@@ -245,7 +245,7 @@
   function buildLights(env) {
     var L = env.lights; L.length = 0;
     var hs = VO.lights || [];
-    if (G.state === 'erupt') L.push({ x: 0, y: VO.terrain.RIM_H + 120, z: 0, r: 1300, a: env.glowK * 0.8 * Math.min(1, G.intensity) });
+    if (G.state === 'erupt') L.push({ x: 0, y: VO.terrain.RIM_H + 30, z: 0, r: 520, a: env.glowK * 0.75 * Math.min(1, G.intensity) });
     for (var i = 0; i < hs.length; i++) L.push({ x: hs[i].x, y: hs[i].y, z: hs[i].z, r: hs[i].r, a: env.glowK * hs[i].a });
     return L;
   }
