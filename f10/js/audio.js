@@ -64,10 +64,11 @@
   }
 
   // そよ風と、ときどき遠くの小鳥
-  var birdTimer = null;
+  var birdTimer = null, ambF = null, birdGain = null;
   function startAmbient() {
     var s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
     var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 0.3;
+    ambF = f;
     var g = ac.createGain(); g.gain.value = 0.05;
     var lfo = ac.createOscillator(), lg = ac.createGain();
     lfo.frequency.value = 0.09; lg.gain.value = 0.028;
@@ -161,6 +162,83 @@
       noise(t, 0.03, 4200, 3000, 1.4, 0.045);
       tone('sine', 1800, 1300, t, 0.002, 0.02, 0.03);
     }
+  };
+  /* 足音（芝の上はやわらかく、石けん水の中は ぴちゃっ） */
+  A.step = function (wet) {
+    if (!ac) return;
+    var t = ac.currentTime;
+    if (wet) {
+      noise(t, 0.09, 1400, 600, 1.3, 0.05);
+      tone('sine', 700 + Math.random() * 200, 380, t, 0.004, 0.02, 0.07);
+    } else {
+      noise(t, 0.05, 520, 300, 0.8, 0.035, 'lowpass');
+    }
+  };
+  /* ぴょんと跳びのる */
+  A.hop = function () {
+    if (!ac) return;
+    var t = ac.currentTime;
+    tone('sine', 330, 660, t, 0.01, 0.05, 0.16);
+    tone('sine', 392, 784, t + 0.06, 0.01, 0.035, 0.14);
+  };
+  /* 中くらいのシャボン玉が輪から ふわっと はなれた */
+  A.release = function () {
+    if (!ac) return;
+    var t = ac.currentTime;
+    tone('sine', 380, 640, t, 0.02, 0.09, 0.3);
+    bell(784, t + 0.08, 0.05, 1.1);
+    bell(1174.7, t + 0.2, 0.04, 1.0);
+    bell(1568, t + 0.34, 0.03, 0.9);
+  };
+  /* まわりの人たちの拍手と、うれしい鈴 */
+  A.applause = function (amount) {
+    if (!ac) return;
+    var t = ac.currentTime, n = Math.round(26 * (amount || 1));
+    for (var i = 0; i < n; i++) {
+      var tt = t + 0.05 + Math.pow(Math.random(), 1.4) * 1.8;
+      noise(tt, 0.035, 1200 + Math.random() * 1600, 900, 1.1, 0.03 + Math.random() * 0.03);
+    }
+    var nn = [523.3, 659.3, 784.0, 1046.5, 1318.5];
+    for (i = 0; i < nn.length; i++) bell(nn[i], t + 0.15 + i * 0.1, 0.04, 1.0);
+  };
+  /* 膜の内側: まわりの音がくぐもって、ほのかに きらきらした響き */
+  var pad = null;
+  A.inside = function (on) {
+    if (!ac) return;
+    var t = ac.currentTime;
+    if (ambF) ambF.frequency.setTargetAtTime(on ? 170 : 420, t, 0.25);
+    if (on && !pad) {
+      pad = { g: ac.createGain(), o: [] };
+      pad.g.gain.setValueAtTime(0.0001, t);
+      pad.g.gain.linearRampToValueAtTime(0.03, t + 1.2);
+      var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+      pad.g.connect(f); f.connect(master);
+      [392.0, 587.3, 783.99, 1174.7].forEach(function (fr, i) {
+        var o = ac.createOscillator(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
+        o.type = 'sine'; o.frequency.value = fr * (1 + (i - 1.5) * 0.002);
+        g.gain.value = 0.5 / (i + 1);
+        l.frequency.value = 0.2 + i * 0.13; lg.gain.value = 0.25 / (i + 1);
+        l.connect(lg); lg.connect(g.gain);
+        o.connect(g); g.connect(pad.g); o.start(t); l.start(t);
+        pad.o.push(o, l);
+      });
+    } else if (!on && pad) {
+      var p = pad; pad = null;
+      p.g.gain.cancelScheduledValues(t);
+      p.g.gain.setValueAtTime(p.g.gain.value, t);
+      p.g.gain.linearRampToValueAtTime(0.0001, t + 0.5);
+      p.o.forEach(function (o) { o.stop(t + 0.6); });
+    }
+  };
+  /* 指で膜の模様をかきまぜる */
+  var lastStir = 0;
+  A.stir = function (amount) {
+    if (!ac) return;
+    var t = ac.currentTime;
+    if (t - lastStir < 0.16) return;
+    lastStir = t;
+    var f = 900 + Math.random() * 700;
+    tone('sine', f, f * 1.5, t, 0.03, 0.012 + 0.02 * Math.min(1, amount), 0.25);
   };
   A.joy = function () {
     if (!ac) return;

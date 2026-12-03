@@ -35,15 +35,19 @@
     // 水面にすわるシャボン玉の形（球を水面で切った形）
     this.Rc = c.pinR; this.hd = c.domeH;
     this.Rs = (this.Rc * this.Rc + this.hd * this.hd) / (2 * this.hd);
+    this.Rf = c.floatR || 0;              // 飛んでいくシャボン玉の半径（中くらいの輪だけ）
     // テクスチャ
     var U = c.U;
     this.U = U;
-    var halfW = Math.max(this.Rs, this.R) + 4 * U;
+    var halfW = Math.max(this.Rs, this.R, this.Rf) + 4 * U;
+    var topH = c.float ? c.parkH + 8 : c.closeH;
     this.X0 = this.x - halfW;
-    this.Y0 = this.ly - c.closeH - Math.abs(BB.persp(this.ly - c.closeH)) * this.R - 4 * U;
+    this.Y0 = this.ly - topH - Math.abs(BB.persp(this.ly - topH)) * this.R - 4 * U;
     var botPad = BB.persp(this.ly) * this.Rc + 3 * U;
     this.film = new BB.RevFilm(Math.ceil(halfW * 2 / U), Math.ceil((this.ly + botPad - this.Y0) / U));
-    this.geo = { H: 0, rTop: this.R, Rb: this.R, open: true, tube: 1, w: 0, hn: 0, c: 0, pin: 0 };
+    this.geo = { H: 0, rTop: this.R, Rb: this.R, open: true, tube: 1, w: 0, hn: 0, c: 0, pin: 0,
+      bag: false, a: 0, b: 0, p: 0, zBot: 0, zcB: 0, zcC: 0, hR: 0 };
+    this.visible = true;
     if (!glint) { glint = BB.makeGlint(); flatTex = BB.makeFlatFilm(5); }
   }
 
@@ -51,7 +55,27 @@
   Rig.prototype.calcGeo = function () {
     var g = this.geo, c = this.c;
     var st = this.state;
-    if (st === 'ready' || st === 'pull') {
+    g.bag = false;
+    if (c.float && st === 'close') {
+      /* 中くらいの輪: まず水面の近くがすぼまって切れ（a）、輪からぶら下がる袋が丸くなり（b）、
+         最後に輪のすぐ下がくびれて、まんまるの玉が飛び立つ（p） */
+      var cl = this.cl, h = this.h, R = this.R, Rf = this.Rf;
+      var a = BB.ease(Math.min(1, cl / 0.3));
+      var b = BB.ease(BB.clamp((cl - 0.25) / 0.5, 0, 1));
+      var p = BB.ease(BB.clamp((cl - 0.68) / 0.32, 0, 1));
+      g.bag = true; g.a = a; g.b = b; g.p = p;
+      g.hn = 1; g.w = 0.26; g.pin = 0;
+      g.tube = 1 - b; g.c = b;
+      g.hR = h;
+      g.zcB = h - Math.sqrt(Math.max(0, Rf * Rf - R * R));
+      g.zcC = h - 3 - Rf;
+      var zBotBC = BB.lerp(g.zcB - Rf, g.zcC - Rf, p);
+      g.zBot = BB.lerp(0, zBotBC, b);
+      g.H = BB.lerp(h, BB.lerp(h, g.zcC + Rf, p), b);
+      g.open = p < 0.995;
+      g.rTop = R * (1 - p);
+      g.Rb = this.R * 0.95 * (1 - a);
+    } else if (st === 'ready' || st === 'pull') {
       var hn = this.h / c.closeH;
       g.tube = 1; g.c = 0; g.open = true; g.pin = 0;
       g.H = Math.max(0.01, this.h);
@@ -72,13 +96,35 @@
       g.rTop = this.R * (1 - pin) * (1 - cc);
     }
   };
+  // 筒の半径（u: 0=水面 … 1=輪っか）
+  Rig.prototype.tubeR = function (u) {
+    var g = this.geo;
+    var rt = (this.R * (1 - 0.05 * g.hn) * (1 - u) + this.R * u) * (1 - g.w * 4 * u * (1 - u));
+    if (this.rip > 0.001) rt *= 1 + this.rip * 0.035 * Math.sin(u * 9 - this.time * 14) * Math.sin(PI * u);
+    return rt;
+  };
+  // 袋の形（v: 0=いちばん下 … 1=いちばん上）
+  Rig.prototype.bagR = function (v) {
+    var g = this.geo, h = g.hR, Rf = this.Rf, p = g.p;
+    var rA = this.tubeR(v) * (1 - g.a + g.a * Math.sqrt(Math.min(1, v / 0.25)));
+    var zB = (g.zcB - Rf) + v * (h - (g.zcB - Rf)), dB = zB - g.zcB;
+    var rB = Math.sqrt(Math.max(0, Rf * Rf - dB * dB));
+    var dC = (2 * v - 1) * Rf;
+    var rC = Math.sqrt(Math.max(0, Rf * Rf - dC * dC));
+    var w = this.wob * Math.sin(PI * v);
+    return BB.lerp(rA, BB.lerp(rB, rC, p), g.b) * (1 + w);
+  };
   // u: 0=水面 … 1=てっぺん
   Rig.prototype.rAt = function (u) {
     var g = this.geo, r = 0;
+    if (g.bag) {
+      var z = u * g.H;
+      if (z < g.zBot - 1e-6 || z > g.H + 1e-6) return 0;
+      return this.bagR(BB.clamp((z - g.zBot) / Math.max(1e-3, g.H - g.zBot), 0, 1));
+    }
     if (u < 0) u = 0; else if (u > 1) u = 1;
     if (g.tube > 0) {
-      var rt = (this.R * (1 - 0.05 * g.hn) * (1 - u) + this.R * u) * (1 - g.w * 4 * u * (1 - u));
-      if (this.rip > 0.001) rt *= 1 + this.rip * 0.035 * Math.sin(u * 9 - this.time * 14) * Math.sin(PI * u);
+      var rt = this.tubeR(u);
       if (g.pin > 0) rt *= 1 - g.pin * BB.smooth(0.7, 1, u);
       r = rt * g.tube;
     }
@@ -138,6 +184,22 @@
     var g = this.geo, ly = this.ly, H = g.H, N = 44, i, u;
     var kb = BB.persp(ly), yTop = ly - H, kt = Math.abs(BB.persp(yTop));
     ctx.beginPath();
+    if (g.bag) {
+      // 下と上が丸く閉じるので、両はしを細かく取る
+      var zb = g.zBot, span = H - zb, vv, zz, rr;
+      for (i = 0; i <= N; i++) {
+        vv = 0.5 - 0.5 * Math.cos(PI * i / N); zz = zb + vv * span; rr = this.bagR(vv);
+        if (i === 0) ctx.moveTo(this.cxAt(zz / H) - rr, ly - zz); else ctx.lineTo(this.cxAt(zz / H) - rr, ly - zz);
+      }
+      if (g.open && g.rTop > 0.5) ctx.ellipse(this.cxAt(1), yTop, g.rTop, Math.max(0.01, kt * g.rTop), 0, PI, TAU, false);
+      for (i = N; i >= 0; i--) {
+        vv = 0.5 - 0.5 * Math.cos(PI * i / N); zz = zb + vv * span; rr = this.bagR(vv);
+        ctx.lineTo(this.cxAt(zz / H) + rr, ly - zz);
+      }
+      if (g.Rb > 0.5) ctx.ellipse(this.cxAt(0), ly, g.Rb, kb * g.Rb, 0, 0, PI, false);
+      ctx.closePath();
+      return;
+    }
     for (i = 0; i <= N; i++) {
       u = g.open ? i / N : 1 - Math.pow(1 - i / N, 2.2);
       var xx = this.cxAt(u) - this.rAt(u), yy = ly - u * H;
@@ -224,7 +286,8 @@
       this.sway += this.swayV * dt;
       this.turb += ((0.16 + 0.2 * this.rip) - this.turb) * (1 - Math.exp(-dt * 3));
       if (this.h >= c.closeH) {
-        this.state = 'close'; this.cl = 0; this.age = 0; this.wob = 0; this.wobV = 0;
+        this.state = 'close'; this.cl = 0; this.age = 0; this.wob = 0; this.wobV = c.float ? 0.6 : 0;
+        this.detached = false;
         this.turb = 0.34;
         this.on('close', this);
       }
@@ -244,7 +307,28 @@
         var a2 = (tgt - this.h) * c.ks * 0.6 - this.v * c.kd;
         this.v += a2 * dt; this.h += this.v * dt;
       }
-      if (st === 'close') {
+      if (st === 'close' && c.float) {
+        this.cl += dt / c.closeT;
+        this.flat = BB.smooth(0.7, 1, this.cl);
+        this.filmA = 1;
+        // 袋がぶらさがって ぷるぷるゆれる
+        var wf = TAU * c.wobF;
+        this.wobV += (-wf * wf * this.wob - 2 * c.wobZ * wf * this.wobV) * dt;
+        this.wob = BB.clamp(this.wob + this.wobV * dt, -0.12, 0.12);
+        if (this.cl > 0.3 && !this.detached) {
+          this.detached = true;
+          BB.Scene.ripple(this.x, this.ly, this.R * 0.2, this.R * 0.9, 0.8, 0.9);
+          this.on('detach', this);
+        }
+        if (this.cl >= 1) {
+          this.calcGeo();
+          var g = this.geo;
+          this.release = { x: this.cxAt(0.5), y: this.ly - g.zcC, r: this.Rf, vx: this.swayV * 0.3, vy: -40 };
+          this.state = 'return'; this.filmA = 0; this.cl = 0; this.detached = false;
+          this.wob = 0; this.wobV = 0;
+          this.on('release', this);
+        }
+      } else if (st === 'close') {
         this.cl += dt / c.closeT;
         this.flat = Math.min(1, this.cl * 2);
         this.filmA = 1;
@@ -371,7 +455,7 @@
 
   Rig.prototype.renderFilm = function (calm) {
     var c = this.c, st = this.state;
-    if (this.filmA <= 0.01 || st === 'return' || st === 'ready') return false;
+    if (this.filmA <= 0.01 || st === 'return' || st === 'ready' || !this.visible) return false;
     // 静かなときは1フレームおきに更新して負荷を下げる
     if (calm && (this.frame & 1)) return true;
     this.calcGeo();
@@ -394,9 +478,15 @@
   };
 
   // 膜そのもの
+  // 画面に入っているか（世界座標の見えている範囲 x0..x1, y0..y1）
+  Rig.prototype.checkVisible = function (x0, x1, y0, y1) {
+    var hw = Math.max(this.Rs, this.R, this.Rf) + 30;
+    this.visible = this.x + hw > x0 && this.x - hw < x1 && this.ly + 60 > y0 && this.ly - this.c.parkH - this.c.knotH < y1;
+    return this.visible;
+  };
   Rig.prototype.drawFilm = function (ctx) {
     var st = this.state;
-    if (this.filmA <= 0.01 || st === 'return' || st === 'ready') return;
+    if (this.filmA <= 0.01 || st === 'return' || st === 'ready' || !this.visible) return;
     var c = this.c, f = this.film, U = this.U, g = this.geo;
     ctx.save();
     this.outline(ctx);
@@ -433,6 +523,7 @@
     // 法線の上向き成分が ny になる高さをさがす
     var g = this.geo, H = g.H, best = -1, bd = 1, u, dl = 0.01;
     for (u = 0.02; u < 0.99; u += 0.02) {
+      if (g.bag && this.rAt(u) < 2) continue;
       var sl = (this.rAt(u + dl) - this.rAt(u - dl)) / (2 * dl * H);
       var n = -sl / Math.sqrt(1 + sl * sl);
       var d = Math.abs(n - ny);

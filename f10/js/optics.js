@@ -349,6 +349,117 @@
   BB.RevFilm = RevFilm;
 
   // ---------------------------------------------------------------
+  // 5b) 内側から見た膜（画面いっぱいの球面を内側から見る）
+  //     画面の座標（横 vw、縦 1000）に合わせた小さなテクスチャに毎フレーム塗り、
+  //     'lighter' で景色に足す（膜の反射光は景色の上に足される光なので）。
+  // ---------------------------------------------------------------
+  var EXPK = new Float32Array(256);    // exp(-x) を 0..8 で
+  for (i = 0; i < 256; i++) EXPK[i] = Math.exp(-i / 32);
+
+  function InsideFilm(tw, th, vw) {
+    this.w = tw; this.h = th; this.vw = vw;
+    this.canvas = BB.makeCanvas(tw, th);
+    this.ctx = this.canvas.getContext('2d');
+    this.img = this.ctx.createImageData(tw, th);
+    this.d32 = new Uint32Array(this.img.data.buffer);
+    var n = tw * th;
+    this.ph = new Float32Array(n);     // 横の位相（方位角）
+    this.zc = new Float32Array(n);     // 縦の位置（高さ）
+    this.dep = new Float32Array(n);    // 0=てっぺん（薄い）… 1=下（厚い）
+    this.env = new Float32Array(n * 3);
+    this.mask = new Float32Array(n);   // 膜があるところ（下のふちより上）
+    this.DL = new Float32Array(512);
+    this.setThickness(300, 1000, 1.2);
+    this.build();
+  }
+  InsideFilm.prototype.setThickness = RevFilm.prototype.setThickness;
+  // 膜の下のふち（水面とふれる線）の高さ。画面の横の位置 vx に対して
+  InsideFilm.prototype.baseY = function (vx) { return 905 + 0.00011 * vx * vx; };
+  InsideFilm.prototype.build = function () {
+    var w = this.w, h = this.h, vw = this.vw, o = [0, 0, 0];
+    var tanX = 1.25, tanY = tanX * 1000 / vw, pitch = -0.12;
+    var F0 = FRES[255];
+    for (var j = 0; j < h; j++) {
+      for (var i = 0; i < w; i++) {
+        var k = j * w + i;
+        var X = ((i + 0.5) / w * 2 - 1) * tanX, Y = (1 - (j + 0.5) / h * 2) * tanY + pitch;
+        var len = Math.sqrt(X * X + Y * Y + 1), dx = X / len, dy = Y / len, dz = 1 / len;
+        var az = Math.atan2(dx, dz);
+        this.ph[k] = az * 2.4 * SKK;
+        this.zc[k] = dy * 2.6;
+        this.dep[k] = BB.clamp(0.45 - 0.75 * dy, 0, 1);
+        // 内側の面が映すのは うしろ側の景色（上下も逆になる）。見やすいよう空の明るさを少し混ぜる
+        envColor(-dx, -dy, dz, o);
+        var vx = (i + 0.5) / w * vw - vw / 2, vy = (j + 0.5) / h * 1000;
+        var by = this.baseY(vx), near = (by - vy) / 46;
+        // ふち（水面との境・画面のはし）は球を斜めに見るので 強く映る
+        var ex = vx / (vw / 2), ey = (vy - 470) / 560;
+        var boost = (1 + 1.3 * Math.exp(-near * near)) * (0.75 + 0.9 * (ex * ex * 0.8 + ey * ey));
+        for (var c = 0; c < 3; c++) this.env[k * 3 + c] = (0.45 * o[c] + 0.55 * [1.3, 1.36, 1.45][c]) * F0 * boost;
+        this.mask[k] = BB.clamp((by - vy) / 10, 0, 1);
+      }
+    }
+  };
+  /* o = { time, turb, gain, rot, hole:{x,y,r,rim}|null（テクセル座標）, vort:[{x,y,r,a}] } */
+  InsideFilm.prototype.render = function (o) {
+    var w = this.w, h = this.h, d32 = this.d32, ph = this.ph, zc = this.zc, dep = this.dep, env = this.env, mask = this.mask, DL = this.DL;
+    var t = o.time, tb = o.turb, gain = o.gain == null ? 1 : o.gain, rot = o.rot || 0;
+    var q1 = (t * 0.23 + rot) * SKK, q2 = (-t * 0.17 + 2 * rot + 1.3) * SKK;
+    var q3 = (t * 0.31 + 3 * rot + 4.1) * SKK, q4 = (-t * 0.12 + 5 * rot + 2.2) * SKK;
+    var W1 = 1.9 * SKK, W2 = 2.3 * SKK, W3 = 1.6 * SKK;
+    var K1 = 1.3 * SKK, K2 = -2.1 * SKK, K3 = 3.4 * SKK, K4 = -4.7 * SKK;
+    var hole = o.hole, hx = 0, hy = 0, hr = 0, hrim = 1;
+    if (hole) { hx = hole.x; hy = hole.y; hr = hole.r; hrim = hole.rim; }
+    var vt = o.vort || [], nv = vt.length, vi;
+    var x, y;
+    for (y = 0; y < h; y++) {
+      var off = y * w;
+      for (x = 0; x < w; x++) {
+        var k = off + x, m = mask[k];
+        if (m <= 0) { d32[k] = 0xff000000; continue; }
+        var src = k;
+        if (nv) {
+          // 指でかきまぜた うず（その場所の模様を回して持ってくる）
+          var px = x + 0.5, py = y + 0.5, moved = false;
+          for (vi = 0; vi < nv; vi++) {
+            var V = vt[vi], ddx = px - V.x, ddy = py - V.y, d2 = ddx * ddx + ddy * ddy, r2 = V.r * V.r;
+            if (d2 > r2 * 6) continue;
+            var ang = V.a * EXPK[Math.min(255, (d2 / r2 * 32) | 0)];
+            var ai = (ang * SKK) | 0, sn = SIN[ai & SM], cs = SIN[(ai + 1024) & SM];
+            px = V.x + ddx * cs - ddy * sn; py = V.y + ddx * sn + ddy * cs; moved = true;
+          }
+          if (moved) {
+            var si = px | 0, sj = py | 0;
+            if (si < 0) si = 0; else if (si > w - 1) si = w - 1;
+            if (sj < 0) sj = 0; else if (sj > h - 1) sj = h - 1;
+            src = sj * w + si;
+          }
+        }
+        var pk = ph[src], z = zc[src];
+        var a = SIN[(pk + K1 * z + q1) & SM], e;
+        a = SIN[(2 * pk + K2 * z + q2 + W1 * a) & SM]; e = 0.55 * a;
+        a = SIN[(3 * pk + K3 * z + q3 + W2 * a) & SM]; e += 0.30 * a;
+        a = SIN[(5 * pk + K4 * z + q4 + W3 * a) & SM]; e += 0.15 * a;
+        var di = ((dep[src] + tb * e + 0.5) * 256) | 0;
+        if (di < 0) di = 0; else if (di > 511) di = 511;
+        var li = ((DL[di] * LK) | 0) * 3, s3 = src * 3, g = gain * m * 255;
+        var cr = filmLUT[li] * env[s3] * g, cg = filmLUT[li + 1] * env[s3 + 1] * g, cb = filmLUT[li + 2] * env[s3 + 2] * g;
+        if (hole) {
+          var hdx = x + 0.5 - hx, hdy = y + 0.5 - hy, dd = Math.sqrt(hdx * hdx + hdy * hdy) - hr;
+          if (dd < 0) { d32[k] = 0xff000000; continue; }
+          if (dd < hrim) { var rb = (1 - dd / hrim); rb = rb * rb * 230; cr += rb; cg += rb; cb += rb; }
+        }
+        // 足し算で重ねるので 表示値のまま（トーンカーブなし）
+        var ri = cr | 0, gi = cg | 0, bi = cb | 0;
+        if (ri > 255) ri = 255; if (gi > 255) gi = 255; if (bi > 255) bi = 255;
+        d32[k] = 0xff000000 | (bi << 16) | (gi << 8) | ri;
+      }
+    }
+    this.ctx.putImageData(this.img, 0, 0);
+  };
+  BB.InsideFilm = InsideFilm;
+
+  // ---------------------------------------------------------------
   // 6) 太陽のきらめき（小さく鋭い点 + にじみ）
   // ---------------------------------------------------------------
   BB.makeGlint = function () {
