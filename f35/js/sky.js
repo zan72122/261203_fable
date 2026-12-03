@@ -10,13 +10,13 @@
   const KS = [0, 0.5, 1, 1.5, 2, 2.6, 3.2];
   const K = (arr) => arr.map((v, i) => [KS[i], typeof v === 'string' ? H(v) : v]);
   const PAL = {
-    zen: K(['#4b76ad', '#476fa6', '#3e5f98', '#34508a', '#2b3f78', '#1c2a5a', '#111a3c']),
-    up: K(['#90a9c8', '#98a3c2', '#a497b6', '#9b86ac', '#7c6a9c', '#4c4880', '#2a2c5a']),
-    low: K(['#eac59c', '#efb68a', '#f2a274', '#ea8c6a', '#da7268', '#a65b6e', '#5a3f62']),
-    hor: K(['#ffdca4', '#ffcb8c', '#ffb474', '#ff9d5e', '#f68054', '#c9624f', '#78485a']),
+    zen: K(['#4a70a6', '#456aa0', '#3e5f98', '#34508a', '#2b3f78', '#1c2a5a', '#111a3c']),
+    up: K(['#9aa6c4', '#a3a2be', '#a897b4', '#9b86ac', '#7c6a9c', '#4c4880', '#2a2c5a']),
+    low: K(['#f0bc8c', '#f2ad7e', '#f29c6e', '#ea8a68', '#da7268', '#a65b6e', '#5a3f62']),
+    hor: K(['#ffcf8e', '#ffc07c', '#ffac6a', '#ff985a', '#f68054', '#c9624f', '#78485a']),
     glow: K(['#fff2c8', '#ffe2a4', '#ffc275', '#ff9c4c', '#f27c42', '#c45c3c', '#7a3a3a']),
     disc: K(['#fff8e2', '#fff0c6', '#ffdc98', '#ffb46a', '#ff9a5a', '#ff8a50', '#ff8a50']),
-    sunEl: K([6.2, 3.4, 0.55, -1.6, -4.2, -7, -10]),
+    sunEl: K([4.6, 2.6, 0.45, -1.6, -4.2, -7, -10]),
     sunI: K([1.0, 0.95, 0.78, 0.2, 0, 0, 0]),
     sunC: K(['#ffd8a6', '#ffc890', '#ffac70', '#ff9058', '#ff8050', '#ff8050', '#ff8050']),
     top: K(['#a2b0d4', '#a0aad0', '#9c9ec6', '#8a8ab6', '#6c6c9c', '#43497a', '#272d55']),
@@ -325,7 +325,7 @@
   function makeRipples() {
     const r = U.rng(9);
     ripples.length = 0;
-    for (let i = 0; i < 90; i++) ripples.push({ u: r(), v: Math.pow(r(), 1.5), ph: r() * 6, len: 0.4 + r() * 0.8, l: r() < 0.5 });
+    for (let i = 0; i < 150; i++) ripples.push({ u: r(), v: Math.pow(r(), 1.2), ph: r() * 6, len: 0.5 + r() * 1.0, l: r() < 0.4 });
   }
 
   SKY.init = function () { makeClouds(); makeFar(); makeGlints(); makeRipples(); };
@@ -385,14 +385,17 @@
     }
     ctx.globalAlpha = 1;
     ctx.restore();
-    /* さざなみ（少し明るい線・暗い線） */
+  };
+  /* さざなみ（少し明るい線・暗い線）：映りこみの上に重ねる */
+  SKY.drawRipples = function (ctx, t) {
+    const W = V.W, Hh = V.H, hy = SKY.hy;
     for (const rp of ripples) {
       const v = rp.v;
       const y = hy + 2 + v * (Hh - hy);
       const x = ((rp.u + t * 0.004 * (rp.l ? 1 : -1)) % 1 + 1) % 1 * W;
       const len = (8 + v * 90) * rp.len;
-      ctx.fillStyle = rp.l ? 'rgba(255,220,200,' + (0.05 + 0.05 * Math.sin(rp.ph + t)).toFixed(3) + ')' : 'rgba(10,15,40,' + (0.12 + 0.05 * Math.sin(rp.ph + t)).toFixed(3) + ')';
-      ctx.fillRect(x - len * 0.5, y, len, Math.max(0.8, v * 2.2));
+      ctx.fillStyle = rp.l ? 'rgba(255,220,200,' + (0.05 + 0.05 * Math.sin(rp.ph + t)).toFixed(3) + ')' : 'rgba(14,18,44,' + (0.16 + 0.06 * Math.sin(rp.ph + t)).toFixed(3) + ')';
+      ctx.fillRect(x - len * 0.5, y, len, Math.max(0.8, v * 3.2));
     }
   };
 })(window);

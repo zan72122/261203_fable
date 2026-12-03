@@ -322,8 +322,8 @@
     out.push([cx, YG0 - 0.5, c.zt - 2, 0, 0.8, c]);
     /* 手すりの小さな灯 */
     if (!c.lod) {
-      for (let d = 4; d < BOOM; d += 8) { boomPt(c, d, (YG1 - YG0) * 0.5 + 1.1, bpL); out.push([cx + LX + 1.15, bpL[0], bpL[1], 2, 0.5]); }
-      for (let z = ZBACK + 3; z < ZH; z += 8) out.push([cx + LX + 1.15, YG1 + 1.1, z, 2, 0.5]);
+      for (let d = 10; d < BOOM; d += 16) { boomPt(c, d, (YG1 - YG0) * 0.5 + 1.1, bpL); out.push([cx + LX + 1.15, bpL[0], bpL[1], 2, 0.4]); }
+      for (let z = ZBACK + 6; z < ZH; z += 16) out.push([cx + LX + 1.15, YG1 + 1.1, z, 2, 0.4]);
     }
     return out;
   };

@@ -228,8 +228,8 @@
   /* ---------- タグボート ---------- */
   function spawnTugs() {
     if (G.tugs.length) return;
-    G.tugs.push({ x: 180, z: 140, tx: 60, tz: 48, ang: 2.2, a: 0, v: 0 });
-    G.tugs.push({ x: -80, z: 260, tx: -128, tz: 46, ang: 1.6, a: 0, v: 0 });
+    G.tugs.push({ x: 170, z: 190, tx: 54, tz: 64, ang: -2.3, fa: 1.45, a: 0, v: 0 });
+    G.tugs.push({ x: -40, z: 300, tx: -118, tz: 62, ang: -1.8, fa: 1.75, a: 0, v: 0 });
   }
 
   /* ---------- 入力 ---------- */
@@ -288,7 +288,7 @@
     if (G.tFull >= 0) {
       const tf = G.t - G.tFull;
       /* 最後にもう少し沈む */
-      const settle = 0.45 * U.easeInOut(tf / 2.6);
+      const settle = 0.55 * U.easeInOut(tf / 2.6);
       S.sink = S.loaded * S.PER + settle;
       /* ブームを上げる（少しずつずらして） */
       for (const c of G.cranes) {
@@ -317,6 +317,7 @@
     /* タグボート */
     for (let i = 0; i < G.tugs.length; i++) {
       const tg = G.tugs[i];
+      const px = tg.x, pz = tg.z;
       tg.a = Math.min(1, tg.a + dt * 0.5);
       if (G.tHorn < 0 || G.t - G.tHorn < 3) {
         tg.x = U.approach(tg.x, tg.tx, 0.35, dt); tg.z = U.approach(tg.z, tg.tz, 0.35, dt);
@@ -325,6 +326,10 @@
         if (th < 20) { tg.x = U.approach(tg.x, tg.tx + S.ox, 2, dt); tg.z = U.approach(tg.z, tg.tz + S.oz + Math.min(12, th), 1.2, dt); }
         else { tg.x += (i ? -4 : 3) * dt; tg.z += 3 * dt; tg.a = Math.max(0, 1 - (th - 20) / 25); }
       }
+      /* 向き：走っているあいだは進む方へ、着いたら船から離れる向き（綱を引く） */
+      const vx = (tg.x - px) / dt, vz = (tg.z - pz) / dt, sp = Math.hypot(vx, vz);
+      const want = sp > 2.5 && Math.hypot(tg.x - tg.tx - S.ox, tg.z - tg.tz - S.oz) > 10 ? Math.atan2(vz, vx) : tg.fa;
+      tg.ang = U.lerpAngle(tg.ang, want, Math.min(1, dt * 0.8));
     }
     S.lights = U.sstep(0.4, 1.4, G.S);
     G.hint = (G.phase === 'work' && G.cranes[0].job === 0 && G.cranes[0].st === 'wait' && G.t > 1.8) ? Math.min(1, G.hint + dt * 2) : Math.max(0, G.hint - dt * 3);

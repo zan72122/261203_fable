@@ -11,12 +11,12 @@
   function setCamera() {
     const W = V.W, H = V.H, asp = W / H;
     if (asp >= 1.05) {
-      cam.look(150, 6, -25, 20, 30, 8);
-      cam.size(W, H, W / (2 * 0.69));
+      cam.look(166, 6.5, -32, 14, 36, 6);
+      cam.size(W, H, W / (2 * 0.75));
     } else {
       /* 縦長：少し下がって、主役のクレーンを中心に */
-      cam.look(160, 6, -30, 26, 34, -2);
-      cam.size(W, H, Math.min(W / (2 * 0.56), H / (2 * 0.8)));
+      cam.look(166, 6.5, -32, 20, 42, 4);
+      cam.size(W, H, Math.min(W / (2 * 0.5), H / (2 * 0.62)));
     }
   }
   function resize() {
@@ -67,6 +67,8 @@
     port.prepare();
     SKY.drawSky(ctx);
     SKY.drawWater(ctx, t);
+    drawRefl(ctx, t);
+    SKY.drawRipples(ctx, t);
     SKY.drawFar(ctx);
     /* タグボート（船の向こう側にいるとき） */
     for (const tg of G.tugs) if (tg.z > S.oz + S.ZC) drawTug(ctx, tg);
@@ -88,23 +90,82 @@
     for (const k of tr) port.drawTruck(ctx, k);
     /* クレーン（遠い順） */
     for (let i = G.cranes.length - 1; i >= 0; i--) CR.draw(ctx, G.cranes[i], G.cranes[i].inShip);
+    copyRefl();
     drawLights(ctx, t);
     drawUI(ctx, t);
     if (G.fade < 1) { ctx.fillStyle = 'rgba(30,24,40,' + (1 - G.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
   }
 
-  /* タグボート（赤い船体・白い操舵室） */
   function drawTug(c, tg) {
-    if (tg.a < 0.02) return;
-    c.globalAlpha = tg.a;
-    const ca = Math.cos(tg.ang), sa = Math.sin(tg.ang);
-    const P = (f, y, s) => [tg.x + ca * f - sa * s, y, tg.z + sa * f + ca * s];
-    const bm = (a, b, w, h, col) => { const p = P(a[0], a[1], a[2]), q = P(b[0], b[1], b[2]); GC.beam(c, p[0], p[1], p[2], q[0], q[1], q[2], w, h, col); };
-    bm([-14, 1.3, 0], [14, 1.3, 0], 10, 2.6, [150, 40, 34]);
-    bm([-13, 2.9, 0], [13, 2.9, 0], 10.4, 0.6, [30, 30, 32]);
-    bm([-3, 4.8, 0], [5, 4.8, 0], 6, 3.4, [235, 232, 225]);
-    bm([0, 7.6, 0], [4, 7.6, 0], 5, 2.2, [235, 232, 225]);
-    bm([1.5, 10, 0], [2.5, 10, 0], 1.2, 2.6, [40, 40, 44]);
+    S.drawTug(c, tg);
+    /* 引き綱（タグの船尾 → 船の海側のふち） */
+    if (tg.a > 0.5 && G.tHorn >= 0 && G.t - G.tHorn < 20) {
+      const ca = Math.cos(tg.ang), sa = Math.sin(tg.ang);
+      const ax = tg.x - ca * 13, az = tg.z - sa * 13;
+      const bx = tg.tx + S.ox, bz = S.Z2 + S.oz - 0.5, by = S.y + S.DECK;
+      c.strokeStyle = 'rgba(60,55,50,0.8)'; c.lineWidth = GC.lw(0.15, ax, 3, az);
+      c.beginPath();
+      let first = true;
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8, x = U.lerp(ax, bx, u), z = U.lerp(az, bz, u), y = U.lerp(3.0, by, u) - 1.6 * 4 * u * (1 - u);
+        if (!cam.p(x, y, z)) continue;
+        if (first) { c.moveTo(cam.sx, cam.sy); first = false; } else c.lineTo(cam.sx, cam.sy);
+      }
+      c.stroke();
+    }
+  }
+
+  /* ---------- 水面の映りこみ（前のフレームの絵を、水ぎわで上下にひっくり返す） ---------- */
+  let rcv = null, rcx = null, reflOK = false;
+  const RQ = 0.5, NS = 30, mirror = new Float64Array(NS + 1);
+  function copyRefl() {
+    const w = Math.max(2, Math.round(V.W * RQ)), h = Math.max(2, Math.round(V.H * RQ));
+    if (!rcv || rcv.width !== w || rcv.height !== h) { rcv = U.canvas(w, h); rcx = rcv.getContext('2d'); }
+    rcx.setTransform(1, 0, 0, 1, 0, 0);
+    rcx.drawImage(canvas, 0, 0, w, h);
+    reflOK = true;
+  }
+  /* 水面のその点の上に、岸壁や船が立っているか */
+  function blocked(x, z) {
+    if (x < port.QX && z < 0) return true;
+    const sx = x - S.ox, sz = z - S.oz;
+    if (sx > S.XB && sx < S.XS && Math.abs(sz - S.ZC) < S.halfW(sx) + 0.5) return true;
+    return false;
+  }
+  /* 列ごとの水ぎわの高さ（下から上へたどって、最初にぶつかるところ） */
+  function mirrorLines() {
+    const hy = SKY.hy, sw = V.W / NS;
+    for (let i = 0; i <= NS; i++) {
+      const sx = Math.min(V.W - 1, (i + 0.5) * sw);
+      let m = hy;
+      for (let y = V.H; y > hy + 1; y -= 3) {
+        const p = cam.unproject(sx, y, 0);
+        if (!p) break;
+        if (blocked(p.x, p.z)) { m = y + 1; break; }
+      }
+      mirror[i] = m;
+    }
+  }
+  function drawRefl(c, t) {
+    if (!reflOK || SKY.hy >= V.H) return;
+    mirrorLines();
+    const sw = V.W / NS, k = 1.22, hy = SKY.hy;
+    c.save();
+    c.globalAlpha = 0.3 + 0.12 * SKY.night;
+    for (let i = 0; i < NS; i++) {
+      const M = mirror[i];
+      /* 沖の水面（空を映すところ）は水の色にまかせる */
+      if (M >= V.H - 1 || M < hy + 6) continue;
+      const x0 = i * sw;
+      const hs = Math.min(M, (V.H - M) / k);
+      const wob = Math.sin(t * 1.4 + i * 0.9) * 1.0;
+      c.save();
+      c.beginPath(); c.rect(x0, M, sw + 0.5, V.H - M); c.clip();
+      c.translate(0, M); c.scale(1, -k);
+      c.drawImage(rcv, (x0 - 3) * RQ, (M - hs) * RQ, (sw + 6) * RQ, hs * RQ, x0 - 3 + wob, -hs, sw + 6, hs);
+      c.restore();
+    }
+    c.restore();
     c.globalAlpha = 1;
   }
   /* 煙突のうすい煙 */

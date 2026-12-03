@@ -89,6 +89,26 @@
     }
     c.fillStyle = U.css(L.haze(YEL, 200), 0.9);
     for (const lz of [-1.2, -5.2, -31.3, -35.7]) { if (stripe(c, QX - 1, -900, lz, 0.13)) c.fill(); }
+    /* クレーンの脚の長い影（低い夕日なので、ずっと長くのびる） */
+    const sd = SKY.sunDir, sunI = U.sat(1 - SKY.S / 1.25);
+    if (sunI > 0.02 && GC.game && GC.game.cranes) {
+      let dx = -sd[0], dz = -sd[2]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+      const len = Math.min(420, 46 / Math.tan(Math.max(1.2 * U.DEG, Math.asin(sd[1]))));
+      c.save();
+      c.beginPath(); GC.polyClip(c, pts, 4); c.clip();
+      c.fillStyle = 'rgba(30,26,50,' + (0.32 * sunI).toFixed(3) + ')';
+      c.beginPath();
+      const px = -dz, pz = dx;
+      for (const cr of GC.game.cranes) {
+        for (const sx of [-1, 1]) for (const lz of [-3, -33.48]) {
+          const x = cr.x + sx * 8.6, z = lz, w = 1.3;
+          const ex = x + dx * len, ez = z + dz * len;
+          GC.polyClip(c, [x + px * w, QY + 0.02, z + pz * w, ex + px * w * 1.4, QY + 0.02, ez + pz * w * 1.4, ex - px * w * 1.4, QY + 0.02, ez - pz * w * 1.4, x - px * w, QY + 0.02, z - pz * w], 4);
+        }
+      }
+      c.fill();
+      c.restore();
+    }
     /* 岸壁の端の壁（x=QX、海に面した側） */
     c.beginPath();
     if (quad(c, [QX, QY, 0], [QX, QY, -260], [QX, 0, -260], [QX, 0, 0])) {
@@ -98,10 +118,13 @@
     c.beginPath();
     if (quad(c, [QX, 1.1, 0], [QX, 1.1, -260], [QX, 0, -260], [QX, 0, 0])) { c.fillStyle = 'rgba(20,25,30,0.35)'; c.fill(); }
     /* 防舷材（黒いゴム） */
-    for (let z = -6; z > -200; z -= 14) {
+    for (let z = -8; z > -200; z -= 16) {
       c.beginPath();
-      if (quad(c, [QX + 0.6, QY - 0.4, z + 1.2], [QX + 0.6, QY - 0.4, z - 1.2], [QX + 0.6, 0.6, z - 1.2], [QX + 0.6, 0.6, z + 1.2])) { c.fillStyle = L.col(FENDER, 1, 0, 0, 120); c.fill(); }
+      if (quad(c, [QX + 0.5, QY - 0.5, z + 0.7], [QX + 0.5, QY - 0.5, z - 0.7], [QX + 0.5, 1.2, z - 0.7], [QX + 0.5, 1.2, z + 0.7])) { c.fillStyle = L.col(FENDER, 1, 0, 0, 120); c.fill(); }
     }
+    /* 岸壁の上のふち（明るい線） */
+    c.strokeStyle = L.col(CONC, 0.5, 1, 0, 120); c.lineWidth = 1;
+    c.beginPath(); GC.line(c, QX, QY, 0, QX, QY, -260); c.stroke();
     /* 岸壁のふち（海側の縁石） */
     c.beginPath();
     if (quad(c, [QX, QY + 0.25, 0], [-1500, QY + 0.25, 0], [-1500, QY, -0.3], [QX, QY, -0.3])) { c.fillStyle = L.col(CONC2, 0, 0.3, -1, 150); c.fill(); }
@@ -118,8 +141,9 @@
     /* 照明塔（柱） */
     for (const t of towers) {
       const d = cam.dist(t[0], 20, t[1]);
-      GC.beam(c, t[0], QY, t[1], t[0], QY + 38, t[1], 1.1, 1.1, [150, 150, 150]);
-      GC.box(c, t[0], QY + 38.6, t[1], 2.4, 0.8, 1.2, [120, 120, 125]);
+      GC.beam(c, t[0], QY, t[1], t[0], QY + 37.6, t[1], 0.8, 0.8, [150, 150, 150]);
+      GC.box(c, t[0], QY + 38.2, t[1], 2.2, 0.35, 0.6, [110, 110, 115]);
+      GC.box(c, t[0], QY + 38.9, t[1] + 0.2, 2.0, 0.35, 0.15, [90, 90, 95]);
       void d;
     }
     /* 遠くのヤードのクレーン（RTG：門の形） */

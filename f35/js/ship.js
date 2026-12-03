@@ -17,7 +17,7 @@
   const ship = GC.ship = {
     XB, XS, Z1, Z2, ZC, DECK, HATCH, TIER, BAYS, NR, rowZ, CL, CW, CCOL,
     ox: 0, oz: 0, sink: 0, bob: 0, bobT: 9, y: 0,
-    bays: [], loaded: 0, lights: 0, smoke: 0, horn: 0, PER: 0.08
+    bays: [], loaded: 0, lights: 0, smoke: 0, horn: 0, PER: 0.12
   };
 
   /* 船体の半分のはば（甲板の高さ） */
@@ -32,7 +32,7 @@
     if (x > 22) { const u = (x - 22) / (XS - 22); return HB - 7.5 * Math.pow(u, 1.6); }
     return HB;
   }
-  ship.halfB = halfB;
+  ship.halfB = halfB; ship.halfW = halfW;
 
   /* ---------- 積み付け ---------- */
   ship.init = function (seed) {
@@ -101,7 +101,7 @@
   /* 船体の陸側の面（甲板から水線まで）を x にそって帯で描く。zSide=-1 で陸側 */
   function hullSide(ctx, x0, x1, step) {
     const oy = ship.y, ox = ship.ox, oz = ship.oz;
-    const redTop = 1.6 + oy;  /* 塗り分けの線（船が沈むと水に隠れる） */
+    const redTop = 2.5 + oy;  /* 塗り分けの線（船が沈むと水に隠れる） */
     for (let x = x0; x < x1 - 0.01; x += step) {
       const xa = x, xb = Math.min(x1, x + step);
       const ba = halfB(xa), bb = halfB(xb), wa = halfW(xa), wb = halfW(xb);
@@ -139,7 +139,7 @@
   function transom(ctx) {
     const oy = ship.y, ox = ship.ox, oz = ship.oz;
     const x = XS + ox, bt = halfB(XS), bw = halfW(XS) * 0.75;
-    const yt = DECK + oy + 1.2, redTop = 1.6 + oy;
+    const yt = DECK + oy + 1.2, redTop = 2.5 + oy;
     const dist = cam.dist(x, 5, ZC + oz);
     ctx.beginPath();
     cam.p(x, yt, ZC - bt + oz); ctx.moveTo(cam.sx, cam.sy);
@@ -400,6 +400,72 @@
       if (first) { ctx.moveTo(cam.sx, cam.sy); first = false; } else ctx.lineTo(cam.sx, cam.sy);
     }
     ctx.stroke();
+  };
+
+  /* ---------- タグボート ---------- */
+  /* 上から見た船体の形（前 f, 横 s）：とがった船首・丸い船尾 */
+  const TUG = [[14, 0], [11, 3.6], [6, 5.2], [-8, 5.2], [-12.5, 4.2], [-14, 2], [-14, -2], [-12.5, -4.2], [-8, -5.2], [6, -5.2], [11, -3.6]];
+  const TUGR = H('#a8322a'), TUGK = H('#1f2024'), TUGW = H('#ecebe4');
+  /* 縦にのばした多角形（側面と上面）。凸形なので、見える面どうしは重ならない */
+  function prism(ctx, pts, y0, y1, col, topCol, P) {
+    const n = pts.length;
+    const W = pts.map((p) => P(p[0], p[1]));
+    let cx = 0, cz = 0;
+    for (const w of W) { cx += w[0]; cz += w[2]; }
+    cx /= n; cz /= n;
+    const dist = cam.dist(cx, (y0 + y1) / 2, cz);
+    for (let i = 0; i < n; i++) {
+      const a = W[i], b = W[(i + 1) % n];
+      let nx = b[2] - a[2], nz = -(b[0] - a[0]);
+      /* 外向きにする */
+      const mx = (a[0] + b[0]) / 2 - cx, mz = (a[2] + b[2]) / 2 - cz;
+      if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
+      const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      if ((cam.x - (a[0] + b[0]) / 2) * nx + (cam.z - (a[2] + b[2]) / 2) * nz <= 0) continue;
+      ctx.beginPath();
+      if (!polyQ(ctx, a[0], y1, a[2], b[0], y1, b[2], b[0], y0, b[2], a[0], y0, a[2])) continue;
+      ctx.fillStyle = L.col(col, nx, 0, nz, dist); ctx.fill();
+    }
+    if (topCol && cam.y > y1) {
+      ctx.beginPath();
+      let first = true;
+      for (const w of W) { if (!cam.p(w[0], y1, w[2])) return; if (first) { ctx.moveTo(cam.sx, cam.sy); first = false; } else ctx.lineTo(cam.sx, cam.sy); }
+      ctx.closePath(); ctx.fillStyle = L.col(topCol, 0, 1, 0, dist); ctx.fill();
+    }
+  }
+  ship.drawTug = function (ctx, tg) {
+    if (tg.a < 0.02) return;
+    ctx.globalAlpha = tg.a;
+    const ca = Math.cos(tg.ang), sa = Math.sin(tg.ang);
+    const P = (f, sd) => [tg.x + ca * f - sa * sd, 0, tg.z + sa * f + ca * sd];
+    const bob = Math.sin(GC.game.t * 1.3 + tg.x) * 0.12;
+    /* 船体（赤）・黒いゴムの防舷材・甲板 */
+    prism(ctx, TUG, 0, 2.6 + bob, TUGR, null, P);
+    const TF = TUG.map((p) => [p[0] * 1.03, p[1] * 1.06]);
+    prism(ctx, TF, 2.2 + bob, 3.1 + bob, TUGK, H('#6a6560'), P);
+    /* 船室・操舵室（窓）・マスト */
+    const HSE = [[4, 3.2], [-6, 3.2], [-6, -3.2], [4, -3.2]];
+    prism(ctx, HSE, 3.1 + bob, 5.6 + bob, TUGW, TUGW, P);
+    const WH = [[3.2, 2.6], [-1.6, 2.6], [-1.6, -2.6], [3.2, -2.6]];
+    prism(ctx, WH, 5.6 + bob, 8.0 + bob, TUGW, H('#d8d6ce'), P);
+    /* 操舵室の窓（ぐるりと） */
+    const wy = 7.0 + bob;
+    ctx.strokeStyle = ship.lights > 0.1 ? 'rgba(255,214,150,' + (0.5 + 0.5 * ship.lights).toFixed(3) + ')' : 'rgba(40,52,74,0.9)';
+    ctx.lineWidth = Math.max(1, cam.k(cam.depth(tg.x, wy, tg.z)) * 0.8);
+    ctx.beginPath();
+    let first = true;
+    for (const w of [[3.25, 2.65], [3.25, -2.65], [-1.65, -2.65], [-1.65, 2.65], [3.25, 2.65]]) {
+      const p = P(w[0], w[1]);
+      if (!cam.p(p[0], wy, p[2])) continue;
+      if (first) { ctx.moveTo(cam.sx, cam.sy); first = false; } else ctx.lineTo(cam.sx, cam.sy);
+    }
+    ctx.stroke();
+    const m0 = P(0.5, 0);
+    GC.beam(ctx, m0[0], 8 + bob, m0[2], m0[0], 11.5 + bob, m0[2], 0.35, 0.35, TUGK);
+    /* 煙突（2本） */
+    for (const sd of [-1.6, 1.6]) { const q = P(-4.5, sd); GC.beam(ctx, q[0], 5.6 + bob, q[2], q[0], 8.4 + bob, q[2], 1.0, 1.0, TUGK); }
+    ctx.globalAlpha = 1;
+    tg.mast = [m0[0], 11.7 + bob, m0[2]];
   };
 
   /* 船の明かり（たそがれ）：[x,y,z,色,大きさ] */
