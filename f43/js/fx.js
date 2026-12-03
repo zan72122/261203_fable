@@ -4,19 +4,19 @@
   var SK = g.SK, U = SK.U, cam = SK.cam, S = SK.sky, ST = SK.station;
   var F = SK.fx = { leaves: [], dust: [], rings: [] };
   var r = U.rng(777);
-  var LEAF = [[214, 150, 52], [196, 108, 40], [168, 82, 40], [222, 184, 74], [150, 96, 50], [186, 128, 60]];
+  var LEAF = [[240, 196, 60], [232, 178, 48], [246, 210, 90], [226, 160, 52], [236, 188, 70]];
 
   function restSpot(l, zlo, zhi) {
     var k = r();
-    if (k < 0.55) { l.x = 0.05 + r() * 0.4; }            /* ホームのふち（柵の外） */
-    else if (k < 0.85) { l.x = 0.6 + r() * 2.6; }        /* 柵の内側の床 */
+    if (k < 0.6) { l.x = 0.05 + r() * 0.4; }             /* ホームのふち（柵の外） */
+    else if (k < 0.75) { l.x = 0.6 + r() * 0.9; }        /* 柵の内側の床（柵の近く） */
     else { l.x = ST.TR[0] + (r() - 0.5) * 2.2; }         /* 4番線の線路の上 */
     l.z = zlo + r() * (zhi - zlo);
     l.y = l.x < 0 ? ST.YR - 0.16 : 0.004;
     l.vx = l.vy = l.vz = 0; l.rest = 1;
   }
   F.init = function () {
-    for (var i = 0; i < 46; i++) {
+    for (var i = 0; i < 40; i++) {
       var l = { c: LEAF[(r() * LEAF.length) | 0], s: 0.035 + r() * 0.03, a: r() * U.TAU, sp: 0, ph: r() * 10, flip: r() };
       restSpot(l, -12, 34);
       F.leaves.push(l);
@@ -123,14 +123,13 @@
       var rr = L.s * s; if (rr < 0.5) continue;
       var sh = L.y > 0.05 && L.x > 0 ? (ST.floorShade(L.x, L.z) ? 1 : 0.2) : 0.5;
       S.light(L.c, 0, 1, 0, sh, tmp);
-      var flat = L.rest ? 0.42 : 0.3 + 0.7 * Math.abs(Math.sin(L.a * 1.3));
-      ctx.fillStyle = U.rgb(tmp);
-      ctx.beginPath(); ctx.ellipse(x, y, rr, Math.max(0.4, rr * 0.55 * flat), L.a, 0, U.TAU); ctx.fill();
-      if (L.rest && rr > 2) {
-        /* 床に落ちた葉の小さな影 */
-        ctx.fillStyle = 'rgba(40,40,46,0.18)';
-        ctx.beginPath(); ctx.ellipse(x + rr * 0.15, y + rr * 0.12, rr, rr * 0.3, 0, 0, U.TAU); ctx.fill();
-      }
+      /* いちょうの葉（おうぎ形）。床では平たく、舞うとくるくる回る */
+      var flat = L.rest ? 0.5 : 0.25 + 0.75 * Math.abs(Math.sin(L.a * 1.3));
+      ctx.fillStyle = U.rgb(U.add(tmp, [255, 240, 200], 0.25 * p.lights));
+      ctx.save(); ctx.translate(x, y); ctx.rotate(L.rest ? L.ph : L.a); ctx.scale(1, Math.max(0.12, flat));
+      ctx.beginPath(); ctx.moveTo(0, rr * 0.55); ctx.arc(0, rr * 0.55, rr * 1.15, -2.3, -0.84); ctx.closePath(); ctx.fill();
+      if (rr > 2.5) { ctx.strokeStyle = U.rgb(U.mul(tmp, 0.8)); ctx.lineWidth = Math.max(0.6, rr * 0.08); ctx.beginPath(); ctx.moveTo(0, rr * 0.55); ctx.lineTo(0, rr * 1.0); ctx.stroke(); }
+      ctx.restore();
     }
   };
   F.drawDust = function (ctx) {

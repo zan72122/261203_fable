@@ -74,6 +74,15 @@
       NOSEPTS.push({ d: s * NOSE, s: s, r: ring });
     }
   })();
+  /* 遠いときは鼻の網目をあらく */
+  function mirrorJ(hs) { var a = hs.slice(); for (var i = hs.length - 2; i >= 0; i--) a.push(2 * NH - 2 - hs[i]); return a; }
+  var LK_I = [], LJ_I = [];
+  (function () {
+    var all = []; for (var i = 0; i < NS; i++) all.push(i);
+    var allJ = []; for (var j = 0; j < 2 * NH - 1; j++) allJ.push(j);
+    LK_I = [all, [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16], [0, 2, 4, 8, 12, 16]];
+    LJ_I = [allJ, mirrorJ([0, 2, 4, 6, 7, 8, 9, 11, 13, 16, 18]), mirrorJ([0, 4, 7, 9, 13, 18])];
+  })();
   /* 鼻の面の種類：5 運転席の窓・6 前照灯・1/2 帯・0 白 */
   function noseType(s, h, side) {
     if (s > 0.55 && s < 0.8 && h > 0.6 + 0.25 * U.sat((0.62 - s) / 0.07) + 0.18 * U.sat((s - 0.74) / 0.06)) return 5;
@@ -138,11 +147,14 @@
     }
     var lampOn = tr.light, lamps = [];
     var far = dist > 200;
+    var lod = dist > 400 ? 2 : dist > 90 ? 1 : 0, KI = LK_I[lod], JI = LJ_I[lod];
     /* 面ごとに：見える面だけ、色をつけて */
-    for (k = 0; k < NS - 1; k++) {
-      var sm = (SS[k] + SS[k + 1]) * 0.5;
-      for (j = 0; j < nr - 1; j++) {
-        var a = W[k][j], b = W[k][j + 1], c = W[k + 1][j + 1], d = W[k + 1][j];
+    for (var ki = 0; ki < KI.length - 1; ki++) {
+      k = KI[ki]; var k2 = KI[ki + 1];
+      var sm = (SS[k] + SS[k2]) * 0.5;
+      for (var ji = 0; ji < JI.length - 1; ji++) {
+        j = JI[ji]; var j2 = JI[ji + 1];
+        var a = W[k][j], b = W[k][j2], c = W[k2][j2], d = W[k2][j];
         /* 法線（対角線の外積） */
         var e1x = c[0] - a[0], e1y = c[1] - a[1], e1z = c[2] - a[2], e2x = d[0] - b[0], e2y = d[1] - b[1], e2z = d[2] - b[2];
         var nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
@@ -153,8 +165,7 @@
         var ox = mx - cx, oy = my - (yb + 1.9);
         if (nx * ox + ny * oy < 0 && Math.abs(ox) + Math.abs(oy) > 0.05) { nx = -nx; ny = -ny; nz = -nz; }
         if (nx * (cam.x - mx) + ny * (cam.y - my) + nz * (cam.z - mz) <= 0) continue;
-        var jj2 = j < NH - 1 ? j : 2 * NH - 3 - j;
-        var hm = (HS[jj2] + HS[jj2 + 1]) * 0.5;
+        var hm = (HS[j < NH ? j : 2 * NH - 2 - j] + HS[j2 < NH ? j2 : 2 * NH - 2 - j2]) * 0.5;
         var ty = noseType(sm, hm);
         var alb = WHITE, gl = 0.9;
         if (ty === 1 || ty === 2) alb = BLUE;
@@ -187,6 +198,7 @@
     var p = S.pal, cx = tr.x, z0 = wz(tr, d0), z1 = wz(tr, d1), j;
     var lod = dist > 260 ? 2 : dist > 90 ? 1 : 0;
     var zn = U.clamp(cam.z, Math.min(z0, z1), Math.max(z0, z1));
+    if (dist > 420) { drawBodyFar(ctx, tr, d0, d1, dist); return; }
     for (j = 0; j < NH - 1; j++) {
       var A = BODY[j], B = BODY[j + 1];
       var ex = B[0] - A[0], ey = B[1] - A[1], el = Math.sqrt(ex * ex + ey * ey);
@@ -228,6 +240,19 @@
     }
   }
   var PA = { x: 0, y: 0, d: 0 }, PB = { x: 0, y: 0, d: 0 };
+  /* 遠い車両：白い胴・窓の帯・青い帯の3つだけ */
+  var FARB = [[0, 0.481, WHITE], [0.481, 0.668, [150, 156, 166]], [0.668, 1, WHITE], [0.363, 0.432, BLUE]];
+  function drawBodyFar(ctx, tr, d0, d1, dist) {
+    var cx = tr.x + 1.69, z0 = wz(tr, d0), z1 = wz(tr, d1);
+    for (var i = 0; i < FARB.length; i++) {
+      var y0 = YR + YB + FARB[i][0] * (YT - YB), y1 = YR + YB + FARB[i][1] * (YT - YB);
+      var xo = i === 2 ? -0.5 : 0;
+      ctx.beginPath();
+      if (cam.path(ctx, quadPts(cx, y0, z0, cx + xo, y1, z0, cx + xo, y1, z1, cx, y0, z1), 4)) {
+        ctx.fillStyle = U.rgb(shade(FARB[i][2], 1, i === 2 ? 0.5 : 0, 0, cx, y0, (z0 + z1) * 0.5, 1, dist)); ctx.fill();
+      }
+    }
+  }
 
   /* 窓：遠くは帯、近くは1枚ずつ（速いと横に流れてにじむ） */
   function drawWindows(ctx, tr, i, d0, d1, dist, lod, blur) {

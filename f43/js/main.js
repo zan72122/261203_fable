@@ -12,6 +12,7 @@
   G.init();
   var t0 = U.now();
   S.bakePanorama();
+  S.bakeClouds();
   SK.bakeMs = U.now() - t0;
   F.init();
   ST.trainShadowFn = null;
@@ -24,36 +25,40 @@
     for (var i = 0; i < ev.length; i++) AU.event(ev[i][0], ev[i][1]);
   }
   /* 確かめ用：?t=秒 でその時刻まで進める、?tap=秒 で最初にさわる時刻 */
-  var skip = parseFloat(SK.param('t', '0')) || 0, tapAt = parseFloat(SK.param('tap', '-1'));
+  var skip = parseFloat(SK.param('t', '0')) || 0, taps = SK.param('tap', '').split(',').filter(function (x) { return x !== ''; }).map(parseFloat);
   if (skip > 0) {
-    var tapped = false;
     for (var s = 0; s < skip * 60; s++) {
-      if (!tapped && tapAt >= 0 && G.t >= tapAt) { G.tap(-100, -100); tapped = true; }
+      if (taps.length && G.t >= taps[0]) { G.tap(-100, -100); taps.shift(); }
       step(1 / 60);
     }
     S.recolor(true);
   }
 
+  var PROF = SK.param('prof', '') ? {} : null, pT = 0;
+  function pm(k) { if (!PROF) return; var n = U.now(); PROF[k] = (PROF[k] || 0) + n - pT; pT = n; }
+  SK.prof = function () { return PROF; };
   function render() {
     var W = V.W, H = V.H, t = G.t, tr = G.train;
+    if (PROF) pT = U.now();
     cam.update();
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    S.drawSky(ctx, W, H);
+    S.drawSky(ctx, W, H); pm('sky');
+    S.drawClouds(ctx, W); pm('clouds');
     S.drawPanorama(ctx, W);
-    S.drawHorizonHaze(ctx, W);
-    ST.drawFar(ctx, t);
-    ST.drawTracks(ctx);
+    S.drawHorizonHaze(ctx, W); pm('pano');
+    ST.drawFar(ctx, t); pm('far');
+    ST.drawTracks(ctx); pm('tracks');
     if (tr) TN.drawShadow(ctx, tr, 0.42 * S.pal.sunI);
     F.drawLeaves(ctx, true);
-    if (tr) TN.draw(ctx, tr, t);
+    if (tr) TN.draw(ctx, tr, t); pm('train');
     F.drawDust(ctx);
     ST.drawNearPoles(ctx);
-    ST.drawWires(ctx);
-    ST.drawNear(ctx, t);
+    ST.drawWires(ctx); pm('wires');
+    ST.drawNear(ctx, t); pm('near');
     F.drawLeaves(ctx, false);
     if (tr) TN.drawGlare(ctx, tr, t);
-    drawUI(t);
+    drawUI(t); pm('fx');
   }
 
   var hintA = 0;

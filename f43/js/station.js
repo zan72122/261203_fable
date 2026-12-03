@@ -34,15 +34,16 @@
   };
   ST.A = A;
   var tmpc = [0, 0, 0], tmpf = [0, 0, 0];
+  var LK = 0;   /* ホームの照明がどれだけ届くか（描く場所ごとに切りかえる） */
   /* 面の色（法線・日なた・遠さ） */
   function col(alb, nx, ny, nz, sh, dist) {
-    S.light(alb, nx, ny, nz, sh, tmpc);
+    S.light(alb, nx, ny, nz, sh, tmpc, LK);
     if (dist > 30) S.fog(tmpc, dist, tmpc);
     return U.rgb(tmpc);
   }
   ST.col = col;
   function colA(alb, nx, ny, nz, sh, dist, a) {
-    S.light(alb, nx, ny, nz, sh, tmpc);
+    S.light(alb, nx, ny, nz, sh, tmpc, LK);
     if (dist > 30) S.fog(tmpc, dist, tmpc);
     return U.rgb(tmpc, a);
   }
@@ -94,8 +95,10 @@
   /* ======================================================================= */
   ST.drawFar = function (ctx, t) {
     var p = S.pal, i, z, d;
+    LK = 0.1;
     /* 高架の左の壁（ホームの外） */
     drawViaductWalls(ctx, -1);
+    LK = 0.5;
     /* 向かいのホーム：奥は腰の高さの壁と手すり（その上は外の景色が見える） */
     for (i = 0; i < ZS.length - 1; i++) {
       var za = Math.max(PL_Z0, ZS[i]), zb = Math.min(PL_Z1, ZS[i + 1]);
@@ -150,6 +153,7 @@
     /* 向かいのホーム柵 */
     drawFence(ctx, OPX - FENCEX, -1);
     /* 奥側の架線柱（2番と1番のあいだ） */
+    LK = 0.12;
     drawPoles(ctx, -13.6);
   };
 
@@ -187,6 +191,7 @@
   /* ======================================================================= */
   ST.drawTracks = function (ctx) {
     var i, k, d;
+    LK = 0.1;
     /* 高架の床（全体） */
     for (i = 0; i < ZS.length - 1; i++) {
       var z0 = ZS[i], z1 = ZS[i + 1], zm = (z0 + z1) / 2;
@@ -207,27 +212,37 @@
     for (var tI = 3; tI >= 0; tI--) drawTrack(ctx, tI);
   };
 
-  function drawTrack(ctx, ti) {
-    var i, k, d;
-    var hw = 1.2;
-    for (i = 0; i < ZS.length - 1; i++) {
+  /* 線路の区間をめぐる（合流のカーブは細かく） */
+  var SEG = [];
+  function trackSegs(ti) {
+    SEG.length = 0;
+    for (var i = 0; i < ZS.length - 1; i++) {
       var z0 = ZS[i], z1 = ZS[i + 1], zm = (z0 + z1) / 2;
       var merge = (ti === 0 || ti === 3) && Math.abs(zm) > 240;
       if (merge && Math.abs(z0) > 445 && Math.abs(z1) > 445) continue;
-      var n = merge ? 8 : (Math.abs(zm) < 60 ? 3 : 1);
-      for (k = 0; k < n; k++) {
+      var n = merge ? 8 : 1;
+      for (var k = 0; k < n; k++) {
         var q0 = z0 + (z1 - z0) * k / n, q1 = z0 + (z1 - z0) * (k + 1) / n;
         if (merge && (Math.abs(q0) > 440 || Math.abs(q1) > 440)) continue;
-        var xa = trackX(ti, q0), xb = trackX(ti, q1);
-        d = dist(xa, (q0 + q1) / 2);
-        /* スラブ（コンクリートの板） */
-        ctx.beginPath();
-        if (cam.quad(ctx, xa - hw, YS, q0, xa + hw, YS, q0, xb + hw, YS, q1, xb - hw, YS, q1)) { ctx.fillStyle = col(A.slab, 0, 1, 0, 1, d); ctx.fill(); }
-        /* スラブの側面（カメラ側） */
-        var sx = cam.x > xa ? 1 : -1;
-        ctx.beginPath();
-        if (cam.quad(ctx, xa + sx * hw, YS, q0, xa + sx * hw, YD, q0, xb + sx * hw, YD, q1, xb + sx * hw, YS, q1)) { ctx.fillStyle = col(A.slab, sx, 0, 0, 0.5, d); ctx.fill(); }
+        var xa = trackX(ti, q0), xb = trackX(ti, q1), d = dist(xa, (q0 + q1) / 2);
+        SEG.push([q0, q1, xa, xb, d < 160 ? 0 : d < 800 ? 1 : 2]);
       }
+    }
+    return SEG;
+  }
+  var BAND_D = [40, 400, 1600];
+  function drawTrack(ctx, ti) {
+    var i, b, s, hw = 1.2, segs = trackSegs(ti);
+    var sx = cam.x > TR[ti] ? 1 : -1;
+    for (b = 0; b < 3; b++) {
+      var d = BAND_D[b];
+      /* スラブ（コンクリートの板）の上面と側面 */
+      ctx.beginPath();
+      for (i = 0; i < segs.length; i++) { s = segs[i]; if (s[4] !== b) continue; cam.quad(ctx, s[2] - hw, YS, s[0], s[2] + hw, YS, s[0], s[3] + hw, YS, s[1], s[3] - hw, YS, s[1]); }
+      ctx.fillStyle = col(A.slab, 0, 1, 0, 1, d); ctx.fill();
+      ctx.beginPath();
+      for (i = 0; i < segs.length; i++) { s = segs[i]; if (s[4] !== b) continue; cam.quad(ctx, s[2] + sx * hw, YS, s[0], s[2] + sx * hw, YD, s[0], s[3] + sx * hw, YD, s[1], s[3] + sx * hw, YS, s[1]); }
+      ctx.fillStyle = col(A.slab, sx, 0, 0, 0.5, d); ctx.fill();
     }
     /* スラブの継ぎ目と、レールを留める金具（近くだけ） */
     var zc = Math.round(cam.z / 4.95) * 4.95;
@@ -250,29 +265,26 @@
     }
     ctx.fillStyle = col([60, 60, 62], 0, 1, 0, 1, 10); ctx.fill();
     /* レール 2本：側面（さび色）と頭（光る） */
-    for (i = 0; i < ZS.length - 1; i++) {
-      var r0 = ZS[i], r1 = ZS[i + 1], rm = (r0 + r1) / 2;
-      var mg = (ti === 0 || ti === 3) && Math.abs(rm) > 240;
-      if (mg && Math.abs(r0) > 445 && Math.abs(r1) > 445) continue;
-      var nn = mg ? 8 : (Math.abs(rm) < 60 ? 3 : 1);
-      for (k = 0; k < nn; k++) {
-        var q0 = r0 + (r1 - r0) * k / nn, q1 = r0 + (r1 - r0) * (k + 1) / nn;
-        if (mg && (Math.abs(q0) > 440 || Math.abs(q1) > 440)) continue;
-        var xa = trackX(ti, q0), xb = trackX(ti, q1);
-        d = dist(xa, (q0 + q1) / 2);
+    for (b = 0; b < 3; b++) {
+      var dd = BAND_D[b];
+      ctx.beginPath();
+      for (i = 0; i < segs.length; i++) {
+        s = segs[i]; if (s[4] !== b) continue;
         for (var r = -1; r <= 1; r += 2) {
-          var ra = xa + r * GA, rb = xb + r * GA;
-          var s2 = cam.x > ra ? 1 : -1;
-          ctx.beginPath();
-          if (cam.quad(ctx, ra + s2 * 0.036, YR - 0.015, q0, ra + s2 * 0.036, YS, q0, rb + s2 * 0.036, YS, q1, rb + s2 * 0.036, YR - 0.015, q1)) {
-            ctx.fillStyle = col(A.railSide, s2, 0, 0, 0.7, d); ctx.fill();
-          }
-          ctx.beginPath();
-          if (cam.quad(ctx, ra - 0.034, YR, q0, ra + 0.034, YR, q0, rb + 0.034, YR, q1, rb - 0.034, YR, q1)) {
-            ctx.fillStyle = railTopCol(d); ctx.fill();
-          }
+          var ra = s[2] + r * GA, rb = s[3] + r * GA, s2 = cam.x > ra ? 0.036 : -0.036;
+          cam.quad(ctx, ra + s2, YR - 0.015, s[0], ra + s2, YS, s[0], rb + s2, YS, s[1], rb + s2, YR - 0.015, s[1]);
         }
       }
+      ctx.fillStyle = col(A.railSide, sx, 0, 0, 0.7, dd); ctx.fill();
+      ctx.beginPath();
+      for (i = 0; i < segs.length; i++) {
+        s = segs[i]; if (s[4] !== b) continue;
+        for (var r3 = -1; r3 <= 1; r3 += 2) {
+          var ra3 = s[2] + r3 * GA, rb3 = s[3] + r3 * GA;
+          cam.quad(ctx, ra3 - 0.034, YR, s[0], ra3 + 0.034, YR, s[0], rb3 + 0.034, YR, s[1], rb3 - 0.034, YR, s[1]);
+        }
+      }
+      ctx.fillStyle = railTopCol(dd); ctx.fill();
     }
   }
   function railTopCol(d) {
@@ -312,10 +324,11 @@
       box(ctx, xx - 0.2, xx + 0.2, YD, 6.0, z - 0.2, z + 0.2, A.pole, 1, d);
     }
   }
-  ST.drawNearPoles = function (ctx) { drawPoles(ctx, -4.3); };
+  ST.drawNearPoles = function (ctx) { LK = 0.2; drawPoles(ctx, -4.3); };
 
   ST.drawWires = function (ctx) {
     var p = S.pal, k, z, d;
+    LK = 0.15;
     /* はり（2本の柱をつなぐ） */
     for (k = -50; k < 60; k++) {
       z = POLE_Z0 + k * POLE_DZ;
@@ -335,33 +348,45 @@
         ctx.strokeStyle = col(A.pole, 0, 0, -1, 1, d); ctx.lineWidth = Math.max(0.6, Math.min(3, 0.08 * cam.f / Math.max(1, d))); ctx.stroke();
       }
     }
-    /* 線（遠いほど細く・うすく） */
-    for (var tj = 0; tj < 4; tj++) {
-      var hC = YR + 5.0, hM = YR + 6.25;
-      for (var i = 0; i < ZS.length - 1; i++) {
-        var z0 = ZS[i], z1 = ZS[i + 1];
-        var merge = (tj === 0 || tj === 3);
-        if (merge && Math.abs(z0) > 445 && Math.abs(z1) > 445) continue;
-        var n = merge && Math.abs((z0 + z1) / 2) > 240 ? 6 : 1;
-        for (var m = 0; m < n; m++) {
-          var q0 = z0 + (z1 - z0) * m / n, q1 = z0 + (z1 - z0) * (m + 1) / n;
-          if (merge && (Math.abs(q0) > 445 || Math.abs(q1) > 445)) continue;
-          var xa = trackX(tj, q0), xb = trackX(tj, q1);
-          d = dist(xa, (q0 + q1) * 0.5);
-          var w = Math.max(0.35, Math.min(2.2, 0.016 * cam.f / Math.max(1, d)));
-          var al = Math.min(1, w * 0.9 + 0.15);
-          ctx.beginPath();
-          cam.seg(ctx, xa, hC, q0, xb, hC, q1);
-          cam.seg(ctx, xa, hM, q0, xb, hM, q1);
-          ctx.strokeStyle = U.rgb(S.fog(U.mix(A.wire, p.amb, 0.15), d, tmpf), al * 0.85); ctx.lineWidth = w; ctx.stroke();
+    /* 線（遠いほど細く・うすく）：遠さの帯ごとにまとめて描く */
+    var WB = [[70, 200], [200, 600], [600, 4000]];
+    /* 近くは区間ごとに太さを合わせる */
+    for (var tn = 0; tn < 4; tn++) {
+      var sg = trackSegs(tn);
+      for (var si = 0; si < sg.length; si++) {
+        var s0 = sg[si], dn = dist(s0[2], (s0[0] + s0[1]) * 0.5);
+        if (dn >= 70) continue;
+        var dnear = Math.max(1, Math.min(dist(s0[2], s0[0]), dist(s0[3], s0[1])) * 0.6 + dn * 0.4);
+        var wn = Math.max(0.35, Math.min(2.2, 0.016 * cam.f / dnear));
+        ctx.beginPath();
+        cam.seg(ctx, s0[2], YR + 5.0, s0[0], s0[3], YR + 5.0, s0[1]);
+        cam.seg(ctx, s0[2], YR + 6.25, s0[0], s0[3], YR + 6.25, s0[1]);
+        ctx.strokeStyle = U.rgb(U.mix(A.wire, p.amb, 0.15), Math.min(1, wn * 0.9 + 0.15) * 0.85); ctx.lineWidth = wn; ctx.stroke();
+      }
+    }
+    for (var wb = 0; wb < WB.length; wb++) {
+      var dm = Math.sqrt(WB[wb][0] * WB[wb][1] + 1) + 4;
+      var w = Math.max(0.35, Math.min(2.2, 0.016 * cam.f / dm));
+      var al = Math.min(1, w * 0.9 + 0.15);
+      ctx.beginPath();
+      for (var tj = 0; tj < 4; tj++) {
+        var segs = trackSegs(tj), hC = YR + 5.0, hM = YR + 6.25;
+        for (var i = 0; i < segs.length; i++) {
+          var s = segs[i]; d = dist(s[2], (s[0] + s[1]) * 0.5);
+          if (d < WB[wb][0] || d >= WB[wb][1]) continue;
+          cam.seg(ctx, s[2], hC, s[0], s[3], hC, s[1]);
+          cam.seg(ctx, s[2], hM, s[0], s[3], hM, s[1]);
         }
       }
+      ctx.strokeStyle = U.rgb(S.fog(U.mix(A.wire, p.amb, 0.15), dm, tmpf), al * 0.85); ctx.lineWidth = w; ctx.stroke();
+    }
+    for (var tj2 = 0; tj2 < 4; tj2++) {
       /* ハンガー（たて線、近くだけ） */
       ctx.beginPath();
       var zc = Math.round(cam.z / 5) * 5;
       for (z = zc - 60; z < zc + 60; z += 5) {
-        if (!inFront(TR[tj], z, 2)) continue;
-        cam.seg(ctx, trackX(tj, z), hC, z, trackX(tj, z), hM - 0.1 * Math.cos((z % 50) / 50 * U.TAU), z);
+        if (!inFront(TR[tj2], z, 2)) continue;
+        cam.seg(ctx, trackX(tj2, z), YR + 5.0, z, trackX(tj2, z), YR + 6.15 - 0.1 * Math.cos((z % 50) / 50 * U.TAU), z);
       }
       ctx.strokeStyle = 'rgba(50,48,46,0.45)'; ctx.lineWidth = 0.6; ctx.stroke();
     }
@@ -373,7 +398,9 @@
   ST.drawNear = function (ctx, t) {
     var p = S.pal, i, d, z;
     /* 右側の高架の壁（ホームの外） */
+    LK = 0.05;
     drawViaductWalls(ctx, 1);
+    LK = 0.55;
     /* 奥の壁と窓 */
     for (i = 0; i < ZS.length - 1; i++) {
       var za = Math.max(PL_Z0, ZS[i]), zb = Math.min(PL_Z1, ZS[i + 1]);
@@ -545,12 +572,12 @@
       ctx.globalCompositeOperation = 'lighter';
       for (var z2 = CN_Z0 + 1.5; z2 < CN_Z1; z2 += 3) {
         if (!inFront(xa, z2, 1)) continue;
-        var d2 = dist(xa, z2); if (d2 > 90) continue;
+        var d2 = dist(xa, z2); if (d2 > 45) continue;
         for (var k2 = 0; k2 < 2; k2++) {
           var q = cam.proj(k2 ? xb : xa, CEIL - 0.1, z2); if (!q) continue;
           var r = 0.9 * q.s; if (r < 2) continue;
           var gr = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
-          gr.addColorStop(0, 'rgba(255,240,210,' + (0.22 * L).toFixed(3) + ')');
+          gr.addColorStop(0, 'rgba(255,240,210,' + (0.16 * L * (1 - d2 / 45)).toFixed(3) + ')');
           gr.addColorStop(1, 'rgba(255,240,210,0)');
           ctx.fillStyle = gr; ctx.fillRect(q.x - r, q.y - r, r * 2, r * 2);
         }

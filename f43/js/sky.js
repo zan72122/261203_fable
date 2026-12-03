@@ -32,16 +32,17 @@
   };
 
   /* 面の明るさ：法線 n（世界）、日なた sh（0..1）、地面からの照り返し */
-  S.light = function (alb, nx, ny, nz, sh, out) {
+  S.light = function (alb, nx, ny, nz, sh, out, lk) {
     var p = P, d = nx * p.L[0] + ny * p.L[1] + nz * p.L[2];
     if (d < 0) d = 0;
     var sk = ny >= 0 ? 0.8 + 0.2 * ny : 0.8 - 0.25 * ny * ny, k = p.sunI * d * (sh === undefined ? 1 : sh) * 1.05;
     /* 下向きの面は、日の当たった床からの照り返し */
     var b = ny < 0 ? -ny * 0.26 * p.sunI : 0.17 * p.sunI * (1 - ny);
     out = out || [0, 0, 0];
-    out[0] = alb[0] * (p.amb[0] * sk + p.sun[0] * (k + b)) / 255;
-    out[1] = alb[1] * (p.amb[1] * sk + p.sun[1] * (k + b)) / 255;
-    out[2] = alb[2] * (p.amb[2] * sk + p.sun[2] * (k + b)) / 255;
+    var l = lk ? lk * p.lights * (ny < -0.5 ? 0.8 : 1) : 0;
+    out[0] = alb[0] * (p.amb[0] * sk + p.sun[0] * (k + b) + 255 * l) / 255;
+    out[1] = alb[1] * (p.amb[1] * sk + p.sun[1] * (k + b) + 246 * l) / 255;
+    out[2] = alb[2] * (p.amb[2] * sk + p.sun[2] * (k + b) + 228 * l) / 255;
     return out;
   };
   /* 遠さによるかすみ（d メートル） */
@@ -116,6 +117,69 @@
         var sz = 0.6 + r() * 1.1;
         if (q && q.x > 0 && q.x < W && q.y > 0 && q.y < y0 - 8) ctx.fillRect(q.x, q.y, sz, sz);
       }
+    }
+  };
+
+  /* ---------- 雲（低い層雲・高積雲。時間帯で色が変わる） ---------- */
+  var clouds = [];
+  S.bakeClouds = function () {
+    var r = U.rng(9191);
+    var defs = [
+      [-48, 13, 22, 0.5], [-20, 8.5, 26, 0.4], [-2, 15, 18, 0.45], [18, 9.5, 24, 0.38], [-75, 7, 20, 0.35],
+      [-115, 10, 26, 0.45], [-150, 14, 22, 0.4], [-178, 8, 28, 0.36], [40, 18, 16, 0.5], [-34, 26, 20, 0.5], [70, 9, 22, 0.4]
+    ];
+    for (var i = 0; i < defs.length; i++) {
+      var w = 220, h = 84, n = w * h;
+      var dens = new Float32Array(n), top = new Float32Array(n);
+      var sx = r() * 50, sy = r() * 50, flat = defs[i][3];
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var u = (x / w - 0.5) * 2, v = (y / h - 0.55) * 2;
+        var env = 1 - (u * u + (v < 0 ? v * v * 0.8 : v * v * 2.4));
+        var f = U.fbm(sx + x * 0.035, sy + y * 0.07 / flat * 0.45, 5);
+        var dd = env * 0.9 + (f - 0.5) * 1.6 - 0.25;
+        dens[y * w + x] = dd;
+      }
+      for (var y2 = 0; y2 < h; y2++) for (var x2 = 0; x2 < w; x2++) {
+        var k = y2 * w + x2, a = dens[k], b2 = y2 + 4 < h ? dens[k + 4 * w] : -1, c2 = y2 - 4 >= 0 ? dens[k - 4 * w] : -1;
+        top[k] = U.sat(0.5 + (a - b2) * 1.6 - (a - c2) * 0.6);
+      }
+      var cv = U.makeCanvas(w, h);
+      clouds.push({ az: defs[i][0] * D, el: defs[i][1] * D, wd: defs[i][2] * D, w: w, h: h, dens: dens, top: top, cv: cv, img: cv.getContext('2d').createImageData(w, h) });
+    }
+    S.recolorClouds();
+  };
+  S.recolorClouds = function () {
+    var p = P;
+    var warm = U.sstep(0.55, 1.0, p.tod), post = U.sstep(1.0, 1.35, p.tod), night = p.night;
+    /* 日なた側の色・日かげ側の色 */
+    var lit = U.mix(U.mix([255, 255, 252], U.mix(p.sun, [255, 230, 200], 0.25), warm), [236, 120, 120], post * 0.8);
+    lit = U.mix(lit, U.mix(p.mid, p.zen, 0.3), night * 0.85);
+    var shd = U.mix(U.mix([168, 178, 196], [150, 120, 140], warm), U.mix(p.mid, p.zen, 0.5), post * 0.6 + night * 0.3);
+    var under = warm * 0.75;   /* 夕方は下から照らされる */
+    for (var i = 0; i < clouds.length; i++) {
+      var c = clouds[i], d = c.img.data, n = c.w * c.h;
+      var hz = U.sat((c.el / D - 5) / 10);
+      for (var k = 0; k < n; k++) {
+        var a = c.dens[k];
+        if (a <= 0) { d[k * 4 + 3] = 0; continue; }
+        var L = c.top[k] * (1 - under) + (1 - c.top[k]) * under;
+        L = L * 0.75 + 0.25 * U.sat(1 - a * 2.2);
+        d[k * 4] = shd[0] + (lit[0] - shd[0]) * L; d[k * 4 + 1] = shd[1] + (lit[1] - shd[1]) * L; d[k * 4 + 2] = shd[2] + (lit[2] - shd[2]) * L;
+        d[k * 4 + 3] = 255 * U.sat(a * 2.4) * (0.55 + 0.4 * hz);
+      }
+      c.cv.getContext('2d').putImageData(c.img, 0, 0);
+    }
+  };
+  S.drawClouds = function (ctx, W) {
+    var pc = { x: 0, y: 0, d: 0 };
+    for (var i = 0; i < clouds.length; i++) {
+      var c = clouds[i];
+      var da = Math.abs(((c.az - cam.yaw + Math.PI) % U.TAU + U.TAU) % U.TAU - Math.PI);
+      if (da > 1.4) continue;
+      var q = cam.projAzEl(c.az, c.el, pc); if (!q) continue;
+      var ww = cam.f * c.wd / Math.max(0.3, Math.cos(da)), hh = ww * c.h / c.w;
+      if (q.x + ww < 0 || q.x - ww > W) continue;
+      ctx.drawImage(c.cv, q.x - ww * 0.5, q.y - hh * 0.55, ww, hh);
     }
   };
 
@@ -297,6 +361,7 @@
       }
       tiles[ti].getContext('2d').putImageData(img[ti], 0, 0);
     }
+    if (all || rcPos === 0) S.recolorClouds();
     if (all) { lastTod = rcTod; rcPos = 0; }
     else { rcPos++; if (rcPos >= NT) { rcPos = 0; lastTod = rcTod; } }
   };
