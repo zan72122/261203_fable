@@ -61,8 +61,8 @@
       var c = this.nearestCurtain(p.X, p.Y, V.H * 0.09);
       if (!c && this.arcs.length < 3) {
         var yaw = U.rand(-0.1, 0.1), z0 = this.distForElev(e, 105) * Math.cos(az - yaw);
-        c = this.newCurtain({ z0: z0, yaw: yaw, hb: 105, Hh: 125, I: 0, act: 0.06, seed: 11 + this.arcs.length * 17 });
-        c.It = 0.05;
+        c = this.newCurtain({ z0: z0, yaw: yaw, hb: 105, Hh: 125, I: 0, act: 0.06, seed: 11 + this.arcs.length * 17, fill: 0 });
+        c.It = 0.12;
         this.arcs.push(c);
         if (!this.main) this.main = c;
         if (this.phase === 'dark') this.setPhase('arc');
@@ -72,7 +72,7 @@
       if (!c) return;
       var s = c.sOfScreen(p.X, p.Y);
       c.poke(s, amt * (weak ? 0.5 : 1));
-      c.It = Math.min(0.28, c.It + amt * 0.035 * (weak ? 0.5 : 1));
+      c.It = Math.min(0.28, c.It + amt * 0.012 * (weak ? 0.5 : 1));
       /* なぞった高さへ少しずつよる */
       if (!weak) {
         var zt = this.distForElev(e, c.hb) * Math.cos(az - c.yaw);
@@ -137,7 +137,7 @@
       if (FX.hint && (this.phase === 'dark' || this.phase === 'arc')) {
         var hp = FX.hintPos();
         if (hp) {
-          this.arcAt(hp.x, hp.y, 0.22, true);
+          this.arcAt(hp.x, hp.y, dt * 7, true);
           this.energy += dt * 0.03;
         }
       }
@@ -146,8 +146,11 @@
         for (i = 0; i < this.arcs.length; i++) {
           c = this.arcs[i];
           c.act = U.approach(c.act, 0.1 + 0.1 * Math.min(1, this.energy), 0.5, dt);
+          c.wv = 22 + 22 * Math.min(1, this.energy);
           c.Hh = U.approach(c.Hh, 125 + 40 * Math.min(1, this.energy), 0.5, dt);
-          c.It = Math.max(c.It, 0.05 + 0.1 * Math.min(1, this.energy));
+          c.It = Math.max(c.It, 0.12 + 0.1 * Math.min(1, this.energy));
+          /* なぞった所から、帯が少しずつ空の端までつながる */
+          c.fill = Math.min(1, c.fill + dt * (0.025 + 0.05 * Math.min(1, this.energy)));
         }
         var arcAge = this.phaseT;
         if ((this.energy >= 1 && arcAge >= 8) || t >= BREAK_MAX) this.startBreakup();
@@ -197,7 +200,7 @@
         m.m = U.approach(m.m, 0.55, 0.35, dt);
         m.mWave = U.approach(m.mWave, 0.35, 0.4, dt);
       }
-      for (i = 0; i < this.arcs.length; i++) { c = this.arcs[i]; c.act = U.approach(c.act, 0.8, 0.8, dt); }
+      for (i = 0; i < this.arcs.length; i++) { c = this.arcs[i]; c.act = U.approach(c.act, 0.8, 0.8, dt); c.fill = Math.min(1, c.fill + dt * 0.6); c.wv = 0; }
       while (this.spawned < this.spawnPlan.length && T >= this.spawnPlan[this.spawned].at) {
         var sp = this.spawnPlan[this.spawned++];
         if (A.curtains.length >= 5) continue;

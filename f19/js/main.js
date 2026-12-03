@@ -129,9 +129,16 @@
     adapt(dt * 1000, now);
   }
   function render() {
+    var p = g.performance, t0 = p.now();
     A.render(G.time, 0);
+    var t1 = p.now();
     drawGlow();
+    var t2 = p.now();
     FX.draw(G.time, tintAvg);
+    var t3 = p.now();
+    perf.aur = (perf.aur || 0) * 0.95 + (t1 - t0) * 0.05;
+    perf.glow = (perf.glow || 0) * 0.95 + (t2 - t1) * 0.05;
+    perf.fx = (perf.fx || 0) * 0.95 + (t3 - t2) * 0.05;
   }
 
   A.init(cAur);

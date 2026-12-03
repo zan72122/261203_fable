@@ -5,11 +5,15 @@
   var AR = g.AR, U = AR.U, V = AR.view, D2R = U.D2R;
 
   var SPR_W = 16, SPR_H = 192, NM = 14, NB = 96;
+  /* 光の柱の下の「くっきり描く」部分の割合（背の高い柱ほど小さい割合でよい） */
+  var FS = [0.3, 0.15, 0.07], NLO = [58, 29, 13];
+  var sprLo = [[], [], []], sprHi = [[], [], []];
   var sprites = [], sprAvg = [], haze = [], HZ_W = 32, HZ_H = 64;
 
   /* ---------- 光の柱の絵：下のふちがくっきり、上へ薄れる。m = 0（緑）→ 1（上が紫・下のふちがピンク） ---------- */
   function buildSprites() {
     sprites.length = 0; sprAvg.length = 0;
+    for (var z = 0; z < FS.length; z++) { sprLo[z].length = 0; sprHi[z].length = 0; }
     for (var j = 0; j < NM; j++) {
       var m = j / (NM - 1);
       var c = U.makeCanvas(SPR_W, SPR_H), cx = c.getContext('2d'), im = cx.createImageData(SPR_W, SPR_H), d = im.data;
@@ -40,6 +44,13 @@
       }
       cx.putImageData(im, 0, 0);
       sprites.push(c);
+      /* 下の明るい部分（くっきり描く）と上の薄い部分（半分の解像度で描く）に分ける */
+      for (var fs = 0; fs < FS.length; fs++) {
+        var nl = NLO[fs], nh = SPR_H - nl, lo = U.makeCanvas(SPR_W, nl), hi = U.makeCanvas(SPR_W, nh);
+        lo.getContext('2d').drawImage(c, 0, nh, SPR_W, nl, 0, 0, SPR_W, nl);
+        hi.getContext('2d').drawImage(c, 0, 0, SPR_W, nh, 0, 0, SPR_W, nh);
+        sprLo[fs].push(lo); sprHi[fs].push(hi);
+      }
       var mx = Math.max(sr, sg, sb);
       sprAvg.push([sr / mx, sg / mx, sb / mx]);
     }
@@ -70,10 +81,12 @@
     this.Hh = o.Hh || 160;                     /* 光る高さ km */
     this.S = o.S || 2600;                      /* 東西の半分の長さ km */
     this.I = 0; this.It = o.I || 0;            /* 明るさ */
+    this.fill = o.fill === undefined ? 1 : o.fill;   /* なぞっていない所の明るさ（0 = なぞった所だけ光る） */
     this.act = o.act || 0;                     /* 動きの激しさ 0..1 */
     this.m = 0;                                /* 色（0 緑 → 1 紫・ピンク） */
     this.mWave = 0;
     this.speed = 1;
+    this.wv = 0;                               /* ひだの大きさ（0 = 動きの激しさから決める） */
     this.folds = [];
     var ks = [[700, 1.0], [310, 0.5], [140, 0.22], [64, 0.09]];
     for (var i = 0; i < ks.length; i++) {
@@ -92,7 +105,8 @@
     this.ok = new Uint8Array(N); this.eps = new Float32Array(N); this.mc = new Float32Array(N); this.dist = new Float32Array(N);
     this.X = new Float32Array(N); this.Z = new Float32Array(N); this.Hi = new Float32Array(N);
   }
-  Curtain.prototype.bin = function (s) { return U.clamp(Math.round((s / this.S * 0.5 + 0.5) * (NB - 1)), 0, NB - 1); };
+  /* なぞった所の記録は「方位」ごと（近いカーテンでも遠いカーテンでも、画面の上でのひろがりが同じになる） */
+  Curtain.prototype.bin = function (s) { return U.clamp(Math.round((Math.atan2(s, this.z0) / Math.PI + 0.5) * (NB - 1)), 0, NB - 1); };
   /* 画面の点に近い s（東西の位置）を求める */
   Curtain.prototype.sOfScreen = function (X, Y) {
     var d = V.unproj(X, Y), az = Math.atan2(d.x, d.z), c = Math.cos(az - this.yaw);
@@ -106,10 +120,10 @@
     return o.y;
   };
   Curtain.prototype.poke = function (s, amt, col) {
-    var b = this.bin(s), spread = 6;
+    var b = this.bin(s), spread = 5;
     for (var i = -spread; i <= spread; i++) {
       var j = b + i; if (j < 0 || j >= NB) continue;
-      var w = Math.exp(-i * i / 10);
+      var w = Math.exp(-i * i / 6);
       this.env[j] = Math.min(3, this.env[j] + amt * w);
       if (col) this.colb[j] = Math.min(1, this.colb[j] + col * w);
     }
@@ -142,7 +156,7 @@
   Curtain.prototype.shape = function () {
     var N = this.N, S = this.S, t = this.t, act = this.act, R = V.R;
     var cyaw = Math.cos(this.yaw), syaw = Math.sin(this.yaw);
-    var fa = 10 + 105 * act;                              /* ひだの大きさ km */
+    var fa = this.wv > 0 ? this.wv : 10 + 105 * act;      /* ひだの大きさ km */
     var curl = 0.25 + 0.75 * act;
     var rp = this.rp, rt = this.rayT, I = this.I;
     var mW = this.mWave, mB = this.m;
@@ -171,7 +185,7 @@
       var b = this.bin(s);
       var big = U.fbm1(s / 650 + t * 0.06 + rp[3], this.seed + 4, 3);
       var taper = 1 - U.sstep(S * 0.62, S * 0.98, Math.abs(s));
-      var e = I * taper * (0.25 + 1.1 * big * big + this.env[b] * 0.9) * ray;
+      var e = I * taper * (this.fill * (0.07 + 1.5 * big * big * big) + this.env[b] * 0.9) * ray;
       this.eps[i] = e;
       this.Hi[i] = Hi;
       var mm = mB + mW * Math.sin(s / 520 - t * 0.9 + this.seed) + this.colb[b] * 0.9;
@@ -201,6 +215,9 @@
       this.Wo = W; this.Ho = Math.max(8, Math.ceil(V.yh * k) + 2);
       this.O = U.makeCanvas(W, this.Ho); this.ox = this.O.getContext('2d');
       this.S1 = U.makeCanvas(W / 2, this.Ho / 2); this.S2 = U.makeCanvas(W / 4, this.Ho / 4); this.S3 = U.makeCanvas(W / 8, this.Ho / 8); this.S4 = U.makeCanvas(W / 16, this.Ho / 16);
+      this.HZ = U.makeCanvas(W / 4, this.Ho / 4); this.hzx = this.HZ.getContext('2d');
+      this.OH = U.makeCanvas(W / 2, this.Ho / 2); this.ohx = this.OH.getContext('2d');
+      this.G = U.makeCanvas(W / 4, this.Ho / 4); this.Gx = this.G.getContext('2d');
       this.S1x = this.S1.getContext('2d'); this.S2x = this.S2.getContext('2d'); this.S3x = this.S3.getContext('2d'); this.S4x = this.S4.getContext('2d');
     },
 
@@ -251,20 +268,32 @@
         var ext = el > 0 ? Math.pow(10, -0.06 * (1 / (Math.sin(Math.max(0.5, el) * D2R) + 0.15) - 1)) : 0.08;
         var a = c.eps[i] * fh * fv * ext * this.gain;
         if (a < 0.004) continue;
+        a *= 1.25;
         if (a > 1) a = 1;
         var mi = Math.round(c.mc[i] * (NM - 1));
         x.globalAlpha = a;
-        x.setTransform(2 * ux / SPR_W, 2 * uy / SPR_W, (Bx - Tx) / SPR_H, (By - Ty) / SPR_H, Tx - ux, Ty - uy);
-        x.drawImage(sprites[mi], 0, 0);
+        var fsi = hl * 0.15 >= 26 ? (hl * 0.07 >= 26 ? 2 : 1) : 0;
+        var nlo = NLO[fsi], nhi = SPR_H - nlo, fl = nlo / SPR_H;
+        var qw = 1.6, Mx = Bx - hx * fl, My = By - hy * fl, ox0 = ux * qw * 0.5, oy0 = uy * qw * 0.5;
+        x.setTransform(qw * ux / SPR_W, qw * uy / SPR_W, hx * fl / nlo, hy * fl / nlo, Mx - ox0, My - oy0);
+        x.drawImage(sprLo[fsi][mi], 0, 0);
+        if (My > -4) {
+          var ohx = this.ohx;
+          ohx.globalAlpha = a;
+          ohx.setTransform(qw * ux / SPR_W * 0.5, qw * uy / SPR_W * 0.5, (Mx - Tx) / nhi * 0.5, (My - Ty) / nhi * 0.5, (Tx - ox0) * 0.5, (Ty - oy0) * 0.5);
+          ohx.drawImage(sprHi[fsi][mi], 0, 0);
+        }
         cnt++;
         if (q % 5 === 0) {
           /* ぼんやりした光：幅5本分、下のふちの上下にひろがる */
           var ha = a * 0.09, mh = c.mc[i];
           var hux = ux * 5, huy = uy * 5, hk = Math.min(1, 90 * k / hl);
           var ptx = Bx - hx * 0.4 * hk, pty = By - hy * 0.4 * hk;
-          x.setTransform(2 * hux / HZ_W, 2 * huy / HZ_W, hx * 0.8 * hk / HZ_H, hy * 0.8 * hk / HZ_H, ptx - hux, pty - huy);
-          if (mh < 0.97) { x.globalAlpha = ha * (1 - mh * 0.8); x.drawImage(haze[0], 0, 0); }
-          if (mh > 0.03) { x.globalAlpha = ha * mh * 0.7; x.drawImage(haze[1], 0, 0); }
+          /* 1/4 の解像度の別の絵に描く（やわらかい光なので十分・軽い） */
+          var hzx = this.hzx, f4 = 0.25;
+          hzx.setTransform(2 * hux / HZ_W * f4, 2 * huy / HZ_W * f4, hx * 0.8 * hk / HZ_H * f4, hy * 0.8 * hk / HZ_H * f4, (ptx - hux) * f4, (pty - huy) * f4);
+          if (mh < 0.97) { hzx.globalAlpha = ha * (1 - mh * 0.8); hzx.drawImage(haze[0], 0, 0); }
+          if (mh > 0.03) { hzx.globalAlpha = ha * mh * 0.7; hzx.drawImage(haze[1], 0, 0); }
         }
         /* 雪を照らす光の集計（画面の左右で） */
         var area = a * w * 2 * hl, bi = Math.max(0, Math.min(nb - 1, (Bx / Wo * nb) | 0)), av = sprAvg[mi];
@@ -280,6 +309,14 @@
       x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
       x.clearRect(0, 0, Wo, Ho);
       x.globalCompositeOperation = 'lighter';
+      var hzx = this.hzx;
+      hzx.setTransform(1, 0, 0, 1, 0, 0); hzx.globalAlpha = 1; hzx.globalCompositeOperation = 'source-over';
+      hzx.clearRect(0, 0, this.HZ.width, this.HZ.height);
+      hzx.globalCompositeOperation = 'lighter';
+      var ohx = this.ohx;
+      ohx.setTransform(1, 0, 0, 1, 0, 0); ohx.globalAlpha = 1; ohx.globalCompositeOperation = 'source-over';
+      ohx.clearRect(0, 0, this.OH.width, this.OH.height);
+      ohx.globalCompositeOperation = 'lighter';
       var cnt = 0;
       for (i = 0; i < this.curtains.length; i++) {
         var c = this.curtains[i];
@@ -303,6 +340,22 @@
         return;
       }
       this.blank = false;
+      /* 強いオーロラの光は大気で散らばり、地平線近くの空がほんのり明るくなる */
+      if (this.total > 0.05) {
+        var R = 0, Gc = 0, Bc2 = 0;
+        for (i = 0; i < this.bins.length; i++) { R += this.binR[i]; Gc += this.binG[i] * 1.5; Bc2 += this.binB[i] * 0.75; }
+        var mxc = Math.max(R, Gc, Bc2, 1e-9), sa = Math.min(0.08, this.total * 0.017);
+        var sg = x.createLinearGradient(0, 0, 0, Ho);
+        var cs = Math.round(255 * R / mxc) + ',' + Math.round(255 * Gc / mxc) + ',' + Math.round(255 * Bc2 / mxc);
+        sg.addColorStop(0, 'rgba(' + cs + ',' + (sa * 0.35).toFixed(3) + ')');
+        sg.addColorStop(0.7, 'rgba(' + cs + ',' + (sa * 0.7).toFixed(3) + ')');
+        sg.addColorStop(1, 'rgba(' + cs + ',' + sa.toFixed(3) + ')');
+        x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1; x.setTransform(1, 0, 0, 1, 0, 0);
+        x.fillStyle = sg; x.fillRect(0, 0, Wo, Ho);
+      }
+      /* 光の柱の上の部分を重ねる */
+      x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
+      x.drawImage(this.OH, 0, 0, Wo, Ho);
       /* 空のにじみ（大気で散らばる光） */
       var s1 = this.S1x, s2 = this.S2x, s3 = this.S3x;
       s1.globalCompositeOperation = 'copy'; s1.drawImage(this.O, 0, 0, this.S1.width, this.S1.height);
@@ -310,11 +363,16 @@
       s3.globalCompositeOperation = 'copy'; s3.drawImage(this.S2, 0, 0, this.S3.width, this.S3.height);
       var s4 = this.S4x;
       s4.globalCompositeOperation = 'copy'; s4.drawImage(this.S3, 0, 0, this.S4.width, this.S4.height);
-      x.globalCompositeOperation = 'lighter';
-      x.globalAlpha = 0.3; x.drawImage(this.S2, 0, 0, Wo, Ho);
-      x.globalAlpha = 0.42; x.drawImage(this.S3, 0, 0, Wo, Ho);
-      x.globalAlpha = 0.5; x.drawImage(this.S4, 0, 0, Wo, Ho);
-      x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      /* にじみ・ぼんやりした光は 1/4 の絵にまとめてから、1回だけ拡大して重ねる */
+      var gq = this.Gx, gw = this.G.width, gh = this.G.height;
+      gq.globalCompositeOperation = 'copy'; gq.globalAlpha = 0.3; gq.drawImage(this.S2, 0, 0, gw, gh);
+      gq.globalCompositeOperation = 'lighter';
+      gq.globalAlpha = 0.42; gq.drawImage(this.S3, 0, 0, gw, gh);
+      gq.globalAlpha = 0.5; gq.drawImage(this.S4, 0, 0, gw, gh);
+      gq.globalAlpha = 1; gq.drawImage(this.HZ, 0, 0, gw, gh);
+      x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
+      x.drawImage(this.G, 0, 0, Wo, Ho);
+      x.globalCompositeOperation = 'source-over';
 
       bx.clearRect(0, 0, B.width, B.height);
       bx.drawImage(this.O, 0, 0);
@@ -346,6 +404,8 @@
           lo += this.bins[j] * w; lr += this.binR[j] * w; lg += this.binG[j] * w; lb += this.binB[j] * w;
         }
         var amt = 0.45 * tot / area + 0.55 * lo * n / 3.9 / area;
+        /* 目に見える明るさは緑（557.7nm）がほとんど：緑を重く数える */
+        lr *= 0.9; lg *= 1.5; lb *= 0.75;
         var mx = Math.max(lr, lg, lb, 1e-9);
         out[i] = { a: amt, r: lr / mx, g: lg / mx, b: lb / mx };
       }
