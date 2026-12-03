@@ -80,6 +80,12 @@
     sparks: [],
     ripples: [],
     frame: 0,
+    A: 0, // 降雪時計(秒)。場所ごとの積もり方はこれで決まる
+    dusk: 0, // 雪雲と夕方の暗さ(窓のあかりが目立つ)
+    cam: { k: 0, mode: 'wide', t: 0, done: false }, // k: 0=いつもの景色 1=家の窓の近景
+    sinceClose: 0,
+    pathLv: 0,
+    endThumb: null,
   };
   const pointers = new Map(); // id → {x,y,down,t}
   const fingers = []; // 今フレーム有効な指
@@ -106,6 +112,7 @@
         bbox: { x: 0, y: 0, w: W, h: 474 },
         scale: sc * 0.64,
         levels: ['snowB'],
+        region: S.R.FAR,
         paint: (c, m) => S.paintFar(c, m === 'autumn' ? 'autumn' : 'snow'),
       });
       far.paintAutumn();
@@ -134,6 +141,7 @@
         levels: ['snowB'],
         paint: (c, m) => S.House.paint(c, m),
         obj: { house: true },
+        region: S.R.ROOF,
       });
       houseLy.paintAutumn();
       houseLy.paintLevel('snowB');
@@ -149,6 +157,7 @@
         levels: o.levels,
         paint: o.paint,
         obj: o,
+        region: S.R.TREE,
       });
       ly.paintAutumn();
       for (const lv of o.levels) ly.paintLevel(lv);
@@ -159,6 +168,9 @@
     for (const c of L.conifers) bootSteps.push(() => addSprite(S.Trees.conifer(c), 1));
     bootSteps.push(() => addSprite(S.Trees.persimmon(), 1));
     for (const d of L.susuki) bootSteps.push(() => addSprite(S.Trees.susuki(d), 0.62));
+    bootSteps.push(() => {
+      if (S.Close) S.Close.build(sc * 0.8);
+    });
     bootSteps.push(() => {
       layers = [far, ground];
       for (const d of drawables) layers.push(d.ly);
@@ -173,6 +185,11 @@
       st.fence.cap = L.fence.map(() => 0);
       st.fence.cover = L.fence.map(() => 0);
       G.init();
+      G.setObjs(
+        layers
+          .filter((ly) => ly.obj)
+          .map((ly) => ({ region: ly.region, x: ly.bbox.x, y: ly.bbox.y, w: ly.bbox.w, h: ly.obj.house ? ly.bbox.h * 0.62 : ly.bbox.h }))
+      );
       // 晴れた日の影(フィナーレ用、雪の上の青い影)
       const m = S.mk(W * 0.25, 250);
       m.ctx.scale(0.25, 0.25);
@@ -212,6 +229,19 @@
     st.houseD = 0;
     st.houseCover = 0;
     st.houseV = 0;
+    st.houseVb = 0;
+    st.A = 0;
+    st.dusk = 0;
+    st.cam.k = 0;
+    st.cam.mode = 'wide';
+    st.cam.t = 0;
+    st.cam.done = false;
+    st.sinceClose = 0;
+    st.pathLv = 0;
+    st.endThumb = null;
+    F.closeMode = false;
+    if (S.Plow) S.Plow.reset();
+    if (S.Close) S.Close.reset();
     st.sparks.length = 0;
     st.ripples.length = 0;
     G.reset();
@@ -288,11 +318,15 @@
     if (S.Audio) S.Audio.cue('reset');
   }
 
-  const pk = [0, 0];
+  const pk = new Float32Array(40);
+  const A_CLOSE = 33; // 近景へ切りかえる時の降雪時計
+  const V_PLOW = 6.5; // 小道がこれだけ埋まると除雪車が来る
   function update(dt) {
     st.T += dt;
     st.frame++;
     const A = S.Audio;
+    const Pl = S.Plow,
+      Cl = S.Close;
 
     // リセット(まっ白 → 描き直し → もどる)
     if (st.phase === 'reset') {
@@ -337,43 +371,90 @@
       fingers.push(o);
     });
     if (fingers.length === 0) st.idle += dt;
+    const wide = st.cam.k < 0.5; // いつもの景色を見ているか
+    const scapeFingers = wide ? fingers : [];
 
-    // 雪は自動で降りはじめる(約8秒後)。触ればすぐ
+    // 雪は自動で降りはじめる(約6秒後)。触ればすぐ
     if (st.phase === 'intro' && (st.T > 5.5 || st.touched)) {
       st.phase = 'snow';
       st.snowT = st.touched ? 1.6 : 0;
     }
-    if (st.phase === 'snow' || st.phase === 'finale') st.snowT += dt;
+    const falling = st.phase === 'snow' || st.phase === 'plow' || st.phase === 'finale';
+    if (falling) st.snowT += dt;
+
+    // 降雪時計: 降りはじめて少ししてから進む。触っている間は少し速く
+    if ((st.phase === 'snow' && st.snowT > 2.6) || st.phase === 'plow') {
+      st.A += dt * (1 + (st.phase === 'snow' ? 0.55 * Math.min(1, scapeFingers.length) : 0));
+    }
+    G.setClock(st.A);
+
+    // 近景(家の窓)への切りかえ
+    const cam = st.cam;
+    if (st.phase === 'snow' && !cam.done && cam.mode === 'wide' && st.A >= A_CLOSE) {
+      cam.mode = 'in';
+      cam.t = 0;
+      if (Cl) Cl.enter();
+      if (A) A.cue('close');
+    }
+    if (cam.mode !== 'wide') {
+      cam.t += dt;
+      if (cam.mode === 'in') {
+        cam.k = S.smooth(cam.t / 1.7);
+        if (cam.t >= 1.7) {
+          cam.mode = 'hold';
+          cam.t = 0;
+        }
+      } else if (cam.mode === 'hold') {
+        cam.k = 1;
+        if (cam.t >= 10) {
+          cam.mode = 'out';
+          cam.t = 0;
+          if (A) A.cue('wide');
+        }
+      } else if (cam.mode === 'out') {
+        cam.k = 1 - S.smooth(cam.t / 1.7);
+        if (cam.t >= 1.7) {
+          cam.mode = 'wide';
+          cam.k = 0;
+          cam.done = true;
+          st.sinceClose = 0;
+        }
+      }
+    }
+    F.closeMode = cam.k > 0.5;
+    if (cam.done) st.sinceClose += dt;
+    if (Cl && cam.k > 0) Cl.update(dt, st, cam.k > 0.5 ? fingers : []);
 
     // 天気
     let ocT = 0,
       siT = 0,
-      sunT = 0;
+      sunT = 0,
+      duT = 0;
     if (st.phase === 'snow') {
       ocT = 1;
-      siT = st.snowT > 2.2 ? 0.3 + 0.7 * sstep(4, 130, st.snowT) : 0;
+      siT = st.snowT > 2.2 ? 0.3 + 0.7 * sstep(4, 70, st.snowT) : 0;
+      duT = cam.mode !== 'wide' || cam.done ? 1 : 0;
+    } else if (st.phase === 'plow') {
+      ocT = 1;
+      // 除雪車が進むにつれ、雪は小降りに
+      siT = 0.62 - 0.4 * (Pl ? Pl.prog() : 0);
+      duT = 1;
     } else if (st.phase === 'finale') {
       st.finT += dt;
-      ocT = st.finT < 3.2 ? 1 : 0;
-      siT = st.finT < 2.4 ? 1 : 0.07;
-      sunT = st.finT > 3.6 ? 1 : 0;
+      ocT = st.finT < 2.2 ? 1 : 0;
+      siT = st.finT < 1.6 ? 0.2 : 0.04;
+      sunT = st.finT > 2.4 ? 1 : 0;
     }
-    st.overcast += clamp(ocT - st.overcast, -dt / 6.5, dt / 4.5);
+    st.overcast += clamp(ocT - st.overcast, -dt / 5, dt / 4.5);
     st.snowI += clamp(siT - st.snowI, -dt / 3.5, dt / 5);
-    st.sun += clamp(sunT - st.sun, -dt / 2, dt / 6.5);
+    st.sun += clamp(sunT - st.sun, -dt / 2, dt / 4.6);
+    st.dusk += clamp(duT - st.dusk, -dt / 3, dt / 7);
     F.wind = Math.sin(st.T * 0.21) * 0.5 + Math.sin(st.T * 0.083 + 1.3) * 0.4;
 
-    // 積もる: 一様な降雪
-    if (st.phase === 'snow' && st.snowT > 3.0) {
-      const tt = st.snowT - 3.0;
-      G.base += (0.024 + 0.052 * sstep(15, 140, tt)) * dt;
-    } else if (st.phase === 'finale' && st.finT < 4) {
-      G.base = Math.min(S.VMAX, G.base + 3.2 * dt);
-    }
-    // 積もる: 指の下
-    if (st.phase === 'snow') {
-      for (const f of fingers) {
-        const amt = 0.85 * dt * f.life;
+    // 積もる: 指の下(いつもの景色を見ている時)
+    if (st.phase === 'snow' || st.phase === 'plow') {
+      for (const f of scapeFingers) {
+        const amt = 1.05 * dt * f.life;
         if (f.y > S.skyline(f.x) - 10) G.addBump(f.x, f.y, amt, 112);
         else {
           // 空を触ったら、その真下の景色に
@@ -383,17 +464,11 @@
       }
     }
 
-    // 着地の白い点
-    if ((st.phase === 'snow' && st.snowT > 3.0) || (st.phase === 'finale' && st.finT < 3)) {
-      st.stampAcc += (110 + 190 * st.snowI) * dt;
-      let n = Math.min(14, st.stampAcc | 0);
-      st.stampAcc -= st.stampAcc | 0;
-      while (n-- > 0) {
-        G.pick(pk);
-        S.land(layers, pk[0], pk[1]);
-      }
-      for (const f of fingers) {
-        if (st.phase !== 'snow') break;
+    // 着地の白い点(除雪車が来たら、もう写さない: 道の切り口を消さないため)
+    if (st.phase === 'snow' && st.snowT > 2.6) {
+      const n = G.pickMany((110 + 190 * st.snowI) * 4.2, dt, pk);
+      for (let i = 0; i < n; i++) S.land(layers, pk[i * 2], pk[i * 2 + 1]);
+      for (const f of scapeFingers) {
         let m = Math.random() < 260 * dt * f.life - ((260 * dt * f.life) | 0) ? 1 : 0;
         m += (260 * dt * f.life) | 0;
         m = Math.min(m, 8);
@@ -408,37 +483,52 @@
         }
       }
     }
-
-    if (st.frame % 3 === 0) S.flushLands(layers);
+    if (st.frame % 3 === 0) {
+      S.flushLands(layers);
+      if (Pl) Pl.flush();
+    }
 
     // 雪片
-    const active = st.phase === 'snow' || st.phase === 'finale';
-    let target = active && st.snowT > 1.2 ? 60 + 500 * st.snowI + (st.snowT > 1.2 && st.snowI < 0.05 && st.phase === 'snow' ? 30 : 0) : 0;
-    if (active) target += Math.min(2, fingers.length) * 150;
-    F.update(dt, st.T, target * view.flakeK, active ? fingers : [], null);
+    let target = falling && st.snowT > 1.2 ? 60 + 500 * st.snowI + (st.snowI < 0.05 && st.phase === 'snow' ? 30 : 0) : 0;
+    if (falling) target += Math.min(2, fingers.length) * 150;
+    F.update(dt, st.T, target * view.flakeK, falling ? fingers : [], null);
 
-    // 進み具合 → フィナーレ
+    // 小道が埋まったら、除雪車
     st.progT += dt;
     if (st.progT > 0.4) {
       st.progT = 0;
-      st.progress = G.progress();
-      if (st.phase === 'snow' && st.progress >= 0.92) {
-        st.phase = 'finale';
-        st.finT = 0;
+      let s0 = 0;
+      for (let r = 0; r < 6; r++) s0 += G.rb[r];
+      st.progress = s0 / (6 * S.VEND);
+      st.pathLv = G.level(S.R.PATH);
+      if (st.phase === 'snow' && cam.done && cam.mode === 'wide' && Pl && ((st.sinceClose > 5 && st.pathLv >= V_PLOW) || st.A > 110)) {
+        st.phase = 'plow';
         st.settleN = 0;
         st.settleT = 0;
+        Pl.begin(ground, st);
+        if (A) A.cue('plow');
+      }
+    }
+    // 除雪車が来る前に、景色を雪の絵へなじませる(数回に分けて)
+    if (st.phase === 'plow' && st.settleN < 12) {
+      st.settleT += dt;
+      if (st.settleT > 0.14) {
+        st.settleT = 0;
+        st.settleN++;
+        for (const ly of layers) ly.settle(ly.lv.snowC ? 'snowC' : 'snowB', 0.24);
+      }
+    }
+    if (st.phase === 'plow' && Pl) {
+      Pl.update(dt, st, scapeFingers);
+      if (Pl.done()) {
+        st.phase = 'finale';
+        st.finT = 0;
         if (A) A.cue('finale');
       }
     }
-    if (st.phase === 'finale' && st.settleN < 14 && st.finT > 0.6) {
-      st.settleT += dt;
-      if (st.settleT > 0.16) {
-        st.settleT = 0;
-        st.settleN++;
-        // 1フレームに数枚ずつ
-        for (const ly of layers) ly.settle(ly.lv.snowC ? 'snowC' : 'snowB', 0.22);
-      }
-    }
+    if (st.phase === 'finale' && Pl) Pl.update(dt, st, fingers);
+    // 終わりの写真(晴れきったところで撮る)
+    if (st.phase === 'finale' && !st.endThumb && st.finT > 7.6) st.endThumb = snapshot();
 
     // 家・木・小物の埋まり具合と雪の厚み
     const kk = 1 - Math.pow(0.02, dt); // なめらかに追従
@@ -453,11 +543,13 @@
           p1 = L.houseP(3, 6, 0),
           p2 = L.houseP(3, 6, 5),
           pb = L.houseP(5, 0, -8);
-        const vr = (G.sample(p0[0], p0[1]) + G.sample(p1[0], p1[1]) + G.sample(p2[0], p2[1])) / 3;
+        const RF = S.R.ROOF;
+        const vr = (G.atR(RF, p0[0], p0[1]) + G.atR(RF, p1[0], p1[1]) + G.atR(RF, p2[0], p2[1])) / 3;
         const vb = (G.sample(pb[0], pb[1] + 14) + G.sample(pb[0] - 150, pb[1]) + G.sample(pb[0] + 200, pb[1] - 10)) / 3;
         st.houseV += (vr - st.houseV) * kk;
-        st.houseVb = (st.houseVb || 0) + (vb - (st.houseVb || 0)) * kk;
-        st.houseT = 1.3 * Math.pow(clamp((st.houseV - 1.3) / (S.VMAX - 1.3), 0, 1), 0.85);
+        st.houseVb += (vb - st.houseVb) * kk;
+        // 屋根の雪: 触らなければ約0.9m、たくさん積もらせると2m をこえる
+        st.houseT = 2.3 * Math.pow(clamp((st.houseV - 1.3) / (S.VMAX - 1.3), 0, 1), 0.9);
         st.houseD = S.depthOf(st.houseVb);
         st.houseCover = sstep(0.9, 2.2, st.houseVb);
         d.ly.oy = (st.houseD * S.F) / S.House.zRef();
@@ -468,7 +560,7 @@
       const v = G.sample(b[0], b[1] - 4);
       st.stake.v = (st.stake.v || 0) + (v - (st.stake.v || 0)) * kk;
       st.stake.d = S.depthOf(st.stake.v);
-      st.stake.cap = sstep(0.5, 8, st.stake.v);
+      st.stake.cap = sstep(0.5, 9, st.stake.v);
       st.stake.cover = sstep(0.9, 2.2, st.stake.v);
       st.stake.lit = st.sun;
       st.fence.lit = st.sun;
@@ -478,7 +570,7 @@
         const vv = G.sample(p[0], Math.min(990, p[1] - 4));
         st.fence.v[i] += (vv - st.fence.v[i]) * kk;
         st.fence.d[i] = S.depthOf(st.fence.v[i]);
-        st.fence.cap[i] = sstep(0.5, 8, st.fence.v[i]);
+        st.fence.cap[i] = sstep(0.5, 9, st.fence.v[i]);
         st.fence.cover[i] = sstep(0.9, 2.2, st.fence.v[i]);
       });
     }
@@ -505,6 +597,14 @@
     }
 
     if (A) A.tick(dt, st, fingers);
+  }
+  // いまの景色を小さな写真に(雪片や案内は写さない)
+  function snapshot() {
+    const tw = 520,
+      th = Math.round((520 * 1000) / S.W);
+    const tm = S.mk(tw, th);
+    render(tm.ctx, tw / S.W, 0, 0, true);
+    return tm.c;
   }
   function gauss() {
     return (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87;
@@ -534,7 +634,8 @@
     );
   }
 
-  function render(c, sc, ox, oy, forThumb) {
+  // 景色だけ(雪片・案内はのせない)
+  function drawScene(c, sc, ox, oy) {
     const W = S.W;
     c.setTransform(sc, 0, 0, sc, ox, oy);
     c.globalAlpha = 1;
@@ -645,10 +746,10 @@
         c.closePath();
         c.clip();
         c.drawImage(ly.work.c, b.x, b.y + ly.oy, b.w, b.h);
-        // 障子のあかり(くもると灯る)
-        const glow = wO * 0.85;
+        // 障子のあかり(くもると灯り、夕方にはしっかり)
+        const glow = clamp(wO * 0.6 + st.dusk * 0.45, 0, 1);
         if (glow > 0.02) {
-          c.fillStyle = 'rgba(255,196,110,' + glow * 0.55 + ')';
+          c.fillStyle = 'rgba(255,196,110,' + glow * 0.6 + ')';
           for (const pq of S.House.glowPolys()) {
             c.beginPath();
             c.moveTo(pq[0][0], pq[0][1] + ly.oy);
@@ -665,17 +766,74 @@
       else if (d.kind === 'bay') S.Props.fenceBay(c, d.i, st.fence);
     }
 
-    // くもりの日のうす暗さ
+    // くもりの日のうす暗さ(雪雲が厚くなると、夕方のように)
     if (wO > 0.01) {
       c.fillStyle = 'rgba(78,90,112,' + 0.17 * wO + ')';
       c.fillRect(0, 0, W, 1000);
+      const du = st.dusk * wO;
+      if (du > 0.01) {
+        c.fillStyle = 'rgba(44,56,92,' + 0.17 * du + ')';
+        c.fillRect(0, 0, W, 1000);
+      }
       const veil = 0.07 * st.snowI * wO;
       if (veil > 0.004) {
         c.fillStyle = 'rgba(236,240,246,' + veil + ')';
         c.fillRect(0, 0, W, 1000);
       }
+      // 窓からもれる光(暗さの上にのせる)
+      const gl = st.dusk * wO;
+      if (gl > 0.02 && houseLy) {
+        c.globalCompositeOperation = 'lighter';
+        const oy = houseLy.oy;
+        for (const pq of S.House.glowPolys()) {
+          const x = (pq[0][0] + pq[2][0]) / 2,
+            y = (pq[0][1] + pq[2][1]) / 2 + oy;
+          const rr = Math.max(14, Math.abs(pq[1][0] - pq[0][0]) * 1.3);
+          const g2 = c.createRadialGradient(x, y, rr * 0.15, x, y, rr);
+          g2.addColorStop(0, 'rgba(255,170,80,' + 0.3 * gl + ')');
+          g2.addColorStop(1, 'rgba(255,150,60,0)');
+          c.fillStyle = g2;
+          c.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        }
+        c.globalCompositeOperation = 'source-over';
+      }
     }
-    if (forThumb) return;
+  }
+
+  // 近景へ切りかえる時の注目点(いつもの景色の中の、家の窓)
+  function camFocusWide() {
+    const p = L.houseP(0, 3.4, -L.house.wl);
+    return [p[0], p[1] + (houseLy ? houseLy.oy : 0)];
+  }
+  function render(c, sc, ox, oy, forThumb) {
+    const W = S.W;
+    if (forThumb) {
+      drawScene(c, sc, ox, oy);
+      return;
+    }
+    const k = st.cam.k;
+    let fw = null,
+      fc = null;
+    if (k > 0.001) {
+      fw = camFocusWide();
+      fc = S.Close ? S.Close.focus() : fw;
+    }
+    // いつもの景色の家の大きさ → 近景の大きさ(1m=108px)へ
+    const zEnd = 108 / (S.F / L.houseW(0, 3.4, -L.house.wl)[2]);
+    if (k < 0.999) {
+      if (k > 0.001) {
+        // 家の窓へ寄っていく
+        const zw = 1 + (zEnd - 1) * k;
+        const tx = lerp(fw[0], fc[0], k) - zw * fw[0],
+          ty = lerp(fw[1], fc[1], k) - zw * fw[1];
+        drawScene(c, sc * zw, ox + sc * tx, oy + sc * ty);
+      } else drawScene(c, sc, ox, oy);
+    }
+    c.setTransform(sc, 0, 0, sc, ox, oy);
+    if (k > 0.001 && S.Close) {
+      const zw = 1 + (zEnd - 1) * k;
+      S.Close.draw(c, k >= 0.999 ? 1 : sstep(0.22, 0.97, k), zw / zEnd, lerp(fw[0], fc[0], k), lerp(fw[1], fc[1], k), st);
+    }
 
     // 雪片
     F.draw(c, 1);
@@ -771,7 +929,7 @@
     const W = S.W;
     // さわってね(手の絵と波紋)
     let ha = 0;
-    if (st.phase !== 'finale' && st.phase !== 'reset') {
+    if ((st.phase === 'intro' || st.phase === 'snow') && st.cam.k < 0.01) {
       if (!st.touched) {
         // はじめは出しっぱなし。雪が降りだしたら、ときどき出す
         const cyc = st.T % 22;
@@ -946,18 +1104,26 @@
       if (c) st.T = Math.min(c.T, 5);
       return;
     }
+    // 降った量(降雪時計)を引き継ぐ。除雪の途中だった時は、雪が積もりきった所からもう一度
     st.T = c.T;
     st.touched = c.touched;
     st.phase = 'snow';
     st.snowT = Math.max(c.snowT, 3.2);
     st.overcast = 1;
-    st.snowI = 0.3 + 0.7 * sstep(4, 130, st.snowT);
-    const b = Math.min(c.base, S.VMAX);
-    G.base = b;
-    // 見た目は積雪量より少し遅れて白くなるので、控えめに塗り直す
-    const aB = clamp(b / 4.6, 0, 1) * 0.88,
-      aC = clamp((b - 4.2) / 4.2, 0, 1);
+    st.snowI = 0.3 + 0.7 * sstep(4, 70, st.snowT);
+    st.A = c.phase === 'snow' ? c.A : Math.max(c.A, 92);
+    st.cam.done = c.camDone || st.A > A_CLOSE + 6;
+    if (st.cam.done) {
+      st.sinceClose = 10;
+      st.dusk = 1;
+    }
+    G.setClock(st.A);
+    const R = S.R;
     for (const ly of layers) {
+      // 見た目は積雪量より少し遅れて白くなるので、控えめに塗り直す
+      const b = ly.region >= 0 ? G.rb[ly.region] : (G.rb[R.GRASS] * 2 + G.rb[R.FIELD] + G.rb[R.PATH]) / 4;
+      const aB = clamp(b / 4.6, 0, 1) * 0.88,
+        aC = clamp((b - 3.2) / 3.4, 0, 1);
       if (aB > 0.02) ly.settle('snowB', aB);
       if (aC > 0.02 && ly.lv.snowC) ly.settle('snowC', aC);
     }
@@ -977,7 +1143,7 @@
       const nw = measure();
       if (Math.abs(nw - oldW) > 3) {
         // 画面の形が変わった: 絵を作り直し、降り積もった量(一様ぶん)は引き継ぐ
-        if (st.booted && st.phase !== 'reset') carry = { T: st.T, snowT: st.snowT, phase: st.phase, base: G.base, touched: st.touched };
+        if (st.booted && st.phase !== 'reset') carry = { T: st.T, snowT: st.snowT, phase: st.phase, A: st.A, camDone: st.cam.done, touched: st.touched };
         st.booted = false;
         window.__ready = false;
         planBoot();

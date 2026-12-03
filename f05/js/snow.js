@@ -9,13 +9,27 @@
   const S = window.S;
   const { clamp, lerp, sstep } = S;
 
-  S.VMAX = 10;
+  S.VMAX = 16; // 指でたくさん積もらせた時の上限
+  S.VEND = 7; // 触らずに降り終えた時の量(場所ごとの差が残るよう、上限より低い)
   S.V_B = 1.0; // ここから一面の薄雪
   S.V_C = 3.0; // ここから深い雪
-  S.DMAX = 1.0; // 最終の積雪の深さ(m)
+  S.DMAX = 1.7; // 上限まで積もらせた時の深さ(m)。触らなければ約0.66m
   S.depthOf = function (v) {
     return S.DMAX * Math.pow(clamp((v - 2.2) / (S.VMAX - 2.2), 0, 1), 0.9);
   };
+
+  // ---- 場所(積もる順番) ---------------------------------------------------
+  // 屋根 → 遠い山 → 木 → 草地 → 畑 → 小道 の順に白くなる。
+  // win: 降雪時計 A(秒) がこの範囲を進む間に、その場所の量が 0 → VEND へ上がる
+  const R = (S.R = { FAR: 0, ROOF: 1, TREE: 2, GRASS: 3, FIELD: 4, PATH: 5, N: 6 });
+  S.REGION_WIN = [
+    [4, 38], // FAR
+    [6, 32], // ROOF   (触らなければ 降りはじめて約15秒で白く。触ると数秒)
+    [10, 42], // TREE
+    [18, 56], // GRASS
+    [28, 66], // FIELD
+    [40, 74], // PATH
+  ];
 
   // ---- Layer -----------------------------------------------------------
   function Layer(o) {
@@ -27,6 +41,7 @@
     this.levels = o.levels;
     this.paint = o.paint;
     this.obj = o.obj || null;
+    this.region = o.region === undefined ? -1 : o.region; // -1: 格子の場所に従う
     this.oy = 0; // 沈み(論理px)
     this.work = S.mk(this.bbox.w * this.scale, this.bbox.h * this.scale);
     this.lv = {};
@@ -158,8 +173,9 @@
     wc.globalAlpha = 1;
   }
 
-  // ---- Grid ------------------------------------------------------------
-  const G = (S.Grid = { cell: 16, cols: 0, rows: 0, vx: null, hold: null, cdf: null, cdfIdx: null, base: 0, nHold: 0 });
+  // ---- Grid ----------------------------------------------------------
+  // 場所ごとの量 = 場所の基本量 rb[場所](降雪時計で増える) + 指で積もらせた分 vx[マス]
+  const G = (S.Grid = { cell: 16, cols: 0, rows: 0, vx: null, hold: null, reg: null, rb: new Float32Array(6), objs: [], seq: null });
   S.GROUND_TOP = 456;
   S.stampSize = function (x, y, out) {
     if (y < S.GROUND_TOP) {
@@ -172,6 +188,18 @@
     out[0] = rx;
     out[1] = rx * clamp((S.EYE / z) * 1.5, 0.3, 0.8);
   };
+  // 画面の点がどの場所か(地面と遠景のみ)
+  G.classify = function (x, y) {
+    if (y < S.GROUND_TOP) return R.FAR;
+    const z = S.zAt(y);
+    const X = ((x - S.W * 0.5) * z) / S.F;
+    if (L().inPath(X, z) || L().inYard(X, z)) return R.PATH;
+    if (L().inField(X, z)) return R.FIELD;
+    return R.GRASS;
+  };
+  function L() {
+    return S.L;
+  }
   G.init = function () {
     const c = G.cell;
     G.cols = Math.ceil(S.W / c);
@@ -179,41 +207,74 @@
     const n = G.cols * G.rows;
     G.vx = new Float32Array(n);
     G.hold = new Uint8Array(n);
-    const wts = [];
-    const idx = [];
+    G.reg = new Uint8Array(n);
+    const wts = [[], [], [], [], [], []],
+      idx = [[], [], [], [], [], []],
+      tot = new Float64Array(6);
     const sz = [0, 0];
-    let tot = 0;
-    G.nHold = 0;
+    G.nReg = new Int32Array(6);
     for (let j = 0; j < G.rows; j++) {
       for (let i = 0; i < G.cols; i++) {
         const x = (i + 0.5) * c,
           y = (j + 0.5) * c;
+        const k = j * G.cols + i;
+        const r = G.classify(x, y);
+        G.reg[k] = r;
+        G.nReg[r]++;
         if (y > S.skyline(x) - 6) {
-          const k = j * G.cols + i;
           G.hold[k] = 1;
-          G.nHold++;
           S.stampSize(x, y, sz);
-          tot += 1 / (sz[0] * sz[1]);
-          wts.push(tot);
-          idx.push(k);
+          tot[r] += 1 / (sz[0] * sz[1]);
+          wts[r].push(tot[r]);
+          idx[r].push(k);
         }
       }
     }
-    G.cdf = new Float32Array(wts.length);
-    for (let i = 0; i < wts.length; i++) G.cdf[i] = wts[i] / tot;
-    G.cdfIdx = new Int32Array(idx);
-    G.base = 0;
-    G.seq = 0.137;
+    G.cdf = [];
+    G.cdfIdx = [];
+    G.regW = new Float64Array(6);
+    for (let r = 0; r < 6; r++) {
+      const a = new Float32Array(wts[r].length);
+      for (let i = 0; i < a.length; i++) a[i] = wts[r][i] / (tot[r] || 1);
+      G.cdf[r] = a;
+      G.cdfIdx[r] = new Int32Array(idx[r]);
+      G.regW[r] = tot[r];
+    }
+    G.seq = new Float64Array(6);
+    for (let r = 0; r < 6; r++) G.seq[r] = 0.137 + r * 0.31;
+    G.rb.fill(0);
+    G.objs = [];
+  };
+  // 屋根・木の絵(画面上の範囲)。着地点をえらぶ時に使う
+  G.setObjs = function (list) {
+    G.objs = list;
+    for (const o of list) o.w8 = (o.w * o.h) / (13 * 11 * 256);
   };
   G.reset = function () {
     G.vx.fill(0);
-    G.base = 0;
+    G.rb.fill(0);
   };
-  G.at = function (x, y) {
+  // 降雪時計 A から、場所ごとの基本量を決める
+  G.setClock = function (A) {
+    for (let r = 0; r < 6; r++) {
+      const w = S.REGION_WIN[r];
+      G.rb[r] = S.VEND * sstep(w[0], w[1], A);
+    }
+  };
+  G.cellAt = function (x, y) {
     const i = clamp((x / G.cell) | 0, 0, G.cols - 1),
       j = clamp((y / G.cell) | 0, 0, G.rows - 1);
-    const k = j * G.cols + i;
-    const v = G.base + G.vx[k];
+    return j * G.cols + i;
+  };
+  // 地面(または遠景)のその点の量
+  G.at = function (x, y) {
+    const k = G.cellAt(x, y);
+    const v = G.rb[G.reg[k]] + G.vx[k];
+    return v > S.VMAX ? S.VMAX : v;
+  };
+  // 場所を指定して読む(屋根や木の上)
+  G.atR = function (r, x, y) {
+    const v = G.rb[r] + G.vx[G.cellAt(x, y)];
     return v > S.VMAX ? S.VMAX : v;
   };
   // なめらかに読む(小物の深さ用)
@@ -224,11 +285,11 @@
   // 指のまわりに積もらせる
   G.addBump = function (x, y, amount, sigma) {
     const c = G.cell;
-    const R = sigma * 2.4;
-    const i0 = Math.max(0, ((x - R) / c) | 0),
-      i1 = Math.min(G.cols - 1, ((x + R) / c) | 0);
-    const j0 = Math.max(0, ((y - R) / c) | 0),
-      j1 = Math.min(G.rows - 1, ((y + R) / c) | 0);
+    const Rr = sigma * 2.4;
+    const i0 = Math.max(0, ((x - Rr) / c) | 0),
+      i1 = Math.min(G.cols - 1, ((x + Rr) / c) | 0);
+    const j0 = Math.max(0, ((y - Rr) / c) | 0),
+      j1 = Math.min(G.rows - 1, ((y + Rr) / c) | 0);
     const k2 = 1 / (2 * sigma * sigma);
     for (let j = j0; j <= j1; j++) {
       const dy = (j + 0.5) * c - y;
@@ -240,33 +301,83 @@
       }
     }
   };
-  // 全体の進み具合(0..1)
-  G.progress = function () {
-    let s = 0;
-    const n = G.vx.length;
-    for (let k = 0; k < n; k++) {
-      if (!G.hold[k]) continue;
-      const v = G.base + G.vx[k];
-      s += v > S.VMAX ? S.VMAX : v;
+  // ある場所の平均の量(指で積もらせた分もふくむ)
+  G.level = function (r) {
+    let s = 0,
+      n = 0;
+    const N = G.vx.length;
+    for (let k = 0; k < N; k++) {
+      if (G.reg[k] !== r) continue;
+      s += Math.min(S.VMAX, G.rb[r] + G.vx[k]);
+      n++;
     }
-    return s / (G.nHold * S.VMAX);
+    return n ? s / n : G.rb[r];
   };
-  // 一様な降雪の着地点をえらぶ(小さい点ほど数が要るので重みつき)
-  G.pick = function (out) {
-    G.seq = (G.seq + 0.6180339887) % 1;
-    const u = G.seq;
-    let lo = 0,
-      hi = G.cdf.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (G.cdf[mid] < u) lo = mid + 1;
-      else hi = mid;
+  // 着地点をえらぶ。いま白くなりつつある場所に多く降らせる
+  // 戻り値: 選んだ数
+  const act = new Float64Array(8);
+  // rateAll: すべての場所が白くなりつつある時の、1秒あたりの数
+  G.pickMany = function (rateAll, dt, out) {
+    let tot = 0,
+      all = 0;
+    for (let r = 0; r < 6; r++) {
+      const b = G.rb[r] / S.VEND;
+      const a = b <= 0.01 ? 0 : b < 0.985 ? 1 : 0.12;
+      let w = 0;
+      if (r === R.ROOF || r === R.TREE) {
+        for (const o of G.objs) if (o.region === r) w += o.w8;
+      } else w = G.regW[r];
+      act[r] = a * w;
+      tot += act[r];
+      all += w;
     }
-    const k = G.cdfIdx[lo];
-    const i = k % G.cols,
-      j = (k / G.cols) | 0;
-    out[0] = (i + Math.random()) * G.cell;
-    out[1] = (j + Math.random()) * G.cell;
+    if (tot <= 0) return 0;
+    G.acc = (G.acc || 0) + ((rateAll * tot) / all) * dt;
+    let n = Math.min(18, G.acc | 0);
+    G.acc -= G.acc | 0;
+    if (G.acc > 2) G.acc = 2;
+    let m = 0;
+    while (n-- > 0) {
+      let u = Math.random() * tot,
+        r = 0;
+      while (r < 5 && u > act[r]) {
+        u -= act[r];
+        r++;
+      }
+      if (r === R.ROOF || r === R.TREE) {
+        // 絵の範囲の中から
+        let ww = 0;
+        for (const o of G.objs) if (o.region === r) ww += o.w8;
+        let v = Math.random() * ww;
+        let o = null;
+        for (const q of G.objs) {
+          if (q.region !== r) continue;
+          o = q;
+          v -= q.w8;
+          if (v <= 0) break;
+        }
+        if (!o) continue;
+        out[m * 2] = o.x + Math.random() * o.w;
+        out[m * 2 + 1] = o.y + Math.random() * o.h;
+      } else {
+        const cdf = G.cdf[r];
+        if (!cdf.length) continue;
+        G.seq[r] = (G.seq[r] + 0.6180339887) % 1;
+        const uu = G.seq[r];
+        let lo = 0,
+          hi = cdf.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (cdf[mid] < uu) lo = mid + 1;
+          else hi = mid;
+        }
+        const k = G.cdfIdx[r][lo];
+        out[m * 2] = ((k % G.cols) + Math.random()) * G.cell;
+        out[m * 2 + 1] = (((k / G.cols) | 0) + Math.random()) * G.cell;
+      }
+      m++;
+    }
+    return m;
   };
 
   // ---- 着地(スタンプ) ---------------------------------------------------
@@ -282,7 +393,9 @@
   };
   const sz = [0, 0];
   function landNow(layers, x, y, sizeK) {
-    const v = G.at(x, y);
+    const kc = G.cellAt(x, y);
+    const vxk = G.vx[kc];
+    const vGround = Math.min(S.VMAX, G.rb[G.reg[kc]] + vxk);
     S.stampSize(x, y, sz);
     const k = (0.75 + Math.random() * 0.55) * (sizeK || 1);
     const rx = sz[0] * k,
@@ -291,6 +404,9 @@
       const ly = layers[n];
       const b = ly.bbox;
       if (x + rx < b.x || x - rx > b.x + b.w || y + ry < b.y + ly.oy || y - ry > b.y + b.h + ly.oy) continue;
+      // まだ積もらない場所では、とけて消える(写さない)
+      const v = ly.region >= 0 ? Math.min(S.VMAX, G.rb[ly.region] + vxk) : vGround;
+      if (v < 0.12) continue;
       let rrx = rx,
         rry = ry;
       if (ly.obj) {
@@ -323,6 +439,7 @@
     age: new Float32Array(MAXF),
     sprite: null,
     wind: 0,
+    closeMode: false, // 近景(家の窓)では、画面の下まで落ちる
   });
   F.makeSprite = function () {
     const m = S.mk(96, 48);
@@ -369,7 +486,7 @@
       else z = 2.3 + r() * 4.7;
       x = -60 + r() * (S.W + 120);
       const landY = z > 3.94 ? S.gy(z) : 1040;
-      y = fill ? -20 + r() * (landY + 10) : -20 - r() * 30;
+      y = fill ? -20 + r() * ((F.closeMode ? 1040 : landY) + 10) : -20 - r() * 30;
     }
     F.x[i] = x;
     F.y[i] = y;
@@ -377,7 +494,7 @@
     F.s[i] = clamp((0.085 * S.F) / z, 1.7, 27) * (0.7 + 0.6 * r());
     F.vy[i] = ((0.95 + 0.5 * r()) * S.F) / z;
     F.ph[i] = r() * 6.283;
-    F.land[i] = z > 3.94 ? S.gy(z) + (r() - 0.5) * 6 : 1040;
+    F.land[i] = F.closeMode ? 1060 : z > 3.94 ? S.gy(z) + (r() - 0.5) * 6 : 1040;
     F.age[i] = 0;
   };
   // target: 出しておきたい数。fingers: 触っている指の配列。onLand(x,y): 着地の通知
