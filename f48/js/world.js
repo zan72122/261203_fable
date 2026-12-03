@@ -39,13 +39,13 @@
   var W = LK.world = { far: [], near: [], farWall: [], wetA: 0 };
 
   W.build = function () {
-    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG, T = D.T, x0 = D.xS0, x1 = D.xS1, FAR = 2400;
+    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG, T = D.T, x0 = D.xS0, x1 = D.xS1, FAR = 6000;
     var far = W.far = [], near = W.near = [];
 
     /* --- 向こう岸（z > Wc）--- */
-    far.push(face(P(x0, yT, Wc + T, FAR, yT, Wc + T, FAR, yT, 1800, x0, yT, 1800), C.grassFar, 0, 1, 0));
-    far.push(face(P(x1, yG, Wc + T, x0, yT, Wc + T, x0, yT, 1800, x1, yG, 1800), C.grassDark, -0.26, 0.97, 0));
-    far.push(face(P(-FAR, yG, Wc, x1, yG, Wc, x1, yG, 1800, -FAR, yG, 1800), C.grassFar, 0, 1, 0));
+    far.push(face(P(x0, yT, Wc + T, FAR, yT, Wc + T, FAR, yT, 6000, x0, yT, 6000), C.grassFar, 0, 1, 0));
+    far.push(face(P(x1, yG, Wc + T, x0, yT, Wc + T, x0, yT, 6000, x1, yG, 6000), C.grassFar, -0.26, 0.97, 0));
+    far.push(face(P(-FAR, yG, Wc, x1, yG, Wc, x1, yG, 6000, -FAR, yG, 6000), C.grassFar, 0, 1, 0));
     /* 向こうの壁のてっぺん（笠石） */
     far.push(face(P(x0, yT, Wc, Lc + D.recess + 30, yT, Wc, Lc + D.recess + 30, yT, Wc + T, x0, yT, Wc + T), C.coping, 0, 1, 0));
     far.push(face(P(x1, yG, Wc, x0, yT, Wc, x0, yT, Wc + T, x1, yG, Wc + T), C.coping, -0.26, 0.97, 0));
@@ -54,7 +54,7 @@
 
     /* --- 手前（z < 0）--- */
     near.push(face(P(x0, yT, -T, FAR, yT, -T, FAR, yT, -400, x0, yT, -400), C.grass, 0, 1, 0));
-    near.push(face(P(x1, yG, 0, x0, yT, 0, x0, yT, -400, x1, yG, -400), C.grassDark, -0.26, 0.97, 0));
+    near.push(face(P(x1, yG, 0, x0, yT, 0, x0, yT, -400, x1, yG, -400), C.grass, -0.26, 0.97, 0));
     near.push(face(P(-FAR, yG, 0, x1, yG, 0, x1, yG, -400, -FAR, yG, -400), C.grass, 0, 1, 0));
     near.push(face(P(x0, yT, 0, FAR, yT, 0, FAR, yT, -T, x0, yT, -T), C.coping, 0, 1, 0));
   };

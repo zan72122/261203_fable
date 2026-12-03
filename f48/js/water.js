@@ -75,6 +75,13 @@
   Wt.addDrop = addDrop;
   /* わき上がり（底から水がふき上がる） */
   var boils = [];
+  /* 水をさわったときの波の輪 */
+  var wrings = [];
+  Wt.addRing = function (x, z) {
+    for (var k = 0; k < 3; k++) wrings.push({ x: x, z: z, t: -k * 0.28 });
+    if (wrings.length > 30) wrings.splice(0, wrings.length - 30);
+    for (k = 0; k < 6; k++) addDrop(x, levelAt(x, Wt.lv || [0, 0, 0]) + 0.1, z, (rnd() - 0.5) * 2.5, 2 + rnd() * 2.5, (rnd() - 0.5) * 2.5, 0.25 + rnd() * 0.2, 1);
+  };
 
   /* ---------- 上の門の、水を入れる口（扉の下のほう） ---------- */
   Wt.JET_Y = 8.4;
@@ -93,6 +100,8 @@
   Wt.update = function (dt, st) {
     T += dt;
     var lv = st.lv, i, p;
+    Wt.lv = lv;
+    for (i = wrings.length - 1; i >= 0; i--) { wrings[i].t += dt; if (wrings[i].t > 2.6) wrings.splice(i, 1); }
     if (!MOUTHS) MOUTHS = jetMouths();
     /* 噴き出しの強さ（弁の開き × 水位差） */
     var head = Math.max(0, D.yU - lv[1]);
@@ -125,7 +134,7 @@
     var S = LK.ship;
     if (Math.abs(S.v) > 0.25) {
       var sv = Math.min(1, Math.abs(S.v) / 6);
-      if (rnd() < dt * 14 * sv) addFoam(S.x - 1 - rnd() * 3, S.z + (rnd() - 0.5) * 7, 1.4 + rnd() * 1.6, -S.v * 0.3, (rnd() - 0.5) * 1.2, 5 + rnd() * 4, 0.75, 0.7);
+      if (rnd() < dt * 12 * sv) addFoam(S.x - 1 - rnd() * 3, S.z + (rnd() - 0.5) * 6, 0.8 + rnd() * 1.0, -S.v * 0.25, (rnd() - 0.5) * 1.0, 3.5 + rnd() * 3, 0.42, 0.32);
       if (rnd() < dt * 10 * sv) { var sd = rnd() < 0.5 ? -1 : 1; addFoam(S.x + S.L - 6 + rnd() * 4, S.z + sd * (2.5 + rnd() * 4), 0.9 + rnd(), S.v * 0.2, sd * (1.2 + rnd()), 3 + rnd() * 3, 0.65, 0.9); }
     }
     /* あわ */
@@ -154,7 +163,7 @@
     }
   };
   /* 噴き出しの速さ（√(2g×水位差) を見やすく少しおさえる） */
-  function jetV(h) { return 2.2 + 3.2 * Wt.jet; }
+  function jetV(h) { return 2.6 + 4.2 * Wt.jet; }
 
   /* ---------- 描く ---------- */
   function waterGrad(ctx, darkK, alpha) {
@@ -222,6 +231,18 @@
       var u = p.t / p.life, rr = p.r * (0.4 + 0.9 * U.easeOut(u)), al = Math.sin(Math.PI * Math.min(1, u * 1.15)) * 0.9;
       sprite(ctx, ringSp, p.x, levelAt(p.x, lv), p.z, rr, al);
     }
+    /* さわった波の輪 */
+    for (i = 0; i < wrings.length; i++) {
+      p = wrings[i];
+      if (p.t < 0) continue;
+      var wy = levelAt(p.x, lv), rr2 = 0.6 + p.t * 3.2;
+      cam.proj(p.x, wy, p.z, tmp);
+      if (tmp.z < 2) continue;
+      var dyy = cam.y - wy, kk = Math.max(0.12, dyy / Math.sqrt(dyy * dyy + tmp.z * tmp.z));
+      ctx.strokeStyle = 'rgba(235,248,250,' + (0.75 * (1 - p.t / 2.6)).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, 0.18 * tmp.s);
+      ctx.beginPath(); ctx.ellipse(tmp.sx, tmp.sy, rr2 * tmp.s, rr2 * tmp.s * kk, 0, 0, U.TAU); ctx.stroke();
+    }
     /* あわ */
     for (i = 0; i < foam.length; i++) {
       p = foam[i];
@@ -257,7 +278,7 @@
         cam.proj(x + m.dx * v0 * 0.02, y - 9.8 * t * 0.02, z + m.dz * v0 * 0.02, tmp2);
         if (tmp.z < 2) { ok = false; break; }
         var tx = tmp2.sx - tmp.sx, ty = tmp2.sy - tmp.sy, tl = Math.sqrt(tx * tx + ty * ty) || 1;
-        var w = (0.7 + 1.2 * k / N) * tmp.s * (0.5 + 0.5 * Wt.jet);
+        var w = (1.0 + 1.8 * k / N) * tmp.s * (0.5 + 0.5 * Wt.jet);
         L.push([tmp.sx - ty / tl * w, tmp.sy + tx / tl * w]); Rr.push([tmp.sx + ty / tl * w, tmp.sy - tx / tl * w]);
       }
       if (!ok) continue;
@@ -275,6 +296,24 @@
       ctx.strokeStyle = 'rgba(160,200,205,0.55)'; ctx.lineWidth = 3; ctx.stroke();
       ctx.setLineDash([]); ctx.restore();
     }
+  };
+
+  /* 噴き出しが落ちたところの白いしぶきの雲 */
+  Wt.drawSplash = function (ctx, lv) {
+    if (!MOUTHS || Wt.jet < 0.02 || lv[1] > Wt.JET_Y - 0.25) return;
+    var v0 = jetV(lv[1]), tHit = Math.sqrt(2 * Math.max(0.01, Wt.JET_Y - lv[1]) / 9.8);
+    for (var i = 0; i < MOUTHS.length; i++) {
+      var m = MOUTHS[i], x = m.x + m.dx * v0 * tHit, z = m.z + m.dz * v0 * tHit;
+      for (var k = 0; k < 3; k++) {
+        var ph = T * 2.3 + i * 1.7 + k * 2.1, r = (1.6 + 0.9 * Math.sin(ph)) * (0.6 + 0.6 * Wt.jet);
+        cam.proj(x + Math.sin(ph * 0.7) * 0.6, lv[1] + 0.6 + k * 0.7, z + Math.cos(ph) * 0.6, tmp);
+        if (tmp.z < 2) continue;
+        var s = r * tmp.s;
+        ctx.globalAlpha = 0.55 * Wt.jet * (1 - k * 0.25);
+        ctx.drawImage(dropSp, tmp.sx - s, tmp.sy - s, s * 2, s * 2);
+      }
+    }
+    ctx.globalAlpha = 1;
   };
 
   /* しぶき（飛んでいる水の粒） */

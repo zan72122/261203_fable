@@ -119,7 +119,7 @@
     for (i = 0; i < ST.length - 1; i++) {
       var A = ST[i], B = ST[i + 1];
       put(0, A[3], -A[2], A[4]); put(1, B[3], -B[2], B[4]); put(2, B[3], B[2], B[4]); put(3, A[3], A[2], A[4]);
-      var dk = i >= 9 ? U.mix3(col.deck, col.boot, 0.35) : col.deck;
+      var dk = i >= 9 ? U.mix3(col.deck, [0.55, 0.56, 0.5], 0.4) : col.deck;
       drawPoly(ctx, 4, dk, [S.x + S.L * 0.5, S.y - 20, S.z], clip);
     }
     /* 錨（いかり）と錨鎖の穴 */
@@ -295,6 +295,60 @@
 
   /* 煙突の口の位置（世界） */
   S.funnelTop = function () { return [S.x + 2.2, S.y + S.bob + 21.2, S.z]; };
+
+  /* ---------- けむり（煙突から）と、汽笛の白い湯気 ---------- */
+  var smoke = [], smokeSp = null, sr = U.rng(5);
+  function makeSmoke() {
+    smokeSp = U.mk(64, 64);
+    var x = smokeSp.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  }
+  S.puff = function (n, white) {
+    for (var i = 0; i < n; i++) {
+      var f = S.funnelTop();
+      if (white) smoke.push({ x: f[0] + 4.4, y: f[1] - 1.5, z: f[2] - 0.6 + sr() * 1.2, vx: 0.6 + sr(), vy: 2.5 + sr() * 1.5, vz: -0.3 + sr() * 0.6, r: 0.4, gr: 1.3, t: 0, life: 1.6 + sr() * 0.6, a: 0.85, c: 1 });
+      else smoke.push({ x: f[0] + (sr() - 0.5), y: f[1], z: f[2] + (sr() - 0.5), vx: -0.9 + sr() * 0.4, vy: 2.2 + sr(), vz: 0.7 + sr() * 0.4, r: 0.9, gr: 0.9, t: 0, life: 5 + sr() * 2, a: 0.32, c: 0 });
+    }
+  };
+  var smokeT = 0;
+  S.update = function (dt) {
+    var load = Math.min(1, Math.abs(S.v) / 4 + Math.abs(S.acc || 0) * 0.6);
+    smokeT -= dt * (0.6 + 3.5 * load);
+    if (smokeT < 0) { smokeT = 1; S.puff(1); }
+    for (var i = smoke.length - 1; i >= 0; i--) {
+      var p = smoke[i]; p.t += dt;
+      if (p.t > p.life) { smoke.splice(i, 1); continue; }
+      p.x += (p.vx + S.v * (p.c ? 1 : 0.6) * Math.max(0, 1 - p.t)) * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vy *= Math.exp(-0.25 * dt); p.r += p.gr * dt;
+    }
+    if (smoke.length > 120) smoke.splice(0, smoke.length - 120);
+  };
+  var stmp = {};
+  S.drawSmoke = function (ctx) {
+    if (!smokeSp) makeSmoke();
+    for (var i = 0; i < smoke.length; i++) {
+      var p = smoke[i];
+      cam.proj(p.x, p.y, p.z, stmp);
+      if (stmp.z < 2) continue;
+      var r = p.r * stmp.s, u = p.t / p.life;
+      ctx.globalAlpha = p.a * Math.min(1, p.t * 4) * (1 - u) * (p.c ? 1 : 0.9);
+      if (!p.c) { ctx.filter = 'none'; }
+      ctx.drawImage(smokeSp, stmp.sx - r, stmp.sy - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  /* 画面の上で船がしめる四角（さわった判定とヒント用） */
+  S.screenBox = function () {
+    var b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+    for (var c = 0; c < 8; c++) {
+      cam.proj(S.x + ((c & 1) ? S.L : 0), S.y + ((c & 2) ? 20 : 0), S.z + ((c & 4) ? 7.5 : -7.5), stmp);
+      if (stmp.z < 1) continue;
+      b.x0 = Math.min(b.x0, stmp.sx); b.x1 = Math.max(b.x1, stmp.sx); b.y0 = Math.min(b.y0, stmp.sy); b.y1 = Math.max(b.y1, stmp.sy);
+    }
+    return b;
+  };
 
   S.build(1);
 })(window);
