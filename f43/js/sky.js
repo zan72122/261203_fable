@@ -207,10 +207,43 @@
     /* 正面（+z 方向）と後ろに高い山並み */
     function env(az, c0, w) { var d = Math.abs(((az - c0 + Math.PI) % U.TAU + U.TAU) % U.TAU - Math.PI); return Math.exp(-(d * d) / (w * w)); }
     var layers = [
-      { seed: 1, fog: 215, col: [96, 116, 140], fn: function (az) { return Math.max(0, ridge(1, az, 9.0, -2.2, 0.03)) * (0.3 + 0.75 * env(az, -0.2, 0.75) + 0.45 * env(az, 2.9, 0.6)) + 0.5; } },
-      { seed: 2, fog: 150, col: [80, 100, 108], fn: function (az) { return Math.max(0, ridge(2, az, 5.0, -1.2, 0.055)) * (0.35 + 0.6 * env(az, 0.4, 0.8) + 0.4 * env(az, -2.6, 0.7)) + 0.3; } },
+      { seed: 1, fog: 180, col: [92, 112, 136], fn: function (az) { return (Math.max(0, ridge(1, az, 9.0, -2.2, 0.03)) * (0.3 + 0.75 * env(az, -0.2, 0.75) + 0.45 * env(az, 2.9, 0.6)) + 0.5) * (1 - 0.55 * env(az, -0.26, 0.32)); } },
+      { seed: 2, fog: 150, col: [80, 100, 108], fn: function (az) { return (Math.max(0, ridge(2, az, 5.0, -1.2, 0.055)) * (0.35 + 0.6 * env(az, 0.4, 0.8) + 0.4 * env(az, -2.6, 0.7)) + 0.3) * (1 - 0.4 * env(az, -0.26, 0.25)); } },
       { seed: 3, fog: 90, col: [58, 80, 64], fn: function (az) { return Math.max(0, ridge(3, az, 2.6, -0.6, 0.1)) * (0.45 + 0.5 * env(az, -0.7, 0.9)) + 0.1; } }
     ];
+    /* いちばん遠くに、雪をかぶった大きな山（すそ野の長い円すい形） */
+    var PK = -0.26, HW = 0.3;
+    (function () {
+      var HT = 6.7, prof = new Float32Array(PW + 1), u0 = Math.floor(uOf(PK - HW * 1.6)), u1 = Math.ceil(uOf(PK + HW * 1.6)), uu;
+      function hOf(az) {
+        var dd = Math.abs(az - PK) / HW, h;
+        if (dd > 1.6) return -1;
+        h = HT * Math.pow(Math.max(0, 1 - dd / 1.6), 2.1);
+        if (dd < 0.06) h = HT * Math.pow(1 - 0.06 / 1.6, 2.1) - 0.05 * (1 - dd / 0.06);   /* 平らな頂上と小さなくぼみ */
+        return h + 0.08 * (U.n1(az * 300, 7) - 0.5);
+      }
+      c.beginPath(); f.beginPath(); c.moveTo(u0, PH); f.moveTo(u0, PH);
+      for (uu = u0; uu <= u1; uu++) { var e0 = hOf((uu / PW - 0.5) * U.TAU); prof[uu] = e0 < 0 ? PH : vOf(e0 * D); c.lineTo(uu, prof[uu]); f.lineTo(uu, prof[uu]); }
+      c.lineTo(u1, PH); f.lineTo(u1, PH); c.closePath(); f.closePath();
+      c.fillStyle = 'rgb(66,84,122)'; c.fill(); f.fillStyle = 'rgb(140,140,140)'; f.fill();
+      c.save(); c.clip(); f.save(); f.clip();
+      /* 雪：頂上から、細い筋になって下へのびる */
+      var snowE = HT * 0.7;
+      c.fillStyle = 'rgb(246,248,252)'; f.fillStyle = 'rgb(70,70,70)';
+      for (uu = u0; uu <= u1; uu++) {
+        var az1 = (uu / PW - 0.5) * U.TAU, e1 = hOf(az1);
+        if (e1 < snowE - 0.3) continue;
+        var finger = Math.pow(U.n1(az1 * 150, 3), 2.6) * 1.5 + Math.pow(U.n1(az1 * 420, 5), 2) * 0.5;
+        var lo = snowE + 0.25 - finger;
+        var y0 = prof[uu], y1 = vOf(lo * D);
+        if (y1 > y0) { c.fillRect(uu, y0, 1.2, y1 - y0); f.fillRect(uu, y0, 1.2, y1 - y0); }
+      }
+      /* 日の当たらない側（右）の山肌を少しずつ暗く */
+      var su = uOf(PK), gs = c.createLinearGradient(su - 8, 0, su + 90, 0);
+      gs.addColorStop(0, 'rgba(30,40,70,0)'); gs.addColorStop(1, 'rgba(30,40,70,0.24)');
+      c.fillStyle = gs; c.fillRect(su - 8, 0, u1 - su + 8, PH);
+      c.restore(); f.restore();
+    })();
     for (var L = 0; L < layers.length; L++) {
       var ly = layers[L];
       c.beginPath(); f.beginPath();

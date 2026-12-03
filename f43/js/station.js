@@ -9,6 +9,7 @@
   var TR = [-1.8, -6.8, -11.1, -16.1];             /* 4番線（こちらのホーム）・3番（通過・こちら向き）・2番（通過・向こう向き）・1番 */
   var PL_Z0 = -205, PL_Z1 = 205;                   /* ホームの長さ */
   var CN_Z0 = -150, CN_Z1 = 160;                   /* 屋根 */
+  var OC_Z0 = -170, OC_Z1 = 72;                    /* 向かいのホームの屋根（短い。先は空と山が見える） */
   var OPX = -17.9, OPB = -26;                      /* 向かいのホーム */
   var WALLX = 8.6, FENCEX = 0.5, CEIL = 3.7;
   ST.YR = YR; ST.TR = TR; ST.FENCEX = FENCEX; ST.CEIL = CEIL;
@@ -112,7 +113,7 @@
     /* 屋根の下面と前のふち */
     var sh = shOff(1);
     for (i = 0; i < ZS.length - 1; i++) {
-      var z0 = Math.max(CN_Z0, ZS[i]), z1 = Math.min(CN_Z1, ZS[i + 1]);
+      var z0 = Math.max(OC_Z0, ZS[i]), z1 = Math.min(OC_Z1, ZS[i + 1]);
       if (z1 <= z0) continue;
       d = dist(OPX, (z0 + z1) / 2);
       ctx.beginPath();
@@ -124,8 +125,14 @@
         ctx.fillStyle = col(A.fascia, 1, 0, 0, 1, d); ctx.fill();
       }
     }
+    /* 屋根の先の端（こちらを向いた面） */
+    if (cam.z < OC_Z1) {
+      d = dist(OPX, OC_Z1);
+      ctx.beginPath();
+      if (cam.quad(ctx, OPB, CEIL - 0.15, OC_Z1, OPX + 0.35, CEIL - 0.15, OC_Z1, OPX + 0.35, CEIL + 0.55, OC_Z1, OPB, CEIL + 0.55, OC_Z1)) { ctx.fillStyle = col(A.fascia, 0, 0, -1, 0.6, d); ctx.fill(); }
+    }
     /* 屋根の照明（夕方から） */
-    if (p.lights > 0.02) drawCeilLights(ctx, OPX - 1.4, OPB + 1.5, 1);
+    if (p.lights > 0.02) drawCeilLights(ctx, OPX - 1.4, OPB + 1.5, 1, OC_Z0, OC_Z1);
     /* ホームの床 */
     for (i = 0; i < ZS.length - 1; i++) {
       var zz0 = Math.max(PL_Z0, ZS[i]), zz1 = Math.min(PL_Z1, ZS[i + 1]);
@@ -145,7 +152,7 @@
       if (cam.quad(ctx, OPX, -0.95, zz0, OPX, YD, zz0, OPX, YD, zz1, OPX, -0.95, zz1)) { ctx.fillStyle = col([70, 70, 70], 1, 0, 0, 0, d); ctx.fill(); }
     }
     /* 柱 */
-    for (z = CN_Z0 + 6; z < CN_Z1; z += 15) {
+    for (z = OC_Z0 + 6; z < OC_Z1; z += 15) {
       if (!inFront(OPB + 3, z, 6)) continue;
       d = dist(OPB + 3, z); if (d > 900) continue;
       box(ctx, OPB + 2.6, OPB + 3.1, 0, CEIL, z - 0.25, z + 0.25, A.col, 0.5, d);
@@ -304,7 +311,7 @@
     /* 向かいの屋根の影 */
     var o = shOff(CEIL + 0.4 - YD);
     ctx.beginPath();
-    cam.quad(ctx, OPX + 0.35 + o[0], YD + 0.01, CN_Z0 + o[1], OPX + 0.35 + o[0], YD + 0.01, CN_Z1 + o[1], OPX, YD + 0.01, CN_Z1 + o[1], OPX, YD + 0.01, CN_Z0 + o[1]);
+    cam.quad(ctx, OPX + 0.35 + o[0], YD + 0.01, OC_Z0 + o[1], OPX + 0.35 + o[0], YD + 0.01, OC_Z1 + o[1], OPX, YD + 0.01, OC_Z1 + o[1], OPX, YD + 0.01, OC_Z0 + o[1]);
     ctx.fill();
     if (ST.trainShadowFn) ST.trainShadowFn(ctx, a);
   }
@@ -517,7 +524,7 @@
   function drawCanopy(ctx) {
     var p = S.pal, i, d, z;
     for (i = 0; i < ZS.length - 1; i++) {
-      var z0 = Math.max(CN_Z0, ZS[i]), z1 = Math.min(CN_Z1, ZS[i + 1]);
+      var z0 = Math.max(OC_Z0, ZS[i]), z1 = Math.min(OC_Z1, ZS[i + 1]);
       if (z1 <= z0) continue;
       d = dist(2, (z0 + z1) / 2);
       /* 天井（下から見る面）：ホームの照り返しで少し明るい */
@@ -549,14 +556,14 @@
   }
 
   /* 天井の蛍光灯（2列）。夕方は明るく光る */
-  function drawCeilLights(ctx, xa, xb, side) {
-    var p = S.pal, L = p.lights;
+  function drawCeilLights(ctx, xa, xb, side, za, zb) {
+    var p = S.pal, L = p.lights, Z0 = za === undefined ? CN_Z0 : za, Z1 = zb === undefined ? CN_Z1 : zb;
     var on = 0.25 + 0.75 * L;
     var zc = Math.round(cam.z / 3) * 3;
     var cOn = U.mix([206, 210, 214], [255, 252, 238], on);
     var cnt = 0;
     ctx.beginPath();
-    for (var z = CN_Z0 + 1.5; z < CN_Z1; z += 3) {
+    for (var z = Z0 + 1.5; z < Z1; z += 3) {
       if (!inFront(xa, z, 2)) continue;
       var d = dist(xa, z); if (d > 260) continue;
       for (var k = 0; k < 2; k++) {
@@ -570,7 +577,7 @@
     if (L > 0.05 && side < 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (var z2 = CN_Z0 + 1.5; z2 < CN_Z1; z2 += 3) {
+      for (var z2 = Z0 + 1.5; z2 < Z1; z2 += 3) {
         if (!inFront(xa, z2, 1)) continue;
         var d2 = dist(xa, z2); if (d2 > 45) continue;
         for (var k2 = 0; k2 < 2; k2++) {

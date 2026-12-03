@@ -94,11 +94,13 @@
 
   /* ---------- 色 ---------- */
   var WHITE = [236, 238, 238], BLUE = [16, 58, 150], GLASS = [22, 28, 36], SKIRT = [196, 198, 198], LAMP = [255, 250, 236], RED = [255, 40, 30];
-  var tmp = [0, 0, 0];
+  var tmp = [0, 0, 0], PLAT_C = [196, 192, 182];
   /* 光沢のある塗装：拡散＋周りの映りこみ（空・地面）＋太陽の照り返し */
+  /* ホームの屋根の下では、夕方から照明が車体を照らす（ホーム側の面ほど明るい） */
+  function canopyK(pz) { return U.sat((pz + 175) / 35) * U.sat((185 - pz) / 35); }
   function shade(alb, nx, ny, nz, px, py, pz, gloss, d) {
-    var p = S.pal;
-    S.light(alb, nx, ny, nz, 1, tmp);
+    var p = S.pal, ck = p.lights > 0 ? canopyK(pz) : 0;
+    S.light(alb, nx, ny, nz, 1, tmp, ck * (0.12 + 0.38 * Math.max(0, nx)) + 0.05);
     var vx = cam.x - px, vy = cam.y - py, vz = cam.z - pz, vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
     vx /= vl; vy /= vl; vz /= vl;
     var nv = nx * vx + ny * vy + nz * vz; if (nv < 0) nv = 0;
@@ -108,6 +110,8 @@
     else if (ry > -0.03) env = U.mix([70, 72, 76], p.hor, (ry + 0.03) / 0.05);
     else env = U.mix([96, 96, 98], [70, 72, 76], Math.min(1, -ry * 3));
     env = U.mix(env, U.mul(p.amb, 0.5), 0.15);
+    /* ホーム側を映す面には、明るいホームが映る */
+    if (ck > 0 && rx > 0) env = U.mix(env, PLAT_C, Math.min(1, rx * 1.4) * ck * p.lights * 0.75);
     var f = (0.05 + 0.55 * Math.pow(1 - nv, 5)) * gloss;
     var c0 = tmp[0] * (1 - f) + env[0] * f, c1 = tmp[1] * (1 - f) + env[1] * f, c2 = tmp[2] * (1 - f) + env[2] * f;
     var sd = rx * p.L[0] + ry * p.L[1] + rz * p.L[2];
@@ -325,7 +329,7 @@
         var dw = doors[q];
         cam.path(ctx, quadPts(xd + 0.001, YR + 2.25, wz(tr, dw + 0.3), xd + 0.001, YR + 2.85, wz(tr, dw + 0.3), xd + 0.001, YR + 2.85, wz(tr, dw + 0.7 + bl), xd + 0.001, YR + 2.25, wz(tr, dw + 0.7 + bl)), 4);
       }
-      ctx.fillStyle = U.rgb(U.mix(c, glassC, 0.3), 0.85 * 0.4 / (0.4 + bl)); ctx.fill();
+      ctx.fillStyle = U.rgb(U.mix(glassC, litC, lit * 0.55), 0.85 * 0.4 / (0.4 + bl)); ctx.fill();
     }
   }
 
