@@ -31,6 +31,8 @@
     G.camYaw = Math.atan2(PL.x - cam.x, PL.z - cam.z) - 2 * D; G.camPitch = -1.2 * D;
     var d0 = Math.sqrt((PL.x - cam.x) * (PL.x - cam.x) + (PL.z - cam.z) * (PL.z - cam.z));
     G.camZoom = U.clamp(0.46 * cam.W / (62 * cam.f0 / d0), 1.05, 3.0);
+    var tall0 = U.sat((cam.H / cam.W - 1) / 0.5);
+    G.camPitch = Math.atan2(PL.y + 4.5 - cam.y, d0) + Math.atan((0.1 + 0.1 * tall0) * cam.H / (cam.f0 * G.camZoom));
     G.sLine = (W.RZ - RT) - G.z0;          /* まっすぐ北へ */
     G.sArc = G.sLine + Math.PI / 2 * RT;   /* 左へ曲がって滑走路の上へ */
   };
@@ -141,17 +143,20 @@
     var az = Math.atan2(dx, dz), el = Math.atan2(dy, hd);
     var ph = G.phase, ta = G.liftAt >= 0 ? G.t - G.liftAt : -1;
     /* 進む方向に少し空けておく */
-    var lead = 0;
-    if (ph === 'roll' || ph === 'rotate') lead = -U.sat(G.v / 40) * 4.5 * D;
-    if (ph === 'climb') lead = -3 * D * (1 - U.sstep(10, 30, ta));
-    if (ph === 'taxi') lead = -1.5 * D * U.sat((G.s - G.sLine + 20) / 40);
+    var lead = 0, sw = Math.atan(cam.W / cam.f);
+    if (ph === 'roll' || ph === 'rotate') lead = -U.sat(G.v / 40) * 0.17 * sw;
+    if (ph === 'climb') lead = -0.12 * sw * (1 - U.sstep(10, 30, ta));
+    if (ph === 'taxi') lead = -0.06 * sw * U.sat((G.s - G.sLine + 20) / 40);
     var yawT = az + lead;
     /* 飛行機を画面のどの高さに置くか */
-    var fracY = ph === 'climb' ? U.lerp(0.6, 0.42, U.sstep(0, 12, ta)) : 0.6;
+    /* 縦長の画面では、空を広く見せるため少し下に置く */
+    var tall = U.sat((cam.H / cam.W - 1) / 0.5);
+    var fracY = ph === 'climb' ? U.lerp(0.6 + 0.1 * tall, 0.42 + 0.08 * tall, U.sstep(0, 12, ta)) : 0.6 + 0.1 * tall;
     /* 大きさ：画面の横はばのどれくらいに見せるか */
     var want = ph === 'wait' ? 0.46 : ph === 'taxi' ? U.lerp(0.46, 0.36, U.sat((G.s - G.sLine + 10) / 40)) : ph === 'climb' ? U.lerp(0.33, 0.04, U.sstep(4, 40, ta)) : 0.33;
     var zT = want * cam.W / (62 * cam.f0 / dist);
-    zT = U.clamp(zT, 1.05, ph === 'climb' ? U.lerp(3.2, 1.35, U.sstep(32, 58, ta)) : 3.0);
+    /* 走って飛び立つところは、ぐっと寄って見せる */
+    zT = U.clamp(zT, 1.05, ph === 'climb' ? U.lerp(4.0, 1.35, U.sstep(32, 58, ta)) : ph === 'roll' || ph === 'rotate' ? 4.0 : 3.0);
     /* 余韻：だんだん引いて、空港の明かりと空を見せる */
     var after = U.sstep(30, 52, ta);
     G.camZoom = U.approach(G.camZoom, zT, ph === 'roll' ? 1.2 : 0.7, dt);
@@ -160,8 +165,7 @@
     var yawRate = ph === 'climb' ? 1.1 : 1.7;
     var yT2 = yawT + after * 6 * D;
     G.camYaw += U.adiff(yT2, G.camYaw) * (1 - Math.exp(-yawRate * dt));
-    var pitchT = el - Math.atan((fracY - 0.5) * cam.H / cam.f) * -1;
-    pitchT = el + Math.atan((fracY - 0.5) * cam.H / cam.f);
+    var pitchT = el + Math.atan((fracY - 0.5) * cam.H / cam.f);
     if (ph === 'climb') pitchT = U.lerp(pitchT, Math.max(el - 1.5 * D, Math.atan(0.2 * cam.H / cam.f)), after);
     pitchT = U.clamp(pitchT, -4 * D, 14 * D);
     G.camPitch += (pitchT - G.camPitch) * (1 - Math.exp(-1.4 * dt));

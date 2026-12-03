@@ -177,7 +177,7 @@
       var rel = -(gx[i] * lx + gy[i] * ly);
       rel = rel > 1 ? 1 : rel < -1 ? -1 : rel;
       /* 逆光のときは、うすいふちが光る（銀のふち） */
-      var rim = back * Math.pow(1 - a, 1.5) * 1.5;
+      var rim = back * Math.pow(1 - a, 1.5) * 1.3 * (rel > -0.2 ? (rel + 0.2) * 0.85 : 0);
       var s = lb * (0.45 + 0.5 * back) + l * 0.2 + (0.3 + 0.7 * rel) * (0.42 - 0.25 * back) + front * 0.15 + rim;
       s *= 0.78 + 0.4 * (pf[i] + 0.5) * (0.5 + 0.5 * a);
       if (s < 0) s = 0;
