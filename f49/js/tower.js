@@ -401,6 +401,14 @@
     var c1 = G.c1;
     shadowBand(c, -S.hw, S.hw, c1.h0, 0.34, 1);
     cornice(c, c1.h0, c1.h1, c1.hw, c1.p, STONE, 0.22);
+    /* バルコニーの床が落とす影（左上からの光で、右下へずれる） */
+    c.save(); c.globalCompositeOperation = 'multiply';
+    var bx0 = -G.balc.hw + G.balc.depth * 0.64, bt = G.stage.floor - G.balc.slab, bb = bt - G.balc.depth * 0.8;
+    c.fillStyle = vgrad(c, bt, bb - 0.08, [[0, SHADE_MUL], [0.88, SHADE_MUL], [1, 'rgb(255,255,255)']]);
+    c.beginPath(); c.rect(-c1.hw, -c1.h1, c1.hw * 2, (c1.h1 - c1.h0) * 0.42); c.rect(-c1.hw + c1.p, -c1.h1, (c1.hw - c1.p) * 2, c1.h1 - c1.h0); c.rect(-G.shaft.hw, -c1.h0, G.shaft.hw * 2, c1.h0 - bb + 0.2); c.clip();
+    c.beginPath(); c.moveTo(bx0, -bt); c.lineTo(c1.hw, -bt); c.lineTo(c1.hw, -(bb - 0.08)); c.lineTo(bx0 + 0.35, -(bb - 0.08)); c.closePath();
+    c.globalAlpha = 0.7; c.fill();
+    c.restore();
 
     /* からくり舞台の階（しっくいの壁・石の柱） */
     var ST = G.stage, CT = G.ctr, SD = G.side;
