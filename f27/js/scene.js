@@ -449,8 +449,13 @@
         gl.addColorStop(0, U.rgb(U.mul(sDark, 0.9))); gl.addColorStop(0.6, U.rgb(U.mix(stone, warm, 0.25))); gl.addColorStop(1, U.rgb(sDark));
         ctx.fillStyle = gl; ctx.fill();
         /* 足もとの雪 */
-        ctx.beginPath(); ctx.ellipse(botx, Y(0.0), lw * 1.5, lw * 0.5, 0, 0, U.TAU);
-        ctx.fillStyle = 'rgb(220,206,196)'; ctx.fill();
+        /* 足もとの雪（足をうめる小さな盛り上がり。ふちはまわりの雪になじむ） */
+        var fy = Y(0.0) - lw * 0.05, fr = lw * 1.9;
+        ctx.save(); ctx.translate(botx, fy); ctx.scale(1, 0.42);
+        var gf = ctx.createRadialGradient(0, -fr * 0.25, 0, 0, 0, fr);
+        gf.addColorStop(0, 'rgba(238,226,216,0.95)'); gf.addColorStop(0.45, 'rgba(230,216,206,0.75)'); gf.addColorStop(1, 'rgba(222,208,198,0)');
+        ctx.fillStyle = gf; ctx.beginPath(); ctx.arc(0, 0, fr, 0, U.TAU); ctx.fill();
+        ctx.restore();
       }
       /* 中台（六角の台） */
       var mw = 0.62 * s, mh = 0.1 * s, my = Y(0.52);
@@ -568,8 +573,18 @@
       /* 切り口 */
       ctx.fillStyle = 'rgb(40,36,24)'; ctx.beginPath(); ctx.ellipse(x1, y1, th * 0.22, th * 0.5, 0.2, 0, U.TAU); ctx.fill();
       /* 筒の上の雪 */
-      ctx.strokeStyle = 'rgba(225,232,244,0.95)'; ctx.lineWidth = th * 0.35;
-      ctx.beginPath(); ctx.moveTo(x0, y0 - th * 0.55); ctx.lineTo(U.lerp(x0, x1, 0.8), U.lerp(y0, y1, 0.8) - th * 0.5); ctx.stroke();
+      /* お湯で筒があたたかいので、雪は奥のほうにだけ薄く、厚さがまちまち */
+      var sn = [], m = 10, tE = 0.62, rr = U.rng(77);
+      for (var k = 0; k <= m; k++) {
+        var t = k / m * tE, hgt = th * (0.06 + 0.3 * Math.pow(Math.sin(Math.PI * k / m), 0.8) * rr.range(0.7, 1.1));
+        sn.push(U.lerp(x0, x1, t), U.lerp(y0, y1, t) - th * 0.46 - hgt);
+      }
+      ctx.beginPath(); ctx.moveTo(x0, y0 - th * 0.42);
+      for (k = 0; k < sn.length; k += 2) ctx.lineTo(sn[k], sn[k + 1]);
+      ctx.lineTo(U.lerp(x0, x1, tE), U.lerp(y0, y1, tE) - th * 0.42); ctx.closePath();
+      var gsn = ctx.createLinearGradient(0, y0 - th * 0.9, 0, y0 - th * 0.4);
+      gsn.addColorStop(0, 'rgb(226,232,244)'); gsn.addColorStop(1, 'rgb(176,186,206)');
+      ctx.fillStyle = gsn; ctx.fill();
       ctx.restore();
     });
   }

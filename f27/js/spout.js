@@ -59,12 +59,18 @@
     /* 本体（すきとおった湯。うしろの暗さを少し明るくする） */
     ctx.strokeStyle = 'rgba(190,205,215,0.28)'; ctx.lineWidth = w0;
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.stroke();
-    /* 光るすじ（流れていく） */
-    ctx.lineWidth = Math.max(0.8, w0 * 0.22);
-    for (var k = 0; k < 3; k++) {
-      var off = (k - 1) * w0 * 0.28, ph = (Sp.t * (2.5 + k * 0.7) + k * 0.33) % 1;
-      ctx.strokeStyle = 'rgba(255,240,220,' + (0.35 + 0.2 * Math.sin(Sp.t * 9 + k)).toFixed(3) + ')';
-      ctx.setLineDash([w0 * 0.8, w0 * 1.6]); ctx.lineDashOffset = -ph * w0 * 2.4 * 3;
+    /* ふちの明るいすじ（すきとおった筒のように見える） */
+    ctx.lineWidth = Math.max(0.6, w0 * 0.12);
+    for (var e = -1; e <= 1; e += 2) {
+      ctx.strokeStyle = 'rgba(222,230,238,0.3)';
+      ctx.beginPath(); ctx.moveTo(p[0] + e * w0 * 0.38, p[1]); for (i = 2; i < p.length; i += 2) ctx.lineTo(p[i] + e * w0 * 0.38 * (1 - i / p.length * 0.35), p[i + 1]); ctx.stroke();
+    }
+    /* 流れていく光（長さのちがう、うすい光のつぶ） */
+    ctx.lineWidth = Math.max(0.7, w0 * 0.18);
+    for (var k = 0; k < 2; k++) {
+      var off = (k - 0.5) * w0 * 0.3, L = w0 * (2.2 + k);
+      ctx.strokeStyle = 'rgba(240,238,232,' + (0.22 + 0.1 * Math.sin(Sp.t * 7 + k * 2)).toFixed(3) + ')';
+      ctx.setLineDash([L * 0.25, L * 0.4, L * 0.12, L * 0.6]); ctx.lineDashOffset = -((Sp.t * (2.2 + k * 0.6)) % 1) * L * 1.37 * 3;
       ctx.beginPath(); ctx.moveTo(p[0] + off, p[1]); for (i = 2; i < p.length; i += 2) ctx.lineTo(p[i] + off * (1 - i / p.length * 0.5), p[i + 1]); ctx.stroke();
     }
     ctx.setLineDash([]);

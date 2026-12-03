@@ -12,6 +12,8 @@
     var r = U.rng(o.seed), kind = o.kind || 'rock';
     var w = o.w, h = o.h, T0 = o.T0 || 0, us = o.us || 0.75, rs = o.rs || 1;
     var a = kind === 'rock' ? r.range(1.5, 2.8) : r.range(1.8, 2.4), b = kind === 'rock' ? r.range(0.42, 0.75) : r.range(0.5, 0.65);
+    /* 岩の横っ腹が切り立ちすぎないように少し丸める（乱数の順番は変えない） */
+    if (kind === 'rock') b = 0.5 + (b - 0.42) * 0.9;
     var skew = r.range(-0.35, 0.35), ph = r() * 50, ph2 = r() * 50, ph3 = r() * 50;
     var pad = 3, below = o.below || 0, under = o.under || 0, wl = o.wl || 0;
     var Wc = w * 1.12 + pad * 2, Hc = h * 1.3 + T0 * 1.6 + pad * 2 + below + under + wl;
@@ -84,8 +86,10 @@
         /* 雪か岩か */
         var nn = nb[p], snow = 0;
         if (v > tR) snow = 1;
-        else if (Math.abs(uu[i]) < us * 1.15 && v > tR * 0.25) {
-          snow = U.sstep(snowTh, snowTh + 0.14, nyS + (nn - 0.5) * 1.1 + (fine[p] - 0.5) * 0.06 - (1 - U.sat(v / (h * 0.6))) * 0.35);
+        else if (Math.abs(uu[i]) < us * 1.4 && v > tR * 0.25) {
+          /* 横のほうへ行くほど雪はつきにくい（縦の切れ目が出ないように、なめらかに減らす） */
+          var sideW = U.sstep(us * 1.4, us * 0.85, Math.abs(uu[i]) + (nn - 0.5) * 0.25);
+          snow = sideW * U.sstep(snowTh, snowTh + 0.14, nyS + (nn - 0.5) * 1.1 + (fine[p] - 0.5) * 0.06 - (1 - U.sat(v / (h * 0.6))) * 0.35);
         }
         if (kind === 'mound') snow = 1;
         var cr, cg, cb;
@@ -103,7 +107,7 @@
           rr += Csky[0] * sp; rg += Csky[1] * sp; rb += Csky[2] * sp;
           if (lk > 0.01) { var hl = Math.max(0, nx * (Ll[0]) + ny * (Ll[1]) + nz * (Ll[2] + 1) * 0.5); var sl = Math.pow(hl, 22) * (0.1 + 0.6 * wet) * lk; rr += sl; rg += sl * 0.7; rb += sl * 0.4; }
           /* 雪のふちの下は少し暗い */
-          if (v > tR * 0.2 && Math.abs(uu[i]) < us * 1.2) { var ao = 1 - 0.35 * U.sstep(0.2, 0.0, (tR - v) / Math.max(1, h)); rr *= ao; rg *= ao; rb *= ao; }
+          if (v > tR * 0.2 && Math.abs(uu[i]) < us * 1.5) { var ao = 1 - 0.35 * U.sstep(0.2, 0.0, (tR - v) / Math.max(1, h)) * U.sstep(us * 1.5, us * 1.0, Math.abs(uu[i])); rr *= ao; rg *= ao; rb *= ao; }
         }
         /* 雪 */
         var sr = 0, sg = 0, sb = 0;
