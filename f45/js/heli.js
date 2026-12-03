@@ -367,8 +367,8 @@
   var O = {}, A = {}, B = {}, Cc = {};
   H.screen = function () {
     cam.proj(this.x, this.y, this.z, O);
-    /* 遠くて小さすぎるときは、点として見えるよう少しだけ大きめに描く */
-    this.k = U.clamp(9 / Math.max(0.01, O.s * 10.5), 1, 3);
+    /* 遠くて小さいときは少し大きめに描く（小さくはなっていくが、点にはならない） */
+    this.k = U.clamp(Math.sqrt(36 / Math.max(0.01, O.s * 10.5)), 1, 4);
     var az = Math.atan2(this.x - cam.ex, this.z - cam.ez);
     var f = Math.cos(this.h + az);
     var sideA = Math.sqrt(Math.max(0, 1 - f * f));

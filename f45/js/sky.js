@@ -113,6 +113,21 @@
 
   /* ---------- 空のグラデーションと太陽 ---------- */
   var P = {}, Q = {};
+  function glowSprite(stops) {
+    var n = 256, c = U.canvas(n, n), x = c.getContext('2d'), g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    for (var i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+    x.fillStyle = g; x.fillRect(0, 0, n, n);
+    return c;
+  }
+  var glowWide = glowSprite([[0, 'rgba(255,170,90,0.5)'], [0.35, 'rgba(240,120,80,0.18)'], [1, 'rgba(200,90,80,0)']]);
+  var glowSun = glowSprite([[0, 'rgba(255,236,190,0.7)'], [0.18, 'rgba(255,200,130,0.35)'], [1, 'rgba(255,150,90,0)']]);
+  /* 下は yb で切る（地面の下まで塗らない） */
+  function glowRect(ctx, img, x, y, w, h, yb) {
+    if (y >= yb || w <= 0) return;
+    var hh = Math.min(h, yb - y), sh = img.height * hh / h;
+    if (sh < 1) return;
+    ctx.drawImage(img, 0, 0, img.width, sh, x, y, w, hh);
+  }
   sky.drawBack = function (ctx) {
     var e = this.env, W = V.W, H = V.H;
     var yh = cam.horizonY();
@@ -134,23 +149,14 @@
     cam.projDir(e.sunAz, Math.max(e.sunEl, -1 * DEG), P);
     if (P.z <= 0.05) return;
     var k = e.dusk * (1 - 0.6 * U.smooth(1.1, 1.45, e.tod));
+    /* 光のにじみは小さな絵を引きのばして重ねる（グラデーションを毎回塗るより軽い） */
     ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, k);
     var R = Math.max(W, H) * 1.1;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, W, yb); ctx.clip();
-    ctx.translate(P.x, P.y); ctx.scale(1, 0.32);
-    var g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    g2.addColorStop(0, 'rgba(255,170,90,' + (0.5 * k).toFixed(3) + ')');
-    g2.addColorStop(0.35, 'rgba(240,120,80,' + (0.18 * k).toFixed(3) + ')');
-    g2.addColorStop(1, 'rgba(200,90,80,0)');
-    ctx.fillStyle = g2; ctx.fillRect(-R, -R, R * 2, R * 2);
-    ctx.restore();
+    glowRect(ctx, glowWide, P.x - R, P.y - 0.32 * R, 2 * R, 0.64 * R, yb);
     var r2 = Math.min(W, H) * 0.42;
-    var g3 = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, r2);
-    g3.addColorStop(0, 'rgba(255,236,190,' + (0.7 * k).toFixed(3) + ')');
-    g3.addColorStop(0.18, 'rgba(255,200,130,' + (0.35 * k).toFixed(3) + ')');
-    g3.addColorStop(1, 'rgba(255,150,90,0)');
-    ctx.fillStyle = g3; ctx.fillRect(P.x - r2, P.y - r2, r2 * 2, r2 * 2);
+    glowRect(ctx, glowSun, P.x - r2, P.y - r2, 2 * r2, 2 * r2, yb);
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     /* 太陽の丸（実物より少し大きめ） */
     if (e.sunEl > -1.2 * DEG) {

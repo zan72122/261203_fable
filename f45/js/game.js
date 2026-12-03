@@ -38,7 +38,9 @@
   var TV = {}, PV = {};
   G.layout = function () {
     var W = V.W, Hh = V.H;
-    this.F0 = Math.min(2.0 * W, 2.45 * Hh);
+    /* 縦向きは少し引いて、しっぽまで画面に入れる */
+    this.F0 = Math.min((V.portrait ? 1.8 : 2.0) * W, 2.45 * Hh);
+    this.ox = V.portrait ? -2.2 : -0.9;
     /* 余韻：左下にヘリポート、右の夕焼けの空に小さくなるヘリ（広く写す） */
     var p = HL.heli.path, i = Math.min(p.n - 1, Math.round(90 / p.dt)), azH = Math.atan2(p.x[i], p.z[i]);
     var m = V.portrait ? 0.3 : 0.25;
@@ -49,12 +51,13 @@
   };
   function camTarget(out) {
     var F0 = G.F0;
-    cam.aim(0, 1.55, PZ, 0.5, V.portrait ? 0.54 : 0.56, F0, PV);
+    /* 機体の真ん中（ローター軸より少しうしろ）をねらう */
+    cam.aim(G.ox, 1.55, PZ, 0.5, V.portrait ? 0.54 : 0.56, F0, PV);
     var yaw = PV.yaw, pitch = PV.pitch, F = F0;
     if (G.phase === 'fly' || G.phase === 'fade') {
       var t = G.ft;
       var fx = 0.5 + 0.1 * U.smooth(9, 22, t), fy = 0.52 - 0.08 * U.smooth(3, 12, t);
-      cam.aim(H.x, H.y + 1.6, H.z, fx, fy, F0, TV);
+      cam.aim(H.x + G.ox * (1 - U.smooth(8, 14, t)), H.y + 1.6, H.z, fx, fy, F0, TV);
       var wt = U.smooth(2.5, 9, t);
       /* 浮いている間は少し見上げるだけ */
       var lowT = 1 - U.smooth(7, 11, t);
