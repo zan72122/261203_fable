@@ -27,6 +27,7 @@
       fill(iO.data, iS.data, ya, rows);
       a.putImageData(iO, 0, 0); b.putImageData(iS, 0, 0);
       xO.drawImage(tO, 0, ya - top); xS.drawImage(tS, 0, ya - top);
+      NJ.free(tO); NJ.free(tS);
     }
 
     /* ---------- 遠い山なみ（3枚） ---------- */
@@ -331,6 +332,7 @@
       }
       a.putImageData(iO, 0, 0); b.putImageData(iS, 0, 0);
       xO.drawImage(tO, 0, ya); xS.drawImage(tS, 0, ya);
+      NJ.free(tO); NJ.free(tS); NJ.free(tm);
     }
     xO.save(); xO.translate(0, -top); xS.save(); xS.translate(0, -top);
     var g1t = [], g2t = [], g3t = [];

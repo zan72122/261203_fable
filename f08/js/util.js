@@ -94,6 +94,21 @@
     return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')';
   };
 
+  /* 使い終わった作業用キャンバスのメモリをすぐ返す（iPad の Safari 向け） */
+  NJ.free = function (c) { c.width = 1; c.height = 1; };
+
+  /* やわらかい円形の光（グラデーションのディザ模様が拡大で目立たないよう、画素で直接つくる） */
+  NJ.radial = function (size, col, fn) {
+    var c = NJ.canvas(size, size), x = c.getContext('2d'), im = x.createImageData(size, size), d = im.data, m = size / 2;
+    for (var j = 0; j < size; j++) for (var i = 0; i < size; i++) {
+      var dx = (i + 0.5 - m) / m, dy = (j + 0.5 - m) / m, r = Math.sqrt(dx * dx + dy * dy), p = (j * size + i) * 4;
+      d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2];
+      d[p + 3] = r >= 1 ? 0 : NJ.clamp(fn(r), 0, 1) * 255;
+    }
+    x.putImageData(im, 0, 0);
+    return c;
+  };
+
   /* 重い生成のあいだに描画を挟むための小休止 */
   NJ.pause = function () {
     return new Promise(function (res) { setTimeout(res, 0); });

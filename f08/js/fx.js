@@ -71,12 +71,7 @@
     return c;
   }
   function glowSprite(col, size, core) {
-    var c = NJ.canvas(size, size), x = c.getContext('2d'), m = size / 2;
-    var g = x.createRadialGradient(m, m, 0, m, m, m);
-    g.addColorStop(0, NJ.rgba(col, core)); g.addColorStop(0.22, NJ.rgba(col, core * 0.62));
-    g.addColorStop(0.55, NJ.rgba(col, core * 0.18)); g.addColorStop(1, NJ.rgba(col, 0));
-    x.fillStyle = g; x.fillRect(0, 0, size, size);
-    return c;
+    return NJ.radial(size, col, function (r) { return core * Math.exp(-r * r * 5.2) * (1 - r * r); });
   }
   function starSprite(size) {
     var c = NJ.canvas(size, size), x = c.getContext('2d'), m = size / 2, g, i;
@@ -137,7 +132,7 @@
     };
     F.addSplash = function (x, y, size) {
       if (splashes.length > 70) splashes.shift();
-      splashes.push({ x: x, y: y, t: 0, life: 0.28 + size * 0.1, s: size });
+      splashes.push({ x: x, y: y, t: 0, life: 0.30 + size * 0.12, s: size });
     };
     F.inPuddle = function (x, y) {
       if (x < pd.x0 || x > pd.x1 || y < pd.y0 || y > pd.y1) return false;
@@ -187,14 +182,21 @@
     F.splashDraw = function (ctx) {
       var n = splashes.length;
       if (!n) return;
+      ctx.lineCap = 'round';
       for (var i = 0; i < n; i++) {
-        var s = splashes[i], k = s.t / s.life, sz = (3 + 9 * k) * U * s.s * (0.5 + (s.y - yh) / (H - yh) * 1.4);
-        ctx.strokeStyle = 'rgba(226,232,238,' + (0.55 * (1 - k)).toFixed(3) + ')';
-        ctx.lineWidth = Math.max(1, 1.3 * U * s.s);
+        // 小さな水の輪と、はね上がるしぶき
+        var s = splashes[i], k = s.t / s.life, ps = (0.45 + (s.y - yh) / (H - yh) * 1.5) * s.s;
+        var rad = (2 + 10 * k) * U * ps, a = 0.6 * (1 - k);
+        ctx.strokeStyle = 'rgba(226,232,238,' + a.toFixed(3) + ')';
+        ctx.lineWidth = Math.max(1, 1.2 * U * ps);
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, rad, rad * 0.3, 0, 0, TAU); ctx.stroke();
+        var up = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 9 * U * ps;
+        ctx.fillStyle = 'rgba(236,242,246,' + (a * 1.2).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.moveTo(s.x - sz, s.y - sz * 0.5 * (1 - k * 0.5)); ctx.quadraticCurveTo(s.x - sz * 0.4, s.y - sz * 1.4, s.x, s.y);
-        ctx.quadraticCurveTo(s.x + sz * 0.4, s.y - sz * 1.4, s.x + sz, s.y - sz * 0.5 * (1 - k * 0.5));
-        ctx.stroke();
+        ctx.arc(s.x, s.y - up, Math.max(0.9, 1.5 * U * ps), 0, TAU);
+        ctx.arc(s.x - rad * 0.7, s.y - up * 0.6, Math.max(0.7, 1.0 * U * ps), 0, TAU);
+        ctx.arc(s.x + rad * 0.8, s.y - up * 0.5, Math.max(0.7, 1.0 * U * ps), 0, TAU);
+        ctx.fill();
       }
     };
     F.rippleDraw = function (ctx, bright) {
@@ -265,10 +267,12 @@
         l = lightFn(o.cth);
         lights[i] = l;
         sp = F.drop[o.si]; s = o.r * 2 / (sp.width - 6) * sp.width;
-        ctx.globalAlpha = vis * o.a * (0.62 + 0.3 * o.z) * (1 - 0.55 * l);
-        ctx.drawImage(sp, o.x - s / 2, o.y - s / 2, s, s);
+        if (l < 0.66) {   // すっかり光った粒は、光った絵だけで足りる（描く枚数を減らす）
+          ctx.globalAlpha = vis * o.a * (0.62 + 0.3 * o.z) * (1 - 0.55 * l) * (1 - smooth(0.48, 0.66, l));
+          ctx.drawImage(sp, o.x - s / 2, o.y - s / 2, s, s);
+        }
         if (l > 0.03) {
-          ctx.globalAlpha = vis * Math.min(1, l * 1.15);
+          ctx.globalAlpha = vis * Math.min(1, l * 1.4);
           ctx.drawImage(F.dropLit[o.si], o.x - s / 2, o.y - s / 2, s, s);
         }
       }
@@ -308,14 +312,14 @@
       for (var i = 0; i < n; i++) {
         if (big.length > 60) big.shift();
         var gy = Math.max(y + 0.05 * H, lerp(0.66, 1.0, rnd()) * H);
-        big.push({ x: x + (rnd() - 0.5) * 0.16 * H, y: y + (rnd() - 0.5) * 0.05 * H, vy: (0.1 + rnd() * 0.25) * H, vx: 0, gy: gy, r: (5 + rnd() * 6) * U, t: -rnd() * 0.25 });
+        big.push({ x: x + (rnd() - 0.5) * 0.17 * H, y: y + (rnd() - 0.5) * 0.05 * H, vy: (0.04 + rnd() * 0.12) * H, vx: 0, gy: gy, r: (5 + rnd() * 6) * U, t: -rnd() * 0.6 });
       }
     };
     F.bigUpdate = function (dt, wind, onLand) {
       for (var i = big.length - 1; i >= 0; i--) {
         var b = big[i];
         b.t += dt; if (b.t < 0) continue;
-        b.vy += 2.6 * H * dt; b.y += b.vy * dt; b.x -= b.vy * dt * wind * 0.5;
+        b.vy += 1.5 * H * dt; b.y += b.vy * dt; b.x -= b.vy * dt * wind * 0.5;
         if (b.y >= b.gy) { F.hit(b.x, b.gy, 1.4); if (onLand) onLand(b.x, b.gy); big.splice(i, 1); }
       }
     };

@@ -23,11 +23,12 @@
   var st = {
     name: 'rain', t: 0, game: 0, rainEnd: 22, cycle: 0,
     rain: 1, q: 0, sun: 0, fin: 0, mist: 0, fog: 0.7, gland: 0, p: 0,
-    lastTouch: -99, lastAuto: -99, fade: 0, offO: 0, offB: 0, offN: 0, offF: 0
+    lastTouch: -99, lastAuto: -99, gainT: 0, gainP: 0, fade: 0, offO: 0, offB: 0, offN: 0, offF: 0
   };
   var beams = [], pointers = {}, time = 0;
   var WIND = 0.17;
   var birds = [], birdT = 6;
+  var dbg = {};
 
   /* ---------------- 画面の大きさ ---------------- */
   function layout() {
@@ -80,13 +81,7 @@
     bakeC = NJ.canvas(W / MS, L.h / MS); bakeX = bakeC.getContext('2d');
     pools.length = 0;
     landC = NJ.canvas(W, L.h); landX = landC.getContext('2d');
-    poolSp = NJ.canvas(64, 64);
-    (function () {
-      var x = poolSp.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.80)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.42)');
-      gr.addColorStop(0.75, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-    })();
+    poolSp = NJ.radial(64, [255, 255, 255], function (r) { return Math.exp(-r * r * 3.4) * (1 - r * r * r); });
     maskDirty = true; landDirty = true;
     // 作り直したとき、日なたの跡は方角の記録から描きなおす
     repaintLandMask();
@@ -250,6 +245,7 @@
     st.name = name; st.t = 0;
     if (name === 'mist') { NJ.audio.plink(0.3, 0.5); }
     if (name === 'finale') { NJ.audio.flourish(); }
+    if (name === 'reveal') { st.gainT = time; st.gainP = st.p; }
     if (name === 'rain') {
       st.game = 0; st.cycle++; st.rainEnd = 18;
       for (var i = 0; i < NB; i++) Lb[i] = 0;
@@ -279,8 +275,11 @@
       case 'reveal':
         st.rain = 0; qT = 0.15 + 0.5 * st.p; sunT = 1; mistT = 1; fogT = 1 - 0.45 * st.p;
         glT = smooth(0.5, 1, st.p) * 0.5;
+        if (st.p > st.gainP + 0.012) { st.gainP = st.p; st.gainT = time; }
+        // 雲のすきまは少しずつ広がる（同じ所ばかりさわっていても、やがて全部に日がさす）
+        for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * 0.006); maskDirty = true; }
         if (st.p >= 0.9) enter('finale');
-        else if (time - st.lastTouch > 4.5 && time - st.lastAuto > 4.0 && !beams.length) autoBeam(false);
+        else if (time - st.lastAuto > 4.0 && ((time - st.lastTouch > 4.5 && !beams.length) || time - st.gainT > 7)) { autoBeam(false); st.gainT = time; }
         break;
       case 'finale':
         st.rain = 0; sunT = 1; mistT = 0.45; glT = 1;
@@ -452,7 +451,7 @@
     // 空
     drawSky(ctx);
     if (sunny) drawBow(ctx, bowGain);
-    if (sunny) {
+    if (sunny && !dbg.rays) {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
       ctx.drawImage(rayC, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -484,6 +483,14 @@
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34 * bowGain;
       ctx.drawImage((st.name === 'finale' && st.p > 0.999) ? S.bow : bowC, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+
+    // 日なたの草原を、ちぎれ雲のかげがゆっくり流れる
+    if (st.gland > 0.02) {
+      var tws = S.fogTileW * 1.6, xs = -(((st.offN * 1.4 % tws) + tws) % tws);
+      ctx.globalAlpha = 0.30 * st.gland;
+      for (; xs < W; xs += tws) ctx.drawImage(S.shade, xs, 0.585 * H, tws + 1, 0.47 * H);
+      ctx.globalAlpha = 1;
     }
 
     // 谷の霧
@@ -524,7 +531,7 @@
 
     // 雨
     var veil = Math.max(st.rain * 0.92, 0.2 * st.mist * (1 - st.sun) + 0.06 * (1 - st.gland));
-    if (veil > 0.004) { ctx.globalAlpha = veil; ctx.drawImage(S.veil, 0, 0, 8, 128, 0, 0, W, H); ctx.globalAlpha = 1; }
+    if (veil > 0.004 && !dbg.veil) { ctx.globalAlpha = veil; ctx.drawImage(S.veil, 0, 0, 8, 128, 0, 0, W, H); ctx.globalAlpha = 1; }
     F.splashDraw(ctx);
     if (st.rain > 0.003) F.rainDraw(ctx, WIND, 0.55 + 0.45 * st.rain);
     F.bigDraw(ctx, st.gland);
@@ -549,7 +556,7 @@
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
 
-    ctx.globalAlpha = 1 - 0.45 * st.gland;
+    ctx.globalAlpha = dbg.vig ? 0 : 1 - 0.45 * st.gland;
     ctx.drawImage(S.vignette, 0, 0, W, H);
     ctx.globalAlpha = 1;
     if (st.fade < 1) { ctx.fillStyle = 'rgba(134,140,146,' + (1 - st.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
@@ -660,7 +667,7 @@
   });
 
   NJ.debug = {
-    st: st, Lb: Lb, beams: beams,
+    st: st, Lb: Lb, beams: beams, dbg: dbg,
     jump: function (name) { enter(name); },
     skip: function (sec) { var n = Math.round(sec * 30); for (var i = 0; i < n; i++) update(1 / 30); },
     setP: function (v) { for (var i = 0; i < NB; i++) Lb[i] = v; maskDirty = true; repaintLandMask(); },

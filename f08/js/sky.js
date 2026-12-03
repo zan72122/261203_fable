@@ -303,24 +303,33 @@
     }
     S.fogCool = fogTex(196, 202, 206);
     S.fogWarm = fogTex(248, 240, 224);
+    S.shade = fogTex(14, 34, 44);          // 草原を流れる雲のかげ
 
-    /* --- 雨のベール（遠くを白くけむらせる）と周辺減光 --- */
+    /* --- 雨のベール（遠くを白くけむらせる）と周辺減光。ディザなしで画素から作る --- */
     (function () {
-      var c = NJ.canvas(8, 128), x = c.getContext('2d');
-      var gr = x.createLinearGradient(0, 0, 0, 128);
-      gr.addColorStop(0.0, 'rgba(158,164,172,0.30)');
-      gr.addColorStop(0.42, 'rgba(172,177,183,0.58)');
-      gr.addColorStop(0.60, 'rgba(176,181,186,0.74)');
-      gr.addColorStop(0.72, 'rgba(160,166,168,0.42)');
-      gr.addColorStop(1.0, 'rgba(120,128,128,0.10)');
-      x.fillStyle = gr; x.fillRect(0, 0, 8, 128);
+      var c = NJ.canvas(8, 128), x = c.getContext('2d'), im = x.createImageData(8, 128), d = im.data;
+      var st = [[0.0, 158, 164, 172, 0.30], [0.42, 172, 177, 183, 0.58], [0.60, 176, 181, 186, 0.74], [0.72, 160, 166, 168, 0.42], [1.0, 120, 128, 128, 0.10]];
+      for (var j = 0; j < 128; j++) {
+        var v = j / 127, q = 1;
+        while (q < st.length - 1 && v > st[q][0]) q++;
+        var a = st[q - 1], b = st[q], u = (v - a[0]) / (b[0] - a[0]);
+        for (var i = 0; i < 8; i++) {
+          var p = (j * 8 + i) * 4;
+          d[p] = a[1] + (b[1] - a[1]) * u; d[p + 1] = a[2] + (b[2] - a[2]) * u; d[p + 2] = a[3] + (b[3] - a[3]) * u;
+          d[p + 3] = (a[4] + (b[4] - a[4]) * u) * 255;
+        }
+      }
+      x.putImageData(im, 0, 0);
       S.veil = c;
-      var vw = 256, vh = Math.round(256 * H / W);
-      var cv = NJ.canvas(vw, vh), xv = cv.getContext('2d');
-      var rg = xv.createRadialGradient(vw / 2, vh * 0.46, vh * 0.42, vw / 2, vh * 0.5, vw * 0.68);
-      rg.addColorStop(0, 'rgba(8,14,24,0)');
-      rg.addColorStop(1, 'rgba(8,14,24,0.34)');
-      xv.fillStyle = rg; xv.fillRect(0, 0, vw, vh);
+      var vw = Math.round(W / 6), vh = Math.round(H / 6);
+      var cv = NJ.canvas(vw, vh), xv = cv.getContext('2d'), iv = xv.createImageData(vw, vh), dv = iv.data;
+      for (var y = 0; y < vh; y++) for (var xx = 0; xx < vw; xx++) {
+        var nx = (xx + 0.5) / vw - 0.5, ny = ((y + 0.5) / vh - 0.48) * (H / W);
+        var r = Math.sqrt(nx * nx + ny * ny);
+        var pp = (y * vw + xx) * 4;
+        dv[pp] = 8; dv[pp + 1] = 14; dv[pp + 2] = 24; dv[pp + 3] = smooth(0.30, 0.68, r) * 0.36 * 255;
+      }
+      xv.putImageData(iv, 0, 0);
       S.vignette = cv;
     })();
 
