@@ -8,9 +8,9 @@
   var P0 = [0.30, 1.86], L1 = 5.7, L2 = 2.92, L3 = 1.45;
   M.P0 = P0; M.L1 = L1; M.L2 = L2; M.L3 = L3;
   var LIM = { a1: [-40 * D, 63 * D], r2: [-158 * D, -26 * D], r3: [-152 * D, 40 * D] };
-  var SPD = { th: 92 * D, a1: 50 * D, r2: 64 * D, r3: 120 * D };
-  var ACC = { th: 115 * D, a1: 180 * D, r2: 230 * D, r3: 520 * D };
-  M.CAP = 0.85;                  // バケット山盛り容量 (断面 m²、ほぐれた土で)
+  var SPD = { th: 128 * D, a1: 64 * D, r2: 82 * D, r3: 150 * D };
+  var ACC = { th: 210 * D, a1: 260 * D, r2: 320 * D, r3: 700 * D };
+  M.CAP = 1.0;                   // バケット山盛り容量 (断面 m²、ほぐれた土で)
 
   // ---- 形 (各部品のローカル座標: s = 長さ方向, t = 左回り 90°)
   var BOOM = [[-0.34, 0.04], [-0.24, -0.27], [0.2, -0.35], [1.2, -0.2], [1.92, -0.02], [2.0, -0.2], [2.36, -0.22], [2.46, 0.1],
@@ -432,7 +432,7 @@
   function depth(X, Z) { return -X * sth + Z * cth; }
   // 柱状の箱 plan=[[X,Z]...] (反時計回りでなくてよい)、y0..y1 [m]
   function prism(ctx, plan, y0, y1, col, deco) {
-    var n = plan.length, cxp = 0, czp = 0, i;
+    var n = plan.length, cxp = 0, czp = 0, i, mnx = 99, mxx = -99, prevK = null;
     for (i = 0; i < n; i++) { cxp += plan[i][0]; czp += plan[i][1]; }
     cxp /= n; czp /= n;
     for (i = 0; i < n; i++) {
@@ -452,9 +452,19 @@
       ctx.fillStyle = g;
       var l = Math.min(xa, xb), r = Math.max(xa, xb);
       ctx.fillRect(l, y0, r - l + 0.004, y1 - y0);
-      ctx.strokeStyle = 'rgba(40,25,0,0.35)'; ctx.lineWidth = 0.015;
-      ctx.strokeRect(l, y0, r - l, y1 - y0);
+      if (l < mnx) mnx = l; if (r > mxx) mxx = r;
+      // はっきりした角だけ線を引く
+      if (prevK !== null && Math.abs(prevK - k) > 0.12 && n <= 4) {
+        ctx.strokeStyle = 'rgba(40,25,0,0.3)'; ctx.lineWidth = 0.012;
+        ctx.beginPath(); ctx.moveTo(xa, y0); ctx.lineTo(xa, y1); ctx.stroke();
+      }
+      prevK = k;
       if (deco) deco(ctx, i, a, b, xa, xb, dn, k);
+    }
+    if (mxx > mnx) {
+      ctx.strokeStyle = 'rgba(40,25,0,0.4)'; ctx.lineWidth = 0.016;
+      ctx.strokeRect(mnx, y0, mxx - mnx, y1 - y0);
+      ctx.fillStyle = 'rgba(255,245,210,0.35)'; ctx.fillRect(mnx, y1 - 0.025, mxx - mnx, 0.025);
     }
   }
   function box(X0, X1, Z0, Z1) { return [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]; }
@@ -592,6 +602,48 @@
     for (var k = 0; k < parts.length; k++) parts[k].fn();
   };
 
+  // 横を向いている途中: 部品の厚み (Z 方向の幅 w) を押し出した影の形をスクリーン座標で塗る
+  function extrude(ctx, pts, ox, oy, ang, w, col) {
+    var c = Math.cos(ang), s = Math.sin(ang), n = pts.length, xs = [], ys = [], k;
+    var d = w / 2 * sth;
+    for (k = 0; k < n; k++) {
+      var u = ox + pts[k][0] * c - pts[k][1] * s, v = oy + pts[k][0] * s + pts[k][1] * c;
+      xs.push(u * cth); ys.push(v);
+    }
+    // すべての部分形を同じ向き (正の面積) で足して nonzero で塗る → 重なっても穴があかない
+    var area = 0;
+    for (k = 0; k < n; k++) { var j0 = (k + 1) % n; area += xs[k] * ys[j0] - xs[j0] * ys[k]; }
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (var e = -1; e <= 1; e += 2) {
+      for (k = 0; k < n; k++) { var kk = area >= 0 ? k : n - 1 - k; ctx.lineTo(xs[kk] + e * d, ys[kk]); }
+      ctx.closePath();
+    }
+    for (k = 0; k < n; k++) {
+      var j = (k + 1) % n;
+      var q = [xs[k] - d, ys[k], xs[j] - d, ys[j], xs[j] + d, ys[j], xs[k] + d, ys[k]];
+      var qa = (q[0] * q[3] - q[2] * q[1]) + (q[2] * q[5] - q[4] * q[3]) + (q[4] * q[7] - q[6] * q[5]) + (q[6] * q[1] - q[0] * q[7]);
+      if (Math.abs(qa) < 1e-9) continue;
+      if (qa > 0) { ctx.moveTo(q[0], q[1]); ctx.lineTo(q[2], q[3]); ctx.lineTo(q[4], q[5]); ctx.lineTo(q[6], q[7]); }
+      else { ctx.moveTo(q[6], q[7]); ctx.lineTo(q[4], q[5]); ctx.lineTo(q[2], q[3]); ctx.lineTo(q[0], q[1]); }
+      ctx.closePath();
+    }
+    ctx.fill('nonzero');
+  }
+  function drawArmBulk(ctx) {
+    var f = M.f, sideCol = cth * sth >= 0 ? '#b97f00' : '#c98c00';
+    extrude(ctx, BOOM, P0[0], P0[1], f.a1, 0.56, sideCol);
+    extrude(ctx, ARM, f.p1x, f.p1y, f.a2, 0.42, sideCol);
+    extrude(ctx, BKT, f.p2x, f.p2y, f.a3, 1.02, '#9a6c10');
+    // シリンダと土の影も少し
+    if (M.fill > 0.05) {
+      var lip = rot(f.a3, LIP, f.p2x, f.p2y), mo = rot(f.a3, MOUTH, f.p2x, f.p2y);
+      var cx = (lip[0] + mo[0]) / 2 * cth, cy = Math.max(lip[1], mo[1]) + 0.08, ww = 0.48 * Math.abs(sth) + 0.5 * Math.abs(cth);
+      ctx.fillStyle = G.css(M.col);
+      ctx.beginPath(); ctx.ellipse(cx, cy, ww, 0.14 + 0.2 * Math.min(1, M.fill / M.CAP), 0, 0, Math.PI); ctx.fill();
+    }
+  }
+
   M.time = 0;
   M.draw = function (ctx, t) {
     M.time = t;
@@ -605,16 +657,11 @@
     ctx.setTransform(base[0], 0, 0, base[3], base[4], base[5]);
     M.drawHouse(ctx, function () {
       var sgn = cth >= 0 ? 1 : -1;
-      if (Math.abs(sth) > 0.05) {
-        // 横を向いている途中は厚みを重ねて見せる
-        var zs = [-0.24 * sgn, -0.08 * sgn];
-        for (var k = 0; k < zs.length; k++) {
-          ctx.setTransform(P * cth, 0, 0, -P, V.cxD + zs[k] * sth * P, V.gyD + jy * P);
-          drawArm(ctx, k === 0 ? '#5c3e00' : '#8f6200');
-        }
+      if (Math.abs(sth) > 0.04) drawArmBulk(ctx);
+      if (Math.abs(cth) > 0.04) {
+        ctx.setTransform(P * cth, 0, 0, -P, V.cxD + 0.26 * sgn * sth * P, V.gyD + jy * P);
+        drawArm(ctx, null);
       }
-      ctx.setTransform(P * cth, 0, 0, -P, V.cxD + 0.12 * sgn * sth * P, V.gyD + jy * P);
-      drawArm(ctx, null);
       ctx.setTransform(base[0], 0, 0, base[3], base[4], base[5]);
     });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -695,9 +742,9 @@
     }
     // 泥
     var r = G.rng(91);
-    for (k = 0; k < 60; k++) {
-      var t = r(), mx2 = -2.2 + t * 4.4, my = r() < 0.7 ? 0.02 + r() * 0.22 : 0.2 + r() * 0.5;
-      if (Math.abs(mx2) > 1.9 && my > 0.35) continue;
+    for (k = 0; k < 34; k++) {
+      var t = r(), mx2 = -1.9 + t * 3.8, my = 0.0 + r() * 0.16;
+      if (r() < 0.25) { mx2 = -1.5 + r() * 3.0; my = 0.15 + r() * 0.08; }
       ctx.fillStyle = r() < 0.5 ? mudS : mudL;
       ctx.beginPath(); ctx.ellipse(mx2, my, 0.04 + r() * 0.12, 0.02 + r() * 0.05, (r() - 0.5) * 0.5, 0, G.TAU); ctx.fill();
     }

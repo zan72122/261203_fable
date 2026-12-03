@@ -39,8 +39,8 @@
     var sl = u * 1.0, n = 4;
     ui.shelf = { x: V.WD - u * 0.35 - sl * n, y: u * 0.22, s: sl, n: n };
     ui.next = { x: V.WD - u * 1.05, y: u * 2.05, r: u * 0.62 };
-    var cw = Math.min(V.WD * 0.29, V.HD * 0.46), ch = cw * 0.74, gap = (V.WD - cw * 3) / 4;
-    menu.cards = [0, 1, 2].map(function (k) { return { x: gap + k * (cw + gap), y: V.HD * 0.42 - ch / 2, w: cw, h: ch }; });
+    var cw = Math.min(V.WD * 0.3, V.HD * 0.5), ch = cw * 0.78, gap = (V.WD - cw * 3) / 4;
+    menu.cards = [0, 1, 2].map(function (k) { return { x: gap + k * (cw + gap), y: V.HD * 0.44 - ch / 2, w: cw, h: ch }; });
   }
 
   // ---------------------------------------------------------------- 回をはじめる
@@ -151,7 +151,7 @@
     if (scene !== 'play') { Au.update(dt, { idle: true }); return; }
     round.t += dt;
     // 最初の 1 杯はオペレーターがやってみせる
-    if (!round.demo && round.t > 1.1) { round.demo = true; if (Op.mode === 'idle' && !Op.finger) Op.startScoop(Op.suggest(), 0.95); }
+    if (!round.demo && round.t > 1.1) { round.demo = true; if (Op.mode === 'idle' && !Op.finger) Op.startScoop(Op.suggest(), 1.1); }
     if (ui.holdOn) { ui.hold += dt / 0.8; if (ui.hold >= 1) { ui.holdOn = false; go(toMenu); } }
     Op.hold();
     Op.update(dt);
@@ -389,8 +389,6 @@
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(menuBg, 0, 0);
-    // 大きなショベルカー (かざり)
-    miniExc(c, W * 0.5, H * 0.63 + u * 0.02, u * 0.9, 1, time);
     menu.cards.forEach(function (cd, k) {
       var s2 = G.SITES[k], bob = Math.sin(time * 1.6 + k * 1.3) * u * 0.05, pr = menu.press === k ? 0.96 : 1;
       c.save();

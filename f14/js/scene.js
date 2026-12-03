@@ -215,13 +215,17 @@
     }
     // 機械のまわりは地面がむき出し、キャタピラの跡
     var bare = s.bare;
-    for (i = 0; i < 900; i++) {
-      var u = (r() - 0.5) * 2, w = Math.pow(Math.abs(u), 3);
-      if (r() < w) continue;
-      t = r(); yy = y0 + (0.25 + t * 0.75) * (y1 - y0);
-      xx = V.cxD + u * 3.9 * P;
-      x.fillStyle = G.css(G.shade(bare, 0.85 + r() * 0.3), 0.55 + 0.4 * (1 - w));
-      x.beginPath(); x.ellipse(xx, yy, (0.05 + r() * 0.16) * P, (0.02 + r() * 0.04) * P, 0, 0, G.TAU); x.fill();
+    x.save(); x.translate(V.cxD, Y(-0.4)); x.scale(1, 0.62 / 4.3);
+    var bg2 = x.createRadialGradient(0, 0, 0, 0, 0, 4.3 * P);
+    bg2.addColorStop(0, G.css(bare, 0.95)); bg2.addColorStop(0.6, G.css(bare, 0.8)); bg2.addColorStop(1, G.css(bare, 0));
+    x.fillStyle = bg2; x.beginPath(); x.arc(0, 0, 4.3 * P, 0, G.TAU); x.fill();
+    x.restore();
+    for (i = 0; i < 700; i++) {
+      var u = (r() - 0.5) * 2, w = Math.pow(Math.abs(u), 2);
+      t = r(); yy = Y(-0.4) + (r() - 0.5) * 2 * 0.55 * P * Math.sqrt(1 - Math.min(1, u * u));
+      xx = V.cxD + u * 3.6 * P;
+      x.fillStyle = G.css(G.shade(bare, r() < 0.5 ? 0.82 : 1.15), 0.5 * (1 - w));
+      x.beginPath(); x.ellipse(xx, yy, (0.02 + r() * 0.05) * P, (0.008 + r() * 0.015) * P, 0, 0, G.TAU); x.fill();
     }
     for (var tr = 0; tr < 2; tr++) {
       var ty = y0 + (tr ? 0.78 : 0.46) * (y1 - y0), th = (tr ? 0.1 : 0.07) * P;

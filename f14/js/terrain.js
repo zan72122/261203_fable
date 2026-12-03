@@ -204,6 +204,11 @@
           var e2 = si - base[j];
           if (e2 > mI + 0.004 && !T.lock[j] && loose[j] < 0.02) collapse(j, (e2 - mI) * 0.22);
         }
+        // 掘り跡の細いとがり (両どなりより高い地山) は崩れて底がならされる
+        if (j < N - 1 && !T.lock[j] && loose[j] < 0.02) {
+          var sk = base[j + 1] - loose[j + 1], si2 = base[i] - loose[i], lo = Math.min(si2, sk);
+          if (lo > base[j] + 0.05 && base[j] > T.base0[j] + 0.05) collapse(j, (lo - base[j]) * 0.25);
+        }
         si = base[i] - loose[i]; sj = base[j] - loose[j];
         var e = sj - si;            // >0: i のほうが高い
         if (e > mL + 0.003 && loose[i] > 1e-5) move(i, j, Math.min(loose[i], (e - mL) * 0.3));
@@ -223,6 +228,17 @@
     T.wl = Math.max(T.wt, T.wl - dt * 0.07);
   };
 
+  // 片側 (side) の穴の中心・幅・深さ
+  T.holeInfo = function (side) {
+    var sw = 0, sx = 0, mx = 0, x0 = 99, x1 = -99;
+    for (var i = 0; i < T.N; i++) {
+      var x = T.colX(i);
+      if (x * side < 2.4) continue;
+      var d = T.base[i] - T.loose[i] - T.base0[i];
+      if (d > 0.08) { sw += d; sx += d * x; if (d > mx) mx = d; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    }
+    return sw > 0.02 ? { c: sx / sw, max: mx, x0: x0, x1: x1, area: sw * T.DX } : null;
+  };
   // もとの地面より下にあいている広さ [m²] (= 穴の大きさ) と、上に盛られた広さ
   T.holeArea = function () {
     var s = 0;

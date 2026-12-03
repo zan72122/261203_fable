@@ -93,7 +93,7 @@
   //  → 同じように掘っても穴と山の形・色・見つかる物が変わる
   G.SITES = [
     {
-      id: 'meadow', repose: 35, insitu: 70, swell: 1.2, rockTop: 4.35, water: 0, sticky: 0.4,
+      id: 'meadow', repose: 35, insitu: 64, swell: 1.2, rockTop: 4.35, water: 0, sticky: 0.4,
       sky: ['#3a86d6', '#86c1ec', '#d9eef8'], sun: [0.15, 0.13], haze: [214, 236, 246],
       layers: [
         { d: 0.42, c: [70, 50, 36], var: 10, peb: 0.15, roots: 1 },
@@ -107,7 +107,7 @@
       items: ['stone', 'crystal', 'pot', 'marble']
     },
     {
-      id: 'sand', repose: 31, insitu: 47, swell: 1.08, rockTop: 4.6, water: 2.05, sticky: 0.05,
+      id: 'sand', repose: 31, insitu: 45, swell: 1.08, rockTop: 4.6, water: 2.05, sticky: 0.05,
       sky: ['#2f93dc', '#8fd3f2', '#f2f6ea'], sun: [0.84, 0.14], haze: [236, 244, 240],
       layers: [
         { d: 0.22, c: [206, 182, 134], var: 8, peb: 0.1, roots: 0.4 },
@@ -121,7 +121,7 @@
       items: ['conch', 'scallop', 'seaglass', 'chest']
     },
     {
-      id: 'clay', repose: 40, insitu: 82, swell: 1.25, rockTop: 4.1, water: 0, sticky: 1,
+      id: 'clay', repose: 40, insitu: 74, swell: 1.25, rockTop: 4.1, water: 0, sticky: 1,
       sky: ['#4a7fc4', '#9fc3e4', '#f6e3c8'], sun: [0.2, 0.18], haze: [240, 222, 200],
       layers: [
         { d: 0.36, c: [90, 56, 40], var: 9, peb: 0.2, roots: 1 },
@@ -135,5 +135,5 @@
       items: ['ammonite', 'geode', 'gold', 'leaf']
     }
   ];
-  G.HOLE_GOAL = 6.6;      // この広さ [m²] (断面) の穴ができたら完成
+  G.HOLE_GOAL = 7.0;      // この広さ [m²] (断面) の穴ができたら完成
 })();
