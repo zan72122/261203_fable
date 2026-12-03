@@ -255,11 +255,12 @@
     // 影 / 水面のふち
     ctx.setTransform(rs, 0, 0, rs, 0, 0);
     if (onWater) {
-      // 水面に落ちる葉のかげと、葉のまわりの小さなもりあがり
+      // 水面に落ちる葉のかげと、葉のまわりの小さなもりあがり（水面に寝かせたまま、向きに合わせてわずかに傾くだけ）
+      var tilt = Math.sin(ang * 2) * 0.10;
       ctx.fillStyle = 'rgba(16,18,24,' + (0.10 + 0.10 * gl).toFixed(3) + ')';
-      ctx.beginPath(); ctx.ellipse(x + 2 * sc, y + 2 * sc, kk * 0.50, kk * 0.50 * sqL * 0.62, ang * 0.3, 0, 6.2832); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 2 * sc, y + 2 * sc, kk * 0.50, kk * 0.50 * sqL * 0.62, tilt, 0, 6.2832); ctx.fill();
       ctx.strokeStyle = 'rgba(235,240,250,' + (0.16 + 0.10 * (1 - gl) + 0.3 * fl).toFixed(3) + ')'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(x, y + 1 * sc, kk * 0.58, kk * 0.58 * sqL * 0.66, ang * 0.3, 0, 6.2832); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y + 1 * sc, kk * 0.58, kk * 0.58 * sqL * 0.66, tilt, 0, 6.2832); ctx.stroke();
     } else {
       var sa = (0.26 * (1 - gl) + 0.10) * (1 - G.clamp01(z / (80 * sc)) * 0.7);
       ctx.fillStyle = 'rgba(50,40,30,' + sa.toFixed(3) + ')';
