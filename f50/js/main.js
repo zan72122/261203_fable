@@ -38,6 +38,7 @@
   function step(dt) {
     if (autoTap > 0) { autoT -= dt; if (autoT <= 0) { autoT = autoTap; G.tap(V.W * (0.3 + Math.random() * 0.4), V.H * (0.4 + Math.random() * 0.3)); } }
     G.update(dt);
+    M.updateDrops(dt, G);
     if (SEI.fog) SEI.fog.update(dt, G);
     if (SEI.light) SEI.light.update(dt, G);
     if (SEI.block) SEI.block.update(dt, G);
@@ -71,6 +72,7 @@
     if (showBlock) Bk.draw(ctx, G, t);
     else if (!OFF.surf) M.drawSurface(ctx, G, t);
     M.drawShell(ctx, G, t);
+    M.drawDrops(ctx);
     M.drawRig(ctx, G, t);
     if (Lt && !OFF.air) Lt.drawAir(ctx, G, t);
     if (Fg) Fg.draw(ctx, G, 'front');

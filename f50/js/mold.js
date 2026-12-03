@@ -413,6 +413,37 @@
     c.restore();
   }
 
+  /* ---------- 持ち上げるとき、わくの下のふちから落ちるしずく ---------- */
+  var drops = [], dropAcc = 0, rr = U.rng(5150);
+  M.updateDrops = function (dt, G) {
+    if (G.phase === 'lift' && G.liftY > 0.03 && G.liftY < 1.6) {
+      dropAcc += dt * 26;
+      while (dropAcc > 1) {
+        dropAcc -= 1;
+        var e = rr(), x, z;
+        if (e < 0.65) { x = SH.x0 + rr() * (SH.x1 - SH.x0); z = SH.z0; } else { x = SH.x0; z = SH.z0 + rr() * (SH.z1 - SH.z0); }
+        drops.push({ x: x, y: SH.y0 + G.liftY, z: z, vy: -rr() * 0.3, t: 0 });
+      }
+    }
+    for (var i = drops.length - 1; i >= 0; i--) {
+      var d = drops[i];
+      d.vy -= 9.8 * dt; d.y += d.vy * dt; d.t += dt;
+      if (d.y < Wd.base.y1 || d.t > 2) drops.splice(i, 1);
+    }
+  };
+  M.drawDrops = function (c) {
+    if (!drops.length) return;
+    var a = [0, 0, 0], b = [0, 0, 0];
+    c.strokeStyle = 'rgba(225,240,250,0.75)'; c.lineWidth = 1.2; c.lineCap = 'round';
+    c.beginPath();
+    for (var i = 0; i < drops.length; i++) {
+      var d = drops[i];
+      cam.p(d.x, d.y, d.z, a); cam.p(d.x, d.y - Math.min(0.06, -d.vy * 0.02 + 0.008), d.z, b);
+      c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
+    }
+    c.stroke();
+  };
+
   /* ---------- クレーンのつり具（梁・くさり・泡立て管） ---------- */
   var SPY = 1.28;
   function chain(c, a, b, k) {

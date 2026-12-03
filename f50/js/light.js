@@ -55,7 +55,7 @@
       d[o] = 255; d[o + 1] = 250; d[o + 2] = 236; d[o + 3] = U.sat(a) * 255;
     }
     c.putImageData(id, 0, 0);
-    caustic = cv;
+    caustic = cv; L.causData = id;
   }
   function makeStar() {
     var n = 64; star = U.canvas(n, n);
@@ -274,10 +274,26 @@
   };
 
   /* ---------- ダイヤモンドダストと、氷のきらめき ---------- */
+  var halo = null;
+  function makeHalo() {
+    var n = 128; halo = U.canvas(n, n);
+    var c = halo.getContext('2d'), gr = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    gr.addColorStop(0, 'rgba(235,248,255,0.55)'); gr.addColorStop(0.35, 'rgba(220,240,255,0.2)'); gr.addColorStop(1, 'rgba(220,240,255,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, n, n);
+  }
   L.drawSparks = function (c, G, t) {
     var sun = G.sun, i;
     c.save();
     c.globalCompositeOperation = 'lighter';
+    /* 透明な氷ができた瞬間、ふわっと光る */
+    if (G.turnAt > 0) {
+      if (!halo) makeHalo();
+      var since = G.t - G.turnAt, pulse = U.sstep(0, 1.2, since) * (0.35 + 0.65 * Math.exp(-Math.max(0, since - 1.2) / 2.5));
+      var hc = cam.p(0, (B.y0 + B.y1) * 0.5, 0, [0, 0, 0]), he = cam.p(B.x1, B.y1, 0, [0, 0, 0]);
+      var hr = Math.abs(he[0] - hc[0]) * 2.1;
+      c.globalAlpha = Math.min(1, 0.5 * pulse * sun);
+      c.drawImage(halo, hc[0] - hr, hc[1] - hr * 0.75, hr * 2, hr * 1.5);
+    }
     var vis = U.sat((sun - 0.4) / 0.5);
     if (vis > 0.01) {
       for (i = 0; i < dust.length; i++) {

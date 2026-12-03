@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   var SEI = g.SEI, U = SEI.U, V = SEI.view, cam = SEI.cam, Wd = SEI.world, S = SEI.scene;
-  var F = SEI.fog = { parts: [], max: 130 };
+  var F = SEI.fog = { parts: [], max: 115 };
   var SH = Wd.shell, B = Wd.block;
   var sprites = [], warm = [];
   var rnd = U.rng(2024);
@@ -88,7 +88,7 @@
       nFloor++;
       var fx = -3.2 + rnd() * 6.6, fz = -1.6 + rnd() * 4.3;
       if (Math.abs(fx) < 1.0 && Math.abs(fz) < 0.7) fx += fx < 0 ? -1.0 : 1.0;
-      spawn({ kind: 0, x: fx, y: 0.04 + rnd() * 0.1, z: fz, vx: -0.04 - rnd() * 0.05, vz: -0.02 + rnd() * 0.03, life: 11 + rnd() * 8, s0: 0.6, s1: 1.25 + rnd() * 0.5, a: 0.16 + rnd() * 0.1, flat: 0.32, sink: 0, drag: 0.05 });
+      spawn({ kind: 0, x: fx, y: 0.04 + rnd() * 0.1, z: fz, vx: -0.04 - rnd() * 0.05, vz: -0.02 + rnd() * 0.03, life: 11 + rnd() * 8, s0: 0.55, s1: 1.05 + rnd() * 0.4, a: 0.18 + rnd() * 0.1, flat: 0.32, sink: 0, drag: 0.05 });
     }
     /* ファンからの吹き出し */
     var fans = S.cooler.fans, fanK = U.sat((G.fan - 1) / 10);
@@ -96,7 +96,7 @@
     while (acc.fan > 1 && fans.length) {
       acc.fan -= 1;
       var fn = fans[(rnd() * fans.length) | 0], an = rnd() * U.TAU, rr = rnd() * 0.18;
-      spawn({ kind: 1, x: fn.x + Math.cos(an) * rr, y: fn.y + Math.sin(an) * rr, z: fn.z - 0.03, vx: (rnd() - 0.5) * 0.15, vy: -0.05, vz: -(0.35 + 0.9 * fanK) * (0.7 + rnd() * 0.5), life: 3.5 + rnd() * 2, s0: 0.12, s1: 0.75 + rnd() * 0.4, a: 0.1 + 0.2 * fanK, flat: 0.55, sink: 0.22, drag: 0.35 });
+      spawn({ kind: 1, x: fn.x + Math.cos(an) * rr, y: fn.y + Math.sin(an) * rr, z: fn.z - 0.03, vx: (rnd() - 0.5) * 0.15, vy: -0.05, vz: -(0.35 + 0.9 * fanK) * (0.7 + rnd() * 0.5), life: 3.5 + rnd() * 2, s0: 0.1, s1: 0.55 + rnd() * 0.3, a: 0.12 + 0.22 * fanK, flat: 0.55, sink: 0.22, drag: 0.35 });
     }
     /* 型のふちからあふれて落ちる冷気（凍っている間） */
     if (!lifted || G.phase === 'lift') {
@@ -132,13 +132,13 @@
     }
     /* 氷のブロックから流れ落ちる冷気（余韻） */
     if (lifted && G.liftY > 0.5) {
-      acc.block += dt * (4 + 3 * U.sat(cold));
+      acc.block += dt * (6 + 3 * U.sat(cold));
       while (acc.block > 1) {
         acc.block -= 1;
         var e = rnd() < 0.75;
         rimPoint(ro, e ? B.y1 + 0.005 : B.y0 + 0.2 + rnd() * 0.3);
         var bx = U.clamp(ro.x, B.x0, B.x1), bz = U.clamp(ro.z, B.z0, B.z1);
-        spawn({ kind: 5, x: bx + ro.nx * 0.01, y: ro.y, z: bz + ro.nz * 0.01, vx: ro.nx * 0.035, vy: -0.02, vz: ro.nz * 0.035, life: 5 + rnd() * 3, s0: 0.05, s1: 0.42 + rnd() * 0.3, a: 0.2, flat: 0.5, sink: 0.12, drag: 0.35 });
+        spawn({ kind: 5, x: bx + ro.nx * 0.01, y: ro.y, z: bz + ro.nz * 0.01, vx: ro.nx * 0.035, vy: -0.02, vz: ro.nz * 0.035, life: 5.5 + rnd() * 3.5, s0: 0.05, s1: 0.45 + rnd() * 0.35, a: 0.27, flat: 0.45, sink: 0.12, drag: 0.35 });
       }
     }
     /* できごと */
@@ -242,10 +242,10 @@
       if (p.flip) { c.setTransform(-1 / FS, 0, 0, 1 / FS, (q[0] * 2) / FS, 0); }
       c.drawImage(img, x0, y0, w, h);
       /* 日の光の中では明るく光る */
-      var lit = Wd.sunAt(p.x, p.y, p.z) * sun;
-      if (lit > 0.05) {
+      var lit = Wd.sunAt(p.x, p.y, p.z) * sun * (p.kind === 4 ? 0.3 : 0.55);
+      if (lit > 0.03) {
         c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = Math.min(1, a * lit * 0.9);
+        c.globalAlpha = Math.min(0.6, a * lit);
         c.drawImage(warm[p.spr], x0, y0, w, h);
         c.globalCompositeOperation = 'source-over';
       }

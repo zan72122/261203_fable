@@ -8,7 +8,7 @@
   var BK = SEI.block = { ready: false };
   var B = Wd.block, BASE = Wd.base, SUN = Wd.sun, WN = Wd.win;
   var N_ICE = 1.31;
-  var ABS = [0.3, 0.095, 0.05];       /* 1m あたりの吸収（赤がよく吸われて青緑になる） */
+  var ABS = [0.3, 0.12, 0.04];       /* 1m あたりの吸収（赤がよく吸われて青緑になる） */
   var job = null;
   var caus = null, causN = 0;          /* 光の模様のタイルの明るさ */
   var nz = U.makeNoise(612);
@@ -190,7 +190,7 @@
     BK.ready = false;
     bgD = S.bgData.data; bgW = S.bgData.width; bgH = S.bgData.height;
     if (!caus && SEI.light && SEI.light.causticTile) {
-      var ct = SEI.light.causticTile(); causN = ct.width; caus = ct.getContext('2d').getImageData(0, 0, causN, causN).data;
+      var ct = SEI.light.causticTile(); causN = ct.width; caus = SEI.light.causData.data;
     }
   };
   /* 時間の予算（ms）の中で行を進める */
@@ -226,7 +226,27 @@
     BK.ready = true;
   }
   BK.finishNow = function () { while (job && !BK.ready) BK.work(1000); };
-  BK.update = function (dt, G) {};
+  /* 表面をゆっくりすべり落ちる水のしずく（余韻） */
+  var sweat = [], rs = U.rng(808);
+  BK.update = function (dt, G) {
+    if (G.phase !== 'after' && G.phase !== 'lift') return;
+    if (G.reveal > 0.5 && sweat.length < 4 && rs() < dt * 0.5) {
+      var onFront = rs() < 0.7;
+      sweat.push({ f: onFront, u: 0.06 + rs() * 0.88, v: 0, sp: 0.02 + rs() * 0.025, t: 0, wob: rs() * 9 });
+    }
+    for (var i = sweat.length - 1; i >= 0; i--) {
+      var s2 = sweat[i];
+      s2.t += dt;
+      s2.v += s2.sp * dt * (0.6 + 0.8 * Math.max(0, Math.sin(s2.t * 1.3 + s2.wob)));
+      if (s2.v > 1) sweat.splice(i, 1);
+    }
+  };
+  function sweatPos(s2, k, out) {
+    var y = B.y1 - 0.01 - (B.y1 - B.y0 - 0.02) * Math.max(0, s2.v - k);
+    var w = 0.004 * Math.sin((s2.v - k) * 40 + s2.wob);
+    if (s2.f) return cam.p(B.x0 + (B.x1 - B.x0) * s2.u + w, y, B.z0 - 0.001, out);
+    return cam.p(B.x0 - 0.001, y, B.z0 + (B.z1 - B.z0) * s2.u + w, out);
+  }
 
   /* ---------- 毎フレーム ---------- */
   var q = [0, 0, 0];
@@ -275,6 +295,16 @@
       c.globalAlpha = 0.55 * fr; c.fillStyle = '#dce8f0'; c.fillRect(0, 0, V.W, V.H);
       c.globalAlpha = 0.9 * fr; c.fillStyle = S.pattern(c, 'frost'); c.fillRect(0, 0, V.W, V.H);
       c.restore();
+    }
+    /* しずく：明るい点と、通ったあとの細いすじ */
+    var pa = [0, 0, 0], pb = [0, 0, 0];
+    for (var si = 0; si < sweat.length; si++) {
+      var sw = sweat[si];
+      sweatPos(sw, 0, pa); sweatPos(sw, Math.min(sw.v, 0.25), pb);
+      c.strokeStyle = 'rgba(225,242,252,0.18)'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(pb[0], pb[1]); c.lineTo(pa[0], pa[1]); c.stroke();
+      c.fillStyle = 'rgba(245,252,255,0.85)';
+      c.beginPath(); c.arc(pa[0], pa[1], 1.6, 0, U.TAU); c.fill();
     }
     /* ぬれた表面のつや：ふちの明るい線 */
     c.lineJoin = 'round';

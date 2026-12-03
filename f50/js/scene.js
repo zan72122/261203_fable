@@ -379,7 +379,12 @@
     var leftVisible = cam.E[0] < cx - hx, rightVisible = cam.E[0] > cx + hx;
     var t = P(cx, h1, cz - hz), b = P(cx, h0, cz - hz);
     V.path(c, [[cx - hx, h0, cz - hz], [cx + hx, h0, cz - hz], [cx + hx, h1, cz - hz], [cx - hx, h1, cz - hz]]);
-    c.fillStyle = lin(c, 0, t[1], 0, b[1], [[0, '#97a5b0'], [0.5, '#7d8b97'], [1, '#66737e']]); c.fill();
+    c.fillStyle = lin(c, 0, t[1], 0, b[1], [[0, '#8794a0'], [0.5, '#6d7a86'], [1, '#56626d']]); c.fill();
+    for (var rb = 0; rb < 2; rb++) {
+      var yb = h0 + (h1 - h0) * (rb ? 0.73 : 0.32);
+      c.strokeStyle = 'rgba(200,212,222,0.5)'; c.lineWidth = 1;
+      V.path(c, [[cx - hx, yb, cz - hz], [cx + hx, yb, cz - hz]], false); c.stroke();
+    }
     if (leftVisible) {
       V.path(c, [[cx - hx, h0, cz - hz], [cx - hx, h0, cz + hz], [cx - hx, h1, cz + hz], [cx - hx, h1, cz - hz]]);
       c.fillStyle = '#5f6c77'; c.fill();
@@ -448,7 +453,8 @@
 
   S.bake = function () {
     var cw = V.canvas.width, ch = V.canvas.height;
-    if (!S.bg || S.bg.width !== cw || S.bg.height !== ch) S.bg = U.canvas(cw, ch);
+    /* 読み出しは1枚につき1回だけ（毎回新しいキャンバス） */
+    S.bg = U.canvas(cw, ch);
     var c = S.bg.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#3b4650'; c.fillRect(0, 0, cw, ch);
