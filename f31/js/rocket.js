@@ -181,11 +181,18 @@
     }
     var gr;
     if (kind === 'srb') {
+      /* 固体の炎は光る粉で不透明：明るい空でも白く飛ばないよう、下地を塗ってから光を足す */
+      var op = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'source-over';
+      gr = ctx.createLinearGradient(0, 0, 0, L * 0.62);
+      gr.addColorStop(0, 'rgba(255,238,175,' + (0.95 * k).toFixed(3) + ')'); gr.addColorStop(0.45, 'rgba(255,196,96,' + (0.8 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(250,150,60,0)');
+      ctx.fillStyle = gr; shape(L * 0.62, W0 * 1.05, Wm * 0.85); ctx.fill();
+      ctx.globalCompositeOperation = op;
       gr = ctx.createLinearGradient(0, 0, 0, L);
-      gr.addColorStop(0, 'rgba(255,190,110,' + (0.75 * k).toFixed(3) + ')'); gr.addColorStop(0.5, 'rgba(255,120,40,' + (0.45 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,90,20,0)');
+      gr.addColorStop(0, 'rgba(255,170,90,' + (0.5 * k).toFixed(3) + ')'); gr.addColorStop(0.5, 'rgba(255,120,40,' + (0.45 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,90,20,0)');
       ctx.fillStyle = gr; shape(L, W0 * 1.2, Wm * 1.5); ctx.fill();
       gr = ctx.createLinearGradient(0, 0, 0, L * 0.7);
-      gr.addColorStop(0, 'rgba(255,240,190,' + k.toFixed(3) + ')'); gr.addColorStop(0.6, 'rgba(255,200,110,' + (0.7 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,160,60,0)');
+      gr.addColorStop(0, 'rgba(255,225,160,' + (0.8 * k).toFixed(3) + ')'); gr.addColorStop(0.6, 'rgba(255,190,100,' + (0.6 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,160,60,0)');
       ctx.fillStyle = gr; shape(L * 0.7, W0, Wm); ctx.fill();
       gr = ctx.createLinearGradient(0, 0, 0, L * 0.35);
       gr.addColorStop(0, 'rgba(255,255,250,' + k.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,250,220,0)');
@@ -316,7 +323,7 @@
       var night = RK.sky.env.night;
       var Rg = Math.max(5, Math.min(260, o.k * (50 + 40 * night))) * (R.srbOn ? 1 : 0.6);
       var gx = o.x - Math.sin(o.ang) * o.k * 10, gy = o.y + Math.cos(o.ang) * o.k * 10;
-      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.3 + 0.6 * night : 1) * (1 - 0.8 * hideF);
+      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.12 + 0.78 * night : 1) * (1 - 0.8 * hideF);
       ctx.drawImage(RK.spr.glows.fire, gx - Rg, gy - Rg, Rg * 2, Rg * 2);
       if (big <= 6) { ctx.globalAlpha = Math.min(1, lum); var r2 = Math.max(2.2, Rg * 0.35); ctx.drawImage(RK.spr.glows.white, gx - r2, gy - r2, r2 * 2, r2 * 2); }
       ctx.globalAlpha = 1;

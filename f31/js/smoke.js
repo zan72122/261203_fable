@@ -65,10 +65,41 @@
     return p.a * Math.min(1, t / fi) * (1 - U.smooth(p.kind === SMOKE ? 0.35 : 0.12, 1, t));
   }
 
+  /* ---------- 煙は低い解像度の下書きに描いてから一度に重ねる（重なりが多くても軽い） ----------
+     source-over も加算も「まとめて重ねる」と結果は同じなので、見た目は解像度だけの違い */
+  var LB = { c: null, x: null, bs: 1, k: 1, x0: 0, y0: 0, x1: 0, y1: 0 };
+  function layerBegin() {
+    var bs = U.clamp(0.85 / V.dpr, 0.5, 1), w = Math.ceil(V.W * V.dpr * bs), h = Math.ceil(V.H * V.dpr * bs);
+    if (!LB.c || LB.c.width !== w || LB.c.height !== h) { LB.c = U.canvas(w, h); LB.x = LB.c.getContext('2d'); }
+    LB.bs = bs; LB.k = V.dpr * bs;
+    LB.x.setTransform(LB.k, 0, 0, LB.k, 0, 0);
+    LB.x0 = 1e9; LB.y0 = 1e9; LB.x1 = -1e9; LB.y1 = -1e9;
+    return LB.x;
+  }
+  function grow(x, y, h) {
+    if (x - h < LB.x0) LB.x0 = x - h; if (y - h < LB.y0) LB.y0 = y - h;
+    if (x + h > LB.x1) LB.x1 = x + h; if (y + h > LB.y1) LB.y1 = y + h;
+  }
+  function layerEnd(ctx, op) {
+    var b = LB.x; b.globalAlpha = 1; b.globalCompositeOperation = 'source-over';
+    if (LB.x1 <= LB.x0) return;
+    var k = LB.k, cw = LB.c.width, ch = LB.c.height;
+    var bx0 = Math.max(0, Math.floor(LB.x0 * k) - 1), by0 = Math.max(0, Math.floor(LB.y0 * k) - 1);
+    var bx1 = Math.min(cw, Math.ceil(LB.x1 * k) + 1), by1 = Math.min(ch, Math.ceil(LB.y1 * k) + 1);
+    if (bx1 <= bx0 || by1 <= by0) return;
+    var bw = bx1 - bx0, bh = by1 - by0, inv = 1 / LB.bs;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = op;
+    ctx.drawImage(LB.c, bx0, by0, bw, bh, bx0 * inv, by0 * inv, bw * inv, bh * inv);
+    ctx.globalCompositeOperation = 'source-over';
+    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(bx0, by0, bw, bh);
+  }
+
   /* front: 発射台より手前の粒だけ / 奥の粒だけ */
   sm.draw = function (ctx, front) {
     var l = this.list, S = RK.spr, Wd = V.W, Hd = V.H, zc = RK.PAD_Z - 1;
-    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    if (!l.length) return;
+    var b = layerBegin(), warmK = RK.game.glow;
     for (var i = 0; i < l.length; i++) {
       var p = l[i];
       if (p.kind === SPARK || p.kind === FIRE) continue;
@@ -77,8 +108,9 @@
       if (P.z <= 1) continue;
       if (p.kind === ICE) {
         var w = Math.max(0.8, 0.5 * P.s);
-        ctx.globalAlpha = alphaOf(p); ctx.fillStyle = '#f4f8ff';
-        ctx.fillRect(P.x, P.y, w, w);
+        if (P.x < 0 || P.x > Wd || P.y < 0 || P.y > Hd) continue;
+        b.globalAlpha = alphaOf(p); b.fillStyle = '#f4f8ff';
+        b.fillRect(P.x, P.y, w, w); grow(P.x, P.y, w + 1);
         continue;
       }
       var sz = 2 * p.r * P.s;
@@ -86,41 +118,55 @@
       var hx = sz * 0.5;
       if (P.x + hx < 0 || P.x - hx > Wd || P.y + hx < 0 || P.y - hx > Hd) continue;
       var a = alphaOf(p); if (a < 0.01) continue;
-      ctx.globalAlpha = a;
-      if (p.kind === STEAM) { ctx.drawImage(S.steams[p.sp & 3], P.x - hx, P.y - hx, sz, sz); continue; }
+      grow(P.x, P.y, hx);
+      b.globalAlpha = a;
+      if (p.kind === STEAM) { b.drawImage(S.steams[p.sp & 3], P.x - hx, P.y - hx, sz, sz); continue; }
       /* 炎のそばはオレンジに照らされる */
-      var w = p.warm * RK.game.glow;
-      if (w > 0.03) {
-        ctx.globalAlpha = a * (1 - 0.8 * Math.min(1, w));
-        ctx.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
-        ctx.globalAlpha = a * 0.8 * Math.min(1, w);
-        ctx.drawImage(S.warms[p.sp], P.x - hx, P.y - hx, sz, sz);
-      } else ctx.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
+      var wm = p.warm * warmK;
+      if (wm > 0.03) {
+        b.globalAlpha = a * (1 - 0.8 * Math.min(1, wm));
+        b.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
+        b.globalAlpha = a * 0.8 * Math.min(1, wm);
+        b.drawImage(S.warms[p.sp], P.x - hx, P.y - hx, sz, sz);
+      } else b.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
     }
-    ctx.globalAlpha = 1;
+    layerEnd(ctx, 'source-over');
+    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   };
 
   /* 炎のそばの煙を明るく（加算）、火の粉 */
   sm.drawAdd = function (ctx) {
-    var l = this.list, S = RK.spr;
-    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-    ctx.globalCompositeOperation = 'lighter';
+    var l = this.list, S = RK.spr, Wd = V.W, Hd = V.H;
+    if (!l.length) return;
+    var night = RK.sky.env.night, wk = 0.3 * (0.3 + night);
+    /* 照らされた煙の光（大きいので下書きへ） */
+    var b = layerBegin();
+    b.globalCompositeOperation = 'lighter';
     for (var i = 0; i < l.length; i++) {
       var p = l[i];
-      if (p.kind === SPARK || p.kind === FIRE) {
-        cam.proj(p.x, p.y, p.z, P);
-        if (P.z <= 1) continue;
-        var a = alphaOf(p);
-        var sz = p.kind === SPARK ? Math.max(2.5, 2 * p.r * P.s) : 2 * p.r * P.s;
-        ctx.globalAlpha = Math.min(1, a);
-        ctx.drawImage(p.kind === SPARK ? S.spark : S.glows.fire, P.x - sz / 2, P.y - sz / 2, sz, sz);
-      } else if (p.warm > 0.02 && p.kind === SMOKE) {
-        cam.proj(p.x, p.y, p.z, P);
-        if (P.z <= 1) continue;
-        var s2 = 2 * p.r * P.s * 1.1;
-        ctx.globalAlpha = Math.min(1, p.warm) * alphaOf(p) * 0.3 * (0.3 + RK.sky.env.night);
-        ctx.drawImage(S.glows.fire, P.x - s2 / 2, P.y - s2 / 2, s2, s2);
-      }
+      if (p.kind !== SMOKE || p.warm <= 0.02) continue;
+      var ga = Math.min(1, p.warm) * alphaOf(p) * wk;
+      if (ga < 0.012) continue;
+      cam.proj(p.x, p.y, p.z, P);
+      if (P.z <= 1) continue;
+      var s2 = 2 * p.r * P.s * 1.1, h2 = s2 / 2;
+      if (P.x + h2 < 0 || P.x - h2 > Wd || P.y + h2 < 0 || P.y - h2 > Hd) continue;
+      b.globalAlpha = ga; grow(P.x, P.y, h2);
+      b.drawImage(S.glows.fire, P.x - h2, P.y - h2, s2, s2);
+    }
+    layerEnd(ctx, 'lighter');
+    /* 火の粉と火のかたまり（小さいのでそのまま） */
+    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    for (var j = 0; j < l.length; j++) {
+      var q = l[j];
+      if (q.kind !== SPARK && q.kind !== FIRE) continue;
+      cam.proj(q.x, q.y, q.z, P);
+      if (P.z <= 1) continue;
+      var sz = q.kind === SPARK ? Math.max(2.5, 2 * q.r * P.s) : 2 * q.r * P.s;
+      if (P.x + sz < 0 || P.x - sz > Wd || P.y + sz < 0 || P.y - sz > Hd) continue;
+      ctx.globalAlpha = Math.min(1, alphaOf(q));
+      ctx.drawImage(q.kind === SPARK ? S.spark : S.glows.fire, P.x - sz / 2, P.y - sz / 2, sz, sz);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   };

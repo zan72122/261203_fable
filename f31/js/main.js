@@ -64,7 +64,7 @@
       o = R.screen(SC);
       inside = Math.max(sky.inPass(o.wx, o.wy, o.wz), sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28));
     }
-    ctx.globalAlpha = Math.min(1, lum * (0.16 + 0.74 * night) * (0.9 + 0.1 * Math.random()) * (1 - 0.8 * Math.min(1, inside * 1.8)));
+    ctx.globalAlpha = Math.min(1, lum * ((R.state === 'flight' ? 0.1 : 0.16) + 0.74 * night) * (0.9 + 0.1 * Math.random()) * (1 - 0.8 * Math.min(1, inside * 1.8)));
     ctx.drawImage(RK.spr.glows.fire, PB.x - rad, PB.y - rad, rad * 2, rad * 2);
     if (o) {
       if (inside > 0.01) {
