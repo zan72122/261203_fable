@@ -13,17 +13,20 @@
     var yb = h * 0.84;                 /* 平らな雲底 */
     var blobs = [], nb = 6 + Math.floor(r() * 4), i;
     for (i = 0; i < nb; i++) {
-      var u = 0.14 + 0.72 * (i + r() * 0.8) / nb;
-      var dome = Math.sin(Math.PI * U.clamp((u - 0.08) / 0.84, 0, 1));
-      var rr = w * (0.09 + 0.12 * dome * (0.7 + 0.5 * r())) * (0.85 + 0.3 * tall);
-      blobs.push({ x: u * w, y: yb - rr * (0.45 + 0.35 * r() * dome), r: rr });
+      var u = 0.17 + 0.66 * (i + r() * 0.8) / nb;
+      var dome = Math.sin(Math.PI * U.clamp((u - 0.1) / 0.8, 0, 1));
+      var rr = w * (0.075 + 0.1 * dome * (0.7 + 0.5 * r())) * (0.85 + 0.25 * tall);
+      rr = Math.min(rr, u * w - w * 0.07, w * 0.93 - u * w);
+      var cy = yb - rr * (0.45 + 0.35 * r() * dome);
+      cy = Math.max(cy, h * 0.12 + rr);
+      blobs.push({ x: u * w, y: cy, r: rr });
     }
     /* てっぺんの小さなもくもく */
     var nt = 2 + Math.floor(r() * 3);
     for (i = 0; i < nt; i++) {
       var b0 = blobs[1 + Math.floor(r() * (nb - 2))];
       var rr2 = b0.r * (0.45 + 0.3 * r());
-      blobs.push({ x: b0.x + (r() - 0.5) * b0.r, y: b0.y - b0.r * (0.55 + 0.3 * r()) * tall, r: rr2 });
+      blobs.push({ x: b0.x + (r() - 0.5) * b0.r, y: Math.max(h * 0.12 + rr2, b0.y - b0.r * (0.55 + 0.3 * r()) * tall), r: rr2 });
     }
     var den = new Float32Array(w * h), x, y, k;
     var sc = 5.5 / w;
@@ -38,9 +41,11 @@
         if (d < -0.35) { den[y * w + x] = 0; continue; }
         /* ふちをもくもくにする */
         var n = N.fbm(x * sc, y * sc, 4, 2.1, 0.55);
-        d += 0.42 * n + 0.04;
+        d += (0.3 * n + 0.03) * U.sstep(-0.16, 0.06, d);
         /* 雲底は平らに切る（少しだけやわらかく） */
         d *= U.sstep(yb + h * 0.012, yb - h * 0.035, y);
+        /* 絵のふちでは必ず消す（四角く切れないように） */
+        d *= U.sstep(0, w * 0.06, x) * U.sstep(w, w * 0.94, x) * U.sstep(0, h * 0.1, y);
         den[y * w + x] = d > 0 ? d : 0;
       }
     }
@@ -60,7 +65,7 @@
     for (y = 0; y < h; y++) {
       for (x = 0; x < w; x++) {
         var o = y * w + x, dd = den[o];
-        var a = U.sstep(0.03, 0.3, dd);
+        var a = U.sstep(0.05, 0.24, dd);
         var p4 = o * 4;
         iA.data[p4] = iA.data[p4 + 1] = iA.data[p4 + 2] = 255;
         iD.data[p4] = iD.data[p4 + 1] = iD.data[p4 + 2] = 255;
@@ -123,7 +128,7 @@
       var alt = r.range(1250, 1900);
       var scrW = wm * cam.f / z;
       var pw = Math.round(U.clamp(scrW * Math.min(1.5, devW / cam.W), 140, 560));
-      var ph = Math.round(pw * 0.5);
+      var ph = Math.round(pw * 0.62);
       var sp = bake(Math.floor(r() * 1e6), pw, ph, r.range(0.6, 1.2));
       CL.list.push({ x: 0, z: z, alt: alt, wm: wm, sp: sp, u: r() });
     }
