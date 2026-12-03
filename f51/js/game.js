@@ -84,6 +84,9 @@
     var yaw = Math.atan2(tx - LB.x, tz - LB.z);
     var dist = Math.sqrt((tx - LB.x) * (tx - LB.x) + (tz - LB.z) * (tz - LB.z));
     var pitch = Math.atan2(R.BT + 1.5 - LB.y, dist) * 0.8;
+    /* 列車が遠いうちは、少し夕日のほうへ向けて、日の入りと列車をいっしょに見せる */
+    var kb = U.clamp((dist - 50) / 110, 0, 1);
+    yaw += U.clamp(U.wrapAng(MR.pal.sunAz - yaw), -0.5, 0.5) * 0.5 * kb;
     return pose(LB.x, LB.y, LB.z, yaw, pitch, 1.1);
   }
   /* 夕暮れの街へ：少し高く、街の明かりが見えるように */

@@ -171,7 +171,7 @@
             v: (ln === 0 ? 13 : ln === 1 ? 11 : 9) + r() * 2.5, type: type,
             c: type === 'taxi' ? H(r() < 0.5 ? '#f2c230' : '#2f8a5a') : type === 'bus' ? H('#e9ebe6') : type === 'truck' ? H('#eceae4') : CARC[(r() * CARC.length) | 0],
             L: type === 'bus' ? 11 : type === 'truck' ? 7.5 : 4.5, Wd: type === 'bus' || type === 'truck' ? 2.4 : 1.75,
-            Hh: type === 'bus' ? 3.1 : type === 'truck' ? 3.0 : 1.5
+            Hh: type === 'bus' ? 3.1 : type === 'truck' ? 3.0 : 1.5, seed: r()
           });
         }
       }
@@ -311,7 +311,7 @@
     else if (cam.x > x1) face(ctx, b, x1, z0, 0, 1, z1 - z0, h, 1, 0, 0, d, t, 2, o);
     /* 屋上 */
     if (cam.y > h) {
-      ctx.fillStyle = light.css(b.style === 'curtain' ? [0.62, 0.64, 0.66] : [0.7, 0.69, 0.66], 0, 1, 0, d);
+      ctx.fillStyle = light.css(b.style === 'curtain' ? [0.52, 0.54, 0.56] : [0.56, 0.555, 0.53], 0, 1, 0, d);
       ctx.beginPath(); quad(ctx, x0, h, z0, x1, h, z0, x1, h, z1, x0, h, z1); ctx.fill();
       /* 屋上のふち（パラペット）の内側の影 */
       if (d < 500) {
@@ -560,8 +560,25 @@
     var body = c.c;
     var y0 = 0.3, y1 = c.type === 'car' || c.type === 'taxi' ? 0.95 : c.Hh;
     var far = d > 220;
-    /* 下の箱 */
-    abox(ctx, x - hl, x + hl, y0, y1, z - hw, z + hw, body, d);
+    if (c.type === 'truck') {
+      /* トラック：前に運転席、うしろに白い荷台の箱 */
+      var fr = x + dir * hl, cabB = fr - dir * 1.9, q0 = Math.min(fr, cabB), q1 = Math.max(fr, cabB);
+      var bx0 = Math.min(x - dir * hl, cabB - dir * 0.15), bx1 = Math.max(x - dir * hl, cabB - dir * 0.15);
+      var cabC = c.seed < 0.5 ? [0.24, 0.42, 0.7] : [0.88, 0.88, 0.86];
+      /* カメラから遠いほうを先に */
+      var cabFirst = Math.abs(cam.x - (q0 + q1) / 2) > Math.abs(cam.x - (bx0 + bx1) / 2);
+      if (cabFirst) { abox(ctx, q0, q1, y0, 2.45, z - hw * 0.95, z + hw * 0.95, cabC, d); abox(ctx, bx0, bx1, 0.75, c.Hh, z - hw, z + hw, body, d); }
+      else { abox(ctx, bx0, bx1, 0.75, c.Hh, z - hw, z + hw, body, d); abox(ctx, q0, q1, y0, 2.45, z - hw * 0.95, z + hw * 0.95, cabC, d); }
+      if (!far) {
+        /* 運転席の窓（前と横） */
+        ctx.fillStyle = light.css([0.14, 0.17, 0.21], 0, 0, 0, d);
+        ctx.beginPath();
+        var sz2 = cam.z < z ? z - hw * 0.95 - 0.01 : z + hw * 0.95 + 0.01;
+        quad(ctx, q0 + 0.25, 1.45, sz2, q1 - 0.25, 1.45, sz2, q1 - 0.25, 2.2, sz2, q0 + 0.25, 2.2, sz2);
+        if ((cam.x - fr) * dir > 0) { var fx2 = fr + dir * 0.01; quad(ctx, fx2, 1.4, z - hw * 0.8, fx2, 1.4, z + hw * 0.8, fx2, 2.2, z + hw * 0.8, fx2, 2.2, z - hw * 0.8); }
+        ctx.fill();
+      }
+    } else abox(ctx, x - hl, x + hl, y0, y1, z - hw, z + hw, body, d);
     if (c.type === 'car' || c.type === 'taxi') {
       /* 屋根と窓（客室） */
       var cx0 = x - hl * 0.55 * dir + (dir > 0 ? -0.2 : 0.2), cx1 = cx0 + dir * c.L * 0.5;
