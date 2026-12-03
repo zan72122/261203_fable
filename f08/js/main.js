@@ -12,7 +12,9 @@
   var qs = 1;                         // 重いときに内部解像度を下げる係数
   var W = 0, H = 0;
 
-  var maskC, maskX, bowC, bowX, rayC, rayX, lmC, lmX, landC, landX, poolSp;
+  var maskC, maskX, bowC, bowX, rayC, rayX, lmC, lmX, bakeC, bakeX, landC, landX, poolSp;
+  var pools = [];
+  var maskIm, maskBin;                // マスクの画素ごとの「どの方角か」
   var MS = 8;                         // マスクの縮小率
   var NB = 72;                        // 虹を方角で分けた区画の数
   var Lb = new Float32Array(NB);      // その方角の水の粒に日が当たっている量
@@ -25,6 +27,7 @@
   };
   var beams = [], pointers = {}, time = 0;
   var WIND = 0.17;
+  var birds = [], birdT = 6;
 
   /* ---------------- 画面の大きさ ---------------- */
   function layout() {
@@ -60,14 +63,28 @@
     var f = NJ.buildFx(g, l);
     G = g; S = s; L = l; F = f;
     maskC = NJ.canvas(W / MS, H / MS); maskX = maskC.getContext('2d');
+    (function () {
+      var mw = maskC.width, mh = maskC.height, d, i, x, y;
+      maskIm = maskX.createImageData(mw, mh); d = maskIm.data;
+      maskBin = new Float32Array(mw * mh);
+      for (i = 0; i < d.length; i++) d[i] = (i & 3) === 3 ? 0 : 255;
+      for (y = 0; y < mh; y++) for (x = 0; x < mw; x++) {
+        var th = Math.atan2(g.Ay - (y + 0.5) * MS, (x + 0.5) * MS - g.Ax);
+        if (th < -Math.PI / 2) th += Math.PI * 2;
+        maskBin[y * mw + x] = clamp((th - g.thMin) / (g.thMax - g.thMin) * (NB - 1), 0, NB - 1.001);
+      }
+    })();
     bowC = NJ.canvas(S.bw, S.bh); bowX = bowC.getContext('2d');
     rayC = NJ.canvas(S.rw, S.rh); rayX = rayC.getContext('2d');
     lmC = NJ.canvas(W / MS, L.h / MS); lmX = lmC.getContext('2d');
+    bakeC = NJ.canvas(W / MS, L.h / MS); bakeX = bakeC.getContext('2d');
+    pools.length = 0;
     landC = NJ.canvas(W, L.h); landX = landC.getContext('2d');
     poolSp = NJ.canvas(64, 64);
     (function () {
       var x = poolSp.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.80)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+      gr.addColorStop(0.75, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     })();
     maskDirty = true; landDirty = true;
@@ -184,29 +201,48 @@
     var rx = (0.11 + 0.30 * Math.max(0, s)) * H;
     return [rx, rx * (s < 0 ? 0.7 : (0.20 + 0.34 * s))];
   }
+  function poolBlit(c, p, a) {
+    c.globalAlpha = a;
+    c.drawImage(poolSp, (p.x - p.rx) / MS, (p.y - L.top - p.ry) / MS, p.rx * 2 / MS, p.ry * 2 / MS);
+  }
   function paintPools(b, dt) {
     var pl = poolList(b);
-    lmX.globalAlpha = Math.min(1, b.env * dt * 2.2);
+    if (!b.pl) b.pl = [];
     for (var i = 0; i < pl.length; i++) {
-      var sz = poolSize(pl[i][1]);
-      lmX.drawImage(poolSp, (pl[i][0] - sz[0]) / MS, (pl[i][1] - L.top - sz[1]) / MS, sz[0] * 2 / MS, sz[1] * 2 / MS);
+      var cur = b.pl[i], x = pl[i][0], y = pl[i][1];
+      if (!cur || Math.abs(cur.x - x) > cur.rx * 0.4 || Math.abs(cur.y - y) > cur.ry * 0.5) {
+        var sz = poolSize(y);
+        cur = { x: x, y: y, rx: sz[0] * 1.25, ry: sz[1] * 1.25, e: 0 };
+        pools.push(cur); b.pl[i] = cur;
+      }
+      cur.e = Math.min(1, cur.e + dt * 1.7 * b.env);
     }
-    lmX.globalAlpha = 1;
+    if (pools.length > 80) {          // 古いものは下絵に焼きこむ
+      for (var k = 0; k < 40; k++) poolBlit(bakeX, pools[k], pools[k].e);
+      bakeX.globalAlpha = 1;
+      pools.splice(0, 40);
+    }
     landDirty = true;
   }
-  function repaintLandMask() {
+  function redrawLandMask() {
     lmX.clearRect(0, 0, lmC.width, lmC.height);
+    lmX.globalAlpha = 1; lmX.drawImage(bakeC, 0, 0);
+    for (var i = 0; i < pools.length; i++) poolBlit(lmX, pools[i], pools[i].e);
+    lmX.globalAlpha = 1;
+  }
+  function repaintLandMask() {
+    bakeX.clearRect(0, 0, bakeC.width, bakeC.height);
+    pools.length = 0;
     for (var i = 0; i < NB; i += 3) {
       if (Lb[i] < 0.3) continue;
       var fake = { th: binAngle(i), onLand: false, ph: i, env: 1 };
       var pl = poolList(fake);
-      lmX.globalAlpha = Lb[i];
       for (var k = 0; k < pl.length; k++) {
         var sz = poolSize(pl[k][1]);
-        lmX.drawImage(poolSp, (pl[k][0] - sz[0]) / MS, (pl[k][1] - L.top - sz[1]) / MS, sz[0] * 2 / MS, sz[1] * 2 / MS);
+        poolBlit(bakeX, { x: pl[k][0], y: pl[k][1], rx: sz[0] * 1.25, ry: sz[1] * 1.25 }, Lb[i]);
       }
     }
-    lmX.globalAlpha = 1; landDirty = true;
+    bakeX.globalAlpha = 1; landDirty = true;
   }
 
   /* ---------------- 進行 ---------------- */
@@ -217,8 +253,8 @@
     if (name === 'rain') {
       st.game = 0; st.cycle++; st.rainEnd = 18;
       for (var i = 0; i < NB; i++) Lb[i] = 0;
-      lmX.clearRect(0, 0, lmC.width, lmC.height);
-      beams.length = 0; maskDirty = true; landDirty = true;
+      bakeX.clearRect(0, 0, bakeC.width, bakeC.height); pools.length = 0;
+      beams.length = 0; birds.length = 0; maskDirty = true; landDirty = true;
     }
   }
   function ease(cur, target, dt, tau) { return cur + (target - cur) * (1 - Math.exp(-dt / tau)); }
@@ -238,7 +274,7 @@
       case 'mist':
         st.rain = 0; qT = 0.13; mistT = 1; fogT = 1;
         // 仕掛け: さわらなくても、雨が上がって数秒で雲のすきまから日がさす
-        if (st.t > 3.4) { enter('reveal'); if (!beams.length) autoBeam(true); }
+        if (st.t > 4.2) { enter('reveal'); if (!beams.length) autoBeam(true); }
         break;
       case 'reveal':
         st.rain = 0; qT = 0.15 + 0.5 * st.p; sunT = 1; mistT = 1; fogT = 1 - 0.45 * st.p;
@@ -247,7 +283,7 @@
         else if (time - st.lastTouch > 4.5 && time - st.lastAuto > 4.0 && !beams.length) autoBeam(false);
         break;
       case 'finale':
-        st.rain = 0; sunT = 1; mistT = 0.62; glT = 1;
+        st.rain = 0; sunT = 1; mistT = 0.45; glT = 1;
         st.fin = Math.min(1, st.fin + dt / 5);
         qT = 0.65 + 0.35 * st.fin; fogT = 0.5 - 0.22 * st.fin;
         for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * 0.5); maskDirty = true; }
@@ -279,6 +315,25 @@
     F.heroUpdate(dt, st.name === 'rain' || st.name === 'closing' ? 0.6 + 2.6 * st.rain : (st.name === 'mist' ? 1.3 : 0.75), sway,
       function () { NJ.audio.plink(0.15 + Math.random() * 0.5, 0.42); });
 
+    // 小鳥のむれ
+    if (st.name === 'finale' && st.fin > 0.8) {
+      birdT -= dt;
+      if (birdT <= 0 && !birds.length) {
+        birdT = 16 + Math.random() * 10;
+        var dir = Math.random() < 0.5 ? 1 : -1, by = (0.20 + Math.random() * 0.2) * H, nb = 4 + Math.floor(Math.random() * 4);
+        for (var bi = 0; bi < nb; bi++) {
+          birds.push({ x: (dir > 0 ? -0.05 : 1.05) * W - dir * (bi * 0.035 + Math.random() * 0.02) * W, y: by + (Math.random() - 0.5) * 0.07 * H + bi * 0.008 * H,
+            v: dir * (0.085 + Math.random() * 0.012) * W, s: (5 + Math.random() * 3) * G.U, ph: Math.random() * 6.28, f: 5.5 + Math.random() * 1.5 });
+        }
+        NJ.audio.bird();
+      }
+    }
+    for (var bj = birds.length - 1; bj >= 0; bj--) {
+      var bd = birds[bj];
+      bd.x += bd.v * dt; bd.y += Math.sin(time * 0.7 + bd.ph) * 3 * G.U * dt - 2 * G.U * dt;
+      if (bd.x < -0.2 * W || bd.x > 1.2 * W) birds.splice(bj, 1);
+    }
+
     // 音
     NJ.audio.setRain(st.rain);
     NJ.audio.setAir(1 - st.rain);
@@ -308,21 +363,13 @@
     tile(c, S.over, st.offO, aO);
   }
   function updateMask() {
-    maskX.clearRect(0, 0, maskC.width, maskC.height);
-    maskX.globalCompositeOperation = 'lighter';
-    maskX.fillStyle = '#fff';
-    var ax = G.Ax / MS, ay = G.Ay / MS, RR = G.R * 2.7 / MS, half = (G.thMax - G.thMin) / (NB - 1) * 0.5;
-    for (var i = 0; i < NB; i++) {
-      var v = Lb[i]; if (v < 0.004) continue;
-      var a0 = binAngle(i) - half, a1 = binAngle(i) + half;
-      if (i === 0) a0 = -0.5; if (i === NB - 1) a1 = Math.PI + 0.5;
-      maskX.globalAlpha = v;
-      maskX.beginPath(); maskX.moveTo(ax, ay);
-      maskX.lineTo(ax + Math.cos(a0) * RR, ay - Math.sin(a0) * RR);
-      maskX.lineTo(ax + Math.cos(a1) * RR, ay - Math.sin(a1) * RR);
-      maskX.closePath(); maskX.fill();
+    // 画素ごとに方角の明るさを補間して書く（つなぎ目のないなめらかなマスク）
+    var d = maskIm.data, n = maskBin.length, p = 3;
+    for (var i = 0; i < n; i++, p += 4) {
+      var f = maskBin[i], k = f | 0, a0 = Lb[k];
+      d[p] = (a0 + (Lb[k + 1] - a0) * (f - k)) * 255;
     }
-    maskX.globalAlpha = 1; maskX.globalCompositeOperation = 'source-over';
+    maskX.putImageData(maskIm, 0, 0);
     // 虹 = 「水の粒の輪」×「日が当たっている方角」
     bowX.globalCompositeOperation = 'source-over';
     bowX.clearRect(0, 0, S.bw, S.bh);
@@ -375,6 +422,7 @@
     c.globalAlpha = 1;
   }
   function updateLandComposite() {
+    redrawLandMask();
     landX.globalCompositeOperation = 'source-over';
     landX.clearRect(0, 0, W, L.h);
     landX.drawImage(lmC, 0, 0, W, L.h);
@@ -459,6 +507,17 @@
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
     F.glintDraw(ctx, st.gland * st.sun, time);
+    if (birds.length) {
+      ctx.strokeStyle = 'rgba(40,46,58,0.85)'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (k = 0; k < birds.length; k++) {
+        var bd = birds[k], fl = Math.sin(time * bd.f + bd.ph), sp = bd.s, wy = -sp * 0.75 * fl;
+        ctx.lineWidth = Math.max(1.2, sp * 0.26);
+        ctx.beginPath();
+        ctx.moveTo(bd.x - sp * 1.5, bd.y + wy); ctx.quadraticCurveTo(bd.x - sp * 0.6, bd.y + wy * 0.2 - sp * 0.25, bd.x, bd.y);
+        ctx.quadraticCurveTo(bd.x + sp * 0.6, bd.y + wy * 0.2 - sp * 0.25, bd.x + sp * 1.5, bd.y + wy);
+        ctx.stroke();
+      }
+    }
 
     // 空気中の水の粒
     F.dropsDraw(ctx, st.mist, lightAt, time, 0.9 - 0.3 * st.fin);
@@ -503,7 +562,7 @@
   function touchStart(pt) {
     st.lastTouch = time;
     // 枝をさわると、しずくが落ちる
-    if (pt.x > F.bx0 + F.bw * 0.1 && pt.y < F.bh * 0.9) F.shake = 1;
+    if (pt.x > F.bx0 + F.bw * 0.1 && pt.y < F.bh * (0.35 + 0.6 * (pt.x - F.bx0) / F.bw)) F.shake = 1;
     var n = st.name;
     if (n === 'rain' || n === 'closing' || (n === 'mist' && st.t < 1.0)) {
       if (pt.y < G.yh) { F.squeeze(pt.x, pt.y, 9); }
@@ -560,6 +619,10 @@
   canvas.addEventListener('pointermove', move, { passive: false });
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
+  // iOS では指をはなした時にしか音を出す許可がおりないことがある
+  ['pointerup', 'touchend', 'mousedown', 'keydown'].forEach(function (n) {
+    window.addEventListener(n, function () { NJ.audio.unlock(); }, { passive: true });
+  });
   ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
   });

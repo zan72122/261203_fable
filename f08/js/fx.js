@@ -8,29 +8,36 @@
   /* ---------- 水の粒のスプライト ---------- */
   function dropSprite(r, lit) {
     var s = Math.ceil(r * 2 + 6), c = NJ.canvas(s, s), x = c.getContext('2d'), m = s / 2, g;
-    g = x.createRadialGradient(m, m, r * 0.1, m, m, r);
+    // 水の粒は小さなレンズ: 景色が上下さかさまに映る（上が暗い地面、下が明るい空）
+    x.save(); x.beginPath(); x.arc(m, m, r, 0, TAU); x.clip();
+    g = x.createLinearGradient(0, m - r, 0, m + r);
     if (lit) {
-      g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.68, 'rgba(255,255,250,0.16)');
-      g.addColorStop(0.90, 'rgba(255,250,232,0.62)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, 'rgba(70,96,70,0.34)'); g.addColorStop(0.42, 'rgba(210,222,214,0.20)');
+      g.addColorStop(0.62, 'rgba(255,252,236,0.62)'); g.addColorStop(1, 'rgba(255,255,255,0.96)');
     } else {
-      g.addColorStop(0, 'rgba(226,232,238,0.05)'); g.addColorStop(0.70, 'rgba(204,212,222,0.10)');
-      g.addColorStop(0.90, 'rgba(66,80,96,0.46)'); g.addColorStop(1, 'rgba(60,72,88,0)');
+      g.addColorStop(0, 'rgba(34,48,48,0.50)'); g.addColorStop(0.42, 'rgba(120,134,142,0.20)');
+      g.addColorStop(0.64, 'rgba(206,214,222,0.44)'); g.addColorStop(1, 'rgba(238,243,248,0.74)');
     }
-    x.fillStyle = g; x.beginPath(); x.arc(m, m, r, 0, TAU); x.fill();
-    x.save(); x.beginPath(); x.arc(m, m, r * 0.93, 0, TAU); x.clip();
-    // 水の粒はレンズ: 上下さかさまに景色がうつる（下が明るい空、上が暗い地面）
-    g = x.createRadialGradient(m, m + r * 0.62, r * 0.04, m, m + r * 0.42, r * 0.78);
-    g.addColorStop(0, lit ? 'rgba(255,255,255,0.98)' : 'rgba(244,248,252,0.62)');
-    g.addColorStop(0.5, lit ? 'rgba(255,252,240,0.5)' : 'rgba(226,232,240,0.26)');
+    x.fillStyle = g; x.fillRect(0, 0, s, s);
+    g = x.createRadialGradient(m, m + r * 0.5, r * 0.02, m, m + r * 0.36, r * 0.62);
+    g.addColorStop(0, lit ? 'rgba(255,255,255,1)' : 'rgba(250,252,255,0.6)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, s, s);
-    g = x.createLinearGradient(0, m - r, 0, m + r * 0.1);
-    g.addColorStop(0, lit ? 'rgba(40,60,40,0.20)' : 'rgba(28,40,40,0.34)'); g.addColorStop(1, 'rgba(30,44,40,0)');
+    // ふちは光が曲がって暗く見える
+    g = x.createRadialGradient(m, m, r * 0.62, m, m, r);
+    g.addColorStop(0, 'rgba(30,44,52,0)'); g.addColorStop(0.8, lit ? 'rgba(60,70,60,0.16)' : 'rgba(30,44,52,0.30)');
+    g.addColorStop(1, lit ? 'rgba(70,80,60,0.34)' : 'rgba(24,36,44,0.55)');
     x.fillStyle = g; x.fillRect(0, 0, s, s);
     x.restore();
-    x.save(); x.translate(m - r * 0.36, m - r * 0.40); x.rotate(-0.7);
-    x.fillStyle = lit ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0.82)';
-    x.beginPath(); x.ellipse(0, 0, r * 0.22, r * 0.13, 0, 0, TAU); x.fill(); x.restore();
+    // やわらかい外ぶち
+    x.globalCompositeOperation = 'destination-in';
+    g = x.createRadialGradient(m, m, r * 0.86, m, m, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, s, s);
+    x.globalCompositeOperation = 'source-over';
+    x.save(); x.translate(m - r * 0.34, m - r * 0.40); x.rotate(-0.7);
+    x.fillStyle = lit ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0.86)';
+    x.beginPath(); x.ellipse(0, 0, r * 0.2, r * 0.12, 0, 0, TAU); x.fill(); x.restore();
     return c;
   }
   function pendantSprite(r, lit) {
@@ -224,8 +231,8 @@
         o.x = rnd() * W; o.y = rnd() * H * 0.80;
         o.vx = -(4 + rnd() * 8) * U; o.vy = (1 + rnd() * 3) * U;
       }
-      o.r = (3.2 + 13.5 * o.z) * U;
-      o.si = o.r < 6 * U ? 0 : (o.r < 11 * U ? 1 : 2);
+      o.r = (2.4 + 8.8 * o.z) * U;
+      o.si = o.r < 4.5 * U ? 0 : (o.r < 8 * U ? 1 : 2);
       o.a = 0.5 + 0.5 * rnd();
       D.push(o);
     }
@@ -276,12 +283,12 @@
         if (t > -0.12 && t < 1.12) {
           var hi = clamp(Math.floor(t * 12), 0, 11);
           var edge = smooth(-0.12, 0.08, t) * (1 - smooth(0.92, 1.12, t));
-          var gs = o.r * 5.2;
+          var gs = o.r * 6.0;
           ctx.globalAlpha = vis * l * edge * tw * colorGain;
           ctx.drawImage(F.hue[hi], o.x - gs / 2, o.y - gs / 2, gs, gs);
           if (o.z > 0.35) {
-            var ss = o.r * 4.6 * tw;
-            ctx.globalAlpha = vis * l * edge * 0.75 * tw;
+            var ss = o.r * 4.0 * tw;
+            ctx.globalAlpha = vis * l * edge * 0.6 * tw;
             ctx.drawImage(F.star, o.x - ss / 2, o.y - ss / 2, ss, ss);
           }
         } else if (o.z > 0.5) {
@@ -323,7 +330,7 @@
     };
 
     /* ================= 手前の枝・ぬれた葉・しずく ================= */
-    var bw = Math.round(W * 0.40), bh = Math.round(H * 0.50), bx0 = W - bw;
+    var bw = Math.round(W * 0.30), bh = Math.round(H * 0.50), bx0 = W - bw;
     var brO = NJ.canvas(bw, bh), brS = NJ.canvas(bw, bh);
     var PALB = {
       O: { d: [26, 46, 34], m: [50, 80, 54], l: [92, 120, 92], rib: [120, 146, 116], twig: [50, 42, 38], twl: [104, 100, 98], sheen: 'rgba(214,224,230,' },
@@ -337,15 +344,16 @@
               u * u * u * p[1] + 3 * u * u * t * p[3] + 3 * u * t * t * p[5] + t * t * t * p[7]];
     }
     function tang(p, t) { var a = bez(p, Math.max(0, t - 0.02)), b = bez(p, Math.min(1, t + 0.02)); return Math.atan2(b[1] - a[1], b[0] - a[0]); }
+    // 虹をかくさないよう、右上のすみ（虹の輪の外がわ）に沿ってたれる
     var twigs = [
-      { p: [bw * 1.04, bh * 0.02, bw * 0.78, bh * 0.10, bw * 0.52, bh * 0.16, bw * 0.24, bh * 0.36], w: 9 },
-      { p: [bw * 0.74, bh * 0.105, bw * 0.66, bh * 0.22, bw * 0.60, bh * 0.34, bw * 0.50, bh * 0.50], w: 5 },
-      { p: [bw * 0.52, bh * 0.175, bw * 0.40, bh * 0.14, bw * 0.28, bh * 0.14, bw * 0.12, bh * 0.20], w: 4.5 },
-      { p: [bw * 0.90, bh * 0.06, bw * 0.88, bh * 0.20, bw * 0.86, bh * 0.30, bw * 0.80, bh * 0.44], w: 4.5 }
+      { p: [bw * 1.05, bh * 0.025, bw * 0.86, bh * 0.09, bw * 0.64, bh * 0.16, bw * 0.42, bh * 0.27], w: 8 },
+      { p: [bw * 0.80, bh * 0.105, bw * 0.80, bh * 0.25, bw * 0.84, bh * 0.40, bw * 0.78, bh * 0.56], w: 4.5 },
+      { p: [bw * 0.60, bh * 0.175, bw * 0.48, bh * 0.15, bw * 0.36, bh * 0.14, bw * 0.22, bh * 0.17], w: 4 },
+      { p: [bw * 0.95, bh * 0.05, bw * 0.97, bh * 0.25, bw * 0.99, bh * 0.45, bw * 0.95, bh * 0.70], w: 4.5 }
     ];
     var leaves = [];
     for (var ti = 0; ti < twigs.length; ti++) {
-      var tw = twigs[ti], nL = ti === 0 ? 9 : 6;
+      var tw = twigs[ti], nL = ti === 0 ? 7 : (ti === 2 ? 4 : 6);
       for (var li = 0; li < nL; li++) {
         var tt = (li + 0.6 + r2() * 0.5) / (nL + 0.4);
         if (ti === 0 && tt < 0.12) continue;
@@ -357,7 +365,7 @@
         var dd = Math.atan2(Math.sin(down - ang), Math.cos(down - ang));
         ang += dd * (0.45 + r2() * 0.25);
         if (li === nL - 1) ang = lerp(ta, down, 0.55);
-        var len = (0.105 + r2() * 0.055) * H * (ti === 0 ? 1 : 0.9);
+        var len = (0.078 + r2() * 0.04) * H * (ti === 0 ? 1 : 0.92);
         leaves.push({ x: pt[0], y: pt[1], a: ang, len: len, wid: len * (0.40 + r2() * 0.1), s: r2(), k: r2(), q: r2() });
       }
     }
@@ -509,7 +517,7 @@
       for (var i = 0; i < glint.length; i++) {
         var g = glint[i], v = Math.sin(time * g.sp + g.ph);
         if (v < 0.55) continue;
-        var k = (v - 0.55) / 0.45, s = (14 + g.r * 9) * U * (0.5 + k);
+        var k = (v - 0.55) / 0.45, s = (9 + g.r * 6) * U * (0.5 + k);
         ctx.globalAlpha = amt * k;
         ctx.drawImage(F.star, g.x - s / 2, g.y - s / 2, s, s);
       }

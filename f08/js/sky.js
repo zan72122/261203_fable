@@ -272,7 +272,7 @@
         var th2 = Math.atan2(-ddy, ddx);
         var st2 = 0.55 + 0.75 * fbm(th2 * 9.0 + 5, rr * 0.35, 3, 256);
         var mist = 0.78 + 0.5 * fbm(xx / H * 5, yy / H * 5 + 9, 2, 256);
-        var rad = smooth(0.16, 0.62, rr);
+        var rad = 0.16 * smooth(0.2, 0.6, rr) + 0.84 * smooth(0.80, 1.05, rr);   // 輪より外（上からさしこむ側）がよく見える
         var a2 = clamp(st2 * mist, 0, 1.2) * rad * below;
         var pp = (ry * rw + rx) * 4;
         dr[pp] = 255; dr[pp + 1] = 242; dr[pp + 2] = 212; dr[pp + 3] = clamp(a2, 0, 1) * 255;

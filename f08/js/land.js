@@ -50,7 +50,7 @@
     }
     var ridges = [
       { line: ridgeLine(1.0, 0.505, 0.150, 1.7, function (u) { return 0.62 + 0.5 * Math.exp(-Math.pow((u - 0.30) / 0.2, 2)) + 0.25 * Math.exp(-Math.pow((u - 0.86) / 0.14, 2)); }),
-        cO: [150, 159, 168], cS: [118, 143, 176], lS: [176, 176, 170], mist: 0.515, tex: 4, mAmt: 0.85 },
+        cO: [150, 159, 168], cS: [106, 133, 170], lS: [168, 176, 174], mist: 0.515, tex: 4, mAmt: 0.85 },
       { line: ridgeLine(2.0, 0.545, 0.115, 2.4, function (u) { return 0.55 + 0.6 * Math.exp(-Math.pow((u - 0.74) / 0.2, 2)) + 0.3 * Math.exp(-Math.pow((u - 0.08) / 0.12, 2)); }),
         cO: [121, 132, 140], cS: [82, 112, 136], lS: [140, 154, 120], mist: 0.548, tex: 7, mAmt: 0.9 },
       { line: ridgeLine(3.0, 0.578, 0.080, 3.3, function (u) { return 0.65 + 0.45 * Math.exp(-Math.pow((u - 0.42) / 0.16, 2)); }),
@@ -169,7 +169,7 @@
         var inPud = (y >= pd.y0 && y <= pd.y1);
         // くもりの草／日なたの草（近く→遠く）
         var bOr = lerp(56, 88, dmid), bOg = lerp(86, 111, dmid), bOb = lerp(44, 70, dmid);
-        var bSr = lerp(88, 132, dmid), bSg = lerp(146, 176, dmid), bSb = lerp(30, 54, dmid);
+        var bSr = lerp(96, 134, dmid), bSg = lerp(142, 168, dmid), bSb = lerp(38, 60, dmid);
         for (var x = 0; x < W; x++) {
           var X = (x - cx) * kx;
           var g1 = noise(X * 0.11 + 3.1, z * 0.11 + 7.7) + 0.55 * noise(X * 0.018 + 8.2, z * 0.045 + 1.4);
@@ -242,11 +242,11 @@
       var cl = [], lobes = [], nl = 4 + Math.floor(rnd() * 4), i;
       for (i = 0; i < nl; i++) {
         var la = rnd() * Math.PI * 2, lr = 0.25 + rnd() * 0.5;
-        lobes.push([Math.cos(la) * lr * 0.9, Math.sin(la) * lr * 0.75 - 0.08]);
+        lobes.push([Math.cos(la) * lr * 0.85, Math.sin(la) * lr * 0.6 - 0.1]);
       }
       for (i = 0; i < n; i++) {
-        var lb = rnd() < 0.45 ? [0, 0.05] : lobes[Math.floor(rnd() * nl)];
-        var a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * (lb[0] === 0 ? 0.78 : 0.42);
+        var lb = rnd() < 0.6 ? [0, 0.05] : lobes[Math.floor(rnd() * nl)];
+        var a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * (lb[0] === 0 ? 0.80 : 0.36);
         var px = lb[0] + Math.cos(a) * rr, py = lb[1] + Math.sin(a) * rr * 0.9;
         if (py > 0.72) py = 0.72 - rnd() * 0.2;               // 樹冠の下はやや平ら
         cl.push({ x: px, y: py, r: 0.13 + rnd() * 0.15, j: rnd(), k: rnd() });
