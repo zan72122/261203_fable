@@ -31,7 +31,10 @@
     apply: function () {
       var s = cam.shot, W = V.W, H = V.H;
       cam.x = s.tx; cam.y = s.ty + s.hy; cam.z = s.tz - s.dz;
-      cam.f = Math.min(W / s.vw, H / s.vh) * s.dz;
+      /* たて長の画面では、横を少し切って機械を大きく見せる */
+      var sa = s.vw / s.vh, a = W / H, pt = Math.max(0, Math.min(1, (1.15 - a) / 0.3));
+      var vw = s.vw * (a < sa ? 1 + (Math.pow(a / sa, 0.6) - 1) * pt : 1);
+      cam.f = Math.min(W / vw, H / s.vh) * s.dz;
       cam.px = W * 0.5;
       cam.py = s.ay * H - cam.f * s.hy / s.dz;
     },

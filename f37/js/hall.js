@@ -142,12 +142,14 @@
     /* 窓のうつりこみ（つやのある床） */
     var xa = cam.unx(0, WZ), xb = cam.unx(Wd, WZ), i0 = Math.floor(xa / BAY) - 1, i1 = Math.floor(xb / BAY) + 1, e = H.eve;
     ctx.fillStyle = e > 0.01 ? U.css(U.mix3([1, 1, 1], [1, 0.75, 0.45], e), 0.10 + 0.06 * e) : 'rgba(255,255,255,0.10)';
+    ctx.beginPath();
     for (var i = i0; i <= i1; i++) {
       for (var j = 0; j < 4; j++) {
         var x0 = i * BAY + j * 1.5 + 0.25, x1 = x0 + 1.0;
-        ctx.beginPath(); D.mv(ctx, x0, 0, WZ - 0.05); D.ln(ctx, x1, 0, WZ - 0.05); D.ln(ctx, x1, 0, WZ - 2.4); D.ln(ctx, x0, 0, WZ - 2.4); ctx.closePath(); ctx.fill();
+        D.mv(ctx, x0, 0, WZ - 0.05); D.ln(ctx, x1, 0, WZ - 0.05); D.ln(ctx, x1, 0, WZ - 2.4); D.ln(ctx, x0, 0, WZ - 2.4); ctx.closePath();
       }
     }
+    ctx.fill();
     /* 歩く道の線（黄） */
     ctx.fillStyle = U.lit([0.86, 0.72, 0.2], 1, L);
     var lines = [-1.7, -2.75, 1.45, 5.6];
@@ -170,10 +172,12 @@
     /* 夕方の日だまり */
     if (e > 0.01) {
       ctx.fillStyle = 'rgba(255,200,120,' + (0.3 * e).toFixed(3) + ')';
+      ctx.beginPath();
       for (i = i0; i <= i1; i++) for (j = 0; j < 4; j++) {
         var sx0 = i * BAY + j * 1.5 + 0.15 - 2.2, sx1 = sx0 + 1.2, zf = 2.6, zn = 0.9;
-        ctx.beginPath(); D.mv(ctx, sx0, 0, zf); D.ln(ctx, sx1, 0, zf); D.ln(ctx, sx1 - 1.1, 0, zn); D.ln(ctx, sx0 - 1.1, 0, zn); ctx.closePath(); ctx.fill();
+        D.mv(ctx, sx0, 0, zf); D.ln(ctx, sx1, 0, zf); D.ln(ctx, sx1 - 1.1, 0, zn); D.ln(ctx, sx0 - 1.1, 0, zn); ctx.closePath();
       }
+      ctx.fill();
     }
   }
 
@@ -245,20 +249,21 @@
 
   /* ---------- 窓からの光の筋 ---------- */
   function drawShafts(ctx) {
-    var e = H.eve, a = 0.03 + 0.2 * e;
-    if (a < 0.01) return;
+    /* 昼はうすく（回りはじめると消える）、夕方は濃い。1 本のグラデーションでまとめて塗る */
+    var e = H.eve, a = 0.03 * (H.day === undefined ? 1 : H.day) + 0.2 * e;
+    if (a < 0.006) return;
     var xa = cam.unx(-200, WZ), xb = cam.unx(RP.view.W + 200, WZ), i0 = Math.floor(xa / BAY) - 1, i1 = Math.floor(xb / BAY) + 1;
-    var col = U.mix3([1, 0.98, 0.92], [1, 0.78, 0.45], e);
+    var col = U.mix3([1, 0.98, 0.92], [1, 0.78, 0.45], e), dz = 6.2, dx = -2.2 - 1.2 * e;
+    var ay = cam.sy((WIN0 + WIN1) / 2, WZ), by = cam.sy(0, WZ - dz);
+    var gr = ctx.createLinearGradient(0, ay, 0, by);
+    gr.addColorStop(0, U.css(col, a)); gr.addColorStop(0.7, U.css(col, a * 0.45)); gr.addColorStop(1, U.css(col, 0));
+    ctx.fillStyle = gr;
+    ctx.beginPath();
     for (var i = i0; i <= i1; i++) for (var j = 0; j < 4; j++) {
-      var x0 = i * BAY + j * 1.5 + 0.2, x1 = x0 + 1.1, dz = 6.2, dx = -2.2 - 1.2 * e;
-      var ax = cam.sx(x0, WZ), ay = cam.sy((WIN0 + WIN1) / 2, WZ), bx = cam.sx(x0 + dx, WZ - dz), by = cam.sy(0, WZ - dz);
-      var gr = ctx.createLinearGradient(ax, ay, bx, by);
-      gr.addColorStop(0, U.css(col, a)); gr.addColorStop(0.7, U.css(col, a * 0.45)); gr.addColorStop(1, U.css(col, 0));
-      ctx.fillStyle = gr;
-      ctx.beginPath();
+      var x0 = i * BAY + j * 1.5 + 0.2, x1 = x0 + 1.1;
       D.mv(ctx, x0, WIN1, WZ); D.ln(ctx, x1, WIN1, WZ); D.ln(ctx, x1 + dx, 0.0, WZ - dz); D.ln(ctx, x0 + dx, 0.0, WZ - dz); ctx.closePath();
-      ctx.fill();
     }
+    ctx.fill();
   }
 
   /* ---------- ほこり（光の中で光る） ---------- */
@@ -324,15 +329,16 @@
   /* 奥のもの（壁・床・置き場・クレーン・明かり）を描く */
   H.drawBack = function (ctx) {
     var L = RP.light.c;
-    drawWall(ctx);
-    drawFloor(ctx);
+    var sk = RP.dbgSkip || {};
+    if (!sk.wall) drawWall(ctx);
+    if (!sk.floor) drawFloor(ctx);
     for (var i = 0; i < stored.length; i++) {
       var o = stored[i];
       if (o.y0 === 0 || true) upright(ctx, o, L);
     }
     drawCrane(ctx, L);
-    drawShafts(ctx);
-    drawLamps(ctx, L);
+    if (!sk.shafts) drawShafts(ctx);
+    if (!sk.lamps) drawLamps(ctx, L);
   };
   H.upright = upright;
 })(window);

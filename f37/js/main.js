@@ -30,17 +30,16 @@
     var Wd = V.W, Hd = V.H;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    H.drawBack(ctx);
-    P.drawShadows(ctx);
+    var sk = RP.dbgSkip || {};
+    if (!sk.back) H.drawBack(ctx); else { ctx.fillStyle = '#777'; ctx.fillRect(0, 0, Wd, Hd); }
+    if (!sk.shadow) P.drawShadows(ctx);
     var xa = cam.unx(-Wd * 0.3, 0), xb = cam.unx(Wd * 1.3, 0);
     var list = [];
     for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.x1 < xa - 2 || o.x0 > xb + 2) continue; o.d = dist(o); list.push(o); }
     list.sort(function (a, b) { return b.d - a.d; });
-    for (i = 0; i < list.length; i++) list[i].f(ctx);
-    DL.drawWaste(ctx);
-    P.drawConsole(ctx);
-    H.drawFront(ctx);
-    H.drawDust(ctx, G.t);
+    if (!sk.objs) for (i = 0; i < list.length; i++) list[i].f(ctx);
+    if (!sk.front) { DL.drawWaste(ctx); P.drawConsole(ctx); H.drawFront(ctx); }
+    if (!sk.dust) H.drawDust(ctx, G.t);
     /* 夕方は全体を少し金色に */
     if (G.eve > 0.01) {
       /* 夕方：上（窓の側）から金色の光、下は少し暗く */

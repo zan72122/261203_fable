@@ -12,7 +12,7 @@
     calm: { tx: 2.4, ty: 1.0, tz: 0, vw: 7.2, vh: 5.4, ay: 0.57, hy: 4.4, dz: 11.5 },
     units: { tx: 7.1, ty: 1.15, tz: 0, vw: 10.8, vh: 7.6, ay: 0.57, hy: 6.2, dz: 16.5 },
     wide: { tx: 13.2, ty: 1.2, tz: 0, vw: 23, vh: 13, ay: 0.55, hy: 16, dz: 30 },
-    del: { tx: 23.05, ty: 1.1, tz: 0, vw: 4.8, vh: 3.5, ay: 0.5, hy: 5.0, dz: 7.0 },
+    del: { tx: 23.05, ty: 1.1, tz: 0, vw: 4.8, vh: 3.5, ay: 0.52, hy: 4.4, dz: 7.0 },
     after: { tx: 23.6, ty: 0.8, tz: 0, vw: 8.6, vh: 6.0, ay: 0.58, hy: 5.2, dz: 13 }
   };
   G.SH = SH;
@@ -28,7 +28,7 @@
     G.phase = 'calm'; G.pt = 0; G.rt = 0; G.warp = 0; G.taps = 0; G.fade = first ? 0 : 1; G.fadeDir = first ? 0 : -1;
     G.rings = [];
     G.dens = [0, 0, 0, 0];
-    G.eve = 0; G.stopT = 0;
+    G.eve = 0; G.stopT = 0; H.day = 1;
     W.reset(G.set);
     P.reset();
     DL.reset();
@@ -98,6 +98,8 @@
     var eT = (G.phase === 'slow' ? 0.5 : G.phase === 'stop' ? 1 : 0);
     G.eve = U.approach(G.eve, eT, 0.18, dt);
     H.eve = G.eve;
+    /* 昼の光の筋：しずかなときだけ（回りはじめると、うすれていく） */
+    H.day = U.approach(H.day === undefined ? 1 : H.day, (G.phase === 'calm' || G.phase === 'warn') ? 1 : 0, 0.4, dt);
     RP.light.c = U.mix3([1, 1, 1], [1.02, 0.95, 0.9], G.eve);
     /* 次の朝へ */
     if (G.fadeDir > 0) {
