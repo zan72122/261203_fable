@@ -135,6 +135,7 @@
   var rowS, rowV;                  // 行ごとの拡大率・縦位置（地平線に近いほど細かく＝遠い）
   var GC = 8, GW, GH, envE, envL;  // 粗い格子上の包絡
   var lut = new Uint32Array(256);
+  var skyRow;                      // 行ごとの空の色（雲のないところ・雲のふちの下地）
   var band = 0, NB = 3;
   var fair = [];
   // 主役の雲のこぶ（中心からのずれ, 横幅比, 高さ比）
@@ -147,7 +148,7 @@
     img = cctx.createImageData(CW, CH); px32 = new Uint32Array(img.data.buffer);
     gcanvas = G.makeCanvas(CW, CH); gctx = gcanvas.getContext('2d');
     gimg = gctx.createImageData(CW, CH); gx32 = new Uint32Array(gimg.data.buffer);
-    rowS = new Float32Array(CH); rowV = new Float32Array(CH);
+    rowS = new Float32Array(CH); rowV = new Float32Array(CH); skyRow = new Uint32Array(CH);
     var acc = 0;
     for (var j = 0; j < CH; j++) {
       var yn = j / CH;
@@ -242,11 +243,22 @@
     }
   }
 
-  // st: {cover, dark, time, driftX}
+  // 空のグラデーション（晴れ → 雷雨の空）。雲バッファに焼きこむので、本体側で空を塗らなくてよい
+  var SKY_D = [[44, 130, 222], [119, 184, 242], [210, 236, 252]], SKY_S = [[52, 59, 74], [89, 97, 111], [138, 146, 158]];
+  function grad3(g, mid, t) { return t < mid ? G.mixRGB(g[0], g[1], t / mid) : G.mixRGB(g[1], g[2], (t - mid) / (1 - mid)); }
+  function buildSky(st) {
+    var a = st.skyA || 0;
+    for (var j = 0; j < CH; j++) {
+      var t = j / (CH - 1), c = G.mixRGB(grad3(SKY_D, 0.55, t), grad3(SKY_S, 0.6, t), a);
+      skyRow[j] = ((c[2] | 0) << 16) | ((c[1] | 0) << 8) | (c[0] | 0);
+    }
+  }
+
+  // st: {cover, dark, time, driftX, shiftX, mainK, skyA}
   C.update = function (st) {
     if (!T1) C.initTextures();
     var full = C.full; C.full = false;
-    if (band === 0 || full) { buildEnvelope(st); buildLUT(st); }
+    if (band === 0 || full) { buildEnvelope(st); buildLUT(st); buildSky(st); }
     var j0 = full ? 0 : ((CH * band / NB) | 0), j1 = full ? CH : ((CH * (band + 1) / NB) | 0);
     var k1 = 512 / 1250 * cs, k2 = 256 / 400 * cs;
     var sc1 = st.driftX * (512 / 1250), sc2 = st.driftX * (256 / 400) * 1.5 + st.time * 2.4;
@@ -268,12 +280,13 @@
       var gy = (j / GC) | 0, fy = (j - gy * GC) / GC, g0 = gy * GW, g1 = g0 + GW;
       var yn = j / CH, rowL = horizK * yn * yn * yn - 4 * dark - 16 * mid + 132;
       var p = j * CW;
+      var sky = skyRow[j], skyO = 0xff000000 | sky, sr = sky & 255, sg = (sky >> 8) & 255, sb = (sky >> 16) & 255;
       for (var gx = 0, i = 0; i < CW; gx++) {
         var ea = envE[g0 + gx] + (envE[g1 + gx] - envE[g0 + gx]) * fy;
         var eb = envE[g0 + gx + 1] + (envE[g1 + gx + 1] - envE[g0 + gx + 1]) * fy;
         var iend = i + GC; if (iend > CW) iend = CW;
         if (ea < -1.35 && eb < -1.35) { // 雲のない区間は丸ごと飛ばす
-          for (; i < iend; i++) { px32[p] = 0; gx32[p] = 0; p++; }
+          for (; i < iend; i++) { px32[p] = skyO; gx32[p] = 0; p++; }
           u1 += du1 * GC; u2 += du2 * GC;
           continue;
         }
@@ -287,13 +300,18 @@
           var t1 = T1[i1], t2 = T2[i2];
           var d = e + (t1 - 128) * 200 + (t2 - 128) * 92;
           e += de;
-          if (d <= 0) { px32[p] = 0; gx32[p] = 0; }
+          if (d <= 0) { px32[p] = skyO; gx32[p] = 0; }
           else {
             var a = d >> 4; if (a > 255) a = 255;
             var th = d > 81920 ? 81920 : d;
             var l = el + (((L1[i1] - 128) * lk1 + (L2[i2] - 128) * 64 - (t1 - 128) * densK) >> 7) - (th >> 9) * thickK;
             l = l < 0 ? 0 : (l > 255 ? 255 : l | 0);
-            px32[p] = (a << 24) | lut[l];
+            var cc = lut[l];
+            if (a < 255) { // 雲のふち：空の色となじませる
+              var cr = cc & 255, cg = (cc >> 8) & 255, cb = (cc >> 16) & 255;
+              cc = (sr + (((cr - sr) * a) >> 8)) | ((sg + (((cg - sg) * a) >> 8)) << 8) | ((sb + (((cb - sb) * a) >> 8)) << 16);
+            }
+            px32[p] = 0xff000000 | cc;
             var ga = (a * (112 + ((255 - t1) * 96 >> 8) + ((L1[i1] * 66) >> 8))) >> 8;
             gx32[p] = ((ga > 255 ? 255 : ga) << 24) | 0xffffff;
           }

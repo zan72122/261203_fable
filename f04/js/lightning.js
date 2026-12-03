@@ -26,7 +26,7 @@
     glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext("2d"); Z._glow = glowCv;
     blob = makeBlob(128, '176,194,255', '112,132,255');
     blobBig = makeBlob(192, '232,236,255', '160,176,255');
-    cells = []; fil = []; bolt = null; Z.flash = 0; Z.active = false;
+    cells = []; fil = []; bolt = null; Z.flash = 0; Z.active = false; Z.box = null;
   };
 
   function cloudY(y) { // 電気は雲の中（空の上のほう）にたまる
@@ -179,6 +179,8 @@
     gctx.globalCompositeOperation = 'source-over'; gctx.globalAlpha = 1;
     gctx.clearRect(0, 0, CW, CH);
     gctx.globalCompositeOperation = 'lighter';
+    var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    function grow(x, y, r) { if (x - r < bx0) bx0 = x - r; if (x + r > bx1) bx1 = x + r; if (y - r < by0) by0 = y - r; if (y + r > by1) by1 = y + r; }
     for (i = 0; i < cells.length; i++) {
       c = cells[i];
       var sh = 0.80 + 0.20 * Math.sin(t * c.om + c.ph) * Math.sin(t * c.om * 0.37 + c.ph * 2);
@@ -186,6 +188,7 @@
       if (a < 0.004) continue;
       var r = L.W * (0.085 + 0.085 * c.l + 0.02 * c.kick);
       gctx.globalAlpha = a > 1 ? 1 : a;
+      grow(c.x, c.y, r);
       gctx.drawImage(blob, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
       gctx.globalAlpha = (a > 1 ? 1 : a) * 0.30; r *= 0.5;
       gctx.drawImage(blobBig, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
@@ -193,10 +196,12 @@
     for (i = 0; i < fil.length; i++) {
       var f = fil[i], u = f.t / f.life;
       gctx.globalAlpha = Math.sin(u * 3.1416) * f.a;
+      grow(f.x, f.y, f.r);
       gctx.drawImage(blobBig, (f.x - f.r) * sx, (f.y - f.r) * sy, f.r * 2 * sx, f.r * 2 * sy);
     }
     if (bolt && Z.flash > 0.004) {
       var R1 = L.W * 0.36, R2 = L.W * 0.85;
+      grow(bolt.ox, bolt.oy, R2);
       gctx.globalAlpha = Math.min(1, Z.flash * 0.62);
       gctx.drawImage(blobBig, (bolt.ox - R1) * sx, (bolt.oy - R1 * 0.6) * sy, R1 * 2 * sx, R1 * 1.2 * sy);
       gctx.globalAlpha = Z.flash * 0.26;
@@ -205,14 +210,19 @@
     gctx.globalAlpha = 1; gctx.globalCompositeOperation = 'destination-in';
     gctx.drawImage(mask, 0, 0);
     gctx.globalCompositeOperation = 'source-over';
+    // 光っている範囲だけを本体へ合成する
+    bx0 = Math.max(0, Math.floor(bx0 * sx) - 1); by0 = Math.max(0, Math.floor(by0 * sy) - 1);
+    bx1 = Math.min(CW, Math.ceil(bx1 * sx) + 1); by1 = Math.min(CH, Math.ceil(by1 * sy) + 1);
+    Z.box = (bx1 > bx0 && by1 > by0) ? [bx0, by0, bx1 - bx0, by1 - by0] : null;
     return true;
   };
 
   Z.drawGlow = function (ctx, a) {
-    if (!Z.glowOn) return;
+    if (!Z.glowOn || !Z.box) return;
+    var b = Z.box;
     ctx.globalCompositeOperation = 'lighter';
     if (a !== undefined) ctx.globalAlpha = a;
-    ctx.drawImage(glowCv, 0, 0, CW, CH, 0, 0, L.W, L.skyH);
+    ctx.drawImage(glowCv, b[0], b[1], b[2], b[3], b[0] / sx, b[1] / sy, b[2] / sx, b[3] / sy);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   };
 

@@ -15,7 +15,6 @@
     lastTouch: -99, touchedEver: false, thunderAt: -1, veilCol: [122, 132, 146]
   };
   G.PH = PH;
-  var skyDay, skyStorm;
   var pointers = {}, nDown = 0;
   var rings = [];
   var ready = false;
@@ -38,10 +37,6 @@
     G.lightning.init(L, RS, G.clouds.CW, G.clouds.CH);
     if (G.glass) G.glass.init(L, RS);
     if (G.room) G.room.build(L, RS);
-    skyDay = ctx.createLinearGradient(0, 0, 0, L.skyH);
-    skyDay.addColorStop(0, '#2c82de'); skyDay.addColorStop(0.55, '#77b8f2'); skyDay.addColorStop(1, '#d2ecfc');
-    skyStorm = ctx.createLinearGradient(0, 0, 0, L.skyH);
-    skyStorm.addColorStop(0, '#343b4a'); skyStorm.addColorStop(0.6, '#59616f'); skyStorm.addColorStop(1, '#8a929e');
     G.clouds.full = true;
     ready = true;
   }
@@ -99,17 +94,20 @@
     } else if (ph === PH.CLEAR) {
       rainT = 1 - G.smooth(0, 7, S.pt);
       windT = G.lerp(0.7, 0.2, G.smooth(0, 12, S.pt));
-      var u = G.smooth(4, 26, S.pt);
-      S.cover = G.lerp(1, 0.50, G.smooth(4, 22, S.pt));
-      S.shiftX = W * 1.7 * u * u;
-      S.rainbow = G.smooth(12, 19, S.pt) * (1 - G.smooth(27, 34, S.pt));
+      var u = G.smooth(3, 33, S.pt);
+      S.cover = G.lerp(1, 0.56, G.smooth(3, 20, S.pt));
+      S.shiftX = W * 1.6 * u * u;
+      S.rainbow = G.smooth(10, 16, S.pt) * (1 - G.smooth(27, 34, S.pt));
+      S.clearSun = G.smooth(5, 15, S.pt);
       if (S.pt > 35) { S.cycle++; S.cover = 0; S.shiftX = 0; S.mainK = 0; S.rainbow = 0; setPhase(PH.SUNNY); }
     }
     S.rain = G.approach(S.rain, rainT, 1.6, dt);
     if (S.rain < 0.003 && rainT === 0) S.rain = 0;
     S.wind = G.approach(S.wind, windT, 0.8, dt);
     S.dark = G.smooth(0.25, 0.95, S.cover);
-    var gl = G.smooth(0.40, 0.94, S.cover) * (1 - G.smooth(0.25, 0.9, S.shiftX / (W * 1.7)));
+    S.skyA = G.clamp01(S.gloom * 0.9 + S.rain * 0.1);
+    var gl = G.smooth(0.40, 0.94, S.cover);
+    if (ph === PH.CLEAR) gl = Math.min(gl, 1 - S.clearSun);
     S.gloom = G.approach(S.gloom, gl, 2.5, dt);
     S.driftX += dt * (9 + 26 * S.wind);
     // 地面
@@ -177,14 +175,10 @@
   function reflectFn(c) { G.lightning.drawGlow(c, 0.8); G.lightning.drawBolt(c, 0.75); }
 
   function render() {
-    var sa = G.clamp01(S.gloom * (1 - 0.30 * S.flash));   // 景色の「雷雨版」の濃さ（稲妻のあいだ少し明るむ）
+    var sa = S.gloom;   // 景色の「雷雨版」の濃さ
     ctx.setTransform(RS, 0, 0, RS, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    // 空
-    ctx.fillStyle = skyDay; ctx.fillRect(0, 0, W, L.skyH + 2);
-    var skyA = G.clamp01(S.gloom * 0.9 + S.rain * 0.1);
-    if (skyA > 0.005) { ctx.globalAlpha = skyA; ctx.fillStyle = skyStorm; ctx.fillRect(0, 0, W, L.skyH + 2); ctx.globalAlpha = 1; }
-    // 雲
+    // 空と雲（空の色は雲バッファに焼きこんである）
     var cl = G.clouds;
     ctx.drawImage(cl.canvas, 0, 0, cl.CW, cl.CH, 0, 0, W, L.skyH);
     // 虹（雨あがり、去っていく雲を背に）
@@ -199,7 +193,6 @@
     // 庭
     G.scenery.drawNear(ctx, L, sa);
     G.rain.drawWet(ctx, S);
-    envR.skyGrad = skyDay; envR.skyGrad2 = skyA > 0.005 ? skyStorm : null; envR.skyA2 = skyA;
     envR.cloudCanvas = cl.canvas; envR.reflect = G.lightning.glowOn || G.lightning.active ? reflectFn : null;
     G.rain.drawPuddles(ctx, S, envR);
     if (S.flash > 0.01 && S.wet > 0.05) { // ぬれた地面が稲妻の光を返す
@@ -216,7 +209,7 @@
     G.rain.drawStreaks(ctx, 2, S);
     G.rain.drawSillSplashes(ctx, S);
     if (S.flash > 0.01) { // 稲妻のやわらかい照り返し（全体をほんの少しだけ）
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(150,168,230,' + (0.06 * S.flash).toFixed(3) + ')';
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(150,168,230,' + (0.10 * S.flash).toFixed(3) + ')';
       ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
     }
     if (G.glass) G.glass.draw(ctx, S);
@@ -254,7 +247,7 @@
   function updateHint(dt) {
     var want = 0;
     if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
-      if (!S.touchedEver && S.time > 2.2) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
+      if (!S.touchedEver && S.time > 2.2 && S.mainK > 0.85) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
     } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
     hintA = G.approach(hintA, want, want ? 2.5 : 7, dt);
   }
@@ -295,6 +288,7 @@
     skip: function (sec) { var n = Math.round(sec * 30); for (var i = 0; i < n; i++) { update(1 / 30); if (i % 3 === 0) G.clouds.update(S); } G.clouds.full = true; G.clouds.update(S); render(); },
     tap: function (x, y) { touch(x, y, true); },
     render: function () { G.clouds.full = true; G.clouds.update(S); render(); },
-    strike: function (x) { strike(x); }
+    strike: function (x) { strike(x); },
+    _update: function (dt) { update(dt); }, _render: function () { render(); }
   };
 })();

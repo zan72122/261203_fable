@@ -167,7 +167,7 @@
     }
   };
 
-  // 水たまり：空と雲と稲妻が映る。env: {skyGrad, cloudCanvas, boltDraw(ctx), flash, dark}
+  // 水たまり：空と雲と稲妻が映る。env: {cloudCanvas（空こみ）, reflect(ctx)}
   R.drawPuddles = function (ctx, st, env) {
     var P = R.puddles, v = st.puddle, i, q;
     if (v <= 0.02) return;
@@ -185,8 +185,6 @@
       // 上下をひっくり返して空を描く（地平線を軸にした鏡）
       ctx.setTransform(rs, 0, 0, -k * rs, 0, yh * (1 + k) * rs);
       var sy0 = yh - (by + bh - yh) / k, sy1 = yh - (by - yh) / k;
-      ctx.fillStyle = env.skyGrad; ctx.fillRect(bx, sy0, bw, sy1 - sy0);
-      if (env.skyGrad2) { ctx.globalAlpha = env.skyA2; ctx.fillStyle = env.skyGrad2; ctx.fillRect(bx, sy0, bw, sy1 - sy0); ctx.globalAlpha = 1; }
       var cc = env.cloudCanvas, sc = cc.width / L.W;
       ctx.drawImage(cc, bx * sc, sy0 * sc, bw * sc, (sy1 - sy0) * sc, bx, sy0, bw, sy1 - sy0);
       if (env.reflect) env.reflect(ctx);

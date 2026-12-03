@@ -328,12 +328,31 @@
     if (sa < 0.995) ctx.drawImage(arr[0], x, y, w, h);
     if (sa > 0.005) { ctx.globalAlpha = sa >= 0.995 ? 1 : sa; ctx.drawImage(arr[1], x, y, w, h); ctx.globalAlpha = 1; }
   }
-  S.drawFar = function (ctx, L, sa) { pair(ctx, S.far, 0, S.farY, L.W, S.farH, sa); };
-  S.drawNear = function (ctx, L, sa) { pair(ctx, S.near, 0, S.nearY, L.W, S.nearH, sa); };
+  // 移り変わりの途中は、まぜた絵を1枚つくっておいて使い回す（毎フレーム2枚重ねない）
+  var mixes = {};
+  function mixed(key, arr, sa) {
+    if (sa >= 0.995) return arr[1];
+    if (sa <= 0.005) return arr[0];
+    var m = mixes[key];
+    if (!m || m.cv.width !== arr[0].width || m.cv.height !== arr[0].height) {
+      m = mixes[key] = { cv: G.makeCanvas(arr[0].width, arr[0].height), sa: -1 }; m.ctx = m.cv.getContext('2d');
+    }
+    if (Math.abs(m.sa - sa) > 0.012) {
+      m.ctx.globalAlpha = 1; m.ctx.clearRect(0, 0, m.cv.width, m.cv.height); m.ctx.drawImage(arr[0], 0, 0);
+      m.ctx.globalAlpha = sa; m.ctx.drawImage(arr[1], 0, 0); m.sa = sa;
+    }
+    return m.cv;
+  }
+  S.drawFar = function (ctx, L, sa) { ctx.drawImage(mixed('far', S.far, sa), 0, S.farY, L.W, S.farH); };
+  S.drawNear = function (ctx, L, sa) { ctx.drawImage(mixed('near', S.near, sa), 0, S.nearY, L.W, S.nearH); };
 
-  S.drawTree = function (ctx, L, time, wind, sa) {
+  // 木は1フレームおきに専用キャンバスへ描き直し、画面へは1枚として貼る（塗りの重なりを減らす）
+  var treeCv = null, treeCtx = null, treeTick = 0, treeSa = -1;
+  function paintTree(c, time, wind, sa) {
     var rs = S.rs, T = TREE, i;
-    pair(ctx, T.trunk, T.tx, T.ty, T.tw, T.th, sa);
+    c.setTransform(rs, 0, 0, rs, 0, 0);
+    c.clearRect(0, 0, T.cw, T.ch);
+    pair(c, T.trunk, T.tx, T.ty, T.tw, T.th, sa);
     var gust = wind * (0.6 + 0.4 * G.noise1(time * 0.7));
     var lean = gust * T.u * 2.2;
     var size = T.R * 2 + 24;
@@ -346,11 +365,20 @@
       var sc = q.R / T.R;
       var an = q.rot + sw * (0.015 + 0.07 * gust);
       var cs = Math.cos(an) * sc * rs, sn = Math.sin(an) * sc * rs;
-      ctx.setTransform(cs, sn, -sn, cs, (q.x + dx) * rs, (q.y + dy) * rs);
-      if (sa < 0.995) ctx.drawImage(T.sprites[0][q.sp], -size / 2, -size / 2, size, size);
-      if (sa > 0.005) { ctx.globalAlpha = sa >= 0.995 ? 1 : sa; ctx.drawImage(T.sprites[1][q.sp], -size / 2, -size / 2, size, size); ctx.globalAlpha = 1; }
+      c.setTransform(cs, sn, -sn, cs, (q.x + dx) * rs, (q.y + dy) * rs);
+      if (sa < 0.995) c.drawImage(T.sprites[0][q.sp], -size / 2, -size / 2, size, size);
+      if (sa > 0.005) { c.globalAlpha = sa >= 0.995 ? 1 : sa; c.drawImage(T.sprites[1][q.sp], -size / 2, -size / 2, size, size); c.globalAlpha = 1; }
     }
-    ctx.setTransform(rs, 0, 0, rs, 0, 0);
+  }
+  S.drawTree = function (ctx, L, time, wind, sa) {
+    var T = TREE;
+    if (!treeCv || treeCv._rs !== S.rs || treeCv._w !== L.W || treeCv._h !== L.H) {
+      T.cw = L.W * 0.37; T.ch = L.H * 0.74;
+      treeCv = G.makeCanvas(T.cw * S.rs, T.ch * S.rs); treeCtx = treeCv.getContext('2d');
+      treeCv._rs = S.rs; treeCv._w = L.W; treeCv._h = L.H; treeTick = 0;
+    }
+    if ((treeTick++ & 1) === 0 || Math.abs(sa - treeSa) > 0.08) { paintTree(treeCtx, time, wind, sa); treeSa = sa; }
+    ctx.drawImage(treeCv, 0, 0, T.cw, T.ch);
   };
 
   S.drawFlowers = function (ctx, L, time, wind, rain, sa) {
@@ -359,7 +387,7 @@
     var an = Math.sin(time * 1.7) * (0.004 + 0.02 * gust) + gust * 0.018 + Math.sin(time * 9.1) * 0.002 * rain;
     var c = Math.cos(an) * rs, s = Math.sin(an) * rs;
     ctx.setTransform(c, s, -s, c, Hy.px * rs, Hy.py * rs);
-    pair(ctx, Hy.cv, Hy.x - Hy.px, Hy.y - Hy.py, Hy.w, Hy.h, sa);
+    ctx.drawImage(mixed('hyd', Hy.cv, sa), Hy.x - Hy.px, Hy.y - Hy.py, Hy.w, Hy.h);
     ctx.setTransform(rs, 0, 0, rs, 0, 0);
   };
 })();
