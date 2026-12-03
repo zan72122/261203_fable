@@ -27,6 +27,7 @@
       /* 炉の口から玉を取り出してくる */
       G.phase = 'out';
       G.tipOff.x = (V.L.holeX - V.L.tipX); G.tipOff.y = (V.L.holeY - V.L.tipY);
+      G.glass.glow = 1.0;   /* 炉から出したては明るい */
     }
   };
 
@@ -70,7 +71,7 @@
     /* 色ガラスのかけら：玉の表面について、ふくらむうちに溶けて広がる */
     var gl = G.glass, r = gl.rnd;
     gl.chips = [];
-    for (var k = 0; k < 34; k++) gl.chips.push({ x: r.range(0.12, 0.97), a: r() * 6.283, s: r.range(0.08, 0.2), on: r.range(1.05, 1.9) });
+    for (var k = 0; k < 70; k++) gl.chips.push({ x: r.range(0.12, 0.97), a: r() * 6.283, s: r.range(0.05, 0.11), on: r.range(1.05, 1.9) });
     GB.audio.play('pick');
     G.phase = 'dip';
   };
@@ -105,7 +106,7 @@
         /* マーバーの上の色の皿へ玉をおろして転がす */
         G.pickT += dt;
         var d = GB.pipe.dishes[G.pick], tp = G.tipPos();
-        var dd = d ? { x: d.x + V.s * 3.2 - V.L.tipX, y: d.y - V.s * 2.6 - V.L.tipY } : { x: 0, y: 0 };
+        var dd = d ? { x: d.x + V.s * 3.4 - V.L.tipX, y: d.y - d.r * 0.3 - V.s * 2.4 - V.L.tipY } : { x: 0, y: 0 };
         var e = U.sstep(0, 1, G.pickT) * (1 - U.sstep(2.1, 3.0, G.pickT));
         G.tipOff.x = dd.x * e; G.tipOff.y = dd.y * e;
         inp.spin = 3;
@@ -142,6 +143,7 @@
         if (G.pt > 1.8) { cam.pan = 0; G.newRound(0, false); }
         break;
     }
+    if (G.phase !== 'out') gl.glow = U.approach(gl.glow, 0.8, 0.5, dt);
     if (G.phase !== 'carry' && G.phase !== 'shelf' && G.phase !== 'back') gl.update(dt, inp);
     else if (G.phase === 'carry') gl.update(dt, { spin: 0 });
     /* ガラスの光る強さ */

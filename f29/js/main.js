@@ -113,7 +113,7 @@
         ctx.globalCompositeOperation = 'source-over';
       }
       /* 合図：押して吹く（玉の上で輪がふくらむ）／回す（竿のまわりを回る点） */
-      if (G.hint > 0.02) { ctx.globalAlpha = G.hint; GB.drawHint(ctx, cx, cy, mr * 1.25, t); ctx.globalAlpha = 1; }
+      if (G.hint > 0.02) { ctx.globalAlpha = G.hint * 0.7; GB.drawHint(ctx, cx, cy, mr * 1.3, t); ctx.globalAlpha = 1; }
       if (G.hintSpin > 0.02) drawSpinHint(tx - L.ax * s * 9, ty - L.ay * s * 9, s, t, G.hintSpin);
     }
   }
@@ -137,7 +137,7 @@
 
   /* 色ガラスのかけら（皿で転がしたあと）：玉にくっつき、ふくらむと溶けてなじむ */
   function drawChips(gl, ox, oy, ax, ay, s) {
-    var px = -ay, py = ax, col = gl.color.dish, melt = U.sstep(0.02, 0.3, gl.b);
+    var px = -ay, py = ax, col = U.mix(gl.color.dish, [255, 120, 40], 0.3), melt = U.sstep(0.0, 0.22, gl.b);
     if (melt >= 1) return;
     var stick = G.phase === 'dip' ? U.sstep(1.0, 2.0, G.pickT) : 1;
     for (var i = 0; i < gl.chips.length; i++) {
@@ -150,7 +150,7 @@
       var v = a.C + a.R * Math.sin(ang);
       var x = ox + ax * u * s + px * v * s, y = oy + ay * u * s + py * v * s;
       var r = c.s * s * (1 + melt * 1.5) * (0.5 + 0.5 * cs);
-      ctx.fillStyle = U.rgb(U.mul(col, 0.55), (1 - melt) * 0.85 * cs);
+      ctx.fillStyle = U.rgb(U.mul(col, 0.8), (1 - melt) * 0.7 * cs);
       ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.4 + 0.6 * cs), Math.atan2(py, px), 0, 6.283); ctx.fill();
     }
   }

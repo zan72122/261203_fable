@@ -83,43 +83,71 @@
   };
 
   /* 壁の道具かけ（ジャック・はさみ・パドル） */
+  function steelGrad(c, x0, x1, lit) {
+    var g2 = c.createLinearGradient(x0, 0, x1, 0);
+    g2.addColorStop(0, U.rgb([30 + 40 * lit, 27 + 34 * lit, 25 + 30 * lit]));
+    g2.addColorStop(0.35, U.rgb([70 + 120 * lit, 62 + 95 * lit, 56 + 80 * lit]));
+    g2.addColorStop(1, U.rgb([18, 16, 15]));
+    return g2;
+  }
+  function blade(c, x0, y0, x1, y1, w0, w1, fill) {
+    var dx = x1 - x0, dy = y1 - y0, l = Math.sqrt(dx * dx + dy * dy), nx = -dy / l, ny = dx / l;
+    c.beginPath();
+    c.moveTo(x0 + nx * w0, y0 + ny * w0); c.lineTo(x1 + nx * w1, y1 + ny * w1);
+    c.lineTo(x1 - nx * w1, y1 - ny * w1); c.lineTo(x0 - nx * w0, y0 - ny * w0); c.closePath();
+    c.fillStyle = fill; c.fill();
+  }
   function drawToolsWall(c, rnd) {
-    var W = V.W, H = V.H, L = V.L, x0 = V.portrait ? W * 0.5 : W * 0.47, x1 = W * 0.98, y = H * 0.17;
+    var W = V.W, H = V.H, x0 = V.portrait ? W * 0.5 : W * 0.47, x1 = W * 0.98, y = H * 0.17;
     /* 木の板 */
-    var lit = 0.35;
-    c.fillStyle = U.rgb([70 * lit + 20, 44 * lit + 12, 28 * lit + 8]);
-    c.fillRect(x0, y - H * 0.018, x1 - x0, H * 0.036);
-    c.fillStyle = 'rgba(255,170,110,0.08)'; c.fillRect(x0, y - H * 0.018, x1 - x0, 2);
+    var gr = c.createLinearGradient(0, y - H * 0.02, 0, y + H * 0.02);
+    gr.addColorStop(0, '#3c2a1c'); gr.addColorStop(0.5, '#4a3322'); gr.addColorStop(1, '#22170f');
+    c.fillStyle = gr; c.fillRect(x0, y - H * 0.02, x1 - x0, H * 0.04);
+    c.fillStyle = 'rgba(255,170,110,0.12)'; c.fillRect(x0, y - H * 0.02, x1 - x0, 1.5);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, y + H * 0.02, x1 - x0, 4);
     var n = 7, sp = (x1 - x0) / n;
     for (var i = 0; i < n; i++) {
       var x = x0 + sp * (i + 0.5), kind = i % 3, len = H * (0.17 + rnd() * 0.06);
+      var lit = 0.35 * lightAt(x, y + len * 0.5) + 0.1;
+      /* 壁に落ちる影 */
+      c.save(); c.translate(6, 4); c.globalAlpha = 0.35;
+      c.fillStyle = '#000';
+      c.fillRect(x - 6, y, 12, len * 0.9);
+      c.restore();
       /* くぎ */
-      c.fillStyle = '#2a2420'; c.beginPath(); c.arc(x, y, 3, 0, 6.283); c.fill();
-      c.lineCap = 'round';
-      var steel = 'rgb(62,58,56)', hl = 'rgba(255,190,140,0.22)';
+      c.fillStyle = '#1a1614'; c.beginPath(); c.arc(x, y, 3.5, 0, 6.283); c.fill();
       if (kind === 0) {
-        /* ジャック：2枚の長い刃 */
-        c.strokeStyle = steel; c.lineWidth = 4;
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x - 10, y + len * 0.35); c.lineTo(x - 5, y + len); c.stroke();
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x + 10, y + len * 0.35); c.lineTo(x + 5, y + len); c.stroke();
-        c.strokeStyle = hl; c.lineWidth = 1.2;
-        c.beginPath(); c.moveTo(x - 1, y + 4); c.lineTo(x - 10, y + len * 0.35); c.stroke();
-        c.fillStyle = '#3a3633'; c.beginPath(); c.arc(x, y + 6, 7, 0, 6.283); c.fill();
+        /* ジャック：U字のばねでつながった2枚の長い刃 */
+        var sg = steelGrad(c, x - 14, x + 14, lit);
+        blade(c, x - 6, y + 14, x - 9, y + len * 0.42, 3.2, 2.6, sg);
+        blade(c, x - 9, y + len * 0.42, x - 4, y + len, 2.6, 1.4, sg);
+        blade(c, x + 6, y + 14, x + 9, y + len * 0.42, 3.2, 2.6, sg);
+        blade(c, x + 9, y + len * 0.42, x + 4, y + len, 2.6, 1.4, sg);
+        c.strokeStyle = sg; c.lineWidth = 5;
+        c.beginPath(); c.arc(x, y + 14, 6, Math.PI, 0); c.stroke();
+        c.strokeStyle = 'rgba(255,200,150,' + (0.15 + 0.3 * lit).toFixed(3) + ')'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(x - 8, y + 16); c.lineTo(x - 10.5, y + len * 0.42); c.lineTo(x - 5.5, y + len * 0.98); c.stroke();
       } else if (kind === 1) {
         /* 木のパドル */
-        c.strokeStyle = '#3b2617'; c.lineWidth = 5;
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + len * 0.5); c.stroke();
-        c.fillStyle = '#4a3020'; rr(c, x - 15, y + len * 0.45, 30, len * 0.55, 6); c.fill();
-        c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x - 15, y + len * 0.8, 30, len * 0.2);
-        c.fillStyle = 'rgba(255,180,120,0.07)'; c.fillRect(x - 13, y + len * 0.47, 4, len * 0.5);
+        gr = c.createLinearGradient(x - 16, 0, x + 16, 0);
+        gr.addColorStop(0, '#2c1a0f'); gr.addColorStop(0.4, U.rgb([90 + 80 * lit, 56 + 50 * lit, 32 + 30 * lit])); gr.addColorStop(1, '#1e120a');
+        c.fillStyle = gr; rr(c, x - 3.5, y, 7, len * 0.5, 3); c.fill();
+        rr(c, x - 16, y + len * 0.46, 32, len * 0.54, 7); c.fill();
+        c.strokeStyle = 'rgba(30,15,8,0.4)'; c.lineWidth = 1;
+        for (var k = 0; k < 4; k++) { var gx = x - 11 + k * 7 + rnd() * 2; c.beginPath(); c.moveTo(gx, y + len * 0.5); c.lineTo(gx + rnd() * 2 - 1, y + len * 0.98); c.stroke(); }
+        /* 焦げあと */
+        gr = c.createLinearGradient(0, y + len * 0.75, 0, y + len);
+        gr.addColorStop(0, 'rgba(10,5,2,0)'); gr.addColorStop(1, 'rgba(10,5,2,0.75)');
+        c.fillStyle = gr; rr(c, x - 16, y + len * 0.46, 32, len * 0.54, 7); c.fill();
       } else {
         /* はさみ */
-        c.strokeStyle = steel; c.lineWidth = 3.5;
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x - 7, y + len * 0.4); c.lineTo(x + 2, y + len * 0.85); c.stroke();
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x + 7, y + len * 0.4); c.lineTo(x - 2, y + len * 0.85); c.stroke();
-        c.strokeStyle = '#2d2a28'; c.lineWidth = 3;
-        c.beginPath(); c.ellipse(x - 6, y + len * 0.2, 6, 10, 0, 0, 6.283); c.stroke();
-        c.beginPath(); c.ellipse(x + 6, y + len * 0.2, 6, 10, 0, 0, 6.283); c.stroke();
+        var sg2 = steelGrad(c, x - 12, x + 12, lit);
+        blade(c, x - 3, y + len * 0.36, x + 3, y + len * 0.95, 3.4, 0.8, sg2);
+        blade(c, x + 3, y + len * 0.36, x - 3, y + len * 0.95, 3.4, 0.8, sg2);
+        c.strokeStyle = sg2; c.lineWidth = 3.5;
+        c.beginPath(); c.ellipse(x - 7, y + len * 0.2, 6, 11, 0.15, 0, 6.283); c.stroke();
+        c.beginPath(); c.ellipse(x + 7, y + len * 0.2, 6, 11, -0.15, 0, 6.283); c.stroke();
+        c.fillStyle = '#3a3330'; c.beginPath(); c.arc(x, y + len * 0.36, 3, 0, 6.283); c.fill();
       }
     }
   }
@@ -338,25 +366,33 @@
   /* マーバー（鉄の台）：ガラスを転がして整える */
   function drawMarver(c) {
     var W = V.W, H = V.H, L = V.L;
-    var x0 = -10, x1 = V.portrait ? W * 0.5 : W * 0.42, y = H * 0.885, th = H * 0.03;
+    var x0 = -10, x1 = V.portrait ? W * 0.5 : W * 0.42, y = H * 0.885, th = H * 0.035, dep = H * 0.03;
     S.marver = { x0: x0, x1: x1, y: y };
-    /* 脚 */
-    c.fillStyle = '#1a1614'; c.fillRect(x1 - 40, y + th, 14, H - y); c.fillRect(x0 + 60, y + th, 14, H - y);
-    /* 天板（みがかれた鉄） */
-    var gr = c.createLinearGradient(0, y - H * 0.02, 0, y);
-    gr.addColorStop(0, '#2a2624'); gr.addColorStop(1, '#55504c');
+    /* 脚と横木 */
+    c.fillStyle = '#100d0c'; c.fillRect(x1 - 46, y + th, 16, H - y); c.fillRect(x0 + 60, y + th, 16, H - y);
+    c.fillStyle = '#1a1614'; c.fillRect(x0, y + th + H * 0.05, x1 - x0 - 30, 8);
+    /* 天板の上の面（みがかれた鉄：炉の光が細長く映る） */
+    var gr = c.createLinearGradient(0, y - dep, 0, y);
+    gr.addColorStop(0, '#2b2725'); gr.addColorStop(0.6, '#4a4542'); gr.addColorStop(1, '#5d5753');
     c.fillStyle = gr;
-    c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.lineTo(x1 - W * 0.012, y - H * 0.022); c.lineTo(x0, y - H * 0.022); c.closePath(); c.fill();
-    /* 炉の光の映りこみ */
+    c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.lineTo(x1 - W * 0.014, y - dep); c.lineTo(x0, y - dep); c.closePath(); c.fill();
+    c.save(); c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.lineTo(x1 - W * 0.014, y - dep); c.lineTo(x0, y - dep); c.closePath(); c.clip();
     c.globalCompositeOperation = 'lighter';
-    gr = c.createLinearGradient(x0, 0, x1, 0);
-    gr.addColorStop(0, 'rgba(255,140,60,0.05)'); gr.addColorStop(L.holeX / x1 * 0.9, 'rgba(255,170,80,0.45)'); gr.addColorStop(1, 'rgba(255,140,60,0.04)');
-    c.fillStyle = gr; c.fillRect(x0, y - H * 0.022, x1 - x0, H * 0.022);
+    gr = c.createRadialGradient(L.holeX, y - dep * 0.5, 0, L.holeX, y - dep * 0.5, W * 0.22);
+    gr.addColorStop(0, 'rgba(255,190,110,0.7)'); gr.addColorStop(0.3, 'rgba(255,130,50,0.3)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+    c.save(); c.translate(L.holeX, y - dep * 0.5); c.scale(1, 0.15); c.translate(-L.holeX, -(y - dep * 0.5));
+    c.fillStyle = gr; c.fillRect(L.holeX - W * 0.22, y - dep * 4, W * 0.44, dep * 8); c.restore();
+    /* こまかな傷 */
+    var rnd = U.rng(77);
     c.globalCompositeOperation = 'source-over';
+    for (var i = 0; i < 60; i++) { c.fillStyle = 'rgba(255,220,190,' + (rnd() * 0.08).toFixed(3) + ')'; c.fillRect(x0 + rnd() * (x1 - x0), y - dep + rnd() * dep, 6 + rnd() * 20, 0.8); }
+    c.restore();
+    /* 前の厚み */
     gr = c.createLinearGradient(0, y, 0, y + th);
-    gr.addColorStop(0, '#3a3532'); gr.addColorStop(1, '#151211');
+    gr.addColorStop(0, '#3b3633'); gr.addColorStop(0.3, '#262220'); gr.addColorStop(1, '#0f0d0c');
     c.fillStyle = gr; c.fillRect(x0, y, x1 - x0, th);
-    c.fillStyle = 'rgba(255,190,140,0.3)'; c.fillRect(x0, y, x1 - x0, 1.2);
+    c.fillStyle = 'rgba(255,200,150,0.45)'; c.fillRect(x0, y, x1 - x0, 1.3);
+    c.fillStyle = '#0c0a09'; c.fillRect(x1 - 2, y - dep * 0.2, 3, th + dep * 0.2);
   }
 
   /* ---------- 毎フレーム：炉の口の光・炎・火の粉 ---------- */

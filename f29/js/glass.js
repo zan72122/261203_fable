@@ -68,6 +68,7 @@
     this.heat = 1;         /* やわらかさ（1=よく流れる） */
     this.glow = 0.8;       /* 光の温度（0.8 = 真っ赤〜オレンジ） */
     this.tc = 0;           /* 冷め（0=真っ赤 → 1=透明な色ガラス） */
+    this.emit = 1;         /* 光っている強さ */
     this.flare = 0;        /* 口を開いた形への変化（棚へ運ぶとき） */
     this.seeds = [];
     for (i = 0; i < 9; i++) this.seeds.push({ x: r.range(0.18, 0.92), a: r() * 6.283, d: r.range(0.25, 0.85), r: r.range(0.04, 0.11) });

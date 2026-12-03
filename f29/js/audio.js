@@ -49,6 +49,7 @@
     var t = ac.currentTime + (when || 0);
     var ps = [1, 2.32, 4.25, 6.63], vs = [1, 0.45, 0.22, 0.1];
     for (var i = 0; i < ps.length; i++) {
+      if (f * ps[i] > 15000) break;
       var o = ac.createOscillator(), gn = ac.createGain();
       o.type = 'sine'; o.frequency.value = f * ps[i] * (1 + (Math.random() - 0.5) * 0.004);
       env(gn, t, 0.003, (dec || 1.8) / (1 + i * 0.7), vol * vs[i]);
@@ -87,7 +88,7 @@
       case 'shape': bell(SCALE[0], 0.07, 0, 1.6); bell(SCALE[2], 0.06, 0.12, 1.6); bell(SCALE[4], 0.06, 0.24, 1.8); break;
       case 'cool':
         /* 冷めていくときのチリチリ */
-        for (var i = 0; i < 14; i++) bell(SCALE[5 + ((Math.random() * 5) | 0)] * 2, 0.012 + Math.random() * 0.012, 0.4 + i * 0.55 + Math.random() * 0.3, 0.3);
+        for (var i = 0; i < 14; i++) bell(SCALE[5 + ((Math.random() * 5) | 0)] * 1.5, 0.012 + Math.random() * 0.012, 0.4 + i * 0.55 + Math.random() * 0.3, 0.3);
         break;
       case 'done': bell(SCALE[0], 0.09, 0, 2.2); bell(SCALE[2], 0.07, 0.15, 2.2); bell(SCALE[4], 0.07, 0.3, 2.2); bell(SCALE[7], 0.06, 0.45, 2.6); break;
       case 'crack': bell(2400, 0.07, 0, 0.35); burst(0.08, 5000, 3000, 2, 0.08); break;

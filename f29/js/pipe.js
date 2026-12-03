@@ -100,15 +100,18 @@
     }
   };
 
+  function rrect(c, x, y, w, h, r) { GB.studio.rr(c, x, y, w, h, r); }
+
   /* ---------- 色ガラスの皿（2回目から：好きな色をえらぶ） ---------- */
   var dishes = P.dishes = [];
   P.layoutDishes = function () {
     dishes.length = 0;
-    var M = GB.studio.marver, n = GB.COLORS.length;
-    if (!M) return;
-    var x0 = Math.max(V.W * 0.04, M.x0 + 30), x1 = M.x1 - V.W * 0.03, w = (x1 - x0) / n;
-    var r = Math.min(w * 0.46, V.H * 0.058);
-    for (var i = 0; i < n; i++) dishes.push({ i: i, x: x0 + w * (i + 0.5), y: M.y - V.H * 0.012, r: r, pop: 0 });
+    var n = GB.COLORS.length;
+    /* 手前の鉄のトレーに、色ガラスの皿を大きく並べる */
+    var x0 = V.W * 0.05, x1 = V.portrait ? V.W * 0.95 : V.W * 0.6, w = (x1 - x0) / n;
+    var r = Math.min(w * 0.44, V.H * 0.06);
+    P.tray = { x0: x0 - r * 0.6, x1: x1 + r * 0.6, y: V.H * 0.935, h: r * 0.9 };
+    for (var i = 0; i < n; i++) dishes.push({ i: i, x: x0 + w * (i + 0.5), y: V.H * 0.93, r: r, pop: 0 });
   };
   /* どこをさわっても、いちばん近い皿をえらぶ（ねらわなくていい） */
   P.hitDish = function (x, y) {
@@ -122,6 +125,15 @@
   P.drawDishes = function (c, alpha, t, pick) {
     if (alpha <= 0.01) return;
     c.save(); c.globalAlpha = alpha;
+    /* トレー */
+    var T = P.tray;
+    if (T) {
+      var gr0 = c.createLinearGradient(0, T.y - T.h * 0.5, 0, T.y + T.h * 0.6);
+      gr0.addColorStop(0, '#3a3532'); gr0.addColorStop(0.55, '#24201e'); gr0.addColorStop(1, '#0d0b0a');
+      c.fillStyle = 'rgba(0,0,0,0.45)'; rrect(c, T.x0 + 6, T.y - T.h * 0.4 + 8, T.x1 - T.x0, T.h, 8); c.fill();
+      c.fillStyle = gr0; rrect(c, T.x0, T.y - T.h * 0.45, T.x1 - T.x0, T.h, 8); c.fill();
+      c.fillStyle = 'rgba(255,190,130,0.25)'; c.fillRect(T.x0 + 8, T.y - T.h * 0.45, T.x1 - T.x0 - 16, 1.2);
+    }
     for (var i = 0; i < dishes.length; i++) {
       var d = dishes[i], col = GB.COLORS[d.i].dish, r = d.r * (1 + d.pop * 0.12), y = d.y - d.pop * 6;
       /* 皿（鉄の浅い皿） */
@@ -130,7 +142,7 @@
       c.fillStyle = '#1c1918'; c.beginPath(); c.ellipse(d.x, y - 1, r * 0.86, r * 0.24, 0, 0, 6.283); c.fill();
       /* 色ガラスのかけら（小さな山） */
       var rnd = U.rng(100 + i);
-      for (var k = 0; k < 26; k++) {
+      for (var k = 0; k < 40; k++) {
         var a = rnd() * 6.283, rad = Math.sqrt(rnd()) * r * 0.75;
         var gx = d.x + Math.cos(a) * rad, gy = y - 2 + Math.sin(a) * rad * 0.26 - (1 - rad / r) * r * 0.32;
         var sz = r * (0.09 + rnd() * 0.09), sh = 0.65 + rnd() * 0.55;
