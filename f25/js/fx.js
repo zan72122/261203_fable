@@ -19,7 +19,7 @@
   };
 
   var FX = IB.fx = {
-    drop: new Pool(1600), mist: new Pool(240), chp: new Pool(120), dust: new Pool(500), foam: new Pool(160), bub: new Pool(260),
+    drop: new Pool(1600), mist: new Pool(300), chp: new Pool(120), dust: new Pool(500), foam: new Pool(160), bub: new Pool(260),
     onSplash: null   /* 水に落ちたとき（音・波） */
   };
 
@@ -57,7 +57,7 @@
     for (i = 0; i < n; i++) {
       var u = rnd(), x = U.lerp(x0, x1, u), zz = z + (rnd() - 0.5) * 12;
       var up = 10 + Math.pow(rnd(), 0.6) * 32, out = rnd() * 10;
-      addDrop(x + (rnd() - 0.5) * 4, 1 + rnd() * 5, zz, (rnd() - 0.5) * 10 + (u - 0.5) * 12, up, -out - 1, 0.25 + rnd() * 1.1, 7);
+      addDrop(x + (rnd() - 0.5) * 4, 1 + rnd() * 5, zz, (rnd() - 0.5) * 10 + (u - 0.5) * 12, up, -out - 1, 0.18 + Math.pow(rnd(), 2) * 0.8, 7);
     }
     /* 水の柱：はじめは速く上がり、空気の抵抗で止まってふくらむ */
     FX.pending.push({ x0: x0, x1: x1, z: z, e: e, t: 0, n: Math.round(70 * e) });
@@ -75,8 +75,8 @@
     for (var q = FX.pending.length - 1; q >= 0; q--) {
       var p = FX.pending[q];
       p.t += dt;
-      /* 0.8 秒かけて下から次々に噴き上がる */
-      var want = Math.round(p.n * U.sat(p.t / 0.8)), made = p.made || 0;
+      /* 0.5 秒かけて下から次々に噴き上がる */
+      var want = Math.round(p.n * U.sat(p.t / 0.5)), made = p.made || 0;
       for (; made < want; made++) {
         var u = rnd(), x = U.lerp(p.x0 - 4, p.x1 + 4, u), k = made / p.n;
         /* 真ん中ほど高く */
@@ -84,6 +84,8 @@
         var up = (26 + rnd() * 26) * (0.55 + 0.45 * mid) * (1 - k * 0.35) * (0.5 + 0.5 * p.e);
         addMist(x, 1 + rnd() * 4, p.z + (rnd() - 0.5) * 10, (u - 0.5) * 8 + (rnd() - 0.5) * 4, up, -2 - rnd() * 4, 2.5 + rnd() * 4, 11 + rnd() * 9, 0.55 + 0.3 * rnd());
         FX.mist.vr[FX.mist.n - 1] = 1;
+        /* 根元の白いかべ（水面ちかくで広がるしぶき） */
+        if (made % 2 === 0) addMist(x + (rnd() - 0.5) * 6, 1 + rnd() * 3, p.z - 4 + (rnd() - 0.5) * 8, (u - 0.5) * 10, 3 + rnd() * 6 * p.e, -3 - rnd() * 3, 5 + rnd() * 5 * p.e, 7 + rnd() * 5, 0.6);
       }
       p.made = made;
       if (made >= p.n) FX.pending.splice(q, 1);
@@ -223,8 +225,15 @@
         if (rr < 0.8) { ctx.globalAlpha *= rr / 0.8; rr = 0.8; }
         ctx.fillRect((pr.x + ox) * bs - rr * 0.5, yv * bs - rr * 0.5, rr, rr);
       } else {
-        var st = Math.min(rr * 3, Math.abs(P.vy[i]) * pr.s * bs * 0.03);
-        ctx.drawImage(dsp, (pr.x + ox) * bs - rr, yv * bs - rr - st * 0.5, rr * 2, rr * 2 + st);
+        /* 大きなしずくは飛ぶ向きにのびた筋（丸い点がならばないように） */
+        var vxs = P.vx[i] * pr.s * bs, vys = (mirror ? P.vy[i] : -P.vy[i]) * pr.s * bs;
+        var vl = Math.sqrt(vxs * vxs + vys * vys) + 1e-3;
+        var ln = U.clamp(vl * 0.05, rr * 1.3, rr * 7), wd = rr * 0.8;
+        var ux = vxs / vl, uy = vys / vl;
+        ctx.globalAlpha *= 0.8;
+        ctx.setTransform(ux * ln / 8, uy * ln / 8, -uy * wd / 8, ux * wd / 8, (pr.x + ox) * bs, yv * bs);
+        ctx.drawImage(dsp, -8, -8);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
     }
     /* 霧 */
@@ -238,9 +247,11 @@
       var w = P.sz[i] * pr.s * bs;
       var ym = mirror ? 2 * wlFn(P.z[i]) - pr.y : pr.y;
       ctx.globalAlpha = a * (mirror ? 0.4 : 1);
-      if (w > 30) {
+      /* 速く上がっている水の柱はたてにのびる */
+      var stv = P.vr[i] ? 1 + U.clamp(Math.abs(P.vy[i]) * 0.035, 0, 1.2) : 1;
+      if (w > 30 || stv > 1.05) {
         var cr = Math.cos(P.rot[i]) * w, sr = Math.sin(P.rot[i]) * w * 0.3;
-        ctx.setTransform(cr / 56, sr / 56, -sr / 56, (mirror ? -cr : cr) / 56, (pr.x + ox) * bs, ym * bs);
+        ctx.setTransform(cr / 56, sr / 56 * stv, -sr / 56, (mirror ? -cr : cr) / 56 * stv, (pr.x + ox) * bs, ym * bs);
         ctx.drawImage(puf[P.k[i]], -56, -56);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
       } else ctx.drawImage(puf[P.k[i]], (pr.x + ox) * bs - w, ym * bs - w, w * 2, w * 2);

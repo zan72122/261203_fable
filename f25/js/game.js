@@ -152,6 +152,8 @@
       if (G.impactT !== undefined) {
         G.impactT += dt;
         if (G.impactT > 2.0 && !G.newBerg) {
+          /* 氷山の絵がまだできていなければ、ここで仕上げる */
+          if (IB.sprites.later && IB.sprites.later.length) IB.sprites.stepLater(1e5);
           G.newBerg = BE.add(G.bergAt.x, G.bergAt.z);
           FX.bigSplash(G.bergAt.x - 18, G.bergAt.x + 18, G.bergAt.z, 0.35);
           if (a) a.roar(0.5);

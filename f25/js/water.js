@@ -188,13 +188,6 @@
             for (m = run.length - 5; m >= 0; m -= 5) ctx.lineTo(run[m + 2], run[m + 3]);
             ctx.closePath();
             ctx.fillStyle = 'rgba(168,192,208,' + alpha.toFixed(3) + ')'; ctx.fill();
-            if (r.t < 4 && a > 0.8 && r.lam > 20) {
-              ctx.beginPath();
-              for (m = 0; m < run.length; m += 5) { if (m === 0) ctx.moveTo(run[m], run[m + 1]); else ctx.lineTo(run[m], run[m + 1]); }
-              ctx.strokeStyle = 'rgba(240,248,252,' + (U.sat((a - 0.4) * 0.8) * U.sat(9 - r.t)).toFixed(3) + ')';
-              ctx.lineWidth = Math.max(1, run[4] * bs * 0.5);
-              ctx.stroke();
-            }
           }
           run.length = 0;
         }

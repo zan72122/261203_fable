@@ -35,8 +35,8 @@
       var fx = U.lerp((t1x + t2x) * 0.5, t1x, wgt), fyy = U.lerp((t1y + t2y) * 0.5, t1y, wgt);
       var nx = fx * 0.5 - 1.3 * Math.exp(-dL / 2.4) + 1.3 * Math.exp(-dR / 2.8);
       var ny = fyy * 0.45 + 1.4 * Math.exp(-dT / 1.8);
-      nx += 0.3 * N.n2(x / 3.5, y / 5) + 0.1 * N.n2(x * 1.2, y / 1.5);
-      ny += 0.2 * N.n2(x / 4 + 9, y / 3);
+      nx += 0.16 * N.n2(x / 3.5, y / 5) + 0.05 * N.n2(x * 1.2, y / 1.5);
+      ny += 0.1 * N.n2(x / 4 + 9, y / 3);
       var nz = -1, nl = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
       var diff = nx * L.x + ny * L.y + nz * L.z; if (diff < 0) diff = 0;
       /* 右がわは割れたばかりの青い面、ほかは白い氷。横にねた層のすじ */
@@ -46,17 +46,18 @@
       var str = U.sstep(0.8, 0.98, band) * 0.12;
       var ar = U.lerp(238, 110, fr), ag = U.lerp(242, 190, fr), ab = U.lerp(245, 236, fr);
       ar = U.lerp(ar, 150, str); ag = U.lerp(ag, 160, str); ab = U.lerp(ab, 170, str);
-      var sky = 0.5 + 0.2 * ny;
+      var sky = 0.66 + 0.2 * ny;
+      diff *= 0.92;
       var R = ar / 255 * (SUN[0] * diff + SKYA[0] * sky), G = ag / 255 * (SUN[1] * diff + SKYA[1] * sky), Bc = ab / 255 * (SUN[2] * diff + SKYA[2] * sky);
       var gl = (1 - U.sat(diff * 1.6)) * (0.25 + 0.75 * fr);
-      R += -12 * gl; G += 28 * gl; Bc += 64 * gl;
+      R += -14 * gl; G += 30 * gl; Bc += 66 * gl;
       /* 水ぎわ：波でけずられたくぼみ（ぬれて暗い） */
       if (y < 1.6) {
         var wv = U.sstep(1.6, -0.2, y);
         R = U.lerp(R, R * 0.55, wv); G = U.lerp(G, G * 0.72, wv); Bc = U.lerp(Bc, Bc * 0.86, wv);
       }
       if (y < 0) { var dd = U.sat(-y / 10); R = U.lerp(R, 90, dd * 0.6); G = U.lerp(G, 190, dd * 0.5); Bc = U.lerp(Bc, 215, dd * 0.4); }
-      var fine = 1 + 0.05 * N.n2(x * 2.5, y * 2.5);
+      var fine = 1 + 0.03 * N.n2(x * 2.5, y * 2.5);
       o[0] = R * fine; o[1] = G * fine; o[2] = Bc * fine; o[3] = cov * 255;
     }, function (cv) { B.sprA = cv; }));
     var uw = Math.ceil((UX1 - UX0) * UPPM), uh = Math.ceil((UY1 - UY0) * UPPM);
@@ -74,20 +75,22 @@
       var t1 = U.sstep(0, 26, d), t2 = U.sstep(24, 75, d);
       var R = U.lerp(150, 50, t1), G = U.lerp(232, 150, t1), Bc = U.lerp(236, 214, t1);
       R = U.lerp(R, 22, t2); G = U.lerp(G, 78, t2); Bc = U.lerp(Bc, 150, t2);
-      /* とけてできた小さなくぼみ（スカラップ）のもよう */
-      var c = N.cell(x / 3.3 + 0.35 * N.n2(x / 9, y / 9), y / 2.6);
-      var rim = U.sstep(0.6, 0.98, c.f1), cup = 1 - c.f1;
+      /* とけてできた小さなくぼみ（スカラップ）：上からの光で、くぼみの下がわが明るく上がわが暗い */
+      var c = N.cell(x / 3.6 + 0.3 * N.n2(x / 9, y / 9), y / 2.4 + 0.3 * N.n2(x / 7 + 4, y / 7));
+      var dyc = (y / 2.4 + 0.3 * N.n2(x / 7 + 4, y / 7)) - c.cy;
+      var mask = U.sstep(-0.3, 0.6, N.n2(x / 16 + 7, y / 12));
+      var dimple = U.clamp(-dyc * 1.4, -1, 1) * U.sstep(0.0, 0.45, c.f1) * mask;
       var big = N.fbm(x / 14, y / 12, 3);
-      var lit = 0.9 + 0.13 * rim - 0.06 * cup + 0.22 * big + 0.1 * U.sstep(-30, 0, y);
-      /* 横のふちは丸く暗く、ふちの線は光る */
+      var lit = 0.92 + 0.035 * dimple + 0.2 * big + 0.1 * U.sstep(-30, 0, y);
+      /* 横のふちは丸く暗く、ふちの線は少し光る */
       var side = Math.min(dL, dR, dB * 1.4);
       var edge = Math.exp(-side / 4);
-      lit *= 1 - 0.35 * edge;
-      lit += 0.35 * Math.exp(-side / 0.9);
+      lit *= 1 - 0.3 * edge;
+      lit += 0.22 * Math.exp(-side / 0.9) * (1 - t2);
       lit *= 1 + 0.12 * (x < 0 ? 1 : -1) * U.sat(Math.abs(x) / 40);
-      /* 白い気泡の層（ななめ） */
-      var lay = U.sstep(0.75, 0.97, Math.sin((y * 0.5 + x * 0.25) + 2 * N.n2(x / 12, y / 12))) * 0.25;
-      R = U.lerp(R, 210, lay * (1 - t2)); G = U.lerp(G, 240, lay * (1 - t2)); Bc = U.lerp(Bc, 245, lay * (1 - t2));
+      /* うっすら白い層（気泡の多い氷）。ほぼ水平でゆるやかに曲がる */
+      var lay = U.sstep(0.86, 0.99, Math.sin(y * 0.33 + x * 0.03 + 1.6 * N.n2(x / 26, y / 18))) * 0.1 * (0.5 + 0.5 * N.n2(x / 15, y / 30 + 3));
+      R = U.lerp(R, 190, lay * (1 - t2)); G = U.lerp(G, 236, lay * (1 - t2)); Bc = U.lerp(Bc, 245, lay * (1 - t2));
       o[0] = R * lit; o[1] = G * lit; o[2] = Bc * lit; o[3] = cov * 255;
     }, function (cv) { B.sprU = cv; }));
   };

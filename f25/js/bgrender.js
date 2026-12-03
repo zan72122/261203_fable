@@ -151,7 +151,7 @@
       var bl = S.blockAt(xw);
       var zf = bl ? bl.z1 : S.zFront(xw);
       var top = S.topY(xw);
-      if (bl) top = Math.min(top, bl.H - 7 + 3 * N.n1(xw / 6, 61));
+      if (bl) top = Math.min(top, bl.H - 8 + 4 * N.n1(xw / 11, 62) + 2.5 * N.n1(xw / 4, 61));
       /* 右の遠いはしは低くなって終わる */
       if (xw > 380) top *= 1 - U.sstep(380, 418, xw);
       col.has[i] = 1; col.x[i] = xw; col.z[i] = zf; col.top[i] = top;
@@ -179,7 +179,7 @@
           if (scar) {
             /* 割れたあとのふちはぎざぎざ（古い面のかけらが残る）。ふちに近いほど奥まって暗い */
             var bl = S.blockAt(xw);
-            var eL = bl.x0 + 1.2 + 1.6 * N.n1(Y / 4.5, 91) + 0.8 * N.n1(Y / 1.3, 92), eR = bl.x1 - 1.2 - 1.6 * N.n1(Y / 4.2, 93) - 0.8 * N.n1(Y / 1.4, 94);
+            var eL = bl.x0 + 3 + 3 * N.n1(Y / 15, 95) + 1.6 * N.n1(Y / 4.5, 91) + 0.8 * N.n1(Y / 1.3, 92), eR = bl.x1 - 3 - 3 * N.n1(Y / 14, 96) - 1.6 * N.n1(Y / 4.2, 93) - 0.8 * N.n1(Y / 1.4, 94);
             if (xw < eL || xw > eR) S.cliffPixel(xw, Y, top, 0, -1, 0.3, 0, zf, c);
             else {
               S.cliffPixel(xw, Y, top, nx, nz, fresh, 1, zf, c);

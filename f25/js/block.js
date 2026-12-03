@@ -113,6 +113,18 @@
     return out;
   }
 
+  function over(ctx, tex, key, color, alpha, comp, s0, s1) {
+    var m = tex[key];
+    if (!m) {
+      m = tex[key] = U.makeCanvas(tex.c.width, tex.c.height);
+      var x = m.getContext('2d');
+      x.drawImage(tex.c, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, m.width, m.height);
+    }
+    ctx.globalAlpha = alpha;
+    if (comp) ctx.globalCompositeOperation = comp;
+    ctx.drawImage(m, 0, s0, m.width, s1 - s0, 0, s0, m.width, s1 - s0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
   BP.draw = function (ctx, proj, mode, camPos) {
     if (!this.faces || !this.faces.front || this.state === 'gone') return;
     var moving = Math.abs(this.phi) > 0.004 || Math.abs(this.psi) > 0.004 || this.oy < -0.01;
@@ -168,21 +180,13 @@
         var s0 = Math.max(0, Math.floor(sy0 - 1)), s1 = Math.min(th, Math.ceil(sy0 + sh + 1));
         ctx.drawImage(c, 0, s0, tw, s1 - s0, 0, s0, tw, s1 - s0);
         if (F.k === 'front' && mode === 0 && this.crack > 0) this.drawCracks(ctx);
-        if (mode === 2) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.fillStyle = 'rgba(20,120,150,0.45)'; ctx.fillRect(mx - 3000, my - 3000, 6000, 6000);
-        }
+        /* 色の重ね（氷の画素の上だけ。透明なところに色が残らないよう、同じ形の単色の絵を重ねる） */
+        if (mode === 2) over(ctx, tex, 'uw', '#147896', 0.45, null, s0, s1);
         if (Math.abs(shade - 1) > 0.02) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          if (shade < 1) { ctx.fillStyle = 'rgba(14,38,72,' + U.sat((1 - shade) * 0.9).toFixed(3) + ')'; }
-          else { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,222,' + U.sat((shade - 1) * 0.25).toFixed(3) + ')'; }
-          ctx.fillRect(mx - 3000, my - 3000, 6000, 6000);
-          ctx.globalCompositeOperation = 'source-over';
+          if (shade < 1) over(ctx, tex, 'dk', '#0e2648', U.sat((1 - shade) * 0.9), null, s0, s1);
+          else over(ctx, tex, 'lt', '#fff0de', U.sat((shade - 1) * 0.25), 'lighter', s0, s1);
         }
-        if (mode === 1) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.fillStyle = 'rgba(30,60,80,0.18)'; ctx.fillRect(mx - 3000, my - 3000, 6000, 6000);
-        }
+        if (mode === 1) over(ctx, tex, 'rf', '#1e3c50', 0.18, null, s0, s1);
         ctx.restore();
       }
     }

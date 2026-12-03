@@ -103,13 +103,13 @@
   function light(ar, ag, ab, mx, my, mz, sunv, blue, occ, out) {
     var diff = mx * L.x + my * L.y + mz * L.z; if (diff < 0) diff = 0;
     var sun = diff * sunv;
-    var sky = (0.50 + 0.2 * my) * occ;
+    var sky = (0.6 + 0.2 * my) * occ;
     var r = ar / 255 * (SUN[0] * sun * 1.02 + SKYA[0] * sky);
     var gg = ag / 255 * (SUN[1] * sun * 1.02 + SKYA[1] * sky);
     var b = ab / 255 * (SUN[2] * sun * 1.02 + SKYA[2] * sky);
     /* 日かげの氷は中を通った光で青く光る */
-    var gl = (1 - U.sat(sun * 1.6)) * (0.12 + 0.88 * blue) * occ;
-    r += -12 * gl; gg += 20 * gl; b += 48 * gl;
+    var gl = (1 - U.sat(sun * 1.6)) * (0.3 + 0.7 * blue) * occ;
+    r += -16 * gl; gg += 22 * gl; b += 50 * gl;
     out[0] = r; out[1] = gg; out[2] = b;
   }
 
@@ -148,7 +148,9 @@
     else if (rx < 1.1) { var q2 = 1 - rx / 1.1; round = q2 * q2 * 1.3; }
     /* 小さな割れ面（ファセット）となめらかなうねり */
     var cf = N.cell(u / 3.4 + 0.4 * N.n2(u / 7, Y / 7), Y / 4.6);
-    var fy = (N.hash(cf.id) - 0.5) * 0.3, fp = (N.hash(cf.id + 9.1) - 0.5) * 0.24;
+    var fw = U.sstep(0, 0.22, cf.f2 - cf.f1);
+    var fy = (U.lerp((N.hash(cf.id) + N.hash(cf.id2)) * 0.5, N.hash(cf.id), fw) - 0.5) * 0.26;
+    var fp = (U.lerp((N.hash(cf.id + 9.1) + N.hash(cf.id2 + 9.1)) * 0.5, N.hash(cf.id + 9.1), fw) - 0.5) * 0.2;
     var und = N.n2(u / 5.5 + 11, Y / 7) * 0.32;
     var fine = N.n2(u * 0.9, Y / 3.4) * 0.12 + N.n2(u * 2.6, Y / 1.6) * 0.06;
     var ang = B0.yaw + round + fine + fy + und;
@@ -238,10 +240,13 @@
 
   /* 上の雪の面（塊が倒れると見える） */
   S.shadeSnow = function (u, w, out) {
-    var n = N.fbm(u / 4, w / 4, 4), c = N.ridge(u / 10, w / 3, 3);
-    var pit = U.sstep(0.7, 0.95, c);
-    var v = 236 + 14 * n;
-    out[0] = v - 40 * pit; out[1] = v - 18 * pit + 2; out[2] = v + 4;
+    /* 雪の面。崖のふちと平行に走る深いクレバス（青い割れ目）とでこぼこ */
+    var n = N.fbm(u / 4, w / 4, 4);
+    var cr = Math.abs(N.n2(w / 6.5 + 0.9 * N.n2(u / 9, 3.3), u / 22 + 7));
+    var crev = U.sstep(0.08, 0.02, cr) * U.sstep(-0.2, 0.3, N.n2(u / 14, w / 9 + 5));
+    var lip = U.sstep(0.16, 0.08, cr) * (1 - crev) * 0.6;
+    var v = 230 + 20 * n - 22 * lip;
+    out[0] = U.lerp(v - 6, 40, crev); out[1] = U.lerp(v, 104, crev); out[2] = U.lerp(v + 6, 160, crev);
     return out;
   };
 

@@ -72,7 +72,8 @@
     /* 上の面（雪）。前のふちは前の面のぎざぎざに合わせて欠ける */
     queue.push(pixelJob(htw, sw, function (px, py, o) {
       var u = (px + 0.5) / hp, t = b.t - (py + 0.5) / hp;   /* py=0 が奥 */
-      var cut = Math.max(0, (b.Htop - b.topAt(u)) * 1.1);
+      /* 前のふちは少しだけぎざぎざに（大きく欠くと陰影だけが空に残るので） */
+      var cut = 0.6 + 0.6 * N.n1(u / 2.5, 83);
       var a = U.sat((t - cut) * hp + 0.5);
       if (a <= 0) { o[3] = 0; return; }
       S.shadeSnow(u, t, c);
@@ -123,11 +124,11 @@
     return pixelJob(sz, sz, function (px, py, o) {
       var x = (px + 0.5 - c0) / c0, y = (py + 0.5 - c0) / c0, rr = Math.sqrt(x * x + y * y);
       var d = dens(x, y);
-      var a = U.sstep(0.3, 1.1, d) * U.sat((1 - rr) * 4);
+      var a = U.sstep(0.12, 1.3, d) * U.sat((1 - rr) * 2.5) * 0.95;
       if (a <= 0) { o[3] = 0; return; }
-      /* 光の来る方向（左上）へ少しずらした密度との差で陰影 */
+      /* 光の来る方向（左上）へ少しずらした密度との差で陰影（やわらかく） */
       var dl = dens(x - 0.07, y - 0.06);
-      var lit = U.sat(0.55 + (d - dl) * -1.6 - y * 0.25);
+      var lit = U.sat(0.62 + (d - dl) * -1.0 - y * 0.22);
       o[0] = U.lerp(170, 255, lit); o[1] = U.lerp(186, 252, lit); o[2] = U.lerp(204, 246, lit); o[3] = a * 255;
     }, function (cv) { SP.puffs[k] = cv; });
   }
