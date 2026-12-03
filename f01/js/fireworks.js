@@ -6,7 +6,7 @@
 
   var L = null, S = 1, U = 1;
   var fx = null, fxc = null;            /* 残光レイヤ（黒地・不透明。加算で空に重ねる） */
-  var glowA = null, ga = null, glowB = null, gb = null, bloom = null, bc = null;
+  var glowA = null, ga = null, glowB = null, gb = null, glowC = null, gc = null, bloom = null, bc = null;
   var GS = 0.25;                        /* にじみ用の縮小率 */
   var shells = [];
   var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
@@ -29,6 +29,8 @@
     ga.fillStyle = '#000'; ga.fillRect(0, 0, glowA.width, glowA.height);
     glowB = HB.canvas(glowA.width / 4, glowA.height / 4);
     gb = glowB.getContext('2d', { alpha: false });
+    glowC = HB.canvas(glowB.width / 2, glowB.height / 2);
+    gc = glowC.getContext('2d', { alpha: false });
     bloom = HB.canvas(glowA.width, glowA.height);
     bc = bloom.getContext('2d', { alpha: false });
     bc.fillStyle = '#000'; bc.fillRect(0, 0, bloom.width, bloom.height);
@@ -104,16 +106,47 @@
     return (v0cache[key] = (lo + hi) / 2);
   }
 
-  function seqColor(seq, f) {
-    var n = seq.length;
-    if (n === 1) return seq[0][1];
-    for (var i = n - 1; i > 0; i--) {
+  /* 星の色の移り変わり。_sq.a が今の色、変わり目だけ _sq.b へ u の割合で移る */
+  var _sq = { a: null, b: null, u: 0 };
+  function seqAt(seq, f) {
+    for (var i = seq.length - 1; i > 0; i--) {
       if (f >= seq[i][0]) {
         var u = (f - seq[i][0]) / 0.05;
-        return u >= 1 ? seq[i][1] : mix(seq[i - 1][1], seq[i][1], u);
+        if (u >= 1) { _sq.a = seq[i][1]; _sq.b = null; }
+        else { _sq.a = seq[i - 1][1]; _sq.b = seq[i][1]; _sq.u = u; }
+        return;
       }
     }
-    return seq[0][1];
+    _sq.a = seq[0][1]; _sq.b = null;
+  }
+
+  /* 星ひとつ分の光のにじみ（芯は白く、まわりは炎の色） */
+  function halo(col) {
+    if (col.spr) return col.spr;
+    var n = 64, cv = HB.canvas(n, n), g = cv.getContext('2d');
+    var gd = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    gd.addColorStop(0, css(mix(col, C.WHITE, 0.7), 1));
+    gd.addColorStop(0.1, css(mix(col, C.WHITE, 0.3), 0.8));
+    gd.addColorStop(0.26, css(col, 0.3));
+    gd.addColorStop(0.55, css(col, 0.08));
+    gd.addColorStop(1, css(col, 0));
+    g.fillStyle = gd; g.fillRect(0, 0, n, n);
+    col.spr = cv;
+    return cv;
+  }
+
+  /* 広いにじみ用の、やわらかい光の玉 */
+  function soft(col) {
+    if (col.sft) return col.sft;
+    var n = 32, cv = HB.canvas(n, n), g = cv.getContext('2d');
+    var gd = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    gd.addColorStop(0, css(col, 0.6));
+    gd.addColorStop(0.3, css(col, 0.26));
+    gd.addColorStop(0.65, css(col, 0.06));
+    gd.addColorStop(1, css(col, 0));
+    g.fillStyle = gd; g.fillRect(0, 0, n, n);
+    col.sft = cv;
+    return cv;
   }
 
   /* ---------------- 星の層 ---------------- */
@@ -194,7 +227,9 @@
       s = ly.gs[g]; e = ly.gs[g + 1];
       if (e <= s) continue;
       var env = clamp((life - age) / def.fade, 0, 1);
-      var col = seqColor(def.gseq ? def.gseq[g] : def.seq, age / life);
+      seqAt(def.gseq ? def.gseq[g] : def.seq, age / life);
+      var cA = _sq.a, cB = _sq.b, cu = _sq.u;
+      var col = cB ? mix(cA, cB, cu) : cA;
       var fl = 0.84 + 0.16 * Math.sin(age * (15 + g * 2.1) + ly.gPh[g]);
       var a = env * fl * def.bright;
 
@@ -210,21 +245,40 @@
         fxc.stroke();
       }
 
+      /* 星の芯（動きの速いうちは流れて線に見える） */
+      var tw = def.twinkle && age > 0.35, tph = age * 6.5, q;
       ctx.beginPath();
-      var tw = def.twinkle, tph = age * 6.5;
       for (i = s; i < e; i++) {
-        if (tw && age > 0.35) { var q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
+        if (tw) { q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
         var X = x[i], Y = y[i], PX = px[i], PY = py[i], dx = X - PX, dy = Y - PY;
         if (dx * dx + dy * dy < 0.3) { PX = X; PY = Y - 0.55; }
         ctx.moveTo(PX, PY); ctx.lineTo(X, Y);
       }
-      ctx.lineWidth = sizeU * 2.7; ctx.strokeStyle = css(col, a * 0.3); ctx.stroke();
-      ctx.lineWidth = sizeU; ctx.strokeStyle = css(mix(col, C.WHITE, 0.5), a); ctx.stroke();
+      ctx.lineWidth = sizeU; ctx.strokeStyle = css(mix(col, C.WHITE, 0.55), a); ctx.stroke();
 
-      /* にじむ光（低解像度に点を打ち、あとで拡大して重ねる） */
-      ga.fillStyle = css(col, a * def.glow * (tw ? 0.45 : 1));
-      var st = def.glowStep;
-      for (i = s; i < e; i += st) ga.fillRect(x[i] * GS - 1.1, y[i] * GS - 1.1, 2.2, 2.2);
+      /* 星のまわりの光 */
+      var hs = sizeU * def.halo, hd = hs * 2, sprA = halo(cA), sprB = cB ? halo(cB) : null;
+      var aA = a * (cB ? 1 - cu : 1), aB = a * cu;
+      ctx.globalAlpha = aA > 1 ? 1 : aA;
+      for (i = s; i < e; i++) {
+        if (tw) { q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
+        ctx.drawImage(sprA, x[i] - hs, y[i] - hs, hd, hd);
+      }
+      if (sprB) {
+        ctx.globalAlpha = aB > 1 ? 1 : aB;
+        for (i = s; i < e; i++) ctx.drawImage(sprB, x[i] - hs, y[i] - hs, hd, hd);
+      }
+      ctx.globalAlpha = 1;
+
+      /* 空と水面を染める広い光（低解像度にやわらかい光の玉を置き、あとでぼかして重ねる） */
+      var gsp = soft(cB && cu > 0.5 ? cB : cA), gq = def.glowR, gq2 = gq * 2, st = def.glowStep;
+      var gal = a * def.glow;
+      ga.globalAlpha = gal > 1 ? 1 : gal;
+      for (i = s; i < e; i += st) {
+        if (tw) { q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
+        ga.drawImage(gsp, x[i] * GS - gq, y[i] * GS - gq, gq2, gq2);
+      }
+      ga.globalAlpha = 1;
 
       var w = a * (e - s) / 220 * (def.glow + 0.3);
       lr += col[0] * w; lg += col[1] * w; lb += col[2] * w;
@@ -257,11 +311,11 @@
         c.done = true; popped++;
         var def = {
           kind: 'sphere', n: 22, spread: 1, life: 1.2, lifeVar: 0.04, fade: 0.25, k1: 1.4, k2: 1.6, grav: 1, calibT: 0.9,
-          size: 1.9, bright: 1, glow: 0.8, groups: 1, seq: [[0, c.c], [0.9, C.WHITE]], gseq: null, tail: null,
+          size: 1.9, halo: 5, bright: 1, glow: 0.7, glowR: 3.6, groups: 1, seq: [[0, c.c], [0.9, C.WHITE]], gseq: null, tail: null,
           sparks: 0, sparkKind: 0, twinkle: 0, glowStep: 1
         };
-        sh.layers.push(makeLayer(def, c.x, c.y, sh.R * 0.17, c.vx, c.vy));
-        flashes.push({ x: c.x, y: c.y, r: sh.R * 0.16, t: 0, dur: 0.12, c: [255, 244, 225], k: 0.35 });
+        sh.layers.push(makeLayer(def, c.x, c.y, sh.R * 0.2, c.vx, c.vy));
+        flashes.push({ x: c.x, y: c.y, r: sh.R * 0.18, t: 0, dur: 0.12, c: [255, 244, 225], k: 0.35 });
       }
     }
     if (popped && FW.onMini) FW.onMini(popped);
@@ -333,10 +387,14 @@
       box(sh.x, sh.y); box(sh.px, sh.py);
     }
     ctx.beginPath(); ctx.moveTo(sh.px, sh.py); ctx.lineTo(sh.x, sh.y + 0.5);
-    ctx.lineWidth = 5.5 * U; ctx.strokeStyle = css([255, 176, 104], 0.26 * dim); ctx.stroke();
     ctx.lineWidth = 2.1 * U; ctx.strokeStyle = css([255, 238, 214], 0.95 * dim); ctx.stroke();
-    ga.fillStyle = css([255, 190, 120], 0.7 * dim);
-    ga.fillRect(sh.x * GS - 1.1, sh.y * GS - 1.1, 2.2, 2.2);
+    var hs = 13 * U;
+    ctx.globalAlpha = dim;
+    ctx.drawImage(halo(C.GOLD), sh.x - hs, sh.y - hs, hs * 2, hs * 2);
+    ctx.globalAlpha = 1;
+    ga.globalAlpha = 0.8 * dim;
+    ga.drawImage(soft(C.GOLD), sh.x * GS - 4, sh.y * GS - 4, 8, 8);
+    ga.globalAlpha = 1;
     glowIdle = 0;
     var w = 0.05 * dim;
     lr += 255 * w; lg += 190 * w; lb += 120 * w;
@@ -453,9 +511,13 @@
       gd.addColorStop(1, css(f.c, 0));
       ctx.fillStyle = gd;
       ctx.fillRect(f.x - r, f.y - r, r * 2, r * 2);
-      ga.fillStyle = css(f.c, a * 0.85);
-      var q = r * 0.3 * GS;
-      ga.fillRect(f.x * GS - q, f.y * GS - q, q * 2, q * 2);
+      var q = r * 0.6 * GS, gx = f.x * GS, gy = f.y * GS;
+      var g2 = ga.createRadialGradient(gx, gy, 0, gx, gy, q);
+      g2.addColorStop(0, css(f.c, a * 0.9));
+      g2.addColorStop(0.4, css(f.c, a * 0.35));
+      g2.addColorStop(1, css(f.c, 0));
+      ga.fillStyle = g2;
+      ga.fillRect(gx - q, gy - q, q * 2, q * 2);
       lr += f.c[0] * a * 0.9; lg += f.c[1] * a * 0.9; lb += f.c[2] * a * 0.9;
     }
 
@@ -466,16 +528,20 @@
       ctx.setTransform(S, 0, 0, S, 0, 0);
     }
 
-    /* にじみ（細かいにじみ＋広いにじみ） */
+    /* 広いにじみ：空気が花火の色に染まる。段階的に縮めて戻すことで、なめらかにぼかす。水面の映りこみにも使う */
     if (glowOn) {
       gb.globalCompositeOperation = 'copy';
       gb.drawImage(glowA, 0, 0, glowB.width, glowB.height);
+      gc.globalCompositeOperation = 'copy';
+      gc.drawImage(glowB, 0, 0, glowC.width, glowC.height);
       bc.globalCompositeOperation = 'copy';
       bc.globalAlpha = 1;
       bc.drawImage(glowA, 0, 0);
       bc.globalCompositeOperation = 'lighter';
-      bc.globalAlpha = 0.85;
+      bc.globalAlpha = 0.7;
       bc.drawImage(glowB, 0, 0, bloom.width, bloom.height);
+      bc.globalAlpha = 0.8;
+      bc.drawImage(glowC, 0, 0, bloom.width, bloom.height);
       ctx.globalAlpha = 0.9;
       ctx.drawImage(bloom, 0, 0, L.W, L.H);
       ctx.globalAlpha = 1;

@@ -77,66 +77,87 @@
   }
 
   var SHAPES = {
-    heart: function () {
+    heart: function (q) {
       var poly = [];
       for (var i = 0; i < 160; i++) {
         var t = i / 160 * TAU, s = Math.sin(t);
         poly.push([16 * s * s * s / 16.5, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) / 16.5]);
       }
       var out = [];
-      addPts(out, resample(poly, 56, true), 0);
+      addPts(out, resample(poly, Math.round(56 * (q || 1)), true), 0);
       return out;
     },
-    smile: function () {
+    smile: function (q) {
       var out = [];
-      addPts(out, resample(ellipsePoly(0, 0, 1, 1, 0), 40, true), 0);
-      addPts(out, [[-0.36, -0.36], [-0.36, -0.2], [0.36, -0.36], [0.36, -0.2]], 1);
-      addPts(out, resample(ellipsePoly(0, -0.02, 0.58, 0.58, 0, 0.42, Math.PI - 0.42), 10, false), 2);
+      addPts(out, resample(ellipsePoly(0, 0, 1, 1, 0), Math.round(40 * (q || 1)), true), 0);
+      addPts(out, [[-0.36, -0.42], [-0.36, -0.29], [-0.36, -0.16], [0.36, -0.42], [0.36, -0.29], [0.36, -0.16]], 1);
+      addPts(out, resample(ellipsePoly(0, -0.02, 0.58, 0.58, 0, 0.42, Math.PI - 0.42), Math.round(10 * (q || 1)), false), 2);
       return out;
     },
-    cat: function () {
-      var out = [];
-      addPts(out, resample(ellipsePoly(0, 0.2, 0.78, 0.7, 0, -0.62, Math.PI + 0.62), 26, false), 0);
-      addPts(out, resample([[-0.66, -0.16], [-0.7, -0.86], [-0.2, -0.45]], 7, false), 0);
-      addPts(out, resample([[0.66, -0.16], [0.7, -0.86], [0.2, -0.45]], 7, false), 0);
-      addPts(out, resample([[-0.2, -0.45], [0.2, -0.45]], 4, false).slice(1, 3), 0);
-      addPts(out, [[-0.3, 0.04], [-0.3, 0.17], [0.3, 0.04], [0.3, 0.17]], 1);
+    cat: function (q) {
+      /* 顔の輪郭と耳をひと続きの線にして、星を等間隔に並べる */
+      var out = [], cx = 0, cy = 0.2, rx = 0.84, ry = 0.7, D = Math.PI / 180, poly = [], t;
+      function hp(deg) { return [cx + rx * Math.cos(deg * D), cy + ry * Math.sin(deg * D)]; }
+      for (t = -26; t <= 206; t += 4) poly.push(hp(t));
+      poly.push([-0.8, -0.86]);
+      for (t = 246; t <= 294; t += 4) poly.push(hp(t));
+      poly.push([0.8, -0.86]);
+      addPts(out, resample(poly, Math.round(48 * (q || 1)), true), 0);
+      addPts(out, [[-0.32, 0.0], [-0.32, 0.14], [0.32, 0.0], [0.32, 0.14]], 1);
       addPts(out, [[0, 0.36]], 2);
-      addPts(out, resample([[-0.56, 0.34], [-1.06, 0.24]], 3, false), 3);
-      addPts(out, resample([[-0.56, 0.48], [-1.06, 0.58]], 3, false), 3);
-      addPts(out, resample([[0.56, 0.34], [1.06, 0.24]], 3, false), 3);
-      addPts(out, resample([[0.56, 0.48], [1.06, 0.58]], 3, false), 3);
+      addPts(out, resample([[-0.5, 0.36], [-1.1, 0.24]], 3, false), 3);
+      addPts(out, resample([[-0.5, 0.5], [-1.1, 0.62]], 3, false), 3);
+      addPts(out, resample([[0.5, 0.36], [1.1, 0.24]], 3, false), 3);
+      addPts(out, resample([[0.5, 0.5], [1.1, 0.62]], 3, false), 3);
       return out;
     },
-    star: function () {
+    star: function (q) {
       var poly = [];
       for (var i = 0; i < 10; i++) {
         var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 === 0 ? 1 : 0.44;
         poly.push([Math.cos(a) * r, Math.sin(a) * r]);
       }
       var out = [];
-      addPts(out, resample(poly, 50, true), 0);
+      addPts(out, resample(poly, Math.round(10 * Math.round(5 * (q || 1))), true), 0);
       return out;
     },
-    butterfly: function () {
-      var out = [];
-      addPts(out, resample(ellipsePoly(-0.52, -0.3, 0.5, 0.4, -0.5), 17, true), 0);
-      addPts(out, resample(ellipsePoly(0.52, -0.3, 0.5, 0.4, 0.5), 17, true), 0);
-      addPts(out, resample(ellipsePoly(-0.38, 0.42, 0.34, 0.3, 0.4), 11, true), 1);
-      addPts(out, resample(ellipsePoly(0.38, 0.42, 0.34, 0.3, -0.4), 11, true), 1);
-      addPts(out, resample([[0, -0.3], [0, 0.55]], 5, false), 2);
-      addPts(out, resample([[-0.06, -0.42], [-0.3, -0.92]], 3, false), 2);
-      addPts(out, resample([[0.06, -0.42], [0.3, -0.92]], 3, false), 2);
+    butterfly: function (q) {
+      var out = [], i;
+      var w = [[0.05, -0.2], [0.3, -0.72], [0.72, -0.96], [1.02, -0.72], [0.98, -0.3], [0.62, -0.02], [0.36, 0.08],
+        [0.72, 0.3], [0.8, 0.62], [0.55, 0.9], [0.25, 0.72], [0.05, 0.3]];
+      var wing = curve(w, 10), n = Math.round(25 * (q || 1));
+      var r = resample(wing, n, false), l = [];
+      for (i = 0; i < r.length; i++) l.push([-r[i][0], r[i][1]]);
+      addPts(out, r, 0); addPts(out, l, 0);
+      addPts(out, [[0.62, -0.5], [-0.62, -0.5], [0.5, 0.52], [-0.5, 0.52]], 1);
+      addPts(out, resample([[0, -0.32], [0, 0.42]], 4, false), 2);
+      addPts(out, [[0.12, -0.6], [0.3, -0.84], [-0.12, -0.6], [-0.3, -0.84]], 2);
       return out;
     }
   };
+  /* 点をなめらかにつなぐ（Catmull-Rom） */
+  function curve(p, seg) {
+    var out = [], n = p.length;
+    for (var i = 0; i < n - 1; i++) {
+      var p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(n - 1, i + 2)];
+      for (var j = 0; j < seg; j++) {
+        var t = j / seg, t2 = t * t, t3 = t2 * t;
+        out.push([
+          0.5 * (2 * p1[0] + (p2[0] - p0[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (3 * p1[0] - p0[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (p2[1] - p0[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * t3)
+        ]);
+      }
+    }
+    out.push(p[n - 1]);
+    return out;
+  }
 
   /* ============ 星の層の設定 ============ */
   function LY(o) {
     var d = {
       kind: 'sphere', n: 200, spread: 1, life: 2.8, lifeVar: 0.05, fade: 0.3,
       k1: 0.9, k2: 2.2, grav: 1, calibT: 1.6,
-      size: 2.1, bright: 1, glow: 0.5, groups: 6,
+      size: 2.1, halo: 5.2, bright: 1, glow: 0.5, glowR: 4.6, groups: 6,
       seq: [[0, C.WHITE]], gseq: null,
       tail: null, sparks: 0, sparkKind: 0, twinkle: 0, glowStep: 2
     };
@@ -144,7 +165,7 @@
     return d;
   }
   function shapeLayer(name, o) {
-    var d = LY({ kind: 'shape', shape: name, k1: 2.3, k2: 0, calibT: 2.2, life: 2.5, lifeVar: 0.02, size: 2.5, groups: 1, glow: 0.8, glowStep: 1, grav: 0.8 });
+    var d = LY({ kind: 'shape', shape: name, k1: 2.3, k2: 0, calibT: 2.2, life: 2.5, lifeVar: 0.02, size: 2.6, halo: 5.6, groups: 1, glow: 0.8, glowR: 4.2, glowStep: 1, grav: 0.8 });
     for (var k in o) d[k] = o[k];
     return d;
   }
@@ -210,7 +231,7 @@
         return {
           rise: { tail: 1 }, boom: 0.7, crackle: 0.25,
           layers: [],
-          senrin: { n: 28, delay: 0.85, colors: [C.PINK, C.AQUA, C.YELLOW, C.GREEN, C.PURPLE, C.ORANGE, C.RED, C.LEMON] }
+          senrin: { n: 26, delay: 0.85, colors: [C.PINK, C.AQUA, C.YELLOW, C.GREEN, C.PURPLE, C.ORANGE, C.RED, C.LEMON] }
         };
       }
     },
@@ -279,7 +300,8 @@
         return {
           rise: { tail: 2 }, boom: 0.85, crackle: 0.25,
           layers: [
-            LY({ n: 11, life: 2.7, lifeVar: 0.1, fade: 0.6, k1: 0.85, k2: 1.1, grav: 1.5, calibT: 1.7, size: 3.4, glow: 1.0, glowStep: 1, groups: 3, tail: { c: [255, 170, 80], a: 0.75, w: 3.2, tau: 0.75 }, sparks: 46, seq: [[0, C.GOLD]] })
+            LY({ n: 13, life: 2.8, lifeVar: 0.1, fade: 0.6, k1: 0.85, k2: 1.1, grav: 1.5, calibT: 1.7, size: 3.8, halo: 6.5, glow: 1.0, glowR: 6, glowStep: 1, groups: 3, tail: { c: [255, 170, 80], a: 0.85, w: 4.4, tau: 0.8 }, sparks: 62, seq: [[0, C.GOLD]] }),
+            LY({ n: 46, spread: 0.26, life: 1.5, fade: 0.4, size: 1.8, glow: 0.6, twinkle: 1, seq: [[0, C.SILVER]] })
           ]
         };
       }
@@ -352,13 +374,13 @@
     var spheres = [], shapes = [];
     for (i = 0; i < ls.length; i++) (ls[i].kind === 'shape' ? shapes : spheres).push(ls[i]);
     if (shapes.length) {
-      var ly = shapes[0], pts = SHAPES[ly.shape]();
+      var ly = shapes[0], pts = SHAPES[ly.shape](0.62);
       var md = 1e9;
       for (i = 0; i < pts.length; i++) for (k = i + 1; k < pts.length; k++) {
         var dd = Math.hypot(pts[i].x - pts[k].x, pts[i].y - pts[k].y);
         if (dd < md) md = dd;
       }
-      var sc = 0.66, rr = Math.min(0.062, md * sc * 0.52);
+      var sc = 0.7, rr = Math.min(0.078, md * sc * 0.5);
       for (i = 0; i < pts.length; i++) {
         var sq = ly.gseq ? ly.gseq[pts[i].g] : ly.seq;
         gr.push({ x: pts[i].x * sc, y: pts[i].y * sc, r: rr, cols: uniqColors(sq, null) });
@@ -371,14 +393,14 @@
     for (k = 0; k < nL; k++) {
       var l2 = spheres[k], R = radii[k], g0 = grs[k];
       if (l2.n < 20) { g0 = 0.135; R = 0.68; }
-      var N = Math.floor(TAU * R / (g0 * 2.08));
+      var N = Math.min(Math.floor(TAU * R / (g0 * 2.08)), l2.n);
       for (i = 0; i < N; i++) {
         var an = (i + 0.5) / N * TAU - Math.PI / 2;
         var sq2 = l2.gseq ? l2.gseq[Math.floor(i / N * l2.gseq.length)] : l2.seq;
         gr.push({ x: Math.cos(an) * R, y: Math.sin(an) * R, r: g0, cols: uniqColors(sq2, l2.tail), ring: k });
       }
     }
-    gr.dividers = nL === 2 ? [0.575] : (nL === 3 ? [0.635, 0.39] : []);
+    gr.dividers = nL === 2 ? [spheres[0].n < 20 ? 0.51 : 0.575] : (nL === 3 ? [0.635, 0.39] : []);
     return gr;
   }
 

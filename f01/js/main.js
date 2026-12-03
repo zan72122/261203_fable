@@ -35,7 +35,7 @@
     L.tubes = [];
     for (var i = 0; i < td.length; i++) L.tubes.push({ x: cx + td[i].dx * U, w: td[i].w * U, h: td[i].h * U, top: L.bankTop - td[i].h * U });
     L.stand = { x: cx + 176 * U, y: L.bankTop + 6 * U };
-    L.Rmax = Math.min(0.3 * W, 0.44 * L.horizon);
+    L.Rmax = Math.min(0.31 * W, 0.485 * L.horizon);
     SC.build(L);
     FW.build(L);
     if (loader.def) { loader.art = SH.buildArt(loader.def, U, S); placeAtStand(); }
@@ -62,7 +62,7 @@
     var W = L.W, H = L.H, R = L.Rmax * def.size.R, tx, ty;
     if (y > L.horizon - 0.05 * H) { tx = W * (0.5 + rand(-0.2, 0.2)); ty = H * rand(0.22, 0.34); }
     else { tx = x; ty = y; }
-    var mx = Math.max(R * 0.72, W * 0.1), top = Math.max(R * 0.82, H * 0.12), bot = Math.min(L.horizon - R * 0.95, H * 0.5);
+    var mx = Math.max(R * 0.72, W * 0.1), top = Math.max(R * 0.9, H * 0.12), bot = Math.min(L.horizon - R * 0.95, H * 0.5);
     if (bot < top) bot = top;
     return { x: clamp(tx, mx, W - mx), y: clamp(ty, top, bot) };
   }
@@ -90,8 +90,8 @@
     AU.boom(d.boom, 0.14);
     if (d.crackle) AU.crackle(d.crackle, d.id === 'kamuro' ? 1.0 : 0.45, d.id === 'kamuro' ? 3.8 : 2.2);
     for (var i = 0; i < 5; i++) {
-      SC.puff(sh.x + rand(-0.36, 0.36) * R, sh.y + rand(-0.3, 0.3) * R, R * rand(0.24, 0.4),
-        { delay: 0.3 + Math.random() * 0.6, life: 9 + Math.random() * 3, a: 0.5, grow: R * 0.12, vy: 2 * L.U });
+      SC.puff(sh.x + rand(-0.36, 0.36) * R, sh.y + rand(-0.3, 0.3) * R, R * rand(0.34, 0.52),
+        { delay: 0.6 + Math.random() * 0.9, life: 9 + Math.random() * 3, a: 0.2, grow: R * 0.14, vy: 2 * L.U });
     }
   };
   FW.onMini = function (n) { AU.pops(n); };
@@ -239,7 +239,7 @@
 
   /* ---------------- 入力：どこをさわってもよい ---------------- */
   function onTap(x, y) {
-    idle = 0;
+    idle = 0; hintA = 0;
     AU.unlock();
     FW.tapSpark(x, y, 9);
     ripples.push({ x: x, y: y, t: 0 });
@@ -357,12 +357,18 @@
   if (params.seq) for (var k = 0; k < parseInt(params.seq, 10); k++) SH.next();
   layout();
   newShell(true);
-  start();
+  if (!params.manual) start();
 
   /* 動作確認用 */
   HB.debug = {
     tap: onTap,
     state: function () { return { time: time, phase: loader.phase, id: loader.def && loader.def.id, launches: launches, S: L.S, fw: FW.stats() }; },
-    cpu: function () { var v = cpuN ? cpuAcc / cpuN : 0; cpuAcc = 0; cpuN = 0; return v; }
+    cpu: function () { var v = cpuN ? cpuAcc / cpuN : 0; cpuAcc = 0; cpuN = 0; return v; },
+    /* ?manual=1 のとき、ゲーム内時間を手で進める */
+    advance: function (sec, step) {
+      step = step || 1 / 60;
+      for (var t = 0; t < sec - 1e-6; t += step) { time += step; update(step); render(step); }
+      return time;
+    }
   };
 })();

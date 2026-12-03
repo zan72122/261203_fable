@@ -5,7 +5,7 @@
   var SC = HB.scene = {};
 
   var L = null;
-  var bg = null, fg = null, fgLit = null, tint = null, tintCtx = null, smokeSpr = null;
+  var bg = null, fg = null, fgLit = null, tint = null, tintCtx = null, smokeSpr = null, smokeTint = null, smokeTintCtx = null;
   var fgY0 = 0, fgH = 0;
   var twinkles = [];
   var puffs = [];
@@ -142,21 +142,6 @@
     var rnd = HB.rng(777);
     var x, i;
 
-    /* 土手 */
-    g.beginPath(); g.moveTo(0, H + 2);
-    for (x = 0; x <= W + 6; x += 6) g.lineTo(x, bankY(x));
-    g.lineTo(W, H + 2); g.closePath();
-    if (lit) {
-      var bgd = g.createLinearGradient(0, L.bankTop - 6 * U, 0, L.bankTop + 46 * U);
-      bgd.addColorStop(0, '#56664a'); bgd.addColorStop(0.35, '#2a3326'); bgd.addColorStop(1, '#000000');
-      g.fillStyle = bgd;
-    } else {
-      var bgu = g.createLinearGradient(0, L.bankTop, 0, H);
-      bgu.addColorStop(0, '#04060b'); bgu.addColorStop(1, '#010103');
-      g.fillStyle = bgu;
-    }
-    g.fill();
-
     /* 筒を束ねる木枠 */
     var tb = L.tubes;
     var x0 = tb[0].x - tb[0].w * 0.5 - 16 * U, x1 = tb[2].x + tb[2].w * 0.5 + 16 * U;
@@ -206,6 +191,21 @@
       g.fillStyle = '#000'; g.fill();
     }
 
+    /* 土手 */
+    g.beginPath(); g.moveTo(0, H + 2);
+    for (x = 0; x <= W + 6; x += 6) g.lineTo(x, bankY(x));
+    g.lineTo(W, H + 2); g.closePath();
+    if (lit) {
+      var bgd = g.createLinearGradient(0, L.bankTop - 6 * U, 0, L.bankTop + 46 * U);
+      bgd.addColorStop(0, '#56664a'); bgd.addColorStop(0.35, '#2a3326'); bgd.addColorStop(1, '#000000');
+      g.fillStyle = bgd;
+    } else {
+      var bgu = g.createLinearGradient(0, L.bankTop, 0, H);
+      bgu.addColorStop(0, '#04060b'); bgu.addColorStop(1, '#010103');
+      g.fillStyle = bgu;
+    }
+    g.fill();
+
     /* 草 */
     var nG = Math.round(520 * W / 1194);
     g.lineCap = 'round';
@@ -228,14 +228,14 @@
     smokeSpr = HB.canvas(n, n);
     var g = smokeSpr.getContext('2d');
     var rnd = HB.rng(4242);
-    for (var i = 0; i < 14; i++) {
+    for (var i = 0; i < 22; i++) {
       var a = rnd() * TAU, d = rnd() * n * 0.2;
       var x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d;
-      var r = n * (0.16 + rnd() * 0.16);
+      var r = n * (0.18 + rnd() * 0.12);
       var gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(206,210,226,0.2)');
-      gr.addColorStop(0.5, 'rgba(206,210,226,0.09)');
-      gr.addColorStop(1, 'rgba(206,210,226,0)');
+      gr.addColorStop(0, 'rgba(196,200,220,0.1)');
+      gr.addColorStop(0.5, 'rgba(196,200,220,0.045)');
+      gr.addColorStop(1, 'rgba(196,200,220,0)');
       g.fillStyle = gr;
       g.fillRect(0, 0, n, n);
     }
@@ -251,7 +251,7 @@
     fgLit = buildFg(true);
     tint = HB.canvas(fgLit.width / 2, fgLit.height / 2);
     tintCtx = tint.getContext('2d');
-    if (!smokeSpr) buildSmokeSprite();
+    if (!smokeSpr) { buildSmokeSprite(); smokeTint = HB.canvas(smokeSpr.width, smokeSpr.height); smokeTintCtx = smokeTint.getContext('2d'); }
   };
 
   /* ---------------- 毎フレーム ---------------- */
@@ -294,7 +294,14 @@
   };
   SC.drawSmoke = function (ctx, light) {
     if (!puffs.length) return;
-    var lv = 0.07 + 0.93 * clamp(light.level * 1.15, 0, 1);
+    var lv = 0.05 + 0.95 * clamp(light.level * 1.1, 0, 1);
+    /* 煙は花火の色に照らされる：白い煙の絵を、今の光の色に染めてから使う */
+    smokeTintCtx.globalCompositeOperation = 'copy';
+    smokeTintCtx.drawImage(smokeSpr, 0, 0);
+    smokeTintCtx.globalCompositeOperation = 'source-atop';
+    var k = clamp(light.level * 1.4, 0, 1) * 0.8;
+    smokeTintCtx.fillStyle = css([190 + (light.r * 255 - 190) * k, 196 + (light.g * 255 - 196) * k, 216 + (light.b * 255 - 216) * k], 0.9);
+    smokeTintCtx.fillRect(0, 0, smokeTint.width, smokeTint.height);
     ctx.globalCompositeOperation = 'source-over';
     for (var i = 0; i < puffs.length; i++) {
       var p = puffs[i];
@@ -304,7 +311,7 @@
       var a = p.a * env * lv;
       if (a < 0.01) continue;
       ctx.globalAlpha = a > 1 ? 1 : a;
-      ctx.drawImage(smokeSpr, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      ctx.drawImage(smokeTint, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
     ctx.globalAlpha = 1;
   };
