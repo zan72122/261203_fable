@@ -59,7 +59,7 @@
   const lamps = [];
   const hangIns = [];
   function render() {
-    const W = V.W, H = V.H, t = G.t;
+    const W = V.W, H = V.H, t = G.t, pf = GC.pf || null;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     SKY.setTod(G.S);
@@ -67,7 +67,9 @@
     port.prepare();
     SKY.drawSky(ctx);
     SKY.drawWater(ctx, t);
+    if (pf) pf('pre');
     drawRefl(ctx, t);
+    if (pf) pf('refl');
     SKY.drawRipples(ctx, t);
     SKY.drawFar(ctx);
     /* タグボート（船の向こう側にいるとき） */
@@ -88,12 +90,48 @@
     /* トレーラー（遠い順） */
     const tr = G.trucks.slice().sort((a, b) => cam.dist(b.x, 3, b.z) - cam.dist(a.x, 3, a.z));
     for (const k of tr) port.drawTruck(ctx, k);
-    /* クレーン（遠い順） */
+    /* カモメ（クレーンより遠いもの） → クレーン（遠い順） → カモメ（手前） */
+    const heroD = cam.dist(G.cranes[0].x, 40, -20);
+    drawGulls(ctx, t, heroD, 1e9);
     for (let i = G.cranes.length - 1; i >= 0; i--) CR.draw(ctx, G.cranes[i], G.cranes[i].inShip);
+    drawGulls(ctx, t, 0, heroD);
+    if (pf) pf('scene');
     copyRefl();
+    if (pf) pf('copy');
     drawLights(ctx, t);
+    if (pf) pf('lights');
     drawUI(ctx, t);
     if (G.fade < 1) { ctx.fillStyle = 'rgba(30,24,40,' + (1 - G.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  /* ---------- カモメ ---------- */
+  const gulls = [];
+  (function () {
+    const r = U.rng(17);
+    for (let i = 0; i < 6; i++) gulls.push({ cx: 10 + r() * 60, cz: -10 + r() * 50, R: 18 + r() * 30, y: 22 + r() * 30, w: (r() < 0.5 ? -1 : 1) * (0.12 + r() * 0.1), ph: r() * 6.28, fl: r() * 6 });
+  })();
+  function drawGulls(c, t, dMin, dMax) {
+    const fade = 1 - U.sstep(1.6, 2.4, G.S);
+    if (fade < 0.02) return;
+    c.strokeStyle = 'rgba(250,248,240,' + (0.9 * fade).toFixed(3) + ')';
+    c.lineCap = 'round';
+    for (const gl of gulls) {
+      const a = gl.ph + t * gl.w;
+      const x = gl.cx + Math.cos(a) * gl.R, z = gl.cz + Math.sin(a) * gl.R, y = gl.y + Math.sin(t * 0.4 + gl.ph) * 3;
+      const d = cam.dist(x, y, z);
+      if (d < dMin || d >= dMax) continue;
+      if (!cam.p(x, y, z)) continue;
+      const k = cam.k(cam.sz), sp = Math.max(3, k * 0.7);
+      /* ときどき羽ばたく */
+      const fl = Math.sin(t * 7 + gl.fl) * (Math.sin(t * 0.7 + gl.fl) > 0.3 ? 1 : 0.15);
+      const wy = sp * (0.25 + 0.35 * fl);
+      c.lineWidth = Math.max(1, sp * 0.16);
+      c.beginPath();
+      c.moveTo(cam.sx - sp, cam.sy - wy * 0.4); c.quadraticCurveTo(cam.sx - sp * 0.45, cam.sy - wy, cam.sx, cam.sy);
+      c.quadraticCurveTo(cam.sx + sp * 0.45, cam.sy - wy, cam.sx + sp, cam.sy - wy * 0.4);
+      c.stroke();
+    }
+    c.lineCap = 'butt';
   }
 
   function drawTug(c, tg) {
@@ -189,8 +227,10 @@
     lamps.length = 0;
     for (const cr of G.cranes) CR.lamps(cr, lamps);
     S.lamps(lamps);
+    /* 照明塔：灯は4つ、光の円すい・水の映りこみは1本にまとめる（種類6） */
     for (const tw of port.towers) {
       for (const dx of [-1.6, -0.5, 0.5, 1.6]) lamps.push([tw[0] + dx, CR.QY + 38.2, tw[1] + 1.25, 4, 0.9]);
+      lamps.push([tw[0], CR.QY + 38.2, tw[1] + 1.25, 6, 1]);
     }
     const dark = U.sstep(0.5, 2.2, G.S);
     c.save();
@@ -198,7 +238,7 @@
     /* 下向きの光の円すいと、地面の光だまり */
     if (dark > 0.02) {
       for (const lp of lamps) {
-        if (lp[3] !== 0 && lp[3] !== 4) continue;
+        if (lp[3] !== 0 && lp[3] !== 6) continue;
         const crn = lp[5];
         const x = lp[0], y = lp[1], z = lp[2];
         let gy = CR.QY;
@@ -209,8 +249,8 @@
         if (!cam.p(x, gy, z)) continue;
         const gx = cam.sx, gyS = cam.sy, kg = cam.k(cam.sz);
         const hl = crn ? 1 + crn.hl * 1.2 : 1;
-        const a = (lp[3] === 4 ? 0.08 : 0.11) * dark * hl;
-        const wb = (lp[3] === 4 ? 26 : 9) * kg;
+        const a = (lp[3] === 6 ? 0.19 : 0.135) * dark * hl;
+        const wb = (lp[3] === 6 ? 30 : 10) * kg;
         c.globalAlpha = Math.min(1, a);
         c.drawImage(cone, sx - wb * 0.5 + (gx - sx) * 0, sy, wb, Math.max(4, gyS - sy));
         /* 光だまり */
@@ -222,7 +262,7 @@
     }
     /* 光源そのもの */
     for (const lp of lamps) {
-      if (!cam.p(lp[0], lp[1], lp[2])) continue;
+      if (lp[3] === 6 || !cam.p(lp[0], lp[1], lp[2])) continue;
       const kk = cam.k(cam.sz);
       const crn = lp[5];
       const hl = crn ? crn.hl : 0;
@@ -238,7 +278,7 @@
     /* 水に映る明かり（手前の水面に、ゆらゆらした縦の光） */
     if (dark > 0.05) {
       for (const lp of lamps) {
-        if (lp[3] === 2 && lp[4] < 0.6) continue;
+        if ((lp[3] === 2 && lp[4] < 0.6) || lp[3] === 4) continue;
         const x = lp[0], y = lp[1], z = lp[2];
         const tt = cam.y / (cam.y + y);
         const px = cam.x + (x - cam.x) * tt, pz = cam.z + (z - cam.z) * tt;
@@ -248,12 +288,14 @@
         const kk = cam.k(cam.sz);
         const len = Math.max(6, kk * Math.min(20, y * 0.35));
         const img = lp[3] === 1 ? glowR : glowY;
-        c.globalAlpha = Math.min(1, 0.32 * dark * lampK);
-        for (let i = 0; i < 4; i++) {
-          const yy = cam.sy - len * 0.5 + i * len * 0.25;
+        const wide = lp[3] === 6 ? 2.2 : 1;
+        c.globalAlpha = Math.min(1, 0.32 * dark * lampK * (lp[3] === 6 ? 1.6 : 1));
+        const n = kk > 8 ? 3 : kk > 3 ? 2 : 1;
+        for (let i = 0; i < n; i++) {
+          const yy = cam.sy - len * 0.5 + i * len / n;
           const wob = Math.sin(t * 2.2 + i * 1.7 + x) * kk * 0.5;
-          const w = Math.max(3, kk * 1.6);
-          c.drawImage(img, cam.sx - w / 2 + wob, yy, w, Math.max(2, len * 0.3));
+          const w = Math.max(3, kk * 1.6 * wide);
+          c.drawImage(img, cam.sx - w / 2 + wob, yy, w, Math.max(2, len * 1.2 / n));
         }
       }
     }

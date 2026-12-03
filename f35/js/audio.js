@@ -17,6 +17,7 @@
   /* 奥のクレーンの音は小さく */
   const vol = (idx) => (idx ? 0.32 / idx : 1);
 
+  A.state = function () { return ac ? ac.state : 'none'; };
   A.unlock = function () {
     if (A.on) { if (ac.state === 'suspended') ac.resume(); return; }
     const C = g.AudioContext || g.webkitAudioContext;

@@ -36,7 +36,7 @@
   port.towers = towers;
 
   /* ---------- 地面（キャッシュに描く） ---------- */
-  let gCv = null, gKey = '';
+  let gCv = null, gKey = '', gX0 = 0, gY0 = 0;
   function quad(c, a, b, cc, d) {
     c.beginPath();
     if (!cam.p(a[0], a[1], a[2])) return false; c.moveTo(cam.sx, cam.sy);
@@ -51,12 +51,23 @@
     return quad(c, [x0, QY + 0.01, z - w], [x1, QY + 0.01, z - w], [x1, QY + 0.01, z + w], [x0, QY + 0.01, z + w]);
   }
   function buildGround() {
-    const W = V.W, Hh = V.H, q = Math.min(V.dpr, 2);
-    const w = Math.max(2, Math.round(W * q)), h = Math.max(2, Math.round(Hh * q));
+    const W = V.W, Hh = V.H, q = V.dpr;
+    /* 岸壁・ヤードが入る四角だけを作る：右はしは岸壁の端（x=QX）、上は照明塔のてっぺん */
+    let x0 = 0, y0 = SKY.hy, x1 = -1e9, y1 = Hh, ok = true;
+    for (const X of [-3000, QX + 3]) for (const Y of [0, 45]) {
+      if (!cam.p(X, Y, 2.5)) { ok = false; break; }
+      x1 = Math.max(x1, cam.sx); y0 = Math.min(y0, cam.sy);
+    }
+    for (const t of towers) if (cam.p(t[0], QY + 40, t[1])) { x1 = Math.max(x1, cam.sx); y0 = Math.min(y0, cam.sy); }
+    if (!ok) { x0 = 0; y0 = 0; x1 = W; }
+    const X0 = Math.max(0, Math.floor((x0 - 2) * q)), Y0 = Math.max(0, Math.floor((y0 - 2) * q));
+    const X1 = Math.min(Math.round(W * q), Math.ceil((x1 + 2) * q)), Y1 = Math.min(Math.round(Hh * q), Math.ceil((y1 + 2) * q));
+    gX0 = X0; gY0 = Y0;
+    const w = Math.max(2, X1 - X0), h = Math.max(2, Y1 - Y0);
     if (!gCv || gCv.width !== w || gCv.height !== h) gCv = U.canvas(w, h);
     const c = gCv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
-    c.setTransform(q, 0, 0, q, 0, 0);
+    c.setTransform(q, 0, 0, q, -X0, -Y0);
     /* エプロン（岸壁の上）：遠いほどかすむ */
     const top = L.colRGB(CONC, 0, 1, 0, 0);
     const pts = [QX, QY, 0, -3000, QY, 0, -3000, QY, -3000, QX, QY, -3000];
@@ -205,10 +216,14 @@
     makeYard();
   };
   port.prepare = function () {
-    const key = V.W + 'x' + V.H + ':' + V.dpr.toFixed(2) + ':' + Math.round(SKY.S * 30);
+    const key = V.W + 'x' + V.H + ':' + V.dpr.toFixed(3) + ':' + Math.round(SKY.S * 30);
     if (key !== gKey) { gKey = key; buildGround(); }
   };
-  port.drawGround = function (ctx) { ctx.drawImage(gCv, 0, 0, V.W, V.H); };
+  port.drawGround = function (ctx) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(gCv, gX0, gY0);
+    ctx.restore();
+  };
 
   /* ---------- もやい綱（係船柱 → 船のふち） ---------- */
   port.lines = [];

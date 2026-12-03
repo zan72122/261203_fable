@@ -74,6 +74,7 @@
   }
   function fn(d, f, arg) { const q = it(); q.k = 2; q.d = d; q.fn = f; q.a = arg; }
 
+  const GDECO = { deco: girderDeco }, BSIDE = { side: [1, 0, 0] }, BDECO = { side: [1, 0, 0], deco: girderDeco };
   /* 航空障害の赤白のしま（u: 0..1 の位置） */
   const stripes = (n) => (u) => ((Math.floor(u * n) % 2) ? WHITE : RED);
 
@@ -102,7 +103,7 @@
       /* 斜めの支え */
       beam(x, QY + 16.4, ZL + 1.6, x, YG0 - 0.2, ZL + 13.5, 1.2, 1.4, BLUE, seg);
       /* ガーダー（後ろの端 → ブームの付け根） */
-      beam(x, YH, ZBACK, x, YH, ZH, 1.8, YG1 - YG0, BLUE, seg);
+      beam(x, YH, ZBACK, x, YH, ZH, 1.8, YG1 - YG0, BLUE, seg, lod ? null : GDECO);
       /* ブーム（付け根 → 先、先は細い） */
       const nb = lod ? 3 : 6;
       for (let i = 0; i < nb; i++) {
@@ -110,7 +111,7 @@
         const hh = (YG1 - YG0) * (1 - 0.35 * (i + 0.5) / nb);
         boomPt(c, d0, 0, bp); boomPt(c, d1, 0, bp2);
         const tip = i === nb - 1;
-        beam(x, bp[0], bp[1], x, bp2[0], bp2[1], 1.7, hh, tip ? stripes(lod ? 2 : 4) : BLUE, 60, { side: [1, 0, 0] });
+        beam(x, bp[0], bp[1], x, bp2[0], bp2[1], 1.7, hh, tip ? stripes(lod ? 2 : 4) : BLUE, 60, lod ? BSIDE : BDECO);
       }
       /* アペックス（前の柱・後ろの柱） */
       const ax = cx + sx * APX[0];
@@ -187,6 +188,24 @@
     }
   }
 
+  /* 箱げたの横の面に、補強のすじ（縦の線）と下のフランジの線 */
+  function girderDeco(ctx, f, SX, SY, q, nx, ny, nz, dist) {
+    if (f < 4) return;
+    const k = cam.k(dist);
+    if (k < 2.2) return;
+    const a0x = SX[q[0]], a0y = SY[q[0]], a1x = SX[q[1]], a1y = SY[q[1]], b0x = SX[q[3]], b0y = SY[q[3]], b1x = SX[q[2]], b1y = SY[q[2]];
+    ctx.strokeStyle = 'rgba(20,30,60,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i <= 2; i++) {
+      const v = i / 3;
+      ctx.moveTo(a0x + (a1x - a0x) * v, a0y + (a1y - a0y) * v); ctx.lineTo(b0x + (b1x - b0x) * v, b0y + (b1y - b0y) * v);
+    }
+    /* 下のふち（少し暗い帯） */
+    const u = 0.14;
+    ctx.moveTo(a0x + (b0x - a0x) * u, a0y + (b0y - a0y) * u); ctx.lineTo(a1x + (b1x - a1x) * u, a1y + (b1y - a1y) * u);
+    ctx.stroke();
+    void nx; void ny; void nz;
+  }
   /* 機械室の窓・ガラリ */
   function houseDeco(ctx, f, SX, SY, q, nx, ny, nz, dist) {
     if (Math.abs(ny) > 0.5) return;
@@ -311,13 +330,15 @@
     boomPt(c, BOOM, (YG1 - YG0) * 0.4, bpL); out.push([cx - LX, bpL[0], bpL[1], 1, 0.9]); out.push([cx + LX, bpL[0], bpL[1], 1, 0.9]);
     out.push([cx - 7.6, YG1 + 7.4, -51, 1, 0.8]); out.push([cx + 7.6, YG1 + 7.4, -51, 1, 0.8]);
     /* ブームの下の投光器 */
+    /* （種類0は光の円すいつき、種類7は灯だけ：円すいは重いので半分にする） */
     for (const d of [8, 20, 32, 44]) {
       boomPt(c, d, -(YG1 - YG0) * 0.5 - 0.2, bpL);
-      out.push([cx - LX + 0.6, bpL[0], bpL[1], c.boom < 0.15 ? 0 : 2, 1, c]);
-      out.push([cx + LX - 0.6, bpL[0], bpL[1], c.boom < 0.15 ? 0 : 2, 1, c]);
+      const ty = c.boom >= 0.15 ? 2 : (d === 20 || d === 44) ? 0 : 7;
+      out.push([cx - LX + 0.6, bpL[0], bpL[1], ty, 1, c]);
+      out.push([cx + LX - 0.6, bpL[0], bpL[1], ty, 1, c]);
     }
     /* ガーダーの下の投光器 */
-    for (const z of [-8, -24, -44]) { out.push([cx - LX + 0.6, YG0 - 0.3, z, 0, 1, c]); out.push([cx + LX - 0.6, YG0 - 0.3, z, 0, 1, c]); }
+    for (const z of [-8, -24, -44]) { const ty = z === -24 ? 7 : 0; out.push([cx - LX + 0.6, YG0 - 0.3, z, ty, 1, c]); out.push([cx + LX - 0.6, YG0 - 0.3, z, ty, 1, c]); }
     /* トロリーの下 */
     out.push([cx, YG0 - 0.5, c.zt - 2, 0, 0.8, c]);
     /* 手すりの小さな灯 */

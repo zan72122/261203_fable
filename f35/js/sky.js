@@ -23,7 +23,7 @@
     horL: K(['#e8b090', '#eaa682', '#ea9676', '#d88272', '#b06a6e', '#6c4e68', '#3a3450']),
     bot: K(['#5a4a48', '#584646', '#544040', '#4a3a40', '#3a3040', '#262236', '#16162a']),
     wNear: K(['#2f4a64', '#2d465f', '#2b3f5a', '#283954', '#22304c', '#18223c', '#0f162a']),
-    fogD: K([1700, 1600, 1500, 1300, 1150, 1000, 900])
+    fogD: K([950, 900, 850, 800, 760, 720, 680])
   };
   const SKY = GC.sky = { S: 0, pal: {}, night: 0, lamp: 0, sunEl: 0, sunAz: 31 * DEG, sunDir: [0, 0, 0], hy: 0 };
 
@@ -227,15 +227,21 @@
     }
     c.lineTo(lx, hy + 1); c.closePath();
   }
-  let farCv = null, farKey = '';
+  /* 遠景は水平線のまわりの細い帯だけ（画面と同じ解像度） */
+  let farCv = null, farY0 = 0;
   function buildFar() {
-    const W = V.W, Hh = V.H, q = Math.min(V.dpr, 1.5);
-    const w = Math.max(2, Math.round(W * q)), h = Math.max(2, Math.round(Hh * q));
+    const W = V.W, q = V.dpr, hy = SKY.hy;
+    let top = hy;
+    for (let a = -70; a <= 80; a += 5) if (ae(a * DEG, 2.8 * DEG)) top = Math.min(top, cam.sy);
+    const Y0 = Math.max(0, Math.floor((top - 3) * q)), Y1 = Math.min(Math.round(V.H * q), Math.ceil((hy + 3) * q));
+    farY0 = Y0;
+    if (Y1 - Y0 < 2) { farCv = null; return; }
+    const w = Math.max(2, Math.round(W * q)), h = Y1 - Y0;
     if (!farCv || farCv.width !== w || farCv.height !== h) farCv = U.canvas(w, h);
     const c = farCv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
-    c.setTransform(q, 0, 0, q, 0, 0);
-    const p = SKY.pal, hy = SKY.hy;
+    c.setTransform(q, 0, 0, q, 0, -Y0);
+    const p = SKY.pal;
     const hazeC = U.mix(p.hor, p.low, 0.4);
     const silhouette = (k) => U.mix(U.mix([70, 62, 96], [40, 40, 70], SKY.night), hazeC, k);
     /* 遠い山 */
@@ -334,21 +340,34 @@
   SKY.prepare = function () {
     hfx = cam.fx; hfz = cam.fz; const hl = Math.hypot(hfx, hfz); hfx /= hl; hfz /= hl;
     SKY.hy = elevY(0);
-    const kq = Math.round(SKY.S * 120);
-    const key = V.W + 'x' + V.H + ':' + kq;
-    if (key !== skyKey) { skyKey = key; buildSky(); }
-    const fk = V.W + 'x' + V.H + ':' + V.dpr.toFixed(2) + ':' + Math.round(SKY.S * 40);
-    if (fk !== farKey) { farKey = fk; buildFar(); }
+    const key = V.W + 'x' + V.H + ':' + V.dpr.toFixed(3) + ':' + Math.round(SKY.S * 70);
+    if (key !== skyKey) { skyKey = key; buildSky(); buildFar(); buildBg(); }
   };
+  /* 空・遠景・水の地の色をまとめた背景（画面と同じ解像度で 1:1 に貼る） */
+  let bgCv = null;
+  function buildBg() {
+    const q = V.dpr, w = Math.max(2, Math.round(V.W * q)), h = Math.max(2, Math.round(V.H * q));
+    if (!bgCv || bgCv.width !== w || bgCv.height !== h) bgCv = U.canvas(w, h);
+    const c = bgCv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const hy = SKY.hy;
+    const ys = U.clamp(Math.ceil((hy + 2) * q), 1, h);
+    c.drawImage(skyCv, 0, 0, skyCv.width, Math.min(skyCv.height, ys / q * skyQ), 0, 0, w, ys);
+    c.setTransform(q, 0, 0, q, 0, 0);
+    waterBase(c);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (farCv) c.drawImage(farCv, 0, farY0);
+  }
   SKY.drawSky = function (ctx) {
-    ctx.drawImage(skyCv, 0, 0, V.W, V.H);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(bgCv, 0, 0);
+    ctx.restore();
   };
-  SKY.drawFar = function (ctx) {
-    ctx.drawImage(farCv, 0, 0, V.W, V.H);
-  };
+  SKY.drawFar = function () {};
 
   /* 水面：遠くは空を映して明るく、手前は暗い。太陽の光の道と、さざなみ */
-  SKY.drawWater = function (ctx, t) {
+  function waterBase(ctx) {
     const W = V.W, Hh = V.H, hy = SKY.hy, p = SKY.pal;
     if (hy >= Hh) return;
     const gr = ctx.createLinearGradient(0, hy, 0, Hh);
@@ -358,18 +377,30 @@
     gr.addColorStop(0.35, U.css(U.mix(U.mul(p.up, 0.62), p.wNear, 0.6)));
     gr.addColorStop(1, U.css(p.wNear));
     ctx.fillStyle = gr; ctx.fillRect(0, hy, W, Hh - hy);
-    /* 太陽の光の道 */
+    /* 太陽の光の道のぼんやりした帯 */
     cam.pdir(SKY.sunDir[0], Math.max(0.002, SKY.sunDir[1]), SKY.sunDir[2]);
     const sx = cam.sx;
     const gI = U.sat(1 - SKY.S / 1.9) * 0.9 + 0.25 * U.sat(1 - Math.abs(SKY.S - 2) / 1);
-    const gc = U.mix(p.glow, p.disc, 0.5);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    /* 光の道のぼんやりした帯 */
     const bw = W * 0.06;
     const g3 = ctx.createLinearGradient(sx - bw * 3, 0, sx + bw * 3, 0);
     g3.addColorStop(0, U.css(p.glow, 0)); g3.addColorStop(0.5, U.css(p.glow, 0.28 * gI)); g3.addColorStop(1, U.css(p.glow, 0));
     ctx.fillStyle = g3; ctx.fillRect(sx - bw * 3, hy, bw * 6, (Hh - hy));
+    ctx.restore();
+  }
+  /* 水面のきらきら（毎フレーム） */
+  SKY.drawWater = function (ctx, t) {
+    const W = V.W, Hh = V.H, hy = SKY.hy, p = SKY.pal;
+    if (hy >= Hh) return;
+    cam.pdir(SKY.sunDir[0], Math.max(0.002, SKY.sunDir[1]), SKY.sunDir[2]);
+    const sx = cam.sx;
+    const gI = U.sat(1 - SKY.S / 1.9) * 0.9 + 0.25 * U.sat(1 - Math.abs(SKY.S - 2) / 1);
+    if (gI < 0.03) return;
+    const gc = U.mix(p.glow, p.disc, 0.5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const bw = W * 0.06;
     /* きらきら */
     ctx.fillStyle = U.css(gc, 1);
     for (const gl of glints) {
