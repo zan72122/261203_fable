@@ -11,7 +11,7 @@
   var SH = {
     calm: { tx: 2.4, ty: 1.0, tz: 0, vw: 7.2, vh: 5.4, ay: 0.57, hy: 4.4, dz: 11.5 },
     units: { tx: 7.1, ty: 1.15, tz: 0, vw: 10.8, vh: 7.6, ay: 0.57, hy: 6.2, dz: 16.5 },
-    wide: { tx: 13.2, ty: 1.2, tz: 0, vw: 23, vh: 13, ay: 0.55, hy: 16, dz: 30 },
+    wide: { tx: 13.0, ty: 1.2, tz: 0, vw: 22, vh: 12.4, ay: 0.6, hy: 18, dz: 29 },
     del: { tx: 23.05, ty: 1.1, tz: 0, vw: 4.8, vh: 3.5, ay: 0.52, hy: 4.4, dz: 7.0 },
     after: { tx: 23.6, ty: 0.8, tz: 0, vw: 8.6, vh: 6.0, ay: 0.58, hy: 5.2, dz: 13 }
   };
