@@ -332,8 +332,90 @@
   /* ---------- 静かな（育たない）石の配置 ---------- */
   var statics = [];
   var straws = [];
+  var drapes = [];
+
+  /* ---------- カーテン（ドレープ） ---------- */
+  function drapeAt(d, t, out) {
+    /* 天井につく線（少し曲がる）＋ひだで前後にゆれる */
+    var px = d.X1 - d.X0, pz = d.Z1 - d.Z0, pl = Math.sqrt(px * px + pz * pz);
+    var nx = -pz / pl, nz = px / pl;
+    var bend = d.bend * Math.sin(t * Math.PI);
+    var ph = t * d.nF * Math.PI * 2 + d.seed + 0.8 * Math.sin(t * 7.3 + d.seed);
+    var o = d.amp * Math.sin(ph) * (0.6 + 0.4 * Math.sin(t * Math.PI));
+    var X = d.X0 + px * t + nx * (bend + o), Z = d.Z0 + pz * t + nz * (bend + o);
+    var Yt = C.ceilY(X, Z) + 0.02;
+    /* 下のふち：まん中ほど長く、ひだごとに少しちがう */
+    var env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.6);
+    var L = d.L * env * (0.82 + 0.18 * Math.sin(ph * 0.5 + 1.3) + 0.12 * (n2(t * 9 + d.seed, d.seed) - 0.5));
+    /* ひだの向き（横向きの法線）を、見る人の側へ */
+    var dph = d.nF * Math.PI * 2, dox = nx * d.amp * Math.cos(ph) * dph, doz = nz * d.amp * Math.cos(ph) * dph;
+    var tx = px + dox, tz = pz + doz, tl = Math.sqrt(tx * tx + tz * tz);
+    var hx = -tz / tl, hz = tx / tl;
+    var vx = -X, vz = -Z, vl = Math.sqrt(vx * vx + vz * vz); vx /= vl; vz /= vl;
+    var fac = hx * vx + hz * vz; if (fac < 0) { hx = -hx; hz = -hz; fac = -fac; }
+    out.X = X; out.Z = Z; out.Yt = Yt; out.L = L; out.face = fac;
+    /* 光は左上の手前から来るとして、ひだの明暗を少しつける */
+    out.key = Math.max(0, hx * -0.55 + hz * -0.83);
+    return out;
+  }
+  var dtmp = {};
+  function drapeBox(d) {
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (var i = 0; i <= 40; i++) {
+      drapeAt(d, i / 40, dtmp);
+      var sx = V.sx(dtmp.X, dtmp.Z), st = V.sy(dtmp.Yt, dtmp.Z), sb = V.sy(dtmp.Yt - dtmp.L, dtmp.Z);
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (st < y0) y0 = st; if (sb > y1) y1 = sb;
+    }
+    if (x1 < 0 || x0 > V.W || y1 < 0 || y0 > V.H) return null;
+    return { x0: x0 - 2, x1: x1 + 2, y0: y0 - 2, y1: y1 + 3 };
+  }
+  function drawDrape(ctx, ac, d, sp) {
+    var b = drapeBox(d); if (!b) return;
+    var w = Math.max(2, Math.ceil((b.x1 - b.x0) * sp)), h = Math.max(2, Math.ceil((b.y1 - b.y0) * sp));
+    var cv = U.makeCanvas(w, h), c = cv.getContext('2d'), img = c.createImageData(w, h), dt = img.data;
+    var n = Math.ceil((b.x1 - b.x0) * sp * 3) + 20;
+    for (var i = 0; i <= n; i++) {
+      var t = i / n;
+      drapeAt(d, t, dtmp);
+      if (dtmp.L < 0.004) continue;
+      var X = dtmp.X, Z = dtmp.Z, Yt = dtmp.Yt, L = dtmp.L;
+      var px = Math.floor((V.sx(X, Z) - b.x0) * sp);
+      if (px < 0 || px >= w) continue;
+      var yT = (V.sy(Yt, Z) - b.y0) * sp, yB = (V.sy(Yt - L, Z) - b.y0) * sp;
+      var dist = Math.sqrt(X * X + Yt * Yt + Z * Z);
+      var shade = (0.7 + 0.3 * dtmp.face) * (0.84 + 0.3 * dtmp.key);
+      var y0 = Math.max(0, Math.floor(yT)), y1 = Math.min(h - 1, Math.ceil(yB));
+      for (var y = y0; y <= y1; y++) {
+        var f = (y + 0.5 - yT) / (yB - yT); if (f < 0) f = 0;
+        var al = Math.min(1, yB - (y + 0.5) + 0.5);
+        if (al <= 0) continue;
+        var v = f * L;                 /* 天井からの長さ（m） */
+        al *= sstep(0.0, 0.05, v);     /* 付け根は岩にとけこむ */
+        var sxx = b.x0 + (px + 0.5) / sp, syy = b.y0 + (y + 0.5) / sp;
+        if (C.tAt(sxx, syy) < dist - 0.12) continue;
+        /* しま模様（ベーコンのような帯）：下のふちに平行 */
+        /* 帯は下のふちに平行。太さも濃さも不ぞろい */
+        var q = (L - v) * 11 + 1.6 * n2(t * 5 + d.seed, v * 3);
+        var band = n2(q + d.seed * 0.7, 0.5) * 0.65 + n2(q * 3.1 + 7, 1.5) * 0.35;
+        band = sstep(0.35, 0.75, band);
+        var cr = CREAM[0] + (ORANGE[0] - CREAM[0]) * band * 0.7, cg = CREAM[1] + (ORANGE[1] - CREAM[1]) * band * 0.7, cb = CREAM[2] + (ORANGE[2] - CREAM[2]) * band * 0.7;
+        var band2 = n2(q * 2.3 + d.seed, t * 2 + 4);
+        var tb = sstep(0.7, 0.85, band2) * 0.4;
+        cr += (BROWN[0] - cr) * tb; cg += (BROWN[1] - cg) * tb; cb += (BROWN[2] - cb) * tb;
+        /* 下のふちは薄くて白っぽく透ける */
+        var edge = Math.exp(-(L - v) / 0.025) * 0.5;
+        cr += (0.95 - cr) * edge; cg += (0.92 - cg) * edge; cb += (0.86 - cb) * edge;
+        var k = shade * (0.9 + 0.12 * hsh(i * 7 + y * 131));
+        var p = (y * w + px) * 4;
+        dt[p] = Math.min(255, cr * k * 255); dt[p + 1] = Math.min(255, cg * k * 255); dt[p + 2] = Math.min(255, cb * k * 255); dt[p + 3] = al * 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    ctx.drawImage(cv, 0, 0, w, h, b.x0, b.y0, w / sp, h / sp);
+    ac.drawImage(cv, 0, 0, w, h, b.x0, b.y0, w / sp, h / sp);
+  }
   function placeStatic(sites) {
-    statics = []; straws = [];
+    statics = []; straws = []; drapes = [];
     var G = C.G, LW = G.LW, LH = G.LH, M = C.M;
     var rnd = U.rng(20261203);
     /* 育つ石のまわりは空けておく（手前に重ならないように） */
@@ -381,6 +463,26 @@
       if (blocked(bx, Z)) return false;
       placed.push({ X: X, Z: Z }); statics.push(f);
       return f;
+    }
+    /* カーテン状の鍾乳石（ななめの天井を水が伝ってできる、ひだのある薄い幕） */
+    var DR = [
+      { X0: -1.5, Z0: 8.6, X1: -2.75, Z1: 8.3, L: 0.75, nF: 6 },
+      { X0: 1.6, Z0: 9.4, X1: 2.85, Z1: 9.8, L: 0.8, nF: 7 },
+      { X0: -1.85, Z0: 11.4, X1: -2.9, Z1: 11.0, L: 0.6, nF: 5 },
+      { X0: 1.95, Z0: 11.9, X1: 3.0, Z1: 11.5, L: 0.6, nF: 5 },
+      { X0: -1.7, Z0: 6.4, X1: -2.55, Z1: 6.7, L: 0.5, nF: 4 }
+    ];
+    for (var di = 0; di < DR.length; di++) {
+      var dd = DR[di];
+      dd.seed = 40 + di * 13; dd.bend = (rnd() - 0.5) * 0.4;
+      /* ひだは浅め（折り返して重ならない深さ） */
+      var plen = Math.sqrt((dd.X1 - dd.X0) * (dd.X1 - dd.X0) + (dd.Z1 - dd.Z0) * (dd.Z1 - dd.Z0));
+      dd.amp = plen * (0.45 + 0.2 * rnd()) / (2 * Math.PI * dd.nF);
+      var mx = (dd.X0 + dd.X1) / 2, mz = (dd.Z0 + dd.Z1) / 2;
+      var bb = drapeBox(dd);
+      if (!bb || blocked(bb, mz)) continue;
+      drapes.push(dd);
+      for (var tq = 0; tq <= 1.001; tq += 0.2) placed.push({ X: dd.X0 + (dd.X1 - dd.X0) * tq, Z: dd.Z0 + (dd.Z1 - dd.Z0) * tq });
     }
     /* 割れ目にそって並ぶ鍾乳石（水は割れ目からしみ出す） */
     var nl = 0;
@@ -485,6 +587,7 @@
     if (!alphaCv) alphaCv = U.makeCanvas(aw, ah); else { alphaCv.width = aw; alphaCv.height = ah; }
     var ac = alphaCv.getContext('2d');
     ac.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    for (var di = 0; di < drapes.length; di++) drawDrape(ctx, ac, drapes[di], sp);
     for (var i = 0; i < statics.length; i++) {
       var f = statics[i];
       f.render(sp); f.draw(ctx); f.draw(ac);
@@ -504,6 +607,7 @@
   CV.forms = {
     get statics() { return statics; },
     get straws() { return straws; },
+    get drapes() { return drapes; },
     get alpha() { return alphaCv; },
     placeStatic: placeStatic,
     drawStatic: drawStatic
