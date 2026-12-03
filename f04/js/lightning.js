@@ -24,7 +24,7 @@
   Z.init = function (Lx, rsx, cw, ch) {
     L = Lx; rs = rsx; CW = cw; CH = ch; sx = CW / L.W; sy = CH / L.skyH;
     glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext('2d');
-    blob = makeBlob(128, '226,232,255', '150,170,255');
+    blob = makeBlob(128, '196,210,255', '120,140,255');
     blobBig = makeBlob(192, '232,236,255', '160,176,255');
     cells = []; fil = []; bolt = null; Z.flash = 0; Z.active = false;
   };
@@ -37,7 +37,10 @@
 
   // 触れた場所（または自然に）電気がたまる
   Z.addCharge = function (x, y, amt, kick) {
-    if (x === undefined || x === null) { x = L.W * (0.12 + rnd() * 0.76); y = -1; }
+    if (x === undefined || x === null) {
+      if (cells.length >= 3 && rnd() < 0.75) { var pc = cells[(rnd() * cells.length) | 0]; pc.t = Math.min(1, pc.t + amt * 3.2); return pc; }
+      x = L.W * (0.12 + rnd() * 0.76); y = -1;
+    }
     x = G.clamp(x, L.W * 0.06, L.W * 0.94);
     var best = null, bd = 1e9, i;
     for (i = 0; i < cells.length; i++) {
@@ -62,7 +65,7 @@
     while (y < y1 && len < maxLen) {
       var step = 9 + rnd() * 20;
       var tx = (x1 - x) / Math.max(60, y1 - y);
-      dir = dir * 0.5 + (rnd() - 0.5) * 2.0 + tx * 0.9 + bias * 0.5;
+      dir = dir * 0.45 + (rnd() - 0.5) * 2.4 + tx * 0.9 + bias * 0.5;
       x += dir * step * 0.55; y += step * (0.5 + rnd() * 0.5);
       len += step;
       pts.push([x, y]);
@@ -102,7 +105,7 @@
     var cv = G.makeCanvas(bw * rs, bh * rs); c = cv.getContext('2d');
     c.setTransform(rs, 0, 0, rs, -x0b * rs, -y0b * rs);
     c.lineCap = 'round'; c.lineJoin = 'round';
-    var passes = [[30, 'rgba(120,140,255,0.045)'], [17, 'rgba(140,160,255,0.08)'], [8, 'rgba(176,192,255,0.20)'], [3.4, 'rgba(214,224,255,0.55)'], [1.7, 'rgba(250,251,255,0.98)']];
+    var passes = [[40, 'rgba(120,140,255,0.05)'], [22, 'rgba(140,160,255,0.09)'], [11, 'rgba(176,192,255,0.22)'], [5.2, 'rgba(214,224,255,0.6)'], [2.6, 'rgba(252,253,255,1)']];
     for (var ps = 0; ps < passes.length; ps++) {
       c.strokeStyle = passes[ps][1];
       for (b = 0; b < segs.length; b++) {
@@ -136,13 +139,12 @@
       c.x += c.dx * dt;
       if (c.l < 0.01 && c.t <= 0 && c.kick <= 0) { cells.splice(i, 1); continue; }
       any = true;
-      // 雲の中の小さな放電（ゆっくり明滅する細い光）
-      c.fz -= dt * (0.4 + c.l * 1.6);
-      if (c.fz <= 0 && c.l > 0.3 && fil.length < 6) {
-        c.fz = 0.8 + rnd() * 1.6;
-        var pts = [], x = c.x + (rnd() - 0.5) * 30, y = c.y + (rnd() - 0.5) * 20, an = rnd() * 6.28, n = 5 + ((rnd() * 5) | 0);
-        for (var k = 0; k < n; k++) { pts.push([x, y]); an += (rnd() - 0.5) * 1.5; x += Math.cos(an) * (12 + rnd() * 16); y += Math.sin(an) * (7 + rnd() * 9); }
-        fil.push({ pts: pts, t: 0, life: 0.7 + rnd() * 0.4, a: 0.35 + 0.4 * c.l });
+      // 雲の中の小さなきらめき（ふわっと灯って、ふわっと消える）
+      c.fz -= dt * (0.5 + c.l * 2.4);
+      if (c.fz <= 0 && c.l > 0.15 && fil.length < 10) {
+        c.fz = 0.5 + rnd() * 1.0;
+        var ga = rnd() * 6.28, gd = L.W * (0.02 + rnd() * 0.07);
+        fil.push({ x: c.x + Math.cos(ga) * gd, y: c.y + Math.sin(ga) * gd * 0.55, r: L.W * (0.018 + rnd() * 0.022), t: 0, life: 0.7 + rnd() * 0.6, a: 0.35 + 0.45 * c.l });
       }
     }
     for (i = fil.length - 1; i >= 0; i--) { fil[i].t += dt; if (fil[i].t > fil[i].life) fil.splice(i, 1); }
@@ -168,29 +170,25 @@
     gctx.globalCompositeOperation = 'lighter';
     for (i = 0; i < cells.length; i++) {
       c = cells[i];
-      var sh = 0.62 + 0.38 * Math.sin(t * c.om + c.ph) * Math.sin(t * c.om * 0.37 + c.ph * 2);
-      var a = c.l * sh * 0.50 + c.kick * 0.22;
+      var sh = 0.74 + 0.26 * Math.sin(t * c.om + c.ph) * Math.sin(t * c.om * 0.37 + c.ph * 2);
+      var a = (0.16 + 0.84 * c.l) * (c.l > 0.02 ? 1 : c.l * 50) * sh + c.kick * 0.30;
       if (a < 0.004) continue;
-      var r = L.W * (0.075 + 0.075 * c.l + 0.02 * c.kick);
+      var r = L.W * (0.085 + 0.085 * c.l + 0.02 * c.kick);
       gctx.globalAlpha = a > 1 ? 1 : a;
       gctx.drawImage(blob, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
+      gctx.globalAlpha = (a > 1 ? 1 : a) * 0.6; r *= 0.5;
+      gctx.drawImage(blobBig, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
     }
-    if (fil.length) {
-      gctx.lineCap = 'round'; gctx.lineJoin = 'round'; gctx.lineWidth = 1.6;
-      for (i = 0; i < fil.length; i++) {
-        var f = fil[i], u = f.t / f.life;
-        gctx.globalAlpha = Math.sin(u * 3.1416) * f.a;
-        gctx.strokeStyle = 'rgb(236,240,255)';
-        gctx.beginPath(); gctx.moveTo(f.pts[0][0] * sx, f.pts[0][1] * sy);
-        for (var k = 1; k < f.pts.length; k++) gctx.lineTo(f.pts[k][0] * sx, f.pts[k][1] * sy);
-        gctx.stroke();
-      }
+    for (i = 0; i < fil.length; i++) {
+      var f = fil[i], u = f.t / f.life;
+      gctx.globalAlpha = Math.sin(u * 3.1416) * f.a;
+      gctx.drawImage(blobBig, (f.x - f.r) * sx, (f.y - f.r) * sy, f.r * 2 * sx, f.r * 2 * sy);
     }
     if (bolt && Z.flash > 0.004) {
       var R1 = L.W * 0.36, R2 = L.W * 0.85;
-      gctx.globalAlpha = Math.min(1, Z.flash * 0.9);
+      gctx.globalAlpha = Math.min(1, Z.flash * 0.62);
       gctx.drawImage(blobBig, (bolt.ox - R1) * sx, (bolt.oy - R1 * 0.6) * sy, R1 * 2 * sx, R1 * 1.2 * sy);
-      gctx.globalAlpha = Z.flash * 0.34;
+      gctx.globalAlpha = Z.flash * 0.26;
       gctx.drawImage(blobBig, (bolt.ox - R2) * sx, (bolt.oy - R2 * 0.6) * sy, R2 * 2 * sx, R2 * 1.2 * sy);
     }
     gctx.globalAlpha = 1; gctx.globalCompositeOperation = 'destination-in';

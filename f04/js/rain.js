@@ -97,7 +97,7 @@
     // しみ（乾いた地面に落ちた最初の雨つぶ）
     if (rain > 0.004 && st.wet < 0.98) {
       spotAcc += dt * (18 + 900 * rain * rain + 260 * rain);
-      spotCtx.fillStyle = 'rgba(58,40,24,0.55)';
+      spotCtx.fillStyle = 'rgba(26,22,22,0.46)';
       spotCtx.beginPath();
       var cnt = 0;
       while (spotAcc >= 1 && cnt < 80) {
@@ -160,8 +160,11 @@
       var a = 1 - G.smooth(0.6, 1, w);
       if (a > 0.01) { ctx.globalAlpha = a; ctx.drawImage(spotCv, 0, groundY, L.W, L.H - groundY); ctx.globalAlpha = 1; }
     }
-    var u = G.smooth(0.2, 1, w) * 0.46;
-    if (u > 0.004) { ctx.fillStyle = 'rgba(58,40,24,' + u.toFixed(3) + ')'; ctx.fillRect(0, groundY + 2, L.W, L.H - groundY); }
+    var u = G.smooth(0.2, 1, w) * 0.46, gl = st.gloom;
+    if (u > 0.004) {
+      ctx.fillStyle = 'rgba(' + Math.round(58 - 34 * gl) + ',' + Math.round(40 - 20 * gl) + ',' + Math.round(24 - 2 * gl) + ',' + u.toFixed(3) + ')';
+      ctx.fillRect(0, groundY + 2, L.W, L.H - groundY);
+    }
   };
 
   // 水たまり：空と雲と稲妻が映る。env: {skyGrad, cloudCanvas, boltDraw(ctx), flash, dark}

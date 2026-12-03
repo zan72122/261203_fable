@@ -27,10 +27,19 @@
     c.lineTo(W + 10, yBottom); c.closePath(); c.fill();
   }
 
-  function treeBlob(c, x, y, r, mode, r0) {
-    c.fillStyle = col([50, 100, 58], mode); c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
-    c.fillStyle = col([74, 128, 64], mode); c.beginPath(); c.arc(x - r * 0.22, y - r * 0.26, r * 0.66, 0, 6.2832); c.fill();
-    c.fillStyle = col([104, 156, 74], mode, 0.8); c.beginPath(); c.arc(x - r * 0.36, y - r * 0.42, r * 0.34, 0, 6.2832); c.fill();
+  function treeBlob(c, x, y, r, mode, rr) {
+    // いくつかの丸を重ねた、こんもりした木
+    var k, n = 5, pts = [];
+    for (k = 0; k < n; k++) pts.push([x + (rr() - 0.5) * r * 1.3, y + (rr() - 0.5) * r * 0.8 - (k === 0 ? r * 0.3 : 0), r * (0.55 + rr() * 0.35)]);
+    c.fillStyle = col([44, 92, 54], mode); c.beginPath();
+    for (k = 0; k < n; k++) { c.moveTo(pts[k][0] + pts[k][2], pts[k][1]); c.arc(pts[k][0], pts[k][1], pts[k][2], 0, 6.2832); }
+    c.rect(x - r * 0.75, y, r * 1.5, r * 0.95); c.fill();
+    c.fillStyle = col([70, 124, 62], mode, 0.9); c.beginPath();
+    for (k = 0; k < n; k++) { c.moveTo(pts[k][0] - pts[k][2] * 0.2 + pts[k][2] * 0.62, pts[k][1] - pts[k][2] * 0.24); c.arc(pts[k][0] - pts[k][2] * 0.2, pts[k][1] - pts[k][2] * 0.24, pts[k][2] * 0.62, 0, 6.2832); }
+    c.fill();
+    c.fillStyle = col([104, 156, 74], mode, 0.75); c.beginPath();
+    for (k = 0; k < n; k++) { c.moveTo(pts[k][0] - pts[k][2] * 0.36 + pts[k][2] * 0.3, pts[k][1] - pts[k][2] * 0.42); c.arc(pts[k][0] - pts[k][2] * 0.36, pts[k][1] - pts[k][2] * 0.42, pts[k][2] * 0.3, 0, 6.2832); }
+    c.fill();
   }
 
   function house(c, x, by, w, h, roofCol, wallCol, mode, kind) {
@@ -74,9 +83,9 @@
     // 遠い木立ち
     var by = H * 0.622;
     for (x = -10; x < W + 20;) {
-      var rr = H * (0.013 + r() * 0.014);
-      treeBlob(c, x, by - rr * 0.8, rr, mode);
-      x += rr * (1.1 + r() * 2.6);
+      var rr = H * (0.014 + r() * 0.020);
+      treeBlob(c, x, by - rr * 0.9, rr, mode, r);
+      x += rr * (0.9 + r() * 2.2);
     }
     // 家
     var hs = [[0.385, 0, [196, 92, 70], [244, 236, 220]], [0.545, 1, [92, 116, 158], [238, 226, 206]],
@@ -84,8 +93,8 @@
     for (i = 0; i < hs.length; i++) {
       var hw = W * (0.048 + r() * 0.012), hh = H * (0.030 + r() * 0.006);
       house(c, W * hs[i][0], by + H * 0.006, hw, hh, hs[i][2], hs[i][3], mode, hs[i][1]);
-      treeBlob(c, W * hs[i][0] - hw * 0.85, by - H * 0.006, H * 0.020, mode);
-      treeBlob(c, W * hs[i][0] + hw * 0.95, by - H * 0.002, H * 0.016, mode);
+      treeBlob(c, W * hs[i][0] - hw * 0.85, by - H * 0.012, H * 0.022, mode, r);
+      treeBlob(c, W * hs[i][0] + hw * 0.95, by - H * 0.008, H * 0.018, mode, r);
     }
   }
 
@@ -182,12 +191,12 @@
     var size = (R * 2 + 24), cv = G.makeCanvas(size * rs, size * rs), c = cv.getContext('2d');
     c.setTransform(rs, 0, 0, rs, size * rs / 2, size * rs / 2);
     var r = G.rng(seed), i;
-    var bg = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 0.92);
-    bg.addColorStop(0, col([34, 78, 44], mode, 0.95)); bg.addColorStop(0.8, col([34, 78, 44], mode, 0.85)); bg.addColorStop(1, col([34, 78, 44], mode, 0));
-    c.fillStyle = bg; c.beginPath(); c.arc(0, 0, R, 0, 6.2832); c.fill();
+    var bg = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 0.74);
+    bg.addColorStop(0, col([34, 78, 44], mode, 0.95)); bg.addColorStop(0.75, col([34, 78, 44], mode, 0.8)); bg.addColorStop(1, col([34, 78, 44], mode, 0));
+    c.fillStyle = bg; c.beginPath(); c.arc(0, 0, R * 0.76, 0, 6.2832); c.fill();
     var leaves = [];
-    for (i = 0; i < 300; i++) {
-      var a = r() * 6.2832, d = Math.pow(r(), 0.62) * R * 0.97;
+    for (i = 0; i < 340; i++) {
+      var a = r() * 6.2832, d = Math.pow(r(), 0.60) * R * (0.82 + 0.16 * Math.sin(a * 3 + seed));
       var lx = Math.cos(a) * d, ly = Math.sin(a) * d;
       var lit = (-lx * 0.55 - ly * 0.83) / R * 0.5 + 0.5 + (r() - 0.5) * 0.5; // 左上から日があたる
       leaves.push([lit, lx, ly, 5 + r() * 5, r() * 3.14]);

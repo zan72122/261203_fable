@@ -176,7 +176,7 @@
   function reflectFn(c) { G.lightning.drawGlow(c, 0.8); G.lightning.drawBolt(c, 0.75); }
 
   function render() {
-    var sa = G.clamp01(S.gloom * (1 - 0.42 * S.flash));   // 景色の「雷雨版」の濃さ（稲妻のあいだ少し明るむ）
+    var sa = G.clamp01(S.gloom * (1 - 0.30 * S.flash));   // 景色の「雷雨版」の濃さ（稲妻のあいだ少し明るむ）
     ctx.setTransform(RS, 0, 0, RS, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     // 空
@@ -215,7 +215,7 @@
     G.rain.drawStreaks(ctx, 2, S);
     G.rain.drawSillSplashes(ctx, S);
     if (S.flash > 0.01) { // 稲妻のやわらかい照り返し（全体をほんの少しだけ）
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(150,168,230,' + (0.085 * S.flash).toFixed(3) + ')';
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(150,168,230,' + (0.06 * S.flash).toFixed(3) + ')';
       ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
     }
     if (G.glass) G.glass.draw(ctx, S);
@@ -248,40 +248,22 @@
     }
   }
 
-  // 文字のかわりの「さわってね」：雲の上でゆっくり脈うつ輪と小さな手
-  var hintA = 0;
+  // 文字のかわりの合図（さわってね）
+  var hintA = 0, hintX = 0, hintY = 0;
   function drawHint() {
-    var want = 0, hx = W * 0.47, hy = H * 0.40;
-    if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) { if (!S.touchedEver && S.time > 2.2) want = 1; }
-    else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hx = W * 0.5; hy = H * 0.24; }
-    hintA = G.approach(hintA, want, want ? 2.5 : 6, 1 / 60);
-    if (hintA < 0.01) return;
-    var t = S.time, p = (t * 0.8) % 1, press = Math.max(0, Math.sin(t * 0.8 * 6.2832));
-    ctx.save();
-    ctx.globalAlpha = hintA * (1 - p) * 0.7;
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(hx, hy, 22 + 46 * p, 0, 6.2832); ctx.stroke();
-    ctx.globalAlpha = hintA * 0.92;
-    var s = Math.max(0.8, W / 1366) * 1.05;
-    ctx.translate(hx + 10 * s, hy + (16 - 9 * press) * s);
-    ctx.rotate(-0.25);
-    ctx.fillStyle = 'rgba(40,40,60,0.25)'; handPath(ctx, s, 3, 4); ctx.fill();
-    ctx.fillStyle = '#fffaf2'; handPath(ctx, s, 0, 0); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,96,80,0.75)'; ctx.lineWidth = 2 * s; ctx.lineJoin = 'round'; handPath(ctx, s, 0, 0); ctx.stroke();
-    ctx.restore();
-  }
-  function handPath(c, s, ox, oy) { // 人さし指をのばした手
-    c.beginPath();
-    G.roundRect(c, ox - 9 * s, oy - 4 * s, 18 * s, 50 * s, 9 * s);       // 人さし指
-    G.roundRect(c, ox - 12 * s, oy + 30 * s, 52 * s, 44 * s, 16 * s);    // 手のひら
-    G.roundRect(c, ox - 30 * s, oy + 34 * s, 30 * s, 17 * s, 8.5 * s);   // 親指
+    var want = 0;
+    if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
+      if (!S.touchedEver && S.time > 2.2) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
+    } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
+    hintA = G.approach(hintA, want, want ? 2.5 : 7, 1 / 60);
+    if (G.room) G.room.drawHint(ctx, hintX, hintY, hintA, S.time);
   }
 
   // ---- ループ ----
   var last = 0, acc = [], slowT = 0, downgrades = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
-    if (!ready || document.hidden) { last = ts; return; }
+    if (!ready || document.hidden || G.debug.paused) { last = ts; return; }
     var real = (ts - last) / 1000; last = ts;
     if (real <= 0) return;
     var dt = Math.min(real, 0.1);
