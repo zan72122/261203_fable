@@ -46,6 +46,7 @@
     R.geomAll();               /* 影の表を作る範囲（列ごとの一番奥）を知るため、先に一度 */
     R.sgAll();
     R.geomAll(); R.fullLight = 2;
+    SD.stats.Wi = Wi; SD.stats.Hi = Hi;
     SD.stats.setup = g.performance.now() - t0;
     S.build(V); skyT = 0;
   }
@@ -183,9 +184,10 @@
   var ft = [], lastAdapt = 0, drops = 0;
   function adapt(ms, now) {
     if (document.hidden || cfg.q) return;
-    ft.push(ms); if (ft.length > 90) ft.shift();
-    if (now - lastAdapt < 3000 || ft.length < 90) return;
-    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
+    ft.push(ms); if (ft.length > 120) ft.shift();
+    /* 2.5秒ごと、24フレーム以上たまったら判断（遅い端末でも早く下げられるように） */
+    if (now - lastAdapt < 2500 || ft.length < 24) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = Math.ceil(a.length * 0.9), avg = 0;
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;
     lastAdapt = now;

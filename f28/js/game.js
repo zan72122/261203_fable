@@ -78,11 +78,11 @@
       this.dust = U.approach(this.dust, st * 0.32, 0.6, dt);
       this.plumeOn = st;
       var ex = Math.max(0, Rp.baseS - 6.5);
-      T.mig += ex * ex * 0.0036 * dt;
+      T.mig += ex * ex * 0.005 * dt;
       /* 合図：なぞったことがない／しばらくさわっていない → 光の指 */
       this.hintT -= dt;
       var idle = t - this.tLastSwipe;
-      if (!this.hint && this.hintT <= 0 && !this.ended && (this.tFirst < 0 ? t > 2.5 : idle > 14) && (!this.turned || tt > 40)) {
+      if (!this.hint && this.hintT <= 0 && !this.ended && (this.tFirst < 0 ? t > 2.5 : idle > 14) && !this.turned) {
         this.startHint();
       }
       if (this.hint) this.updHint(dt);
@@ -154,6 +154,8 @@
       if (this.swipeAcc > 70 || this.gustT <= 0) {
         this.swipeAcc = 0; this.gustT = 0.14;
         var str = U.clamp(7.5 + speed / 260, 8, 13.5);
+        /* 風が止んだ後（余韻）は、なぞってもそよ風くらい（風紋はほとんど変わらない） */
+        if (this.turned) str *= 1 - 0.4 * U.sstep(40, 48, this.time - this.tTurn);
         SD.rip.gust(a.x, a.y, dx, dy, str);
         this.kick(a.x, a.y, dx, dy, str, 10);
         SD.audio.whoosh(U.sat(speed / 2500));

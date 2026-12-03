@@ -36,11 +36,17 @@
       /* 太陽の方を向くと、舞う砂は光をすかして明るく見える */
       var k = [R.alb[0], R.alb[1], R.alb[2]];
       var col = [0, 0, 0];
-      for (var i = 0; i < 3; i++) col[i] = k[i] * (S.sun[i] * 0.95 + S.amb[i] * 1.4) * ex;
+      /* 舞う砂は細かく薄いので、地面より明るく白っぽい（空の光も散らす） */
+      var hc = R.Wi >> 1, hz = [R.hzR[hc], R.hzG[hc], R.hzB[hc]];
+      for (var i = 0; i < 3; i++) col[i] = (k[i] * (S.sun[i] * 1.0 + S.amb[i] * 1.4) * 0.72 + hz[i] * 0.45) * ex;
       var lut = SD.tone.lut, N = SD.tone.N - 1;
       var cs = 'rgb(' + lut[Math.min(N, (col[0] * 1024) | 0)] + ',' + lut[Math.min(N, (col[1] * 1024) | 0)] + ',' + lut[Math.min(N, (col[2] * 1024) | 0)] + ')';
+      /* 砂粒は日なたの砂の色 */
+      var gc = [0, 0, 0];
+      for (var i2 = 0; i2 < 3; i2++) gc[i2] = k[i2] * (S.sun[i2] * 1.05 + S.amb[i2] * 1.2) * ex;
+      this.grainCol = 'rgb(' + lut[Math.min(N, (gc[0] * 1024) | 0)] + ',' + lut[Math.min(N, (gc[1] * 1024) | 0)] + ',' + lut[Math.min(N, (gc[2] * 1024) | 0)] + ')';
       if (cs === this.sprCol) return;
-      this.sprCol = cs; this.grainCol = cs;
+      this.sprCol = cs;
       for (var v = 0; v < this.sprs.length; v++) {
         var s = this.sprs[v], x = s.tint.getContext('2d');
         x.globalCompositeOperation = 'copy'; x.drawImage(s.mask, 0, 0);
@@ -217,7 +223,7 @@
           }
           if (any) {
             ctx.lineWidth = band === 0 ? 1.6 : band === 1 ? 1.1 : 0.8;
-            ctx.globalAlpha = band === 0 ? 0.75 : band === 1 ? 0.6 : 0.45;
+            ctx.globalAlpha = band === 0 ? 0.7 : band === 1 ? 0.5 : 0.36;
             ctx.stroke();
           }
         }

@@ -81,6 +81,12 @@
       this.camI = bi;
       var want = cfg.camd !== undefined ? cfg.camd : (mode === 1 ? 11 : 0.8);  /* 稜線0 まで風下へ何m */
       this.u0 = want - this.Ct[bi];
+      /* 足もとの稜線はゆっくり、前方や遠くの稜線はしっかり動く（近くのふちは画面上で大きく動き、作り直しが追いつかないため） */
+      for (var i3 = 0; i3 < N; i3++) {
+        var dvv = Math.abs(((i3 - bi + N * 1.5) % N) - N * 0.5) * DV;
+        this.Gt[i3] *= 0.12 + 0.88 * U.sstep(18, 55, dvv);
+      }
+      for (var i4 = 0; i4 < N; i4++) this.Gd[i4] = (this.Gt[(i4 + 1) % N] - this.Gt[(i4 + N - 1) % N]) / (2 * DV);
     },
 
     /* 稜線 k の、稜線方向の位置 v での u 座標と高さ */
