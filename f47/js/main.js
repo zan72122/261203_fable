@@ -1,38 +1,126 @@
-/* 潜水艦の浮上 — 起動・描く順番・入力・メインループ（仮） */
+/* 潜水艦の浮上 — 起動・描く順番・入力・メインループ・重いときの調整 */
 (function (g) {
   'use strict';
-  var SB = g.SB, U = SB.U, V = SB.view, cam = SB.cam, K = SB.sky, I = SB.island, SE = SB.sea, G = SB.game;
+  var SB = g.SB, U = SB.U, V = SB.view, cam = SB.cam, K = SB.sky, I = SB.island, SE = SB.sea, SUB = SB.sub, F = SB.fx, A = SB.audio, G = SB.game;
   var canvas = document.getElementById('c');
   V.init(canvas);
   var ctx = V.ctx;
-  SE.init();
-  function doResize() { V.resize(); K.resize(); I.resize(); SE.resize(); K.update(G.S, 0, true); I.S = -1; I.update(G.S); }
+  var t00 = g.performance.now();
+
+  SE.init(); F.init(); G.init();
+  /* 確認用：?ms=N で海の大きな面の細かさを固定 */
+  var msFix = parseInt(SB.param('ms', '0'), 10) || 0;
+  if (msFix) SE.ms = msFix;
+  function doResize() {
+    V.resize(); K.resize(); I.resize(); SE.resize(); SUB.resize();
+    K.update(G.S, 0, true); I.S = -1; I.update(G.S);
+  }
   doResize();
-  var stats = SB.stats = { macro: 0, detail: 0, n: 0 };
+  SB.startMs = g.performance.now() - t00;
+
+  /* 確認用：?t=秒 でその時刻まで一気に進める、?auto=1 でずっとでたらめにさわる、?speed=N */
+  var skip = parseFloat(SB.param('t', '0')) || 0, auto = SB.param('auto', ''), speed = parseFloat(SB.param('speed', '1')) || 1;
+  var fixS = SB.param('S', '');
+  var atT = 0;
+  function autoTap(dt) {
+    atT -= dt; if (atT > 0) return;
+    atT = auto === 'fast' ? 0.15 : 0.9;
+    G.tap(Math.random() * cam.W, Math.random() * cam.H);
+  }
+  function step(dt) {
+    if (auto) autoTap(dt);
+    G.update(dt);
+    if (fixS !== '') G.S = parseFloat(fixS) || 0;
+    SE.update(dt, G.t);
+    F.update(dt, G.t);
+  }
+  if (skip > 0) {
+    while (!SUB.bakeStep(1000)) { }
+    for (var s = 0; s < skip * 30; s++) step(1 / 30);
+    K.update(G.S, 0, true); I.update(G.S);
+  }
+
+  /* ---------- 描く ---------- */
+  var st = SB.stats = { upd: 0, ren: 0, macro: 0, n: 0, maxRen: 0 };
   function render(dt) {
-    var t = G.t;
+    var t = G.t, Sd = G.S;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     K.draw(ctx); K.drawSun(ctx); I.draw(ctx, t);
-    var a = performance.now();
+    var a = g.performance.now();
     SE.drawBase(ctx, t);
-    var b = performance.now();
+    st.macro += g.performance.now() - a;
     I.drawReflection(ctx, t, SE.calm);
+    SUB.drawReflection(ctx, t, Sd, SE.calm);
+    SUB.drawShadow(ctx, t);
     SE.drawDetail(ctx, dt);
-    var c = performance.now();
+    F.drawSurface(ctx, t);
     SE.drawSparkles(ctx, dt);
-    stats.macro += b - a; stats.detail += c - b; stats.n++;
+    F.drawBack(ctx);
+    SUB.draw(ctx, t, Sd);
+    F.drawFront(ctx, t);
+    F.drawMist(ctx);
+    if (G.fade > 0.002) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(14,20,34,' + U.smooth(G.fade).toFixed(3) + ')';
+      ctx.fillRect(0, 0, cam.W, cam.H);
+    }
   }
+
+  /* ---------- 入力：どこをさわってもよい ---------- */
+  function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.cancelable) e.preventDefault();
+    A.unlock();
+    var p = pos(e);
+    G.tap(p.x, p.y);
+  }, { passive: false });
+  /* iPad の Safari は指をはなしたときでないと音を出せないことがある */
+  document.addEventListener('touchend', function () { A.unlock(); }, { passive: true });
+  canvas.addEventListener('pointerup', function () { A.unlock(); });
+  ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu'].forEach(function (n) {
+    document.addEventListener(n, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  });
+
+  /* ---------- 画面サイズ ---------- */
+  var resizeT = 0;
+  g.addEventListener('resize', function () { resizeT = 0.25; });
+  document.addEventListener('visibilitychange', function () { A.pause(document.hidden); last = 0; });
+
+  /* ---------- 重いときは、海の計算を粗く → 解像度を下げる ---------- */
+  var ft = [], lastAdapt = 0, ceil = 1;
+  function adapt(ms, now) {
+    if (document.hidden || msFix || SB.param('q', '')) return;
+    ft.push(ms); if (ft.length > 90) ft.shift();
+    if (now - lastAdapt < 3500 || ft.length < 90) return;
+    var arr = ft.slice().sort(function (x, y) { return x - y; }), n = arr.length - 6, avg = 0;
+    for (var i = 0; i < n; i++) avg += arr[i];
+    avg /= n;
+    lastAdapt = now; ft.length = 0;
+    if (avg > 21) {
+      if (SE.ms < 7) { SE.ms++; SE.resize(); }
+      else if (V.quality > 0.55) { ceil = V.quality * 0.95; V.quality *= 0.85; doResize(); }
+    } else if (avg < 15 && V.quality < ceil - 0.01) { V.quality = Math.min(ceil, V.quality * 1.1); doResize(); }
+  }
+
   var last = 0;
   function frame(now) {
     g.requestAnimationFrame(frame);
     if (!last) last = now;
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    G.update(dt);
+    if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
+    var t0 = g.performance.now();
+    var steps = speed > 1 ? Math.round(speed) : 1;
+    for (var k = 0; k < steps; k++) step(dt);
     K.update(G.S, dt); I.update(G.S);
-    SE.update(dt, G.t);
+    SUB.bakeStep(4);
+    A.update(dt, G.t, SE.calm);
+    var t1 = g.performance.now();
     render(dt);
+    var t2 = g.performance.now();
+    st.upd += t1 - t0; st.ren += t2 - t1; st.n++; st.maxRen = Math.max(st.maxRen, t2 - t1);
+    adapt(dt * 1000, now);
   }
   g.requestAnimationFrame(frame);
-  SB.render = render;
+  SB.render = render; SB.step = step;
 })(window);

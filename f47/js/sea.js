@@ -140,7 +140,10 @@
         }
       }
       var dz = (z - d.Z) / d.Rz, inDome = dA > 0.002 && Math.abs(dz) < 2.8;
-      var dEz = inDome ? Math.exp(-dz * dz) : 0;
+      /* 盛り上がりの山：視線をたどって、山の前の面や頂上に当たる所を探す（山の向こうの海は隠れる） */
+      var zA = d.Z - 2.2 * d.Rz, zLim = (d.Z + 2.2 * d.Rz) * h / Math.max(0.5, h - dA * 1.05);
+      var march = dA > 0.08 && z > zA && z < zLim;
+      if (march) inDome = true;
       for (i = 0; i < mw; i++, idx++) {
         var X = X0 + i * dX, sx = 0, sz = 0;
         for (n = 0; n < NC; n++) {
@@ -150,15 +153,30 @@
         }
         var sig2 = sigBase, aer = 0;
         if (inDome) {
-          var qx = (X - d.X) / d.Rx;
-          if (qx > -2.8 && qx < 2.8) {
-            var e = Math.exp(-qx * qx) * dEz;
-            sx -= 2 * dA * qx / d.Rx * e; sz -= 2 * dA * dz / d.Rz * e;
+          var Xd = X, Zd = z, qx = (X - d.X) / d.Rx;
+          if (march && qx > -2 && qx < 2) {
+            var kxr = X / z, zB = Math.min(z, d.Z + 2.2 * d.Rz), zp = zA, hit = -1, st;
+            for (st = 1; st <= 14; st++) {
+              var zr = zA + (zB - zA) * st / 14, qa = (kxr * zr - d.X) / d.Rx, qb = (zr - d.Z) / d.Rz;
+              if (h * (1 - zr / z) < dA * Math.exp(-qa * qa - qb * qb) || st === 14) { hit = zr; break; }
+              zp = zr;
+            }
+            /* 2つに分けて、当たる所をしぼる */
+            for (st = 0; st < 3; st++) {
+              var zm = (zp + hit) * 0.5, qm = (kxr * zm - d.X) / d.Rx, qn = (zm - d.Z) / d.Rz;
+              if (h * (1 - zm / z) < dA * Math.exp(-qm * qm - qn * qn)) hit = zm; else zp = zm;
+            }
+            Zd = hit; Xd = kxr * hit; qx = (Xd - d.X) / d.Rx;
+          }
+          var dzz = (Zd - d.Z) / d.Rz;
+          if (qx > -2.8 && qx < 2.8 && dzz > -2.8 && dzz < 2.8) {
+            var e = Math.exp(-qx * qx - dzz * dzz);
+            sx -= 2 * dA * qx / d.Rx * e; sz -= 2 * dA * dzz / d.Rz * e;
             /* 盛り上がりの上はなめらか（小さな波が消える）で、泡で白っぽい青緑 */
             sig2 *= 1 - 0.7 * d.slick * e;
             aer = d.boil * e;
             for (n = 0; n < nb; n++) {
-              var b = blobs[n], bx = X - b.X, bz = z - b.Z, R2 = b.R * b.R, q = (bx * bx + bz * bz * 3) / R2;
+              var b = blobs[n], bx = Xd - b.X, bz = Zd - b.Z, R2 = b.R * b.R, q = (bx * bx + bz * bz * 3) / R2;
               if (q < 6) {
                 var u = b.age / b.life, ea = b.a * Math.exp(-q) * (1 - u) * Math.min(1, b.age * 4);
                 sx -= 2 * ea * bx / R2; sz -= 6 * ea * bz / R2; aer += ea * 0.9;
