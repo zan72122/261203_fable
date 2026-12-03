@@ -239,6 +239,9 @@
       D.push(o);
     }
     D.sort(function (a, b) { return a.z - b.z; });
+    // 雨粒が減っていくとき、どの粒から消えるか（消える順のしきい値）
+    var rc = NJ.rng(31337);
+    for (var dc = 0; dc < ND; dc++) D[dc].cut = 0.05 + 0.9 * rc();
     F.drops = D;
     /* lightFn(th) → その方角にさしている日の光の量 0..1 */
     F.dropsUpdate = function (dt, time) {
@@ -259,21 +262,28 @@
         }
       }
     };
-    F.dropsDraw = function (ctx, vis, lightFn, time, colorGain) {
+    /* frac: 空気中に残っている粒の割合（1=雨上がりすぐ, 0=すっかり消えた）。粒はひとつずつ下へ落ちて消える */
+    F.dropsDraw = function (ctx, vis, lightFn, time, colorGain, frac) {
       if (vis <= 0.003) return;
-      var i, o, l, sp, s, lights = F._l || (F._l = new Float32Array(ND));
+      if (frac === undefined) frac = 1;
+      if (frac <= 0.003) return;
+      var i, o, l, sp, s, lights = F._l || (F._l = new Float32Array(ND)), keep = F._k || (F._k = new Float32Array(ND));
       for (i = 0; i < ND; i++) {
         o = D[i];
-        l = lightFn(o.cth);
+        var kp = frac >= 0.999 ? 1 : smooth(o.cut - 0.05, o.cut + 0.05, frac);
+        keep[i] = kp;
+        if (kp <= 0.01) { lights[i] = 0; continue; }
+        var oy = o.y + (1 - kp) * 0.05 * H;
+        l = lightFn(o.cth) * kp;
         lights[i] = l;
         sp = F.drop[o.si]; s = o.r * 2 / (sp.width - 6) * sp.width;
         if (l < 0.66) {   // すっかり光った粒は、光った絵だけで足りる（描く枚数を減らす）
-          ctx.globalAlpha = vis * o.a * (0.62 + 0.3 * o.z) * (1 - 0.55 * l) * (1 - smooth(0.48, 0.66, l));
-          ctx.drawImage(sp, o.x - s / 2, o.y - s / 2, s, s);
+          ctx.globalAlpha = vis * kp * o.a * (0.62 + 0.3 * o.z) * (1 - 0.55 * l) * (1 - smooth(0.48, 0.66, l));
+          ctx.drawImage(sp, o.x - s / 2, oy - s / 2, s, s);
         }
         if (l > 0.03) {
           ctx.globalAlpha = vis * Math.min(1, l * 1.4);
-          ctx.drawImage(F.dropLit[o.si], o.x - s / 2, o.y - s / 2, s, s);
+          ctx.drawImage(F.dropLit[o.si], o.x - s / 2, oy - s / 2, s, s);
         }
       }
       // 光が当たった粒: 虹の輪の上の粒は、場所ごとの色に光る
@@ -282,6 +292,7 @@
         l = lights[i];
         if (l <= 0.03) continue;
         o = D[i];
+        var oyy = o.y + (1 - keep[i]) * 0.05 * H;
         var tw = 0.72 + 0.28 * Math.sin(time * 2.6 * o.tw + o.ph);
         var t = (o.cdel - G.dIn) / (G.dOut - G.dIn);
         if (t > -0.12 && t < 1.12) {
@@ -289,16 +300,16 @@
           var edge = smooth(-0.12, 0.08, t) * (1 - smooth(0.92, 1.12, t));
           var gs = o.r * 6.0;
           ctx.globalAlpha = vis * l * edge * tw * colorGain;
-          ctx.drawImage(F.hue[hi], o.x - gs / 2, o.y - gs / 2, gs, gs);
+          ctx.drawImage(F.hue[hi], o.x - gs / 2, oyy - gs / 2, gs, gs);
           if (o.z > 0.35) {
             var ss = o.r * 4.0 * tw;
             ctx.globalAlpha = vis * l * edge * 0.6 * tw;
-            ctx.drawImage(F.star, o.x - ss / 2, o.y - ss / 2, ss, ss);
+            ctx.drawImage(F.star, o.x - ss / 2, oyy - ss / 2, ss, ss);
           }
         } else if (o.z > 0.5) {
           var s2 = o.r * 3.2 * tw;
           ctx.globalAlpha = vis * l * 0.5 * tw;
-          ctx.drawImage(F.star, o.x - s2 / 2, o.y - s2 / 2, s2, s2);
+          ctx.drawImage(F.star, o.x - s2 / 2, oyy - s2 / 2, s2, s2);
         }
       }
       ctx.globalCompositeOperation = 'source-over';

@@ -5,6 +5,7 @@
   var NJ = window.NJ;
   var clamp = NJ.clamp, smooth = NJ.smooth, fbm = NJ.fbm, noise = NJ.noise, lerp = NJ.lerp;
   var HCAM = 1.1;   // 子どもの目の高さ(m)
+  NJ.HCAM = HCAM;
 
   NJ.pathX = function (z) {
     return -2.15 + 0.135 * z - 0.0006 * z * z + 0.8 * Math.sin(z * 0.09 + 1.0) * smooth(4, 20, z);
@@ -13,13 +14,20 @@
   NJ.buildLand = async function (G) {
     var W = G.W, H = G.H, yh = G.yh, U = G.U, f = G.f, cx = G.Ax;
     var top = Math.floor(H * 0.30), LH = H - top;
-    var cO = NJ.canvas(W, LH), cS = NJ.canvas(W, LH);
+    // 日なたの地面だけは、庭を見下ろしたときのために画面の下はしより先（EX）まで作る
+    var EX = G.EX || 0, LHS = H + EX - top;
+    var cO = NJ.canvas(W, LH), cS = NJ.canvas(W, LHS);
     var xO = cO.getContext('2d'), xS = cS.getContext('2d');
-    var L = { top: top, h: LH, over: cO, sun: cS };
+    var L = { top: top, h: LH, hS: LHS, over: cO, sun: cS };
+    /* 庭のさかい。高さ h の物が「ふだんの画面」（下はし=H）に入らない最も遠い距離 */
+    function zHide(h) { return (HCAM - h) * f / (H * 1.004 - yh); }
+    var zBed = zHide(0.16);
+    function zb(X) { return zBed - 0.21 + 0.12 * Math.sin(X * 1.6 + 0.7) + 0.07 * Math.sin(X * 4.3 + 2.0); }
+    L.zHide = zHide; L.zb = zb;
     var rnd = NJ.rng(8088);
 
     function pass(ya, yb, fill) {
-      ya = Math.max(top, Math.floor(ya)); yb = Math.min(H, Math.ceil(yb));
+      ya = Math.max(top, Math.floor(ya)); yb = Math.min(H + EX, Math.ceil(yb));
       var rows = yb - ya; if (rows <= 0) return;
       var tO = NJ.canvas(W, rows), tS = NJ.canvas(W, rows);
       var a = tO.getContext('2d'), b = tS.getContext('2d');
@@ -155,7 +163,7 @@
     L.puddle = pd;
 
     var yg0 = yh + 1;
-    pass(yg0, H, function (dO, dS, ya, rows) {
+    pass(yg0, H + EX, function (dO, dS, ya, rows) {
       for (var j = 0; j < rows; j++) {
         var y = ya + j;
         var z = HCAM * f / (y - yh);
@@ -196,6 +204,23 @@
             mSr = lerp(mSr, sR, strip); mSg = lerp(mSg, sG, strip); mSb = lerp(mSb, sB, strip);
             oR = lerp(oR, mOr, inP); oG = lerp(oG, mOg, inP); oB = lerp(oB, mOb, inP);
             sR = lerp(sR, mSr, inP); sG = lerp(sG, mSg, inP); sB = lerp(sB, mSb, inP);
+          }
+          // 庭: 花だん（土）と、刈りこんだ芝生。どちらも「ふだんの画面」より手前だけにある
+          if (z < zBed + 0.02) {
+            var zbx = zb(X);
+            var bed = smooth(zbx + 0.02, zbx - 0.03, z) * smooth(zbx - 0.23, zbx - 0.17, z);
+            var lawn = smooth(zbx - 0.17, zbx - 0.23, z);
+            if (lawn > 0.003) {
+              var stp = clamp(Math.sin(X * 5.2 + 0.3) * 2.0, -1, 1) * 0.45;   // 刈りこみのしま（奥へのびるうすい帯）
+              var ln = noise(X * 7 + 2.2, z * 7 + 5.1) * 0.55 + noise(X * 19 + 7.7, z * 19 + 3.3) * 0.45;
+              sR = lerp(sR, 84 + 26 * ln + 8 * stp, lawn); sG = lerp(sG, 150 + 24 * ln + 10 * stp, lawn); sB = lerp(sB, 40 + 10 * ln + 3 * stp, lawn);
+              oR = lerp(oR, 52 + 16 * ln, lawn); oG = lerp(oG, 88 + 16 * ln, lawn); oB = lerp(oB, 50 + 8 * ln, lawn);
+            }
+            if (bed > 0.003) {
+              var bn = noise(X * 14 + 1.1, z * 14 + 8.8) * 0.6 + g3 * 0.4;
+              sR = lerp(sR, 112 + 24 * bn, bed); sG = lerp(sG, 82 + 18 * bn, bed); sB = lerp(sB, 56 + 12 * bn, bed);
+              oR = lerp(oR, 84 + 18 * bn, bed); oG = lerp(oG, 70 + 14 * bn, bed); oB = lerp(oB, 60 + 10 * bn, bed);
+            }
           }
           var hz = haze * 0.55;
           oR = lerp(oR, 150, hz); oG = lerp(oG, 160, hz); oB = lerp(oB, 152, hz);
