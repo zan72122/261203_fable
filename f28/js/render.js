@@ -24,7 +24,8 @@
     setup: function (Wi, Hi, opt) {
       this.Wi = Wi; this.Hi = Hi;
       var n = Wi * Hi;
-      this.F = Math.max(Wi, Hi) * 0.5 / Math.tan(opt.halfFov);
+      /* 長い辺で画角を決める。細長い縦画面でも、横の画角は 24° 以上（太陽と稜線が入るように） */
+      this.F = Math.min(Math.max(Wi, Hi) * 0.5 / Math.tan(opt.halfFov), Wi * 0.5 / Math.tan(24 * U.DEG));
       this.hy = Hi * opt.horizon;
       this.yaw = opt.yaw;
       this.fx = Math.sin(this.yaw); this.fy = Math.cos(this.yaw);
@@ -309,7 +310,7 @@
     /* ---------- 光（遠くの画素） ---------- */
     lightPass: function (phase, nph) {
       var Hi = this.Hi, Wi = this.Wi, u32 = this.u32;
-      var pGx = this.pGx, pGy = this.pGy, pTh = this.pTh, pFog = this.pFog, pAv = this.pAv;
+      var pGx = this.pGx, pGy = this.pGy, pTh = this.pTh, pFog = this.pFog, pAv = this.pAv, pZ = this.pZ;
       var Lx = this.Lx, Ly = this.Ly, Lz = this.Lz, tanE = this.tanE, eUp = tanE > -0.05;
       var sR = this.sun[0], sG = this.sun[1], sB = this.sun[2];
       var kR = this.alb[0] * sR, kG = this.alb[1] * sG, kB = this.alb[2] * sB;
@@ -328,6 +329,14 @@
             if (dg * dg + dg2 * dg2 > 0.04) {
               var inv2 = 1 / Math.sqrt(1 + gx2 * gx2 + gy2 * gy2), nd2 = (Lz - gx2 * Lx - gy2 * Ly) * inv2;
               ndl = (ndl + nd2) * 0.5; inv = (inv + inv2) * 0.5;
+            }
+          }
+          if (c > 0 && c < Wi - 1) {
+            var iL = id - Hi, iR = id + Hi, lgx = pGx[iL], lgy = pGy[iL], rgx = pGx[iR], rgy = pGy[iR];
+            var e1 = (gx - lgx) * (gx - lgx) + (gy - lgy) * (gy - lgy), e2 = (gx - rgx) * (gx - rgx) + (gy - rgy) * (gy - rgy);
+            if ((e1 > 0.04 || e2 > 0.04) && pZ[iL] < 1e8 && pZ[iR] < 1e8) {
+              var nL = (Lz - lgx * Lx - lgy * Ly) / Math.sqrt(1 + lgx * lgx + lgy * lgy), nR = (Lz - rgx * Lx - rgy * Ly) / Math.sqrt(1 + rgx * rgx + rgy * rgy);
+              ndl = ndl * 0.5 + (nL + nR) * 0.25;
             }
           }
           if (ndl > 0 && eUp) {

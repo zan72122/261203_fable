@@ -279,6 +279,16 @@
           }
           var inv = 1 / Math.sqrt(1 + gx * gx + gy * gy);
           var ndl = (Lz - gx * Lx - gy * Ly) * inv, dir = 0;
+          /* 光の境目（稜線のふち）は、左右の画素となかばまぜてギザギザを消す */
+          if (c > 0 && c < Wi - 1) {
+            var bgx = pGx[id], bgy = pGy[id], iL = id - Hi, iR = id + Hi;
+            var lgx = pGx[iL], lgy = pGy[iL], rgx = pGx[iR], rgy = pGy[iR];
+            var e1 = (bgx - lgx) * (bgx - lgx) + (bgy - lgy) * (bgy - lgy), e2 = (bgx - rgx) * (bgx - rgx) + (bgy - rgy) * (bgy - rgy);
+            if ((e1 > 0.04 || e2 > 0.04) && pZ[iL] < 1e8 && pZ[iR] < 1e8) {
+              var nL = (Lz - lgx * Lx - lgy * Ly) / Math.sqrt(1 + lgx * lgx + lgy * lgy), nR = (Lz - rgx * Lx - rgy * Ly) / Math.sqrt(1 + rgx * rgx + rgy * rgy);
+              ndl = ndl * 0.5 + (nL + nR) * 0.25;
+            }
+          }
           if (ndl > 0 && eUp) {
             var th = pTh[id], dth = row < Hi - 1 ? th - pTh[id + 1] : 0; if (dth < 0) dth = -dth;
             var q = (th - tanE) / (0.006 + dth * 0.85);
