@@ -263,7 +263,7 @@
     T.heat = new Float32Array(NS);
     T.thr = new Float32Array(NS);
     T.at = new Float32Array(NS);      /* アニメ経過 */
-    for (i = 0; i < NS; i++) T.thr[i] = rng.range(0.16, 0.85);
+    for (i = 0; i < NS; i++) T.thr[i] = rng.range(0.18, 1.2);
     T.opened = 0;
 
     /* ---------- レイヤー(キャンバス)へ枝を描く ---------- */
@@ -298,7 +298,8 @@
       if (mainChild[pm] < 0 || RAD[i] > RAD[mainChild[pm]]) mainChild[pm] = i;
     }
     var chX = [], chY = [], chR = [], chZ = [], chOX = [], chOY = [];
-    for (i = 1; i < NN; i++) {
+    /* 先に子の枝、あとから親の枝を描く: 分かれ目の丸い端が親にかくれて、自然につながる */
+    for (i = NN - 1; i >= 1; i--) {
       var pc = PAR[i];
       if (mainChild[pc] === i && pc !== 0) continue;   /* 鎖の途中 */
       var gch = boughs[grp[i]], c2 = gch.ctx, m2 = 0, cur = i;
@@ -336,7 +337,6 @@
       c2.globalAlpha = 1;
     }
     /* 樹皮: 桜らしい横じまの皮目と、たてのすじ */
-    T.afterBark = true;
     var brng = S.makeRng(seed + 31);
     for (i = 1; i < NN; i++) {
       var r2 = RAD[i]; if (r2 < 4.6) continue;
@@ -385,6 +385,9 @@
     cc0.fillRect(baseX - 300, baseY + 5, 600, 200);
     cc0.globalCompositeOperation = 'source-over';
     T.boughs = boughs;
+    var cb = [1e9, 1e9, -1e9, -1e9];
+    for (i = 0; i < NS; i++) { if (SX[i] < cb[0]) cb[0] = SX[i]; if (SY[i] < cb[1]) cb[1] = SY[i]; if (SX[i] > cb[2]) cb[2] = SX[i]; if (SY[i] > cb[3]) cb[3] = SY[i]; }
+    T.crown = [cb[0] - 40, cb[1] - 40, cb[2] - cb[0] + 80, cb[3] - cb[1] + 80];
     T.drawOrder = boughs.slice(1).sort(function (a, b) { return a.z - b.z; });
     T.nodeCount = NN;
     /* 幹の形 (影やあたり判定用) */
@@ -401,31 +404,36 @@
     c.setTransform(d, 0, 0, d, -g.ox * d, -g.oy * d);
   };
 
-  /* 木を描く。枝ぶりごとに少しだけ回して風のゆれを出す */
-  S.drawTree = function (ctx, T, atlas) {
+  /* 木を描く。枝ぶりごとに少しだけ回して風のゆれを出す。kk = 仮想1px あたりの実ピクセル */
+  S.drawTree = function (ctx, T, atlas, kk) {
     var B = T.boughs, od = T.drawOrder, cell = atlas.cell, ad = atlas.density, i, coreDone = false;
+    var cpx = cell * ad;
     for (i = 0; i <= od.length; i++) {
       var g = i < od.length ? od[i] : null;
       if (!coreDone && (!g || g.z >= 0)) { coreDone = true; drawLayer(B[0]); }
       if (g) drawLayer(g);
     }
+    ctx.setTransform(kk, 0, 0, kk, 0, 0);
+    ctx.globalAlpha = 1;
     function drawLayer(g) {
       var a = g.core ? 0 : g.ang;
-      if (a !== 0) { ctx.save(); ctx.translate(g.px, g.py); ctx.rotate(a); ctx.translate(-g.px, -g.py); }
+      if (a > 0.0004 || a < -0.0004) {
+        var c = Math.cos(a), s = Math.sin(a);
+        ctx.setTransform(kk * c, kk * s, -kk * s, kk * c, kk * (g.px - g.px * c + g.py * s), kk * (g.py - g.px * s - g.py * c));
+      } else ctx.setTransform(kk, 0, 0, kk, 0, 0);
       ctx.drawImage(g.canvas, g.ox, g.oy, g.w, g.h);
-      var an = g.anim;
-      for (var k = 0; k < an.length; k++) {
-        var s = an[k], t = T.at[s] / 0.62;
+      /* ひらきかけの房 (ふくらんで ぽんと開く) */
+      var an = g.anim, n = an.length;
+      for (var k = 0; k < n; k++) {
+        var si = an[k], t = T.at[si] / 0.62;
         if (t > 1) t = 1;
-        var sc = T.SSC[s] * (0.18 + 0.82 * S.easeOutBack(t));
-        var half = cell * sc / 2;
+        var sc = T.SSC[si] * (0.18 + 0.82 * S.easeOutBack(t)) * kk, r = T.SROT[si];
+        var cs = Math.cos(r) * sc, sn = Math.sin(r) * sc;
         ctx.globalAlpha = t < 0.25 ? t * 4 : 1;
-        ctx.save(); ctx.translate(T.SX[s], T.SY[s]); ctx.rotate(T.SROT[s]);
-        ctx.drawImage(atlas.canvas, T.SV[s] * cell * ad, T.SLV[s] * cell * ad, cell * ad, cell * ad, -half, -half, half * 2, half * 2);
-        ctx.restore();
+        ctx.setTransform(cs, sn, -sn, cs, T.SX[si] * kk, T.SY[si] * kk);
+        ctx.drawImage(atlas.canvas, T.SV[si] * cpx, T.SLV[si] * cpx, cpx, cpx, -cell / 2, -cell / 2, cell, cell);
       }
-      ctx.globalAlpha = 1;
-      if (a !== 0) ctx.restore();
+      if (n) ctx.globalAlpha = 1;
     }
   };
 })();

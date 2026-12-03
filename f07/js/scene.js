@@ -95,7 +95,7 @@
     b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high';
     b.drawImage(soft, 0, 0, far.width, far.height, 0, 0, bg.width, bg.height);
     b.setTransform(k, 0, 0, k, 0, 0);
-    drawGrass(b, 0, W, hz + 10, H, 5200, null);
+    drawGrass(b, 0, W, hz + 22, H, 5600, null);
     /* 小さな野の花 (たんぽぽ・なずな) */
     for (i = 0; i < 90; i++) {
       var fy = hz + 30 + Math.pow(rng(), 0.7) * (H - hz - 30), dp = (fy - hz) / (H - hz), fx = rng.range(0, W);
@@ -118,7 +118,7 @@
         else if (t < 0.78) col = [62 + rng.int(20), 112 + rng.int(26), 48 + rng.int(14)];
         else if (t < 0.93) col = [150 + rng.int(40), 182 + rng.int(30), 86 + rng.int(20)];
         else col = [196, 186, 122];
-        cx3.strokeStyle = S.rgb(col, 0.5 + dpt * 0.45);
+        cx3.strokeStyle = S.rgb(col, 0.16 + dpt * 0.8);
         cx3.lineWidth = 0.6 + dpt * 1.1;
         cx3.beginPath(); cx3.moveTo(gx, gy2); cx3.quadraticCurveTo(gx + bend * 0.2, gy2 - hh * 0.6, gx + bend, gy2 - hh); cx3.stroke();
       }
@@ -155,7 +155,7 @@
     for (i = 0; i < 520; i++) {
       var bx = i < 200 ? treeX - 46 + i * 0.46 + rng.range(-2, 2) : treeX + rng.gauss() * 40, by = treeY + (i < 200 ? rng.range(5, 13) : rng.range(-2, 16)) - Math.abs(bx - treeX) * 0.03;
       var bh = (8 + dpBase * 15) * rng.range(0.6, 1.4), bb = rng.range(-0.5, 0.5) * bh, t2 = rng();
-      var cl = t2 < 0.45 ? [70 + rng.int(26), 122 + rng.int(30), 50 + rng.int(18)] : t2 < 0.85 ? [50 + rng.int(18), 96 + rng.int(24), 42 + rng.int(14)] : [120 + rng.int(30), 156 + rng.int(26), 76];
+      var cl = t2 < 0.45 ? [62 + rng.int(24), 110 + rng.int(28), 46 + rng.int(16)] : t2 < 0.88 ? [44 + rng.int(18), 88 + rng.int(22), 40 + rng.int(12)] : [104 + rng.int(26), 140 + rng.int(24), 70];
       k2.strokeStyle = S.rgb(cl, 0.9); k2.lineWidth = 0.9 + dpBase * 0.9;
       k2.beginPath(); k2.moveTo(bx, by); k2.quadraticCurveTo(bx + bb * 0.2, by - bh * 0.6, bx + bb, by - bh); k2.stroke();
     }

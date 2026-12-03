@@ -14,12 +14,12 @@
   var W = null;          /* 世界 (木・背景・手前の枝・花びら) */
   var G = {              /* 進行 */
     state: 'load', t: 0, st: 0, seed: Q.seed ? +Q.seed : 20260403,
-    idle: 0, touched: false, fade: 1, fadeTo: 0, quality: 1, restart: null,
-    passive: 0, lastX: 0, lastY: 0, card: 0, hintT: 0, swipeHint: 0, chord: 0
+    idle: 0, touched: false, fade: 1, quality: 1, restart: null,
+    passive: 0, lastX: 0, lastY: 0, card: 0, swipeHint: 0
   };
   S.game = G;
   var pointers = {}, spots = [];
-  var RADIUS = 135;
+  var RADIUS = 128;
 
   /* ---------- 画面サイズ ---------- */
   function computeView() {
@@ -41,8 +41,20 @@
   }
 
   /* ---------- 世界をつくる ---------- */
+  /* 前の世界のキャンバスは大きさ 0 にして、メモリをすぐ返す (iOS Safari はキャンバスの総量に上限がある) */
+  function dispose(w) {
+    if (!w) return;
+    var list = [w.glow, w.shot, w.dot, w.warm, w.core, w.beam, w.spark], i;
+    if (w.scene) list.push(w.scene.bg, w.scene.shadow, w.scene.skirt);
+    if (w.atlas) list.push(w.atlas.canvas);
+    if (w.tree) for (i = 0; i < w.tree.boughs.length; i++) list.push(w.tree.boughs[i].canvas);
+    if (w.fg) { list.push(w.fg.branch); for (i = 0; i < w.fg.clusters.length; i++) list.push(w.fg.clusters[i].sprite); }
+    if (w.petals) { list.push(w.petals.ground, w.petals.blur); list = list.concat(w.petals.big, w.petals.small); }
+    for (i = 0; i < list.length; i++) if (list[i]) { list[i].width = 0; list[i].height = 0; }
+  }
   function build(seed) {
     var t0 = performance.now();
+    dispose(W);
     W = { seed: seed };
     W.treeX = V.VW / 2 + 30; W.treeY = V.gy + 748;
     W.scene = S.buildScene(V, seed, W.treeX, W.treeY);
@@ -118,6 +130,8 @@
     var p = toV(e);
     pointers[e.pointerId] = { x: p[0], y: p[1], px: p[0], py: p[1], sx: p[0], sy: p[1], vx: 0, vy: 0, t0: G.t, moved: 0, a: 0, gustT: 0 };
     G.idle = 0; G.touched = true;
+    /* ちょんと さわっただけでも、すぐ近くの つぼみ はひらく */
+    if (G.state === 'spring' && W) warm(p[0], p[1], 0.6);
     if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
   }
   function onMove(e) {
@@ -186,6 +200,7 @@
       } else if (G.restart.phase === 1) {
         G.seed = (G.seed * 1103515245 + 12345) >>> 0;
         build(G.seed); resetRun(); G.restart = null; G.fade = 1;
+        return;
       }
     } else if (G.fade > 0) G.fade = Math.max(0, G.fade - dt / 1.4);
 
@@ -196,7 +211,7 @@
       var vx = (P.x - P.px) / Math.max(dt, 0.004), vy = (P.y - P.py) / Math.max(dt, 0.004);
       P.vx += (vx - P.vx) * 0.35; P.vy += (vy - P.vy) * 0.35; P.px = P.x; P.py = P.y;
       P.a = Math.min(1, P.a + dt * 5);
-      spots.push({ x: P.x, y: P.y, a: P.a, rate: 1.25 });
+      spots.push({ x: P.x, y: P.y, a: P.a, rate: 0.9 });
       G.lastX = P.x; G.lastY = P.y;
       /* ゆびを動かすと風がおこる */
       var sp = Math.sqrt(P.vx * P.vx + P.vy * P.vy);
@@ -214,7 +229,7 @@
     if (G.auto > 0) {
       G.autoT = (G.autoT || 0) + dt;
       var ax = W.treeX + 330 * Math.sin(G.autoT * 0.085 + 4.2), ay = V.gy + 345 + 120 * Math.sin(G.autoT * 0.131 + 0.6);
-      spots.push({ x: ax, y: ay, a: G.auto, rate: 0.17 * G.auto, auto: true });
+      spots.push({ x: ax, y: ay, a: G.auto, rate: 0.085 * G.auto, auto: true });
       G.lastX = ax; G.lastY = ay;
     }
 
@@ -222,19 +237,7 @@
 
     if (G.state === 'spring') {
       /* あたたまった つぼみ から順にひらく */
-      var R2 = RADIUS * RADIUS, SX = T.SX, SY = T.SY, open = T.open, heat = T.heat, thr = T.thr, n = T.count;
-      for (k = 0; k < spots.length; k++) {
-        var s = spots[k], sx = s.x, sy = s.y, rate = s.rate * dt;
-        for (i = 0; i < n; i++) {
-          if (open[i] !== 0) continue;
-          var dx = SX[i] - sx; if (dx > RADIUS || dx < -RADIUS) continue;
-          var dy = SY[i] - sy, d2 = dx * dx + dy * dy;
-          if (d2 > R2) continue;
-          heat[i] += rate * (1 - d2 / R2);
-          if (heat[i] >= thr[i]) openSite(i);
-        }
-        if (W.fg) S.fgWarm(W.fg, sx, sy, RADIUS + 20, rate);
-      }
+      for (k = 0; k < spots.length; k++) warm(spots[k].x, spots[k].y, spots[k].rate * dt);
       /* 季節がすすむと、さわっていない つぼみ も少しずつひらく */
       var pr = progress();
       if (G.t > 5) {
@@ -283,9 +286,21 @@
     if (S.Audio) S.Audio.tick(dt, S.windLevel ? S.windLevel() : 0, G);
   }
 
+  /* (x,y) のまわりの つぼみ をあたためる。あたたまりきったものからひらく */
+  function warm(sx, sy, amt) {
+    var T = W.tree, R2 = RADIUS * RADIUS, SX = T.SX, SY = T.SY, open = T.open, heat = T.heat, thr = T.thr, n = T.count, i;
+    for (i = 0; i < n; i++) {
+      if (open[i] !== 0) continue;
+      var dx = SX[i] - sx; if (dx > RADIUS || dx < -RADIUS) continue;
+      var dy = SY[i] - sy, d2 = dx * dx + dy * dy;
+      if (d2 > R2) continue;
+      heat[i] += amt * (1 - d2 / R2);
+      if (heat[i] >= thr[i]) openSite(i);
+    }
+    if (W.fg) S.fgWarm(W.fg, sx, sy, RADIUS + 20, amt);
+  }
   function resetRun() {
     G.state = 'intro'; G.st = 0; G.t = 0; G.idle = 0; G.touched = false; G.passive = 0; G.card = 0; G.auto = 0; G.autoT = 0;
-    G.hintT = 0;
     for (var id in pointers) delete pointers[id];
   }
 
@@ -372,12 +387,25 @@
     ctx.drawImage(sc.shadow, sc.shadowRect[0], sc.shadowRect[1], sc.shadowRect[2], sc.shadowRect[3]);
     ctx.globalAlpha = 1;
     if (W.petals) { S.petalsDrawGround(ctx, W.petals); S.petalsDraw(ctx, W.petals, 0); }
-    S.drawTree(ctx, T, W.atlas);
+    S.drawTree(ctx, T, W.atlas, V.kk);
     ctx.drawImage(sc.skirt, sc.skirtRect[0], sc.skirtRect[1], sc.skirtRect[2], sc.skirtRect[3]);
     /* 花のまわりの光のにじみ */
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.11;
-    ctx.drawImage(W.glow, 0, 0, V.VW, V.VH);
+    var swell = G.state === 'finale' ? Math.sin(Math.min(1, G.st / 4.6) * Math.PI) : 0;
+    ctx.globalAlpha = 0.11 + 0.2 * swell;
+    var cr = T.crown, gw = W.glow.width / V.VW, gh = W.glow.height / V.VH;
+    ctx.drawImage(W.glow, cr[0] * gw, cr[1] * gh, cr[2] * gw, cr[3] * gh, cr[0], cr[1], cr[2], cr[3]);
+    /* ひらいた瞬間の小さなきらめき */
+    var B = T.boughs, bi, an, q, si, tt;
+    for (bi = 0; bi < B.length; bi++) {
+      an = B[bi].anim;
+      for (q = 0; q < an.length; q++) {
+        si = an[q]; tt = T.at[si] / 0.62;
+        ctx.globalAlpha = 0.7 * (1 - tt) * (tt < 0.15 ? tt / 0.15 : 1);
+        var ss = 10 + 14 * tt;
+        ctx.drawImage(W.spark, T.SX[si] - ss, T.SY[si] - ss, ss * 2, ss * 2);
+      }
+    }
     /* あたたかい日ざし (ゆび・日だまり): 左上のお日さまから光のすじがのびて、あたった所があかるくなる */
     var sunX = V.VW * 0.05, sunY = V.gy - 10, mk = G.state === 'mankai' ? 0.4 : 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -511,10 +539,12 @@
       computeView();
       if (Math.abs(V.cssW - ow) < 2 && Math.abs(V.cssH - oh) < 2) return;
       /* つくりなおして、咲いた分をそのまま戻す */
-      var oldT = W.tree, oldF = W.fg, st = G.state, stt = G.st, tt = G.t, i;
+      var oldW = W, oldT = W.tree, oldF = W.fg, st = G.state, stt = G.st, tt = G.t, i;
+      W = null;
       build(G.seed);
       for (i = 0; i < W.tree.count && i < oldT.count; i++) if (oldT.open[i] !== 0) { W.tree.open[i] = 2; W.tree.opened++; S.stampSite(W.tree, W.atlas, i); W.glowCtx.drawImage(W.dot, W.tree.SX[i] / 6 - 5.5, W.tree.SY[i] / 6 - 5.5, 11, 11); }
       if (W.fg && oldF) S.fgRestore(W.fg, oldF);
+      dispose(oldW);
       if (st === 'finale') { st = 'spring'; }
       G.state = st; G.st = stt; G.t = tt;
     }, 220);
@@ -527,7 +557,8 @@
   S.debug = {
     V: V, world: function () { return W; }, progress: function () { return W ? progress() : 0; },
     openFraction: function (f) { var n = Math.floor(W.tree.count * f), c = 0; while (W.tree.opened < n && c++ < 99999) openRandom(); },
-    step: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) update(1 / 60); draw(); }
+    step: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) update(1 / 60); draw(); },
+    update: function (dt) { update(dt); }, draw: function () { draw(); }
   };
 
   computeView();

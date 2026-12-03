@@ -132,7 +132,7 @@
     } else if (kind === 2) {
       P.k[i] = r.range(18, 24); P.ppm[i] = 250; P.bucket[i] = 2; P.gy[i] = V.VH + 80;
     } else {
-      P.k[i] = r.range(52, 80); P.ppm[i] = 400; P.bucket[i] = 2; P.gy[i] = V.VH + 160; P.al[i] = 0.72;
+      P.k[i] = r.range(40, 60); P.ppm[i] = 380; P.bucket[i] = 2; P.gy[i] = V.VH + 160; P.al[i] = 0.6;
     }
   };
 
