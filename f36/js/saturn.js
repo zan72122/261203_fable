@@ -32,8 +32,8 @@
     var i = 1; while (i < RN.length - 1 && r > RN[i][0]) i++;
     var a = RN[i - 1], b = RN[i], t = (r - a[0]) / (b[0] - a[0] || 1);
     var tau = a[1] + (b[1] - a[1]) * t, br = a[2] + (b[2] - a[2]) * t;
-    var rip = 1 + 0.1 * rnz.n1(r * 160) + 0.06 * rnz.n1(r * 420 + 5) + 0.05 * Math.sin(r * 900);
-    if (r > 1.527 && r < 1.95) rip += 0.06 * rnz.n1(r * 60);
+    var rip = 1 + 0.06 * rnz.n1(r * 160) + 0.025 * rnz.n1(r * 420 + 5);
+    if (r > 1.527 && r < 1.95) rip += 0.07 * rnz.n1(r * 45);
     tau *= Math.max(0.2, rip); br *= rip;
     out[0] = (a[3][0] + (b[3][0] - a[3][0]) * t) * br;
     out[1] = (a[3][1] + (b[3][1] - a[3][1]) * t) * br;
@@ -51,10 +51,10 @@
   var bnz = U.makeNoise(23);
   function band(lat, lon, out) {
     /* ゆらぎ：経度方向にのびた筋 */
-    var l = lat + 0.9 * bnz.fbm(lon * 2.2, lat * 0.18, 3) + 0.35 * bnz(lon * 9, lat * 0.9);
+    var l = lat + 0.8 * bnz.fbm(lon * 2.2, lat * 0.18, 3) + 0.2 * bnz(lon * 9, lat * 0.9);
     var i = 1; while (i < BANDS.length - 1 && l > BANDS[i][0]) i++;
     var a = BANDS[i - 1], b = BANDS[i], t = U.smooth((l - a[0]) / (b[0] - a[0]));
-    var k = 1 + 0.035 * bnz(lon * 5, lat * 1.7) + 0.025 * Math.sin(lat * 1.9);
+    var k = 1 + 0.02 * bnz(lon * 5, lat * 1.2) + 0.012 * Math.sin(lat * 1.3);
     out[0] = (a[1][0] + (b[1][0] - a[1][0]) * t) * k;
     out[1] = (a[1][1] + (b[1][1] - a[1][1]) * t) * k;
     out[2] = (a[1][2] + (b[1][2] - a[1][2]) * t) * k;
@@ -120,6 +120,13 @@
     }
   }
 
+  function shrink(src, k) {
+    var c = U.canvas(src.width / k, src.height / k), x = c.getContext('2d');
+    x.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in x) x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, c.width, c.height);
+    return c;
+  }
+  var b1 = null, b2 = null;
   var cv = null, img = null, row = 0, rs = 0, W = 0, H = 0, HW = 2.42, HH = 1.02;
   SAT.size = function () { return { w: W, h: H, rs: rs, cv: cv }; };
   /* 必要な大きさ（画面の画素）で作りなおす */
@@ -156,7 +163,11 @@
       }
       if ((j & 3) === 3 && g.performance.now() - t0 > budget) break;
     }
-    if (row >= H) { cv.getContext('2d').putImageData(img, 0, 0); img = null; SAT.done = true; }
+    if (row >= H) {
+      cv.getContext('2d').putImageData(img, 0, 0); img = null; SAT.done = true;
+      /* ぼけた絵（小さくして大きくもどす）：ピントを合わせるところに使う */
+      b1 = shrink(cv, 5); b2 = shrink(b1, 3);
+    }
     return SAT.done;
   };
 
@@ -198,18 +209,17 @@
       ctx.fillStyle = hg; ctx.fillRect(cx - Rs * 3.2, cy - Rs * 3.2, Rs * 6.4, Rs * 6.4);
       ctx.save();
       ctx.translate(cx + jx, cy + jy); ctx.rotate(rot);
-      var w = W * sc, h = H * sc, bl = (blur + bad * 0.012) * Rs;
-      if (bl > 0.6) {
-        /* ぼけ：少しずつずらして重ねる（平均） */
-        var n = 7;
-        for (i = 0; i < n; i++) {
-          var an = i / n * U.TAU + 0.4;
-          ctx.globalAlpha = k / (i + 1);
-          ctx.drawImage(cv, -w / 2 + Math.cos(an) * bl, -h / 2 + Math.sin(an) * bl, w, h);
-        }
-      } else {
-        ctx.globalAlpha = k;
+      var w = W * sc, h = H * sc;
+      /* ピント：くっきりした絵と、ぼけた絵2枚を重ねる */
+      var bl = U.clamp(blur / 0.3, 0, 1) * 2;
+      ctx.globalAlpha = k;
+      if (bl < 1) {
         ctx.drawImage(cv, -w / 2, -h / 2, w, h);
+        var ba = Math.max(bl, bad * 0.35);
+        if (ba > 0.01) { ctx.globalAlpha = k * ba; ctx.drawImage(b1, -w / 2, -h / 2, w, h); }
+      } else {
+        ctx.drawImage(b1, -w / 2, -h / 2, w, h);
+        ctx.globalAlpha = k * Math.min(1, bl - 1); ctx.drawImage(b2, -w / 2, -h / 2, w, h);
       }
       /* 衛星（小さな点） */
       ctx.globalAlpha = k * U.sstep(0.6, 1, grow);

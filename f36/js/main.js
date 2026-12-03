@@ -90,7 +90,8 @@
           var uu = u - k * 0.018;
           if (uu < 0 || uu > 1) continue;
           var q = D.outline(uu, 1.1), sx = cam.tx(q.x, 1), sy = cam.ty(q.y, 1);
-          glow(sx, sy, 16 - k, a * (1 - k / 10) * 0.75 * Math.sin(Math.PI * U.sat(uu)));
+          glow(sx, sy, 20 - k * 1.2, a * (1 - k / 10) * 0.85 * Math.sin(Math.PI * U.sat(uu)));
+          if (k === 0) { ctx.fillStyle = 'rgba(255,255,245,' + (0.9 * a * Math.sin(Math.PI * U.sat(uu))).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, U.TAU); ctx.fill(); }
         }
       }
     }
@@ -148,7 +149,7 @@
   var ft = [], lastAdapt = 0, ceil = 1;
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); SKY.resize(); LD.resize(); }
   function adapt(ms, now) {
-    if (document.hidden) return;
+    if (document.hidden || !SAT.done || G.t < 4) { ft.length = 0; return; }
     ft.push(ms); if (ft.length > 120) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 120) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
