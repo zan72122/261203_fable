@@ -104,10 +104,13 @@
   function adapt(ms, now) {
     if (fixQ || document.hidden) return;
     ft.push(ms); if (ft.length > 90) ft.shift();
-    if (now - lastAdapt < 3000 || ft.length < 90) return;
-    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
+    /* ふだんは 3 秒ごと。とても重いときは 1.5 秒で判断して2段下げる（爆発の瞬間に急に重くなるため） */
+    if (ft.length < 40 || now - lastAdapt < 1500) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - Math.ceil(a.length / 15), avg = 0;
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;
+    if (avg > 30 && qi < QL.length - 1) { var j = Math.min(QL.length - 1, qi + 2); qCeil = Math.max(j, qCeil); setQ(j); return; }
+    if (now - lastAdapt < 3000 || ft.length < 90) return;
     if (avg > 21 && qi < QL.length - 1) { qCeil = Math.max(qi + 1, qCeil); setQ(qi + 1); }
     else if (avg < 15 && qi > 0 && qi - 1 >= qCeil - 1 && G.time > 20) { setQ(qi - 1); qCeil = qi; }
     else lastAdapt = now;
