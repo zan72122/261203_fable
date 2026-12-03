@@ -24,7 +24,7 @@
 
   /* カメラ：目の高さ 1.5m、上向きの角度 pitch、焦点距離 f（画面の px） */
   var cam = NY.cam = {
-    W: 1, H: 1, f: 1000, f0: 1000, pitch: 0.17, eyeH: 0.0015, zoom: 1, hyFrac: 0.66,
+    W: 1, H: 1, f: 1000, f0: 1000, pitch: 0.17, eyeH: 0.0015, zoom: 1, hyFrac: 0.66, ox: 0,
     fit: function () {
       cam.W = V.W; cam.H = V.H;
       /* 横長でも縦長でも雲が入るように */
@@ -38,10 +38,11 @@
       cam.pitch = Math.atan((hyFrac * cam.H - cam.H * 0.5) / cam.f);
       cam.cp = Math.cos(cam.pitch); cam.sp = Math.sin(cam.pitch);
     },
+    /* ox：少しだけ横を向く（縦長の画面で雲をまんなかに置く） */
     proj: function (x, y, z, out) {
       var yy = y - cam.eyeH, y2 = yy * cam.cp - z * cam.sp, z2 = yy * cam.sp + z * cam.cp;
       out.sd = z2; out.ss = cam.f / z2;
-      out.sx = cam.W * 0.5 + cam.f * x / z2;
+      out.sx = cam.W * 0.5 + cam.ox + cam.f * x / z2;
       out.sy = cam.H * 0.5 - cam.f * y2 / z2;
       return out;
     },
@@ -51,7 +52,7 @@
     /* 仰角 e（ラジアン）の画面の高さ */
     elevY: function (e) { return cam.H * 0.5 - cam.f * Math.tan(e - cam.pitch); },
     /* 画面の点を、奥行き z の面の上の x に戻す */
-    unprojX: function (sx, z) { return (sx - cam.W * 0.5) * z / cam.f; },
+    unprojX: function (sx, z) { return (sx - cam.W * 0.5 - cam.ox) * z / cam.f; },
     unprojY: function (sy, z) {
       /* 奥行き z（水平距離）での高さ */
       var e = Math.atan((cam.H * 0.5 - sy) / cam.f) + cam.pitch;

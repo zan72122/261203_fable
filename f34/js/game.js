@@ -12,7 +12,7 @@
   G.init = function () {
     G.t = 0; G.phase = 'calm'; G.grow = 0; G.boost = 0; G.anvilAt = -1; G.S = 0; G.idle = 0;
     G.nextThermal = 1.5; G.taps = 0; G.pulse = 0; G.rings = []; G.fade = G.fade || 0; G.duskT = 0;
-    G.hy = 0.66; G.zoom = 1.3; G.lastFlash = -9;
+    G.hy = 0.66; G.zoom = 1.3 * Math.pow(tallK(), 0.85); G.lastFlash = -9;
     C.reset(20261203 + Math.floor(Math.random() * 1000));
     LT.flashes.length = 0; LT.next = 5;
     cam.set(G.hy, G.zoom);
@@ -86,13 +86,18 @@
     var hyT = U.lerp(0.66, 0.86, U.sstep(0.06, 0.78, G.grow));
     G.hy = U.approach(G.hy, hyT, 0.9, dt);
     /* はじめは少し寄って、小さな雲を大きめに見せる */
-    var zMax = U.lerp(1.3, 1, U.sstep(0.02, 0.35, G.grow));
+    var zMax = U.lerp(1.3, 1, U.sstep(0.02, 0.35, G.grow)) * Math.pow(tallK(), 0.85);
     var zT = Math.min(zMax, fitZoom(G.hy, G.visualTop() + 0.5, 0.1));
     G.zoom = U.approach(G.zoom, zT, 0.9, dt);
     cam.set(G.hy, G.zoom);
+    /* 縦長の画面では、雲の柱がまんなかに来るように少し横を向く */
+    cam.ox = -cam.f * T.ax / T.az * U.sstep(1.05, 0.8, cam.W / cam.H);
 
     for (var i = G.rings.length - 1; i >= 0; i--) { G.rings[i].t += dt; if (G.rings[i].t > 0.9) G.rings.splice(i, 1); }
   };
+
+  /* 縦長の画面は横はばで焦点距離が決まるので、そのぶん寄ってよい（1〜1.45） */
+  function tallK() { return U.clamp(cam.H * 1.95 / cam.f0, 1, 1.45); }
 
   /* てっぺん（高さ top）が画面の上から frac の位置に来る zoom */
   function fitZoom(hyFrac, top, frac) {
@@ -119,7 +124,7 @@
     }
     /* 夕方：雲の中がかすかに光る */
     if (G.S > 0.72) {
-      if (G.t - G.lastFlash > 1.3 && G.t - LT.last > 1.0) {
+      if (G.t - G.lastFlash > 1.5 && (LT.time || 0) - LT.last > 1.5) {
         G.lastFlash = G.t;
         var fx, fy, fz;
         if (p && p.kind !== 'anvil') { fx = p.x; fy = p.y; fz = p.z + 0.6; }
@@ -129,7 +134,7 @@
       return;
     }
     if (NY.audio) NY.audio.pop(p ? 0.8 : 0.6);
-    G.boost = Math.min(0.06, G.boost + 0.012);
+    G.boost = Math.min(0.045, G.boost + 0.011);
     if (p && p.kind !== 'anvil') C.bulge(p);
     /* 雲の下や横をさわると、そこから新しい雲が湧く */
     var wy = cam.unprojY(y, T.az);

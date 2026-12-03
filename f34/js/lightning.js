@@ -44,6 +44,8 @@
     LT.sky = 0; LT.skyX = 0; LT.skyY = 0;
     if (active) {
       LT.next -= dt;
+      /* さわって光らせた直後は、自然の稲光を少し待つ（続けて光らない） */
+      if (LT.next <= 0 && LT.time - LT.last < 2.5) LT.next = 2.5 - (LT.time - LT.last);
       if (LT.next <= 0) {
         var T = C.main, vis = U.sstep(0.7, 1.6, S);
         LT.next = U.lerp(7, 4, vis) + Math.random() * 4;

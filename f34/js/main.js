@@ -100,6 +100,8 @@
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;
     if (avg > 22 && V.quality > 0.45) { ceil = V.quality * 0.95; setQuality(V.quality * 0.82); }
+    /* 解像度を下げきってもまだ重いときは、雲のかけらの数の上限を下げる（形はそのまま、細かさが減る） */
+    else if (avg > 24 && C.budget > 560) { C.budget = Math.max(540, Math.round(C.budget * 0.88)); lastAdapt = now; ft.length = 0; }
     else if (avg < 17.6 && V.quality < ceil - 0.01) setQuality(Math.min(ceil, V.quality * 1.12));
     else lastAdapt = now;
   }

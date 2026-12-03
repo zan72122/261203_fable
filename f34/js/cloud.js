@@ -30,7 +30,8 @@
   }
   function add(p) { C.puffs.push(p); return p; }
   /* かなとこ雲のぶんは取っておく */
-  C.room = function (n, anvil) { return C.puffs.length + (n || 0) < BUDGET - (anvil ? 0 : 70); };
+  C.budget = BUDGET;   /* とても重い端末では main.js が下げる */
+  C.room = function (n, anvil) { return C.puffs.length + (n || 0) < C.budget - (anvil ? 0 : 70); };
 
   /* ---------- サーマル ---------- */
   function Thermal(o) {
@@ -101,8 +102,8 @@
       if (p.th > 1.85) { this.caps.splice(i, 1); p.fade = 1e-3; p.T = null; }
     }
     var want = this.matured > 6 ? this.caps.length : this.nCap;
-    while (this.caps.length < want && C.room()) this.spawnCap();
-    while (this.nextBand < this.y - this.Rc * 0.7 && C.room(3)) {
+    while (this.caps.length < want && C.room(0, this === C.main)) this.spawnCap();   /* 本体の頭はいつも湧きつづける */
+    while (this.nextBand < this.y - this.Rc * 0.7 && C.room(3, this === C.main)) {
       this.band(this.nextBand);
       this.nextBand += Math.max(0.4, this.Rc * 0.45);
     }
