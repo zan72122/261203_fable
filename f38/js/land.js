@@ -416,6 +416,9 @@
   function retint(L, p) {
     var c = L.tint.getContext('2d'), w = L.tint.width, h = L.tint.height, land = p.land, hz = L.d.haze * p.hazeK;
     c.globalCompositeOperation = 'copy'; c.drawImage(L.tex, 0, 0);
+    /* 稜線のふちの半透明の画素が、色をかけたときに明るい線にならないよう、少し上まで草の色でうめておく（最後に形で切りぬく） */
+    c.globalCompositeOperation = 'destination-over';
+    c.drawImage(L.tex, 0, -2); c.drawImage(L.tex, -2, -1); c.drawImage(L.tex, 2, -1);
     if (land[0] < 0.995 || land[1] < 0.995 || land[2] < 0.995) {
       c.globalCompositeOperation = 'multiply'; c.fillStyle = U.css(land); c.fillRect(0, 0, w, h);
     }
