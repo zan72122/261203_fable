@@ -5,8 +5,9 @@
   var o = [0, 0, 0], o2 = [0, 0, 0];
   var MAXS = 90, MAXD = 60, MAXG = 14;
   var Fx = PB.Fx = {
-    st: [], du: [], gl: [], rnd: PB.rng(99), acc: 0, hintA: 0, hintT: 0, glintT: 0, openK: 0
+    st: [], du: [], gl: [], sr: [], tc: [], rnd: PB.rng(99), acc: 0, hintA: 0, hintT: 0, glintT: 0, openK: 0
   };
+  var MAXR = 40;
 
   /* 空気のすじ：dir=-1 で中心へ（入る）、+1 で外へ（出る） */
   function spawnStreak(rimR, dir, rimZ) {
@@ -29,6 +30,62 @@
   }
   Fx.burstDust = function (rimR, n, strong) { for (var i = 0; i < n; i++) spawnDust(rimR, strong); };
 
+  /* 色の区画を持ち上げたとき：その向きから布の下へ風がすいこまれ、足もとの砂が少し舞う */
+  Fx.puff = function (th, amp) {
+    var r = this.rnd, i, rim = W.Rc * W.rFlat, n = Math.round(5 + 4 * amp);
+    for (i = 0; i < n && this.st.length < MAXS; i++) {
+      var a = th + (r() - 0.5) * 0.75;
+      this.st.push({ th: a, c: Math.cos(a), s: Math.sin(a), rho: rim + 0.6 + r() * 1.6, z: 0.2 + r() * 0.8,
+        v: -(3.2 + r() * 2.2), len: 0.45 + r() * 0.5, life: 0, max: 0.8 + r() * 0.3, w: 0.6 + r() * 0.7, dir: -1, rim: rim, own: 1 });
+    }
+    for (i = 0; i < 4 && this.du.length < MAXD; i++) {
+      var b = th + (r() - 0.5) * 0.7;
+      this.du.push({ c: Math.cos(b), s: Math.sin(b), rho: rim + 0.2 + r() * 0.3, z: 0.05, v: 0.5 + r() * 0.8,
+        vz: 0.2 + r() * 0.3, life: 0, max: 0.8 + r() * 0.6, size: 0.14 + r() * 0.16 });
+    }
+  };
+
+  /* 「あたり」：予兆の色をさわっていたら、その子たちの上にきらきら */
+  Fx.stars = function (th, gi) {
+    var r = this.rnd, i, rim = W.Rc * W.rFlat, c = PB.PAL[gi];
+    for (i = 0; i < 9 && this.sr.length < MAXR; i++) {
+      var a = th + (r() - 0.5) * 0.7, rho = rim + (r() - 0.3) * 0.8;
+      this.sr.push({ x: Math.cos(a) * rho, y: Math.sin(a) * rho, z: 1.3 + r() * 0.9, vz: 0.5 + r() * 0.6,
+        life: -r() * 0.25, max: 1.0 + r() * 0.5, size: 0.10 + r() * 0.08, ph: r() * 6.28,
+        col: 'rgba(' + ((c[0] + 255) >> 1) + ',' + ((c[1] + 255) >> 1) + ',' + ((c[2] + 255) >> 1) + ',' });
+    }
+  };
+  Fx.drawStars = function (ctx) {
+    var i, p;
+    for (i = 0; i < this.sr.length; i++) {
+      p = this.sr[i];
+      if (p.life <= 0) continue;
+      var t = p.life / p.max, a = Math.sin(Math.min(1, t) * Math.PI);
+      cam.project(p.x, p.y, p.z, o);
+      var r = cam.f / o[2] * p.size * (0.7 + 0.3 * Math.sin(p.life * 14 + p.ph)) * (0.5 + 0.5 * a), x = o[0], y = o[1];
+      if (r < 1) continue;
+      ctx.fillStyle = p.col + (0.9 * a).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
+      ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.95 * a).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, 6.2832); ctx.fill();
+    }
+  };
+
+  /* さわった所に、小さな白い輪（どこをさわっても、ちゃんと届いたとわかるように） */
+  Fx.touch = function (x, y) { if (this.tc.length < 8) this.tc.push({ x: x, y: y, life: 0 }); };
+  Fx.drawTouches = function (ctx) {
+    var i, p, u = Math.min(cam.W, cam.Hs) / 1024;
+    for (i = 0; i < this.tc.length; i++) {
+      p = this.tc[i];
+      var t = p.life / 0.55, a = 1 - t;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.7 * a).toFixed(3) + ')';
+      ctx.lineWidth = 5 * u * a + 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, (14 + 46 * PB.easeOut(t)) * u, 0, 6.2832); ctx.stroke();
+    }
+  };
+
   /* 落ち葉：空気が動くと、いっしょに吸いこまれたり吹き出されたりする */
   var LEAFC = ['#e9bf3c', '#f0cf58', '#e08a3a', '#c9643a', '#d9a53a'];
   Fx.leaves = [];
@@ -48,7 +105,7 @@
         p.a = Math.max(0, p.a - dt * 4);
         /* 空気が出てくるとき、いっしょに外へ */
         if (open && cloth.Q < -12 && Fx.rnd() < dt * 1.5) { p.hid = false; p.rho = rim + 0.1; p.vr = 2 + Fx.rnd() * 2.5; p.z = 0.25; }
-        else if (G.mode === 'idle' && G.A < 0.02 && cloth.apex < 0.1 && Fx.rnd() < dt * 0.5) {
+        else if (G.mode === 'play' && G.A < 0.02 && cloth.apex < 0.1 && Fx.rnd() < dt * 0.5) {
           p.hid = false; p.rho = rim + 2.5 + Fx.rnd() * 3; p.vr = -0.6; p.z = 0.1;
         }
         continue;
@@ -96,7 +153,8 @@
     this.openK = PB.smooth(0.15, 0.55, cloth.rimZ);
     /* 流量に応じてすじを出す */
     var rate = 0;
-    if (open && q > 8) rate = Math.min(60, 14 + q * 0.16);
+    if (G.mode === 'play') rate = 0;                      // 手番の風は Fx.puff で、その向きだけに出す
+    else if (open && q > 8) rate = Math.min(60, 14 + q * 0.16);
     else if (open && q < -6) rate = Math.min(16, -q * 0.10);
     this.acc += rate * dt;
     while (this.acc >= 1) { this.acc -= 1; spawnStreak(cloth.rimR, q > 0 ? -1 : 1, cloth.rimZ); }
@@ -119,8 +177,13 @@
       }
     }
     for (i = this.gl.length - 1; i >= 0; i--) { p = this.gl[i]; p.life += dt; if (p.life > p.max) this.gl.splice(i, 1); }
+    for (i = this.sr.length - 1; i >= 0; i--) {
+      p = this.sr[i]; p.life += dt; if (p.life > 0) { p.z += p.vz * dt; p.vz *= (1 - 1.2 * dt); }
+      if (p.life > p.max) this.sr.splice(i, 1);
+    }
+    for (i = this.tc.length - 1; i >= 0; i--) { p = this.tc[i]; p.life += dt; if (p.life > 0.55) this.tc.splice(i, 1); }
     /* ヒントの手 */
-    var want = (G.mode === 'idle' && !G.autoHold && G.pointers === 0 && G.idle > (G.everGiant ? 5 : 2.2)) ? 1 : 0;
+    var want = G.hintWant;
     this.hintA += (want - this.hintA) * (1 - Math.exp(-dt * (want ? 2.5 : 8)));
     this.hintT += dt;
   };

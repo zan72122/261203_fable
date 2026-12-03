@@ -9,8 +9,11 @@
   'use strict';
   var PB = g.PB;
   var NT = 96;                 // たて帯の数（子ども1人あたり3本、布1枚あたり4本）
-  var GORE = 4;                // 帯何本で色が変わるか
-  /* ナイロンの8色（赤 橙 黄 緑 水 青 紫 桃） */
+  var GORE = 4;                // 帯何本で縫い目が入るか
+  var SECT = 12;               // 帯何本で色が変わるか（1色＝子ども4人ぶん。8色で布を一周）
+  /* 帯 j の色の区画。子ども4人がちょうど1色の中に立つよう、帯1本ぶんずらす */
+  function sectOf(j) { return (((j + 1) % NT) / SECT) | 0; }
+  /* ナイロンの8色（赤 橙 黄 緑 水 青 紫 桃）。布のまわりを虹の順に一周する */
   var PAL = [
     [232, 44, 52], [246, 132, 30], [253, 214, 44], [70, 184, 78],
     [70, 186, 232], [44, 96, 204], [142, 78, 196], [242, 110, 168]
@@ -46,13 +49,85 @@
       this.crA[j] = (rnd() - 0.5) * 2; this.crP[j] = rnd() * 6.283;
       this.crB[j] = (rnd() - 0.5) * 2; this.crQ[j] = rnd() * 6.283;
       this.order.push(j);
-      var c = PAL[((j / GORE) | 0) % 8];
+      var c = PAL[sectOf(j)];
       this.albR[j] = c[0] / 255; this.albG[j] = c[1] / 255; this.albB[j] = c[2] / 255;
       this.rimZ[j] = cloth.rimZ; this.rimR[j] = cloth.rimR;
     }
     this.closed = true; this.time = 0;
     this._runs = [];
+    /* 布を伝わる波（縁で生まれて中心へ進む盛り上がり）と、波が中心で出会ったときの「ぽこん」 */
+    this.waves = []; this.WZ = new Float32Array(nv); this.wOn = false;
+    this.wRad = new Float32Array(N + 1); this.wAng = new Float32Array(NT);
+    this.pop = 0; this.popV = 0; this.onArrive = null;
   }
+
+  /* th: 生まれる向き(rad)、amp: 高さ(m)、o.T: 中心に着くまでの秒、o.w: 横はば(rad)、o.om: 横へ流れる速さ(rad/s) */
+  ClothRenderer.prototype.addWave = function (th, amp, o) {
+    o = o || {};
+    if (this.waves.length >= 14) this.waves.shift();
+    this.waves.push({ th: th, amp: amp, T: o.T || 1.9, w0: o.w || 0.42, om: o.om || 0, t: 0, popped: false });
+  };
+  ClothRenderer.prototype.clearWaves = function () { this.waves.length = 0; };
+
+  /* 固定の時間きざみで進める */
+  ClothRenderer.prototype.stepWaves = function (dt) {
+    var W2 = this.waves, i, w;
+    for (i = W2.length - 1; i >= 0; i--) {
+      w = W2[i]; w.t += dt;
+      w.th += w.om * dt * (1 - w.t / w.T);
+      if (!w.popped && w.t > w.T * 0.8) {
+        w.popped = true;
+        this.popV += 2.3 * w.amp / (1 + Math.max(0, this.pop) * 1.4);
+        if (this.onArrive) this.onArrive(w);
+      }
+      if (w.t >= w.T) W2.splice(i, 1);
+    }
+    this.popV += (-30 * this.pop - 4.2 * this.popV) * dt;
+    this.pop += this.popV * dt;
+  };
+
+  /* 波の高さを頂点ごとに足しこむ表を作る */
+  ClothRenderer.prototype.buildWaveField = function () {
+    var W2 = this.waves, N = this.N, WZ = this.WZ, rad = this.wRad, ang = this.wAng;
+    var pop = this.pop > 0 ? Math.min(1.5, this.pop) : 0;
+    this.wOn = W2.length > 0 || pop > 0.003;
+    if (!this.wOn) return;
+    WZ.fill(0);
+    var i, j, k, u, x, TAU = PB.TAU, dTh = TAU / NT;
+    for (k = 0; k < W2.length; k++) {
+      var w = W2[k], p = w.t / w.T;
+      /* はじめは縁の近くでふくらみ（空気が入る）、それから中心へころがっていく */
+      var rho = 0.88 * (1 - PB.smooth(0.08, 1.04, p)), sig = 0.12 + 0.08 * p, wt = w.w0 * (1 + 0.8 * p);
+      var env = w.amp * PB.smooth(0, 0.28, w.t) * (1 - PB.smooth(0.74, 1.0, p)) * (1 - 0.25 * p);
+      if (env < 0.003) continue;
+      var i0 = N, i1 = 0;
+      for (i = 0; i <= N; i++) {
+        u = i / N; x = (u - rho) / sig;
+        var v = x * x < 9 ? Math.exp(-x * x) * (1 - PB.smooth(0.86, 1.0, u)) : 0;
+        rad[i] = v * env;
+        if (v > 0.004) { if (i < i0) i0 = i; i1 = i; }
+      }
+      if (i1 < i0) continue;
+      for (j = 0; j < NT; j++) {
+        var d = j * dTh - w.th;
+        d -= Math.round(d / TAU) * TAU;
+        x = d / wt;
+        ang[j] = x * x < 9 ? Math.exp(-x * x) : 0;
+      }
+      for (i = i0; i <= i1; i++) {
+        var ri = rad[i], row = i * NT;
+        for (j = 0; j < NT; j++) if (ang[j] > 0.004) WZ[row + j] += ri * ang[j];
+      }
+    }
+    if (pop > 0.003) {
+      for (i = 0; i < N; i++) {
+        u = i / N; x = u / 0.2;
+        var pv = x * x < 9 ? pop * Math.exp(-x * x) : 0;
+        if (pv < 0.002) break;
+        for (j = 0; j < NT; j++) WZ[i * NT + j] += pv;
+      }
+    }
+  };
 
   /* メッシュを作って投影し、面の色を決める */
   ClothRenderer.prototype.update = function (time) {
@@ -69,6 +144,8 @@
     var minRimZ = 1e9;
     for (j = 0; j < NT; j++) if (this.rimZ[j] < minRimZ) minRimZ = this.rimZ[j];
     this.closed = minRimZ < 0.12;
+    this.buildWaveField();
+    var WZ = this.WZ, wOn = this.wOn;
 
     for (i = 0; i <= N; i++) {
       var ri = cl.r[i], zi = cl.z[i], si = cl.s[i];
@@ -96,10 +173,11 @@
                  Math.sin(13 * th + 4.3 * si + 1.9 * time + 4.0) * 0.2;
         var zz = zi + (this.rimZ[j] - rimZm) * wRim + rp * ripA + (rp * 0.5 + 0.5) * ripG +
                  Math.abs(pl) * (1 - lift) * 0.35;
+        k = row + j;
+        if (wOn) zz += WZ[k];
         if (i === N) zz = this.rimZ[j];
         if (zz < 0.004) zz = 0.004;
         var x = rr * c + swx * swW, y = rr * s + swy * swW;
-        k = row + j;
         X[k] = x; Y[k] = y; Z[k] = zz;
         var dy = y + cD, dz = zz - cH;
         var d = dy * cp - dz * sp, uu = dy * sp + dz * cp, kk = cf / d;
@@ -214,14 +292,16 @@
     /* 布を透けた色の光が、影の中にうっすら落ちる */
     var infl = PB.smooth(0.5, 2.5, cl.apex), g, PALc = PAL;
     if (infl > 0.05) {
-      for (g = 0; g < NT / GORE; g++) {
-        var ja = g * GORE, jb = ((g + 1) * GORE) % NT, c = PALc[g % 8];
+      for (g = 0; g < NT / SECT; g++) {
+        var ja = (g * SECT + NT - 1) % NT, c = PALc[g], jj;
         ctx.beginPath();
         for (i = 0; i <= N; i += 2) {
           a = i * NT + ja; cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o);
           if (i) ctx.lineTo(o[0], o[1]); else ctx.moveTo(o[0], o[1]);
         }
-        for (i = N; i >= 0; i -= 2) { a = i * NT + jb; cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o); ctx.lineTo(o[0], o[1]); }
+        for (jj = 2; jj <= SECT; jj += 2) { a = N * NT + (ja + jj) % NT; cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o); ctx.lineTo(o[0], o[1]); }
+        var jb = (ja + SECT) % NT;
+        for (i = N - 2; i >= 0; i -= 2) { a = i * NT + jb; cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o); ctx.lineTo(o[0], o[1]); }
         ctx.closePath();
         ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (0.13 * infl).toFixed(3) + ')';
         ctx.fill();
@@ -316,7 +396,7 @@
         ctx.fill();
 
         /* 縫い目（色の境目） */
-        var seamL = (j % GORE === 0), seamR = (j2 % GORE === 0);
+        var seamL = ((j + 1) % GORE === 0), seamR = ((j2 + 1) % GORE === 0);
         if (seamL || seamR) {
           var sc = cam.f / SD[((a + b + 1) >> 1) * NT + j];
           ctx.lineWidth = Math.max(0.8, Math.min(2.2, sc * 0.02));
@@ -341,4 +421,7 @@
 
   PB.ClothRenderer = ClothRenderer;
   PB.PAL = PAL;
+  PB.sectOf = sectOf;
+  /* 色の区画 g（0..7）のまんなかの向き。子ども 4g..4g+3 が持つ */
+  PB.sectAngle = function (g2) { return PB.TAU * (SECT * g2 + 4.5) / NT; };
 })(typeof window !== 'undefined' ? window : globalThis);

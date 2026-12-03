@@ -3,7 +3,11 @@
 (function (g) {
   'use strict';
   var PB = g.PB, cam = PB.cam, W = PB.W;
-  var CAPS = [['#f58fb0', '#e0759a'], ['#ffd657', '#e9b93a'], ['#7fc6f4', '#5eaade'], ['#a8dc8c', '#86c26c']];
+  /* ぼうしは、持っている布の色と同じ（赤い所の4人は赤いぼうし）。次に動く色を見つけやすく */
+  var CAPS = PB.PAL.map(function (c) {
+    return [PB.rgb(c[0] + (255 - c[0]) * 0.12, c[1] + (255 - c[1]) * 0.12, c[2] + (255 - c[2]) * 0.12),
+            PB.rgb(c[0] * 0.8, c[1] * 0.8, c[2] * 0.8)];
+  });
   var SKIN = ['#f7d6b8', '#f2c9a8', '#f9dcc2', '#efc39d'];
   var HAIR = ['#2a2220', '#3a2a22', '#4b3525', '#231d1d'];
   var SHORTS = ['#34416b', '#34416b', '#2f3a60', '#c8414f'];
@@ -21,12 +25,15 @@
         hz: W.zDown, vz: 0, zT: W.zDown, zGoal: W.zDown, wait: 0,
         rr: W.Rc * W.rFlat, vr: 0, rOff: (rnd() - 0.5) * 0.10, step: rnd() * 6,
         sc: 0.93 + rnd() * 0.13, ph: rnd() * 6.283, lag: 0.03 + rnd() * 0.16,
-        cap: CAPS[((i + 2) * 4 / n | 0) % 4], skin: SKIN[(rnd() * 4) | 0], hair: HAIR[(rnd() * 4) | 0],
+        g: (i * 8 / n) | 0, cap: CAPS[(i * 8 / n) | 0], skin: SKIN[(rnd() * 4) | 0], hair: HAIR[(rnd() * 4) | 0],
         shorts: SHORTS[(rnd() * 4) | 0], shoes: SHOES[(rnd() * 4) | 0],
-        style: (rnd() * 4) | 0, depth: 0, J: new Float32Array(60), sx: 0, cz: 0, k: 1, far: false
+        style: (rnd() * 4) | 0, depth: 0, J: new Float32Array(60), sx: 0, cz: 0, k: 1, far: false,
+        /* ふりつけ：手の高さの目標 zC、腰の落とし具合 cq（予兆）、ジャンプ、うれしさ、見る向き */
+        zC: W.zHold, cq: 0, cqS: 0, hop: 0, hopV: 0, joy: 0, gaze: 0, gazeT: 0
       });
     }
-    this.meanZ = W.zDown; this.meanR = W.Rc * W.rFlat; this.origin = 0;
+    this.meanZ = W.zHold; this.meanR = W.Rc * W.rFlat; this.origin = 0; this.spread = 0.34;
+    for (i = 0; i < n; i++) { this.list[i].hz = this.list[i].zT = this.list[i].zGoal = W.zHold; }
     this.order = this.list.slice();
     this.cheer = 0;
   }
@@ -42,18 +49,32 @@
     this.origin = best;
   };
 
-  Kids.prototype.update = function (dt, zT, rT, time) {
-    var L = this.list, n = this.n, i, k, mz = 0, mr = 0;
+  /* chore=true のときは、ひとりずつの目標（ふりつけ）に従う */
+  Kids.prototype.setOriginAngle = function (th) {
+    var n = this.n; this.origin = ((Math.round(th / PB.TAU * n) % n) + n) % n;
+  };
+
+  Kids.prototype.update = function (dt, zT, rT, time, chore) {
+    var L = this.list, n = this.n, i, k, mz = 0, mr = 0, eq = 1 - Math.exp(-dt * 9);
     for (i = 0; i < n; i++) {
       k = L[i];
-      if (zT !== k.zGoal) {
-        k.zGoal = zT;
-        var da = Math.abs(i - this.origin); if (da > n / 2) da = n - da;
-        k.wait = k.lag + da / (n / 2) * 0.34;
+      var goal = chore ? k.zC : zT;
+      if (goal !== k.zGoal) {
+        k.zGoal = goal;
+        if (chore) k.wait = k.lag * 0.5;
+        else {
+          var da = Math.abs(i - this.origin); if (da > n / 2) da = n - da;
+          k.wait = k.lag + da / (n / 2) * this.spread;
+        }
       }
+      if (!chore) k.cq = 0;
+      k.cqS += (k.cq - k.cqS) * eq;
+      if (k.hop > 0 || k.hopV > 0) { k.hopV -= 9.8 * dt; k.hop += k.hopV * dt; if (k.hop <= 0) { k.hop = 0; k.hopV = 0; } }
+      if (k.joy > 0) k.joy = Math.max(0, k.joy - dt * 0.45);
+      k.gaze += (k.gazeT - k.gaze) * (1 - Math.exp(-dt * 4));
       if (k.wait > 0) k.wait -= dt; else k.zT = k.zGoal;
       var up = k.zT > k.hz;
-      var kk = up ? 34 : 62, cc = up ? 10.5 : 14;
+      var kk = up ? (chore ? 62 : 34) : 62, cc = up ? (chore ? 14.5 : 10.5) : 14;
       k.vz += (kk * (k.zT - k.hz) - cc * k.vz) * dt; k.hz += k.vz * dt;
       if (k.hz < W.zDown) { k.hz = W.zDown; k.vz = 0; }
       var rt = rT + k.rOff * PB.smooth(0.2, 0.9, k.hz);
@@ -84,7 +105,8 @@
     var c = k.c, s = k.s, sc = k.sc;
     var fx = -c, fy = -s, tx = -s, ty = c;                  // 前（中心むき）と横
     var hz = rz;
-    var q = PB.smooth(0.85, 0.10, hz);                      // しゃがみ具合
+    var q = PB.smooth(0.56, 0.08, hz);                      // しゃがみ具合（手が低いほど）
+    if (k.cqS > q) q = k.cqS;                               // 予兆：自分から腰を落とす
     var upA = PB.smooth(0.95, 1.38, hz);                    // ばんざい具合
     var off = (0.30 - 0.17 * upA) * sc;
     var ox = rx + c * off, oy = ry + s * off;
@@ -93,8 +115,10 @@
     var walking = Math.min(1, Math.abs(k.vr) * 2.2) * (1 - q);
     var stp = k.step;
     bob += walking * Math.abs(Math.sin(stp)) * 0.025;
+    bob -= k.cqS * (0.5 + 0.5 * Math.sin(time * 8.6 + k.g * 1.3)) * 0.04;   // うずうず（ひざで小さくはずむ）
+    var hop = k.hop;
     var tip = 0.05 * upA;
-    var hipH = (PB.lerp(0.52, 0.25, q) + tip) * sc + bob;
+    var hipH = (PB.lerp(0.52, 0.25, q) + tip) * sc + bob + hop;
     var hipB = 0.11 * q * sc;                               // おしりを後ろへ
     var lean = 0.08 + 0.52 * q - 0.10 * upA;
     var hx = ox - fx * hipB, hy = oy - fy * hipB;
@@ -130,7 +154,7 @@
       /* 足：こし → ひざ → 足首 */
       var st = walking * Math.sin(stp + (sgn > 0 ? 0 : Math.PI));
       var ax = ox + tx * wF * sgn + c * st * 0.07, ay = oy + ty * wF * sgn + s * st * 0.07;
-      var az = 0.05 * sc + tip + walking * Math.max(0, Math.cos(stp + (sgn > 0 ? 0 : Math.PI))) * 0.05;
+      var az = 0.05 * sc + tip + hop + walking * Math.max(0, Math.cos(stp + (sgn > 0 ? 0 : Math.PI))) * 0.05;
       var px = hx + tx * wH * sgn, py = hy + ty * wH * sgn, pz = hipH - 0.02;
       dx = ax - px; dy = ay - py; dz = az - pz; d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       hh = LL * LL - d * d / 4; hh = hh > 0 ? Math.sqrt(hh) : 0;
@@ -149,7 +173,7 @@
     /* 画面に対する向き */
     var cxv = -hdx, cyv = -cam.D - hdy, cl2 = Math.sqrt(cxv * cxv + cyv * cyv);
     cxv /= cl2; cyv /= cl2;
-    var look = Math.sin(time * 0.37 + k.ph * 3) * 0.35 * (1 - upA);
+    var look = Math.sin(time * 0.37 + k.ph * 3) * 0.35 * (1 - upA) * (1 - Math.min(1, Math.abs(k.gaze) * 3)) + k.gaze;
     var cs = Math.cos(look), sn = Math.sin(look);
     var lfx = fx * cs - fy * sn, lfy = fx * sn + fy * cs;
     k.cz = lfx * cxv + lfy * cyv;
@@ -233,7 +257,7 @@
       ctx.arc(hx, hy, hr * 0.985, a0, a1, sg < 0);
       ctx.closePath(); ctx.fill();
       /* 顔 */
-      var happy = G.excite > 0.5 || G.cheer > 0.3;
+      var happy = G.excite > 0.5 || G.cheer > 0.3 || k.joy > 0.25;
       var e, ang, ex, vis;
       for (e = -1; e <= 1; e += 2) {
         ang = Math.atan2(sx, cz) + e * 0.40;
