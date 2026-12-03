@@ -36,6 +36,7 @@
     C.project(cam);
     C.draw(ctx, cam, pal, LT.sky);
     LT.drawBolts(ctx);
+    SC.drawAerial(ctx, pal, 0.13);
     SC.drawHaze(ctx, pal);
     SC.drawGround(ctx, pal, t);
     SC.drawForeground(ctx, pal, t, cam.H * G.hy0);
@@ -62,6 +63,8 @@
       var q = G.rings[i], k = q.t / 0.9;
       ring(q.x, q.y, 14 + 46 * U.easeOut(k), 0.4 * (1 - k), 2.5);
     }
+    /* 夜から朝へ：やわらかな明るい色でつなぐ */
+    if (G.fade > 0.003) { ctx.fillStyle = 'rgba(214,232,246,' + U.smooth(G.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, V.W, V.H); }
   }
 
   /* ---------- 入力 ---------- */

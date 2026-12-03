@@ -108,15 +108,17 @@
         var hu = hs[Math.max(0, y - 1) * W + x], hd = hs[Math.min(H - 1, y + 1) * W + x];
         var nx = -(hr - hl) * 0.5, ny = -(hd - hu) * 0.5, nz = 1, nl = Math.sqrt(nx * nx + ny * ny + 1);
         nx /= nl; ny /= nl; nz /= nl;
-        var ao = 1 - U.clamp((blur[i] - hm[i]) / opt.aoK, 0, 1) * 0.5;
+        var ao = 1 - U.clamp((blur[i] - hm[i]) / opt.aoK, 0, 1) * 0.38;
         var up = -ny;
-        var am = (0.72 + 0.28 * up) * (0.9 + 0.1 * nz) * ao;
+        /* 空の光：上向きの面ほど明るく、太陽のある左上の空からも少し */
+        var aoA = 1 - U.clamp((blur[i] - hm[i]) / opt.aoK, 0, 1) * 0.55;
+        var am = (0.68 + 0.32 * up) * (0.88 + 0.12 * nz) * (0.95 + 0.07 * U.clamp(-nx * 0.6 + up * 0.4, -1, 1)) * aoA;
         if (opt.bottomDark) am *= 1 - opt.bottomDark * U.sstep(opt.cy - opt.R * 0.25, opt.cy + opt.R, y);
         var dd = nx * Ld[0] + ny * Ld[1] + nz * Ld[2], ds = nx * Ls[0] + ny * Ls[1] + nz * Ls[2];
         dd = U.sstep(-0.32, 0.72, dd); ds = U.sstep(-0.22, 0.8, ds);
         var aoD = 0.6 + 0.4 * ao;
         Dd[i] = dd * (0.42 + 0.58 * shD[i]) * aoD;
-        Ds[i] = ds * (0.3 + 0.7 * shS[i]) * aoD;
+        Ds[i] = ds * (0.45 + 0.55 * shS[i]) * aoD;
         Am[i] = am;
       }
     }
@@ -163,7 +165,7 @@
       for (k = 0; k < m; k++) {
         var dd = norm([b.d[0] + r.range(-0.9, 0.9), b.d[1] - 0.45 + r.range(-0.5, 0.3), Math.max(0.05, b.d[2] + r.range(-0.3, 0.5))]);
         var r2 = b.r * r.range(0.34, 0.52);
-        var c2 = { x: b.x + dd[0] * (b.r - r2 * 0.6), y: b.y + dd[1] * (b.r - r2 * 0.6), z: b.z + dd[2] * (b.r - r2 * 0.6), r: r2, d: dd };
+        var c2 = { x: b.x + dd[0] * (b.r - r2 * 0.72), y: b.y + dd[1] * (b.r - r2 * 0.72), z: b.z + dd[2] * (b.r - r2 * 0.72), r: r2, d: dd };
         sph.push(c2);
         if (dd[1] < -0.3 && r() < 0.35) {
           var d3 = norm([dd[0] + r.range(-0.7, 0.7), dd[1] - 0.3, Math.max(0.05, dd[2] + r.range(-0.2, 0.4))]);
@@ -229,7 +231,7 @@
       var u = (x + 0.5 - cx) / a, au = Math.abs(u);
       var prof = au < 1 ? Math.pow(1 - au * au, 0.35) : 0;
       var top = cy + (1 - prof) * b * 0.9 + nz.fbm(x / 70, 3.3, 3) * b * 0.12 + nz.fbm(x / 18, 8.1, 2) * b * 0.04;
-      var depth = b * (thin ? 1.1 : 2.2) * (0.35 + 0.65 * prof);
+      var depth = b * (thin ? 1.0 : 1.7) * (0.35 + 0.65 * prof);
       for (y = 0; y < H; y++) {
         i = y * W + x;
         var fib = nz.fbm(x / 90, y / 3.6 + 30, 4), fib2 = nz.fbm(x / 30, y / 2 + 70, 3);
@@ -242,8 +244,8 @@
         A[i] = al; ins[i] = 1;
         var tex = 1 + 0.10 * fib + 0.05 * fib2;
         /* 上の面は空からの光で明るく、下の面は暗い */
-        Am[i] = (0.56 + 0.34 * Math.exp(-Math.max(0, vv) * 5)) * tex;
-        Dd[i] = U.clamp(Math.exp(-Math.max(0, vv) * 4.5) * (0.85 + 0.15 * fib) * tex, 0, 1);
+        Am[i] = (0.74 + 0.24 * Math.exp(-Math.max(0, vv) * 4)) * tex;
+        Dd[i] = U.clamp((Math.exp(-Math.max(0, vv) * 1.8) * 0.78 + 0.22) * (0.85 + 0.15 * fib) * tex, 0, 1);
         Ds[i] = U.clamp((Math.exp(-Math.max(0, vv) * 2.2) * 0.85 + 0.15) * (0.75 + 0.25 * (1 - u) * 0.5) * tex, 0, 1);
       }
     }
@@ -261,9 +263,9 @@
       var ex = (x + 0.5 - cx) / a, ey = (y + 0.5 - cy) / b, f = nz.fbm(x / 50, y / 8, 4);
       var al = U.sstep(1.0, 0.4, Math.sqrt(ex * ex + ey * ey) + f * 0.3);
       if (al <= 0.003) continue;
-      A[i] = al * 0.95; ins[i] = 1;
+      A[i] = al * 0.7; ins[i] = 1;
       var tex = 1 + 0.12 * f;
-      Am[i] = 0.58 * tex; Dd[i] = 0.05; Ds[i] = 0.55 * tex;
+      Am[i] = 0.66 * tex; Dd[i] = 0.05; Ds[i] = 0.55 * tex;
     }
     v.A = A; v.Dd = Dd; v.Ds = Ds; v.Am = Am; v.inside = ins;
     finish(v);

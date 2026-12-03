@@ -41,7 +41,10 @@
   }
   Thermal.prototype.cx = function (y) { return this.ax + this.lean * (y - C.base); };
   /* 柱の太さ（下は少し細い） */
-  Thermal.prototype.col = function (y) { return this.Rc * (0.78 + 0.22 * U.sstep(C.base, C.base + 2.5, y)); };
+  Thermal.prototype.col = function (y) {
+    var w = this.main ? 1 + 0.1 * Math.sin(y * 0.85 + 1.7) + 0.05 * Math.sin(y * 2.1) : 1;
+    return this.Rc * (0.78 + 0.22 * U.sstep(C.base, C.base + 2.5, y)) * w;
+  };
   Thermal.prototype.spawnCap = function (th0) {
     var p = new Puff(0, 0, 0, 0.1, 'cap');
     p.T = this; p.th = th0 !== undefined ? th0 : rnd.range(0, 0.45);
@@ -76,7 +79,7 @@
     }
     if (C.room()) {
       var f = add(new Puff(0, 0, 0, 0.1, 'fill'));
-      f.T = this; f.ph = -PI / 2; f.fr = -0.3; f.yb = yb; f.sr = 0.72; f.gs = 1 / 1.2;
+      f.T = this; f.ph = -PI / 2; f.fr = -0.3; f.yb = yb; f.sr = 0.64; f.gs = 1 / 1.2;
     }
     this.placeAll();
   };
@@ -99,7 +102,7 @@
     }
     var want = this.matured > 6 ? this.caps.length : this.nCap;
     while (this.caps.length < want && C.room()) this.spawnCap();
-    while (this.nextBand < this.y - this.Rc * 0.45 && C.room(3)) {
+    while (this.nextBand < this.y - this.Rc * 0.7 && C.room(3)) {
       this.band(this.nextBand);
       this.nextBand += Math.max(0.4, this.Rc * 0.45);
     }
@@ -111,10 +114,16 @@
     C.puffs.length = 0; C.thermals.length = 0; C.anvil = null;
     C.foot = null;
     /* はじめの小さな白い雲（わた雲） */
-    var T = new Thermal({ x: -2.2, z: 30, y: 2.15, Rc: 0.95, main: true, nCap: 8, om: 0.14, lean: 0.05, szK: 1.05 });
+    var T = new Thermal({ x: -2.2, z: 30, y: 2.05, Rc: 0.95, main: true, nCap: 8, om: 0.14, lean: 0.07, szK: 1.0 });
     C.main = T; C.thermals.push(T);
     for (var i = 0; i < T.nCap; i++) T.spawnCap(rnd.range(0.1, 1.8));
     T.update(0);
+    /* 横にひろがった、底の平らなわた雲 */
+    var side = [[-1.35, 0.55], [-0.75, 0.62], [0.8, 0.6], [1.35, 0.5]];
+    for (i = 0; i < side.length; i++) {
+      var sp = add(new Puff(T.ax + side[i][0], C.base + side[i][1] * 0.55, T.az - 0.4 + rnd.range(-0.2, 0.2), side[i][1], 'skirt'));
+      sp.v = pickPuff();
+    }
     for (i = 0; i < C.puffs.length; i++) C.puffs[i].g = 1;
     /* 遠くの小さな雲 */
     var far = [[-34, 62, 1.1], [-15, 80, 0.9], [22, 70, 1.2], [40, 55, 1.0], [8, 95, 0.8]];
@@ -155,7 +164,7 @@
     T.RcMax = Rc;
     for (var i = 0; i < T.nCap; i++) { var p = T.spawnCap(rnd.range(0.0, 1.6)); p.g = 0; p.gs = 1 / rnd.range(0.7, 1.4); }
     C.thermals.push(T);
-    C.ensureSkirt(x - Rc, x + Rc, z, Rc * 0.8);
+    C.ensureSkirt(x - Rc * 0.7, x + Rc * 0.7, z, Rc * 0.8);
     return T;
   };
 
@@ -186,17 +195,14 @@
   C.startAnvil = function () {
     if (C.anvil) return;
     var T = C.main, cx = T.cx(C.tropo), az = T.az, list = [], x;
-    for (x = -8; x <= 19; x += 2.1) {
+    for (x = -5.6; x <= 19; x += 2.1) {
       var dx = x + rnd.range(-0.5, 0.5);
       list.push({ dx: dx, dz: -1.3 + rnd.range(-0.4, 0.4), d: Math.abs(dx) * (dx < 0 ? 1.6 : 1), type: 'edge' });
     }
-    for (x = -5; x <= 12; x += 3.2) {
-      var ux = x + rnd.range(-0.6, 0.6);
-      list.push({ dx: ux, dz: rnd.range(0.3, 2.2), d: Math.abs(ux) * (ux < 0 ? 1.6 : 1) + 1, type: 'under' });
-    }
-    for (var k = 0; k < 7; k++) {
-      var a = -PI * (k + 0.5) / 7;
-      list.push({ dx: Math.cos(a) * 2.6, dz: Math.sin(a) * 1.4, d: 0.5 + k * 0.1, type: 'core' });
+    /* 柱の上の、きのこの笠のような張り出し（塔とかなとこをつなぐ） */
+    for (var k = 0; k < 9; k++) {
+      var a = -PI * (k + 0.5) / 9;
+      list.push({ dx: Math.cos(a) * 3.0 + 0.4, dz: Math.sin(a) * 1.5, d: 0.5 + k * 0.1, type: 'core', yo: rnd.range(-0.5, 0.2) });
     }
     list.sort(function (p, q) { return p.d - q.d; });
     C.anvil = { t: 0, R: 0, cx: cx, az: az, items: list, made: 0 };
@@ -210,7 +216,7 @@
       var p;
       if (it.type === 'core') {
         p = add(new Puff(0, 0, 0, 1, 'core'));
-        p.item = it; p.gs = 1 / 2.2; p.r = rnd.range(1.5, 1.9); p.ytop = C.tropo - 0.6;
+        p.item = it; p.gs = 1 / 2.2; p.r = rnd.range(1.7, 2.2); p.ytop = C.tropo - 0.75 + it.yo;
         continue;
       }
       p = add(new Puff(0, 0, 0, 1, 'anvil'));
@@ -218,12 +224,12 @@
       if (it.type === 'edge') {
         p.v = d > 11 ? SP.anvil[2] : SP.anvil[A.made % 2];
         p.rx = rnd.range(2.6, 3.2) * (d > 11 ? 1.2 : 1);
-        p.ry = U.lerp(1.25, 0.4, U.sat(d / 17));
+        p.ry = U.lerp(1.55, 0.42, U.sat(d / 17)) * (it.dx < 0 ? 0.8 : 1);
       } else {
         p.v = SP.under[A.made % 2]; p.under = true;
         p.rx = rnd.range(3.2, 4.2); p.ry = 0.9;
       }
-      p.ytop = C.tropo + 0.5 + it.dx * 0.018 + rnd.range(-0.06, 0.06);
+      p.ytop = C.tropo + 0.3 + it.dx * 0.018 + rnd.range(-0.06, 0.06);
       p.slide = 2.5;
     }
   }
@@ -232,7 +238,7 @@
     var s = 1 - p.slide * k / d;
     p.x = A.cx + it.dx * s + A.t * 0.015; p.z = A.az + it.dz;
     if (p.kind === 'core') { p.y = p.ytop; return; }
-    p.y = p.under ? p.ytop - 1.5 - p.ry * 0.3 : p.ytop - p.ry; p.r = p.rx;
+    p.y = p.under ? p.ytop - 1.3 - p.ry * 0.3 : p.ytop - p.ry; p.r = p.rx;
   }
 
   /* ---------- 毎フレーム ---------- */
@@ -245,7 +251,7 @@
       T.Rc = 0.95 + 1.55 * U.sstep(2.2, 7.5, T.y) + 0.6 * U.sstep(8.5, C.tropo, T.y);
       T.nCap = Math.round(8 + 6 * U.sstep(2.2, 8, T.y));
       T.om = 0.14 + 0.24 * U.sat((T.y - prevY) / Math.max(dt, 1e-4) / 0.2);
-      if (T.y > 2.7) C.ensureSkirt(T.ax - T.Rc * 1.3, T.ax + T.Rc * 1.2, T.az, T.Rc * 0.9);
+      if (T.y > 2.7) C.ensureSkirt(T.ax - T.Rc * 1.1, T.ax + T.Rc * 1.1, T.az, T.Rc * 0.9);
     }
     for (i = 0; i < C.thermals.length; i++) C.thermals[i].update(dt);
     if (anvilOn) { C.startAnvil(); anvilStep(dt); }
@@ -263,24 +269,34 @@
         p.y = p.yb;
         p.r = Tp.Rc * p.sr * br * (p.kind === 'fill' ? 1 : (0.8 + 0.2 * U.sstep(C.base, C.base + 2.5, p.yb)));
       }
-      if (p.fade > 0) { p.fade += dt * 0.7; p.a = 1 - p.fade; p.r *= 1 - 0.22 * dt; if (p.fade >= 1) p.dead = true; }
+      /* 横まで来たふくらみは、縮みながら雲の中へ（最後にすっと消える） */
+      if (p.fade > 0) { p.fade += dt * 0.8; p.a = 1 - U.sstep(0.55, 1, p.fade); p.r *= 1 - 0.5 * dt; if (p.fade >= 1) p.dead = true; }
       if (p.dead) P.splice(i, 1);
     }
     updateFoot(dt);
   };
 
   /* 雲の底の足あと（だ円）：底を平らに切る線と、下から見える底面に使う */
+  var segs = [];
   function updateFoot(dt) {
-    var P = C.puffs, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0;
+    var P = C.puffs, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0, iv = [];
     for (var i = 0; i < P.length; i++) {
       var p = P[i];
       if (p.kind === 'far' || p.far || p.kind === 'anvil' || p.a < 0.5) continue;
       if (p.y - p.r * Math.max(0.2, p.g) > C.base + 0.05) continue;
       var rr = p.r * Math.max(0.2, p.g) * 0.8;
       x0 = Math.min(x0, p.x - rr); x1 = Math.max(x1, p.x + rr);
+      if (p.g > 0.3) iv.push([p.x - rr * 0.9, p.x + rr * 0.9]);
       z0 = Math.min(z0, p.z - rr * 0.6); z1 = Math.max(z1, p.z + rr * 0.4); n++;
     }
     if (!n) return;
+    /* 雲がある区間（すき間には底面を描かない） */
+    iv.sort(function (a, b) { return a[0] - b[0]; });
+    segs.length = 0;
+    for (var k = 0; k < iv.length; k++) {
+      var L = segs[segs.length - 1];
+      if (L && iv[k][0] <= L[1] + 0.1) L[1] = Math.max(L[1], iv[k][1]); else segs.push([iv[k][0], iv[k][1]]);
+    }
     var f = { cx: (x0 + x1) / 2, a: (x1 - x0) / 2, cz: (z0 + z1) / 2, b: Math.max(0.4, (z1 - z0) / 2) };
     if (!C.foot) C.foot = f;
     else {
@@ -330,16 +346,17 @@
       if (q.kind === 'anvil') { nx = 0; ny = 1; nz = -0.3; if (q.under) { nx = 0; ny = -1; nz = 0; } }
       else if (q.kind === 'cap') { var st = Math.sin(q.th); nx = st * Math.cos(q.ph); ny = Math.cos(q.th) * 0.8 + 0.1; nz = st * Math.sin(q.ph) * 0.88; }
       else if (q.T && q.kind !== 'fill') { nx = Math.cos(q.ph); ny = 0.12; nz = Math.sin(q.ph) * 0.88; }
+      else if (q.kind === 'fill') { nx = 0; ny = 0.12; nz = -0.88; }
       else { nx = q.x - M.cx(q.y); ny = 0.3; nz = (q.z - M.az) - 0.6; }
       var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      shape = U.sstep(-0.38, 0.5, (nx * lx + ny * ly + nz * lz) / nl);
+      shape = U.sstep(-0.5, 0.45, (nx * lx + ny * ly + nz * lz) / nl);
       /* 夕日が低くなると、かなとこの下面が下から照らされる */
       if (q.under) shape = U.sstep(0.3, 0.1, ly);
       /* ほかの塔・かなとこの影 */
       var ro = q.kind === 'anvil' ? q.ry : q.r * 0.8, sum = 0;
       O[0] = q.x + lx * ro; O[1] = q.y + ly * ro; O[2] = q.z + lz * ro;
       for (j = 0; j < cyl.length; j++) if (cyl[j].T !== q.T || q.kind === 'anvil') sum += rayCyl(O, L, cyl[j]) * (q.kind === 'anvil' ? 0.3 : 1);
-      var anvK = q.under ? 0 : 0.35;
+      var anvK = q.kind === 'anvil' ? 0 : 0.35;
       for (j = 0; j < anv.length; j++) {
         var a = anv[j]; if (a === q) continue;
         var k = a.rx / Math.max(0.2, a.ry * 0.9), dx = a.x - O[0], dy = (a.y - O[1]) * k, dz = a.z - O[2];
@@ -374,7 +391,9 @@
   function popScale(p) {
     var t = p.g;
     if (p.pop) { var c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
-    return 1 - Math.pow(1 - t, 3);
+    /* 新しいかけらは、半分くらいの大きさから、すっと現れる */
+    var s0 = p.kind === 'anvil' ? 0 : p.kind === 'cap' ? 0.2 : 0.45;
+    return s0 + (1 - s0) * (1 - Math.pow(1 - t, 3));
   }
   function drawPuff(ctx, cam, p, W, H) {
     var v = p.v, s = p.ss, w, h, x0, y0;
@@ -390,7 +409,8 @@
     }
     if (x0 > W || y0 > H || x0 + w < 0 || y0 + h < 0 || w < 0.5) { p.vis = false; return; }
     p.vis = true; p.hx = x0 + w * 0.5; p.hy = y0 + h * 0.5; p.hr = (p.kind === 'anvil' ? h * 0.4 : w * 0.3);
-    var a = p.a;
+    var a = p.a * (p.pop || p.kind === 'anvil' ? 1 : U.sstep(0, p.kind === 'cap' ? 0.25 : 0.35, p.g));
+    if (a < 0.005) return;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = a;
     ctx.drawImage(v.amb, x0, y0, w, h);
@@ -429,19 +449,28 @@
   };
   /* 下から見上げた、平らで少し暗い雲の底 */
   function drawUnder(ctx, cam, pal, flashI) {
-    var F = C.foot, N = 28, k, front = [], back = [];
-    for (k = 0; k <= N; k++) {
-      var u = (k / N) * 2 - 1, xx = F.cx + F.a * u, sq = Math.sqrt(Math.max(0, 1 - u * u));
-      cam.proj(xx, C.base, F.cz - F.b * sq, tmp); front.push(tmp.sx, tmp.sy);
-      var wob = Math.sin(u * 9.1 + 1.3) * 0.08 + Math.sin(u * 23.7) * 0.04;
-      cam.proj(xx, C.base, F.cz + F.b * sq * (0.92 + wob), tmp); back.push(tmp.sx, tmp.sy);
+    var F = C.foot, k, yTop = 1e9, yBot = -1e9;
+    ctx.beginPath();
+    for (var si = 0; si < segs.length; si++) {
+      var xa = Math.max(segs[si][0], F.cx - F.a), xb = Math.min(segs[si][1], F.cx + F.a);
+      if (xb - xa < 0.2) continue;
+      var N = Math.max(6, Math.round((xb - xa) * 2)), front = [], back = [];
+      for (k = 0; k <= N; k++) {
+        var xx = xa + (xb - xa) * k / N, u = (xx - F.cx) / F.a, sq = Math.sqrt(Math.max(0, 1 - u * u));
+        /* 区間の両はしは細くする */
+        var taper = U.sstep(0, 0.9, Math.min(xx - xa, xb - xx));
+        cam.proj(xx, C.base, F.cz - F.b * sq, tmp); front.push(tmp.sx, tmp.sy);
+        var wob = Math.sin(xx * 1.7 + 1.3) * 0.08 + Math.sin(xx * 4.3) * 0.04;
+        cam.proj(xx, C.base, F.cz - F.b * sq + 2 * F.b * sq * (0.92 + wob) * taper, tmp); back.push(tmp.sx, tmp.sy);
+        if (front[front.length - 1] < yTop) yTop = front[front.length - 1];
+        if (back[back.length - 1] > yBot) yBot = back[back.length - 1];
+      }
+      ctx.moveTo(front[0], front[1]);
+      for (k = 1; k <= N; k++) ctx.lineTo(front[k * 2], front[k * 2 + 1]);
+      for (k = N; k >= 0; k--) ctx.lineTo(back[k * 2], back[k * 2 + 1]);
+      ctx.closePath();
     }
-    var yTop = front[N + 1], yBot = back[N + 1];
     if (yBot - yTop < 0.8) return;
-    ctx.beginPath(); ctx.moveTo(front[0], front[1]);
-    for (k = 1; k <= N; k++) ctx.lineTo(front[k * 2], front[k * 2 + 1]);
-    for (k = N; k >= 0; k--) ctx.lineTo(back[k * 2], back[k * 2 + 1]);
-    ctx.closePath();
     var a = pal.amb, dk = [a[0] * 0.62 + flashI * 0.3, a[1] * 0.62 + flashI * 0.28, a[2] * 0.66 + flashI * 0.4];
     var far = U.mix3(dk, pal.hor, 0.35);
     var gr = ctx.createLinearGradient(0, yTop, 0, yBot);

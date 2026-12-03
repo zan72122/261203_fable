@@ -23,8 +23,8 @@
     far: K([[0, '#94b2cf'], [0.5, '#a5abc0'], [1, '#9a86a6'], [1.5, '#5d4e78'], [2, '#2d2c52']]),
     near: K([[0, '#6e93ae'], [0.5, '#7d8aa2'], [1, '#6e5f84'], [1.5, '#3f3860'], [2, '#1e2140']]),
     tree: K([[0, '#456e4b'], [0.5, '#4f6448'], [1, '#3d3a4c'], [1.5, '#242338'], [2, '#121527']]),
-    tintC: K([[0, [1, 0.85, 0.6]], [0.5, [1, 0.72, 0.42]], [1, [0.36, 0.22, 0.38]], [1.5, [0.12, 0.1, 0.22]], [2, [0.03, 0.04, 0.1]]]),
-    tintA: [[0, 0], [0.5, 0.12], [1, 0.55], [1.5, 0.72], [2, 0.82]],
+    tintC: K([[0, [1, 0.85, 0.6]], [0.5, [1, 0.72, 0.42]], [1, [0.3, 0.18, 0.32]], [1.5, [0.12, 0.1, 0.22]], [2, [0.03, 0.04, 0.1]]]),
+    tintA: [[0, 0], [0.5, 0.14], [1, 0.62], [1.5, 0.76], [2, 0.84]],
     grass: K([[0, '#4d8a2e'], [0.5, '#5a7e2c'], [1, '#4a4436'], [1.5, '#262636'], [2, '#10131f']]),
     grassHi: K([[0, '#9cc95a'], [0.5, '#c6b65a'], [1, '#c98a4c'], [1.5, '#4a3a4c'], [2, '#1a1c2c']]),
     head: K([[0, '#b9cf7a'], [0.5, '#d8c47a'], [1, '#e3a066'], [1.5, '#5c4a5e'], [2, '#1e2030']])
@@ -68,6 +68,12 @@
     var ga = S < 1 ? U.lerp(0.22, 0.35, S) : U.lerp(0.35, 0.0, U.sat(S - 1));
     rg.addColorStop(0, U.css(gc, ga)); rg.addColorStop(1, U.css(gc, 0));
     ctx.fillStyle = rg; ctx.fillRect(0, 0, W, hy + 2);
+  };
+
+  /* ---------- 遠くの空気のかすみ ----------
+     空と同じグラデーションをうすく重ねる。空はそのまま、遠くの雲だけが空の色に少しなじむ。 */
+  SC.drawAerial = function (ctx, pal, a) {
+    ctx.globalAlpha = a; SC.drawSky(ctx, pal); ctx.globalAlpha = 1;
   };
 
   /* ---------- 星（たそがれ） ---------- */
@@ -205,9 +211,9 @@
     /* 夕方・夜の色 */
     if (pal.tintA > 0.003) { ctx.fillStyle = U.css(pal.tintC, pal.tintA); ctx.fillRect(0, hy - 0.5, W, H - hy + 1); }
     /* 地平線のかすみ（遠くの野原） */
-    var hg = ctx.createLinearGradient(0, hy, 0, hy + (H - hy) * 0.18);
-    hg.addColorStop(0, U.css(pal.hor, 0.55)); hg.addColorStop(1, U.css(pal.hor, 0));
-    ctx.fillStyle = hg; ctx.fillRect(0, hy - 0.5, W, (H - hy) * 0.18 + 1);
+    var hg = ctx.createLinearGradient(0, hy, 0, hy + (H - hy) * 0.12);
+    hg.addColorStop(0, U.css(pal.hor, 0.38)); hg.addColorStop(1, U.css(pal.hor, 0));
+    ctx.fillStyle = hg; ctx.fillRect(0, hy - 0.5, W, (H - hy) * 0.12 + 1);
   };
 
   /* ---------- 手前の草とねこじゃらし（風にゆれる） ---------- */

@@ -11,8 +11,8 @@
 
   G.init = function () {
     G.t = 0; G.phase = 'calm'; G.grow = 0; G.boost = 0; G.anvilAt = -1; G.S = 0; G.idle = 0;
-    G.nextThermal = 1.5; G.taps = 0; G.pulse = 0; G.rings = []; G.fade = 0; G.resetAt = -1;
-    G.hy = 0.66; G.zoom = 1; G.lastFlash = -9;
+    G.nextThermal = 1.5; G.taps = 0; G.pulse = 0; G.rings = []; G.fade = G.fade || 0; G.duskT = 0;
+    G.hy = 0.66; G.zoom = 1.3; G.lastFlash = -9;
     C.reset(20261203 + Math.floor(Math.random() * 1000));
     LT.flashes.length = 0; LT.next = 5;
     cam.set(G.hy, G.zoom);
@@ -22,7 +22,7 @@
   };
 
   /* 見た目のてっぺん → サーマルの頭の位置 */
-  G.visualTop = function () { return 2.62 + (C.tropo + 1.05 - 2.62) * U.smooth(G.grow * 0.15 + G.grow * 0.85); };
+  G.visualTop = function () { return 2.5 + (C.tropo + 1.6 - 2.5) * G.grow; };
   G.mainTop = function () {
     var vt = G.visualTop(), y = vt;
     for (var i = 0; i < 3; i++) {
@@ -43,7 +43,7 @@
   function autoThermal(xHint) {
     var T = C.main, side = xHint !== undefined ? Math.sign(xHint - T.ax) || 1 : (rnd() < 0.55 ? 1 : -1);
     var Rc = rnd.range(0.75, 1.25) * (0.75 + 0.55 * G.grow);
-    var x = xHint !== undefined ? U.clamp(xHint, T.ax - 8, T.ax + 8) : T.ax + side * (T.Rc * 0.85 + rnd.range(0.5, 4.5));
+    var x = xHint !== undefined ? U.clamp(xHint, T.ax - 8, T.ax + 8) : T.ax + side * (T.Rc * 0.8 + rnd.range(0.2, 1.0 + 3.6 * G.grow));
     if (Math.abs(x - T.ax) < T.Rc * 0.6) x = T.ax + side * T.Rc * 0.75;
     var top = G.visualTop(), out = U.sat((Math.abs(x - T.ax) - T.Rc) / 5);
     var yMax = C.base + (top - C.base) * rnd.range(0.22, 0.5) * (1 - 0.45 * out) + Rc;
@@ -68,7 +68,15 @@
       G.grow = Math.min(1, G.grow + (r2 + G.boost) * dt);
       G.boost = U.approach(G.boost, 0, 0.9, dt);
       /* かなとこ雲ができて少したつと、夕方へ */
-      if (G.t - G.anvilAt > 10) G.S = Math.min(2, G.S + dt / (G.S < 1 ? 24 : 36));
+      /* 金色と紫に染まるあいだ（S 0.6〜1.35）はゆっくり */
+      if (G.t - G.anvilAt > 8) G.S = Math.min(2, G.S + dt / (G.S < 0.6 ? 14 : G.S < 1.35 ? 32 : 28));
+      /* たそがれのあと、しばらくすると静かに次の朝へ */
+      if (G.S >= 2) { G.duskT = (G.duskT || 0) + dt; if (G.duskT > 38 && !G.fadeDir) G.fadeDir = 1; }
+    }
+    if (G.fadeDir) {
+      G.fade = U.clamp(G.fade + G.fadeDir * dt / 1.6, 0, 1);
+      if (G.fadeDir > 0 && G.fade >= 1) { var keep = G.t; G.init(); G.fade = 1; G.fadeDir = -1; G.morning = true; }
+      else if (G.fadeDir < 0 && G.fade <= 0) G.fadeDir = 0;
     }
     G.mainTop();
     C.update(dt, G.mainY, G.anvilAt >= 0);
@@ -77,7 +85,9 @@
     /* カメラ：雲が大きくなると見上げて、少し引く */
     var hyT = U.lerp(0.66, 0.86, U.sstep(0.06, 0.78, G.grow));
     G.hy = U.approach(G.hy, hyT, 0.9, dt);
-    var zT = Math.min(1, fitZoom(G.hy, G.visualTop() + 0.5, 0.11));
+    /* はじめは少し寄って、小さな雲を大きめに見せる */
+    var zMax = U.lerp(1.3, 1, U.sstep(0.02, 0.35, G.grow));
+    var zT = Math.min(zMax, fitZoom(G.hy, G.visualTop() + 0.5, 0.1));
     G.zoom = U.approach(G.zoom, zT, 0.9, dt);
     cam.set(G.hy, G.zoom);
 
