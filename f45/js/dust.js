@@ -15,7 +15,7 @@
   var bvx = new Float32Array(MAXB), bvy = new Float32Array(MAXB), bvz = new Float32Array(MAXB);
   var ba = new Float32Array(MAXB), bw = new Float32Array(MAXB), bage = new Float32Array(MAXB), bcol = new Uint8Array(MAXB), bsz = new Float32Array(MAXB);
 
-  var sprites = [], layers = [null, null], LR = 0.5;
+  var sprites = [], layers = [null, null], LR = 0.38, boxes = [[0, 0, 0, 0], [0, 0, 0, 0]];
   D.init = function () {
     /* 砂ぼこりの丸（明るい・暗い）と、けむりの丸 */
     sprites = [puff([214, 196, 160], 1), puff([186, 166, 130], 2), puff([150, 150, 154], 3)];
@@ -36,6 +36,7 @@
     for (var i = 0; i < 2; i++) {
       if (!layers[i]) layers[i] = U.canvas(w, h);
       else if (layers[i].width !== w || layers[i].height !== h) { layers[i].width = w; layers[i].height = h; }
+      boxes[i][0] = 0; boxes[i][1] = 0; boxes[i][2] = w; boxes[i][3] = h;
     }
   };
   D.clear = function () { this.n = 0; this.nb = 0; };
@@ -125,28 +126,38 @@
   D.draw = function (ctx, front, splitZ) {
     if (this.n === 0) return;
     var L = layers[front ? 1 : 0], x = L.getContext('2d'), any = false;
+    /* 前のフレームで描いた所だけ消す */
+    var bb = boxes[front ? 1 : 0];
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.clearRect(0, 0, L.width, L.height);
+    if (bb[2] > bb[0]) x.clearRect(bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1]);
+    bb[0] = 1e9; bb[1] = 1e9; bb[2] = -1e9; bb[3] = -1e9;
     x.setTransform(LR, 0, 0, LR, 0, 0);
     var light = HL.sky.env.light, W = V.W, H = V.H;
     for (var i = 0; i < this.n; i++) {
       if ((pz[i] <= splitZ) !== front) continue;
       cam.proj(px[i], py[i], pz[i], P);
       if (P.z < 1) continue;
-      var r = sz[i] * P.s;
+      var r = Math.min(sz[i] * P.s, V.H * 0.3);
       if (r < 1 || P.x + r < 0 || P.x - r > W || P.y + r < 0 || P.y - r > H) continue;
       var u = age[i] / life[i];
       var a = al[i] * Math.min(1, u * 6) * Math.pow(1 - u, 1.4);
       if (a < 0.01) continue;
       x.globalAlpha = Math.min(1, a);
       x.drawImage(sprites[spr[i]], P.x - r, P.y - r * 0.85, r * 2, r * 1.7);
+      if (P.x - r < bb[0]) bb[0] = P.x - r; if (P.y - r < bb[1]) bb[1] = P.y - r;
+      if (P.x + r > bb[2]) bb[2] = P.x + r; if (P.y + r > bb[3]) bb[3] = P.y + r;
       any = true;
     }
     if (!any) return;
     x.globalAlpha = 1;
+    /* 下書きの、描いた所だけを重ねる */
+    var x0 = Math.max(0, Math.floor(bb[0] * LR) - 1), y0 = Math.max(0, Math.floor(bb[1] * LR) - 1);
+    var x1 = Math.min(L.width, Math.ceil(bb[2] * LR) + 1), y1 = Math.min(L.height, Math.ceil(bb[3] * LR) + 1);
+    bb[0] = x0; bb[1] = y0; bb[2] = x1; bb[3] = y1;
+    if (x1 <= x0 || y1 <= y0) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, 0.4 + 0.6 * light);
-    ctx.drawImage(L, 0, 0, L.width, L.height, 0, 0, L.width / LR, L.height / LR);
+    ctx.drawImage(L, x0, y0, x1 - x0, y1 - y0, x0 / LR, y0 / LR, (x1 - x0) / LR, (y1 - y0) / LR);
     ctx.restore();
   };
   D.drawBits = function (ctx) {

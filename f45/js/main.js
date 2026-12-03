@@ -23,7 +23,7 @@
   /* ---------- 止まっている背景はとっておく（カメラと時間帯が変わらない間） ---------- */
   var bg = U.canvas(4, 4), bgx = bg.getContext('2d'), bgKey = '', misses = 0;
   function bgKeyNow() {
-    return [cam.yaw.toFixed(4), cam.pitch.toFixed(4), cam.F.toFixed(1), V.W, V.H, V.dpr, S.env.tod.toFixed(3)].join('|');
+    return [cam.yaw.toFixed(4), cam.pitch.toFixed(4), cam.F.toFixed(1), V.W, V.H, V.dpr, S.env.tod.toFixed(2)].join('|');
   }
   function drawBackground() {
     var key = bgKeyNow();
@@ -59,9 +59,9 @@
     }
     H.screen();
     var dist = Math.hypot(H.x - cam.ex, H.y - cam.ey, H.z - cam.ez);
-    var alpha = 1 - U.smooth(3300, 5200, dist);
+    var alpha = 1 - U.smooth(2800, 4300, dist);
     H.drawShadow(ctx, { az: e.sunAz, el: e.sunEl }, 1 - e.dusk * 0.8);
-    var wash = { x: H.x, z: H.z, wash: G.gwash, R: H.R, breeze: 1 };
+    var wash = { x: H.x, z: H.z, wash: G.gwash, R: H.R, breeze: 1 - 0.65 * e.dusk };
     HL.grass.draw(ctx, wash, 'back');
     D.draw(ctx, false, H.z);
     if (alpha > 0.005 && H.sz > 0.5) {
@@ -71,7 +71,7 @@
     HL.grass.draw(ctx, wash, 'front');
     D.draw(ctx, true, H.z);
     D.drawBits(ctx);
-    if (alpha > 0.005) H.drawLights(ctx, glows, Math.max(alpha, U.smooth(5200, 4000, dist)));
+    if (alpha > 0.005) H.drawLights(ctx, glows, alpha);
     drawHint();
     drawRipples();
     ctx.setTransform(d, 0, 0, d, 0, 0);

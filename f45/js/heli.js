@@ -311,7 +311,7 @@
     var dt = 1 / 30, N = Math.ceil(130 / dt), p = { dt: dt, n: N, x: new Float32Array(N), y: new Float32Array(N), z: new Float32Array(N),
       h: new Float32Array(N), p: new Float32Array(N), r: new Float32Array(N), v: new Float32Array(N) };
     var x = 0, y = 0, z = PZ, h = 0, v = 0, a = 0, hPrev = 0;
-    var HMAX = 64 * DEG;
+    var HMAX = 72 * DEG;
     for (var i = 0; i < N; i++) {
       var t = i * dt;
       if (t < 8) {
@@ -322,7 +322,7 @@
         a = 0;
       } else {
         /* 機首を下げて前へ。右へ進みながら上がり、だんだん向こう（夕日の方）へ曲がる */
-        a = 2.4 * U.smooth(8, 11, t) * Math.max(0, 1 - v / 50);
+        a = 2.3 * U.smooth(8, 11, t) * Math.max(0, 1 - v / 46);
         v += a * dt;
         var vy = 4.0 * U.smooth(9.5, 17, t) - 1.2 * U.smooth(40, 65, t);
         h = HMAX * U.smooth(10, 25, t);
@@ -367,6 +367,8 @@
   var O = {}, A = {}, B = {}, Cc = {};
   H.screen = function () {
     cam.proj(this.x, this.y, this.z, O);
+    /* 遠くて小さすぎるときは、点として見えるよう少しだけ大きめに描く */
+    this.k = U.clamp(9 / Math.max(0.01, O.s * 10.5), 1, 3);
     var az = Math.atan2(this.x - cam.ex, this.z - cam.ez);
     var f = Math.cos(this.h + az);
     var sideA = Math.sqrt(Math.max(0, 1 - f * f));
@@ -475,6 +477,7 @@
   H.localToScreen = function (lx, ly, lz, out) {
     if ((this.wSide || 0) >= 0.5) return this.toScreen(lx, ly, out);
     axes(this.h, this.p, this.r);
+    var k = this.k || 1; lx *= k; ly *= k; lz *= k;
     cam.proj(this.x + FW[0] * lx + UP[0] * ly + RT[0] * lz, this.y + FW[1] * lx + UP[1] * ly + RT[1] * lz,
       this.z + FW[2] * lx + UP[2] * ly + RT[2] * lz, out);
     return out;
@@ -488,11 +491,12 @@
     ctx.save();
     if (this.tailXform3D) {
       /* 立体：尾の右側、機体と同じ向きの面 */
-      var tx = this.x + FW[0] * -7.02 + UP[0] * 2.42 + RT[0] * 0.3, ty = this.y + FW[1] * -7.02 + UP[1] * 2.42 + RT[1] * 0.3,
-        tz = this.z + FW[2] * -7.02 + UP[2] * 2.42 + RT[2] * 0.3;
+      var vk = this.k || 1;
+      var tx = this.x + (FW[0] * -7.02 + UP[0] * 2.42 + RT[0] * 0.3) * vk, ty = this.y + (FW[1] * -7.02 + UP[1] * 2.42 + RT[1] * 0.3) * vk,
+        tz = this.z + (FW[2] * -7.02 + UP[2] * 2.42 + RT[2] * 0.3) * vk;
       cam.proj(tx, ty, tz, T1); var c0x = T1.x, c0y = T1.y;
-      cam.proj(tx + FW[0], ty + FW[1], tz + FW[2], T1); var ax = T1.x - c0x, ay = T1.y - c0y;
-      cam.proj(tx + UP[0], ty + UP[1], tz + UP[2], T1); var bx = T1.x - c0x, by = T1.y - c0y;
+      cam.proj(tx + FW[0] * vk, ty + FW[1] * vk, tz + FW[2] * vk, T1); var ax = T1.x - c0x, ay = T1.y - c0y;
+      cam.proj(tx + UP[0] * vk, ty + UP[1] * vk, tz + UP[2] * vk, T1); var bx = T1.x - c0x, by = T1.y - c0y;
       if (Math.abs(ax * by - ay * bx) < 0.02) {
         /* 真うしろ：細い線 */
         ctx.restore();
@@ -539,9 +543,9 @@
   /* ---------- 主ローター（立体で計算して、機体の絵の軸の位置に合わせる） ---------- */
   var HP = {}, HS = {};
   H.drawRotor = function (ctx, alpha) {
-    var R = this.R, w = this.w, s = this.ss;
+    var vk = this.k || 1, R = this.R * vk, w = this.w, s = this.ss * vk, hub = this.HUB * vk;
     axes(this.h, this.p, this.r);
-    var hx = this.x + UP[0] * this.HUB, hy = this.y + UP[1] * this.HUB, hz = this.z + UP[2] * this.HUB;
+    var hx = this.x + UP[0] * hub, hy = this.y + UP[1] * hub, hz = this.z + UP[2] * hub;
     cam.proj(hx, hy, hz, HP);
     var ws = this.wSide || 0;
     this.toScreen(0, this.HUB, HS);
@@ -603,7 +607,7 @@
         ctx.globalAlpha = alpha * ga * (n > 1 ? (1 - k / n * 0.6) : 1);
         for (var bb = 0; bb < 4; bb++) {
           var ps = this.psi + bb * Math.PI / 2 - (n > 1 ? k / (n - 1) * sweep : 0);
-          this.blade(ctx, hx, hy, hz, ps, tipDy, offx, offy, bodyCol, tipCol, s);
+          this.blade(ctx, hx, hy, hz, ps, tipDy * vk, offx, offy, bodyCol, tipCol, s, R);
         }
       }
     }
@@ -616,21 +620,21 @@
   };
   var BP = [];
   var SPAN = [0.32, 1.8, 3.5, 4.75, 5.2];
-  H.blade = function (ctx, hx, hy, hz, ps, tipDy, offx, offy, bodyCol, tipCol, s) {
-    var c = Math.cos(ps), sn = Math.sin(ps), R = this.R;
+  H.blade = function (ctx, hx, hy, hz, ps, tipDy, offx, offy, bodyCol, tipCol, s, R) {
+    var c = Math.cos(ps), sn = Math.sin(ps), kk = R / this.R;
     /* 羽根の向き（上から見て左回り）と、羽根の幅の向き */
     var dx = FW[0] * c - RT[0] * sn, dy = FW[1] * c - RT[1] * sn, dz = FW[2] * c - RT[2] * sn;
     var qx = -FW[0] * sn - RT[0] * c, qy = -FW[1] * sn - RT[1] * c, qz = -FW[2] * sn - RT[2] * c;
-    var ch = 0.15;
+    var ch = 0.15 * kk;
     BP.length = 0;
     var i, r, u, zz, P = T1;
     for (i = 0; i < SPAN.length; i++) {
-      r = SPAN[i]; u = r / R; zz = tipDy * u * u;
+      r = SPAN[i] * kk; u = r / R; zz = tipDy * u * u;
       cam.proj(hx + dx * r + qx * ch + UP[0] * zz, hy + dy * r + qy * ch + UP[1] * zz, hz + dz * r + qz * ch + UP[2] * zz, P);
       BP.push(P.x + offx, P.y + offy);
     }
     for (i = SPAN.length - 1; i >= 0; i--) {
-      r = SPAN[i]; u = r / R; zz = tipDy * u * u;
+      r = SPAN[i] * kk; u = r / R; zz = tipDy * u * u;
       cam.proj(hx + dx * r - qx * ch + UP[0] * zz, hy + dy * r - qy * ch + UP[1] * zz, hz + dz * r - qz * ch + UP[2] * zz, P);
       BP.push(P.x + offx, P.y + offy);
     }

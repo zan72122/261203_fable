@@ -184,11 +184,11 @@
   M.draw = function (ctx, H, alpha, light) {
     var n = this.nv, v = this.verts, i, k;
     var FW = light.FW, UP = light.UP, RT = light.RT;
-    var ox = H.x, oy = H.y, oz = H.z;
+    var ox = H.x, oy = H.y, oz = H.z, vk = H.k || 1;
     var minS = 1e9;
     /* 頂点：機体 → 世界 → 画面 */
     for (i = 0; i < n; i++) {
-      var lx = v[i * 3], ly = v[i * 3 + 1], lz = v[i * 3 + 2];
+      var lx = v[i * 3] * vk, ly = v[i * 3 + 1] * vk, lz = v[i * 3 + 2] * vk;
       var wx = ox + FW[0] * lx + UP[0] * ly + RT[0] * lz, wy = oy + FW[1] * lx + UP[1] * ly + RT[1] * lz, wz = oz + FW[2] * lx + UP[2] * ly + RT[2] * lz;
       this.wx[i] = wx; this.wy[i] = wy; this.wz[i] = wz;
       cam.proj(wx, wy, wz, P);
@@ -253,7 +253,7 @@
       var o = ORDER[k], ii = o.i;
       if (o.line) {
         ctx.strokeStyle = matLine(o.mat, LK, LC);
-        ctx.lineWidth = Math.max(0.7, o.w * cam.F / Math.max(1, o.d));
+        ctx.lineWidth = Math.max(0.7, o.w * vk * cam.F / Math.max(1, o.d));
         ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(sx[ii[0]], sy[ii[0]]);
         for (j = 1; j < ii.length; j++) ctx.lineTo(sx[ii[j]], sy[ii[j]]);

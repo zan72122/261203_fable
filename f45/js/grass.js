@@ -24,12 +24,19 @@
       add(x, z, tall, 4 + ((r() * 3) | 0), r() < 0.06 ? 2 : 1);
     }
     /* まわりの短い芝（砂利の外） */
-    n = 760;
+    n = 560;
     for (i = 0; i < n; i++) {
-      var ang = r() * TAU, d = 12.4 + Math.pow(r(), 1.3) * 22;
+      var ang = r() * TAU, d = 12.4 + Math.pow(r(), 1.4) * 20;
       var xx = Math.cos(ang) * d * 1.15, zz = PZ + Math.sin(ang) * d;
       if (zz < 17.5) continue;
       add(xx, zz, 0.12 + r() * 0.1, 3, 0);
+    }
+    /* もっと手前（広く写す余韻のときに見える） */
+    n = 380;
+    for (i = 0; i < n; i++) {
+      var z3 = 3.2 + r() * 7.0;
+      var x3 = -0.6 * z3 - 1 + r() * (1.65 * z3 + 2);
+      add(x3, z3, 0.3 + r() * 0.35, 5 + ((r() * 3) | 0), r() < 0.07 ? 2 : 1);
     }
     c.sort(function (a, b) { return b.z - a.z; });
     this.clumps = c;
@@ -73,9 +80,9 @@
     var hx = w.x, hz = w.z, wash = w.wash, R = w.R, breeze = w.breeze;
     for (var c = 0; c < NC; c++) { HL.land.lit(BASE[c], 20, COLS[c]); CS[c] = U.rgb(COLS[c]); }
     var rs = this.rustles;
-    var lw = side === 'front' ? 1 : 1;
-    /* 色ごとに1本の道にまとめて描く */
-    for (var pass = 0; pass < NC; pass++) {
+    /* 色ごとに1本の道にまとめて描く（近い草は太く） */
+    for (var pass = 0; pass < NC * 2; pass++) {
+      var colIx = pass % NC, thick = pass >= NC;
       ctx.beginPath();
       var any = false;
       for (var i = 0; i < cl.length; i++) {
@@ -84,9 +91,10 @@
         if (pass === 0) {
           /* 1つのかたまりの傾き：そよ風 ＋ ローターの風 ＋ さわった所 */
           cam.proj(k.x, 0, k.z, P);
-          k.sx = P.x; k.sy = P.y; k.s = P.s; k.vis = P.z > 1 && P.x > -60 && P.x < W + 60 && P.y > -20 && P.y < H + 200;
+          k.sx = P.x; k.sy = P.y; k.s = P.s; k.vis = P.z > 1 && P.x > -80 && P.x < W + 80 && P.y > -20 && P.y < H + 260;
+          k.thick = P.s > 110;
           if (!k.vis) continue;
-          var lean = breeze * (0.18 + 0.1 * Math.sin(t * 1.3 + k.x * 0.35 + k.z * 0.21)) + 0.05 * Math.sin(t * 2.6 + k.ph);
+          var lean = breeze * (0.18 + 0.1 * Math.sin(t * 1.3 + k.x * 0.35 + k.z * 0.21)) + 0.05 * breeze * Math.sin(t * 2.6 + k.ph);
           var flat = 0;
           if (wash > 0.003) {
             var dx = k.x - hx, dz = k.z - hz, d = Math.sqrt(dx * dx + dz * dz) + 0.01;
@@ -110,11 +118,11 @@
           k.lean = U.clamp(lean, -1.35, 1.35);
           k.flat = U.clamp(flat, 0, 0.8);
         }
-        if (!k.vis) continue;
+        if (!k.vis || k.thick !== thick) continue;
         var bl = k.bl, s = k.s, big = s * k.h > 14;
         for (var b = 0; b < bl.length; b++) {
           var B = bl[b];
-          if (B.col !== pass) continue;
+          if (B.col !== colIx) continue;
           var L = B.h * s * (1 - k.flat), a = k.lean + B.l0 * (1 - Math.min(1, Math.abs(k.lean))), bx = k.sx + B.dx * s;
           if (L < 0.7) continue;
           var sa = Math.sin(a), ca = Math.cos(a);
@@ -128,8 +136,8 @@
         }
       }
       if (any) {
-        ctx.strokeStyle = CS[pass];
-        ctx.lineWidth = side === 'front' ? 1.6 * lw : 1;
+        ctx.strokeStyle = CS[colIx];
+        ctx.lineWidth = thick ? 2.6 : (side === 'front' ? 1.5 : 1);
         ctx.stroke();
       }
     }

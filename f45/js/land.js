@@ -44,7 +44,7 @@
     this.trees.sort(function (a, b) { return b.z - a.z; });
     /* 芝の細かいすじ（止まっている絵の中だけ） */
     this.specks = [];
-    for (i = 0; i < 1100; i++) {
+    for (i = 0; i < 800; i++) {
       var sz = 17 + Math.pow(r(), 1.6) * 70, sx = (r() - 0.5) * (30 + sz * 1.3) + sz * 0.12;
       var dd = Math.hypot(sx, sz - PZ);
       if (dd < 12.8) continue;
@@ -263,6 +263,7 @@
       for (i = 0; i < pb.length; i += 4) {
         if ((pb[i + 3] < 0.5) !== (c === 0)) continue;
         cam.proj(pb[i], 0, pb[i + 1], P);
+        if (P.z < 2 || P.x < -4 || P.x > V.W + 4 || P.y < -4 || P.y > V.H + 4) continue;
         var r = Math.max(0.5, pb[i + 2] * P.s);
         ctx.moveTo(P.x + r, P.y); ctx.ellipse(P.x, P.y, r, r * 0.4, 0, 0, TAU);
       }
@@ -334,17 +335,20 @@
 
   /* 止まっているもの全部（キャッシュに描く） */
   land.drawStatic = function (ctx) {
-    HL.sky.drawBack(ctx);
-    HL.sky.drawRidges(ctx);
-    drawGround(ctx);
-    drawStripes(ctx);
-    for (var i = 0; i < this.trees.length; i++) if (this.trees[i].z > 125) drawTree(ctx, this.trees[i]);
+    var pf = HL.prof, i;
+    if (pf) pf('start');
+    HL.sky.drawBack(ctx); if (pf) pf('sky');
+    HL.sky.drawRidges(ctx); if (pf) pf('ridges');
+    drawGround(ctx); if (pf) pf('ground');
+    drawStripes(ctx); if (pf) pf('stripes');
+    for (i = 0; i < this.trees.length; i++) if (this.trees[i].z > 125) drawTree(ctx, this.trees[i]);
     drawFence(ctx);
     for (i = 0; i < this.trees.length; i++) if (this.trees[i].z <= 125) drawTree(ctx, this.trees[i]);
-    drawHangar(ctx);
-    drawSpecks(ctx);
-    drawApron(ctx);
-    drawPad(ctx);
+    if (pf) pf('trees');
+    drawHangar(ctx); if (pf) pf('hangar');
+    drawSpecks(ctx); if (pf) pf('specks');
+    drawApron(ctx); if (pf) pf('apron');
+    drawPad(ctx); if (pf) pf('pad');
   };
 
   /* ---------- ライトの光（夕方から） ---------- */

@@ -39,9 +39,12 @@
   G.layout = function () {
     var W = V.W, Hh = V.H;
     this.F0 = Math.min(2.0 * W, 2.45 * Hh);
-    this.Fe = this.F0 * (V.portrait ? 0.7 : 0.84);
-    this.yawE = Math.atan(0.23 * W / this.Fe);
-    this.pitchE = Math.atan(0.13 * Hh / this.Fe);
+    /* 余韻：左下にヘリポート、右の夕焼けの空に小さくなるヘリ（広く写す） */
+    var p = HL.heli.path, i = Math.min(p.n - 1, Math.round(90 / p.dt)), azH = Math.atan2(p.x[i], p.z[i]);
+    var m = V.portrait ? 0.3 : 0.25;
+    this.yawE = azH * 0.5;
+    this.Fe = Math.min(this.F0, m * W / Math.tan(azH * 0.5));
+    this.pitchE = Math.atan(0.12 * Hh / this.Fe);
     this.snap = true;
   };
   function camTarget(out) {
@@ -73,11 +76,7 @@
       var k = 2.4;
       cv.yaw = U.damp(cv.yaw, CT.yaw, k, dt); cv.pitch = U.damp(cv.pitch, CT.pitch, k, dt); cv.F = U.damp(cv.F, CT.F, k, dt);
     }
-    /* ローターの風が強いと、見ている人も少しゆれる */
-    var t = HL.time, sh = 0.0006 * Math.max(0, this.gwash - 0.25);
-    cam.yaw = cv.yaw + (sh > 0 ? Math.sin(t * 13.1) * sh : 0);
-    cam.pitch = cv.pitch + (sh > 0 ? Math.sin(t * 11.3) * sh : 0);
-    cam.F = cv.F;
+    cam.yaw = cv.yaw; cam.pitch = cv.pitch; cam.F = cv.F;
   };
 
   /* エンジンをかけてから回りきるまで、さわり続けても最低11秒 */
@@ -149,7 +148,7 @@
     /* 地面に届く風（高く上がると弱く） */
     var hgt = H.y + H.HUB;
     this.gwash = this.wash * Math.exp(-Math.max(0, hgt - 4) / (2.4 * H.R));
-    var breeze = 1;
+    var breeze = 1 - 0.75 * S.env.dusk;
     D.update(dt, { x: H.x, z: H.z, hgt: hgt, wash: this.wash, R: H.R, wind: 0.6 });
     /* 吹き流し：そよ風 ＋ ローターの風 */
     var dx = 10.5 - H.x, dz = 47 - H.z, d = Math.hypot(dx, dz) + 0.01;
