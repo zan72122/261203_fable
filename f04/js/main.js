@@ -273,11 +273,11 @@
     var want = 0, wantWipe = false;
     // 窓がくもってきたら：葉っぱの前の窓をぬぐってみせる手（ほんとうに少しぬぐう）
     if ((S.phase === PH.RAIN && S.pt > 3.5 || S.phase === PH.STORM && S.stormT < 9) && S.wipedC !== S.cycle && G.glass && G.glass.fogA > 0.10 && S.time - S.lastTouch > 3) wantWipe = true;
-    if (wantWipe) { want = 1; hintX = G.approach(hintX, G.leaf.x, 3, dt); hintY = G.approach(hintY, G.leaf.y - 6, 3, dt); }
+    if (wantWipe) { want = 1; hintX = G.approach(hintX, G.leaf.x, 3, dt); hintY = G.approach(hintY, G.leaf.y + 16, 3, dt); }
     else if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
       if (!S.touchedEver && S.time > 2.2 && S.mainK > 0.85) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
     } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
-    if (wantWipe !== hintWipe) { if (hintA < 0.05) { hintWipe = wantWipe; wipeX = -1; if (wantWipe) { hintX = G.leaf.x; hintY = G.leaf.y - 6; } } else want = 0; }
+    if (wantWipe !== hintWipe) { if (hintA < 0.05) { hintWipe = wantWipe; wipeX = -1; if (wantWipe) { hintX = G.leaf.x; hintY = G.leaf.y + 16; } } else want = 0; }
     hintA = G.approach(hintA, want, want ? 2.5 : 7, dt);
     if (hintWipe && hintA > 0.4) {
       var hx = hintX + Math.sin(S.time * 2.4) * 58 * Math.min(W, H) / 1024;

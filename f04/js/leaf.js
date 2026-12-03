@@ -129,13 +129,15 @@
     } else if (st === 'float') {
       var bb = basin;
       if (bb.f <= 0.012 || inside(bb, x, y) > 1.05) { st = 'rest'; basin = null; vx = vy = 0; }
+      // つぎの周：水たまりがなかなか乾かなくても、晴れ間の風が葉っぱを運んでいく
+      else if (S.cycle > movedCycle && (S.phase === G.PH.SUNNY && S.pt > 6.5 || S.phase === G.PH.BUILD)) fly(S);
       else {
         dwell += dt;
         var cx = bb.x, cy = bb.y, sq = bb.sq, rp = bb.R * bb.gv;
         var ox = x - cx, oy = (y - cy) / sq, r = Math.sqrt(ox * ox + oy * oy) || 1;
         var tx = 0, ty = 0, rate = 1.2;
         var o = bb.kind === 2 ? null : bestOut(bb);
-        if (o && bb.kind === 1 && !released && (dwell > 9 && (S.surge || 0) > 0.45 || dwell > 26)) released = true;
+        if (o && bb.kind === 1 && !released && (dwell > 12 && (S.surge || 0) > 0.45 || dwell > 28)) released = true;
         if (o && (bb.kind === 0 || released)) {
           // 出口へ（流れのはじまりの少し手前）
           if (outCh !== o) outCh = o;
@@ -147,7 +149,7 @@
           if (dl < 5 * sc * k) { ride(o, se); return finish(dt, S); }
         } else if (bb.kind === 1) {
           // まんなかのくぼみ：うずに乗ってくるくる回る
-          var rr = rp * 0.42, om = 0.55;
+          var rr = rp * 0.42, om = 0.45;
           tx = -oy / r * om * rr + ox / r * (rr - r) * 0.8; ty = ox / r * om * rr + oy / r * (rr - r) * 0.8;
         } else {
           // ひと休み（庭の端・まだあふれていないくぼみ）：決まった所へゆっくり寄って、雨つぶでかすかにゆれる
@@ -169,7 +171,7 @@
       if (!snagged && !ch.snagDone && leg >= 2 && S.phase === G.PH.STORM && s >= ch.snag) { snagged = true; snagT = 0; }
       if (snagged) {
         snagT += dt; v = 0;
-        if ((snagT > 3 && (S.surge || 0) > 0.45) || snagT > 16) { snagged = false; ch.snagDone = true; }
+        if ((snagT > 4 && (S.surge || 0) > 0.45) || snagT > 17) { snagged = false; ch.snagDone = true; }
       }
       s = Math.min(s + v * dt, Math.max(s, ch.front - 3 * sc * k));
       D.at(ch, s, tmp);
@@ -218,7 +220,7 @@
     if (st === 'rest' && !hop) {
       var b = D.byId[D.startId], hx = x + (Math.random() - 0.5) * 24 * k * sc, hy = y + (Math.random() - 0.5) * 8 * k * sc;
       // くぼみの外へは出ていかない
-      if (b && inside(b, hx, hy) > 9 && Math.hypot(hx - b.x, (hy - b.y) / b.sq) > b.R0 * 0.6) { hx = x; hy = y; }
+      if (b && Math.hypot(hx - b.x, (hy - b.y) / b.sq) > b.R0 * 0.6) { hx = x; hy = y; }
       hop = { x0: x, y0: y, x1: hx, y1: hy, t: 0, T: 0.55, h: (16 + 10 * Math.random()) * k * sc, sp: 10, rot: (Math.random() - 0.5) * 3 };
       if (G.audio) G.audio.puff(0.05);
       return true;

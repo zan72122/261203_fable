@@ -34,7 +34,7 @@
     // 雨の日の窓のくもり：下のほうほど濃い（雷の空はくもらせない）
     var y0 = L.ft, y1 = L.viewB;
     fogG = c.createLinearGradient(0, y0 + (y1 - y0) * 0.36, 0, y1);
-    fogG.addColorStop(0, 'rgba(214,222,232,0)'); fogG.addColorStop(0.45, 'rgba(214,222,232,0.020)'); fogG.addColorStop(1, 'rgba(214,222,232,0.040)');
+    fogG.addColorStop(0, 'rgba(214,222,232,0)'); fogG.addColorStop(0.45, 'rgba(214,222,232,0.014)'); fogG.addColorStop(1, 'rgba(214,222,232,0.032)');
   };
 
   X.update = function (dt, st) {
@@ -86,7 +86,7 @@
       c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,' + f.toFixed(3) + ')';
       c.fillRect(0, 0, W, L.H); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000';
       X.fogA *= 1 - f;
-      if (rain > 0.08) { var fk = Math.min(1, rain * 1.6); c.globalAlpha = fk; c.fillStyle = fogG; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.globalAlpha = 1; c.fillStyle = '#000'; X.fogA += 0.04 * fk * (1 - X.fogA); }
+      if (rain > 0.08) { var fk = Math.min(1, rain * 1.6); c.globalAlpha = fk; c.fillStyle = fogG; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.globalAlpha = 1; c.fillStyle = '#000'; X.fogA += 0.032 * fk * (1 - X.fogA); }
       if (rain <= 0.02) {
         amount = Math.max(0, amount - f * 0.5);
         if (amount <= 0) c.clearRect(0, 0, W, L.H);

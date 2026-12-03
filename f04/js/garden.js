@@ -162,9 +162,10 @@
       // あふれた水を出口へ分ける（強い雨の周は、2つめの口が開くとそちらが太くなる）
       var o0 = null, o1 = null;
       for (k = 0; k < b.outs.length; k++) { if (b.outs[k].sec) o1 = b.outs[k]; else o0 = b.outs[k]; }
-      var open2 = o1 && heavy && b.f > (b.kind === 1 ? 1.02 : 1.06);
-      if (o0) o0.q = b.out * (open2 ? 0.4 : 1);
-      if (o1) o1.q = open2 ? b.out * 0.6 : 0;
+      // 奥のくぼみは、2つめの口からは少しだけ（主な流れは1つめ）。まんなかのくぼみは、2つめの口が開くとそちらが主になる
+      var open2 = o1 && heavy && b.f > (b.kind === 1 ? 1.02 : 1.06), share = b.kind === 1 ? 0.62 : 0.3;
+      if (o0) o0.q = b.out * (open2 ? 1 - share : 1);
+      if (o1) o1.q = open2 ? b.out * share : 0;
     }
     for (i = 0; i < D.channels.length; i++) {
       ch = D.channels[i];

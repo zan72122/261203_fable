@@ -23,6 +23,9 @@
       var th = i / n * 6.2832, rr = p.R * g * prad(p, th) * (1 + 0.05 * Math.sin(th * 7 + v * 5));
       pts.push([p.x + Math.cos(th) * rr, p.y + Math.sin(th) * rr * p.sq]);
     }
+    var ex = 0, ey = 0;
+    for (i = 0; i < n; i++) { ex = Math.max(ex, Math.abs(pts[i][0] - p.x)); ey = Math.max(ey, Math.abs(pts[i][1] - p.y)); }
+    p.ex = ex + 3; p.ey = ey + 3;   // 水たまりの外形の広がり（映り込みはこの範囲だけ描く）
     var path = new Path2D();
     path.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
     for (i = 0; i < n; i++) {
@@ -172,7 +175,7 @@
       ctx.strokeStyle = 'rgba(40,28,18,0.30)'; ctx.lineWidth = 5; ctx.stroke(p.path);
       ctx.save();
       ctx.clip(p.path);
-      var bx = p.x - p.R * 1.4, bw = p.R * 2.8, by = p.y - p.R * p.sq * 1.5, bh = p.R * p.sq * 3;
+      var bx = p.x - p.ex, bw = p.ex * 2, by = p.y - p.ey, bh = p.ey * 2;   // いまの水たまりの大きさだけ
       // 上下をひっくり返して空を描く（地平線を軸にした鏡）
       ctx.setTransform(rs, 0, 0, -k * rs, 0, yh * (1 + k) * rs);
       var sy0 = yh - (by + bh - yh) / k, sy1 = yh - (by - yh) / k;
