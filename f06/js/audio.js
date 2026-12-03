@@ -1,12 +1,15 @@
 /* audio.js — 音はすべて WebAudio で合成（外部ファイルなし）。全体に小さく、やわらかく。
  * 静かな谷の風と鳥 → ゲートの低い作動音 → 放水口のサーッという音 → 少し遅れて落水の低いゴォー
  * （水が谷底へ届くまでの数秒の遅れは粒子シミュレーションの着水量から来る）→ 虹が出たら小さな鈴。
+ * 下流の段差に水が届いて滝が生まれると、やわらかい水音と二つの音。滝のザーという音は滝の強さと視点の近さで決まる。
  */
 (function (g) {
   'use strict';
   let ac = null, master = null, out = null;
-  let gWind, gHiss, gBody, gRoar, fRoar, delay;
+  let gWind, gHiss, gBody, gRoar, fRoar, gFall, fFall, delay, burst;
   let nextBird = 3, chimeArmed = true, tAcc = 0;
+  const bornSeen = [0, 0, 0];
+  let bornSync = false;
   const Snd = {};
 
   function noise(kind, sec) {
@@ -50,6 +53,9 @@
     gBody = loop(pink, 'bandpass', 620, 0.3, 0).g;
     const r = loop(brown, 'lowpass', 300, 0.3, 0);
     gRoar = r.g; fRoar = r.f;
+    const fl = loop(pink, 'bandpass', 950, 0.4, 0);
+    gFall = fl.g; fFall = fl.f;
+    burst = noise('white', 0.8);
 
     // 鈴のための短いエコー
     delay = ac.createDelay(1.0); delay.delayTime.value = 0.29;
@@ -125,20 +131,49 @@
     });
   }
 
-  /* 毎フレーム：流れと着水量に合わせて音量をなめらかに追従させる */
-  Snd.update = function (dt, flow, impact, mist, gate) {
+  /* 滝が生まれた：ザブンというやわらかい水音と、上がっていく二つの音（下流の滝ほど少し低い） */
+  function fallBorn(t, k) {
+    const s = ac.createBufferSource(); s.buffer = burst;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.7);
+    const gn = ac.createGain();
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.08, t + 0.03); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+    s.connect(f); f.connect(gn); gn.connect(master);
+    s.start(t); s.stop(t + 0.8);
+    const p = [523.25, 440.0, 392.0][k] || 392.0;
+    tone('sine', p, p, t + 0.12, 0.7, 0.035).connect(delay);
+    tone('sine', p * 1.5, p * 1.5, t + 0.3, 0.9, 0.03).connect(delay);
+  }
+
+  /* 毎フレーム：流れと着水量に合わせて音量をなめらかに追従させる。
+     river: 下流の川（滝の強さ fall[]・生まれた回数 born[]）、ear: [ダム, 滝1, 滝2, 滝3] の聞こえ方（視点の近さ 0..1） */
+  Snd.update = function (dt, flow, impact, mist, gate, river, ear) {
     if (!ac || ac.state !== 'running') return;
     tAcc += dt;
     const t = ac.currentTime;
-    gHiss.gain.setTargetAtTime(0.050 * flow, t, 0.25);
-    gBody.gain.setTargetAtTime(0.045 * flow + 0.10 * impact, t, 0.4);
-    gRoar.gain.setTargetAtTime(0.05 * flow + 0.30 * impact, t, 0.5);
+    const e0 = ear ? ear[0] : 1;
+    gHiss.gain.setTargetAtTime(0.050 * flow * e0, t, 0.25);
+    gBody.gain.setTargetAtTime((0.045 * flow + 0.10 * impact) * e0, t, 0.4);
+    gRoar.gain.setTargetAtTime((0.05 * flow + 0.30 * impact) * (0.5 + 0.5 * e0), t, 0.5);
     fRoar.frequency.setTargetAtTime(240 + 160 * impact, t, 0.6);
+    let fs = 0;
+    if (river) {
+      if (!bornSync) { bornSync = true; for (let k = 0; k < 3; k++) bornSeen[k] = river.born[k]; }   // 音が使えるようになる前の分は鳴らさない
+      for (let k = 0; k < 3; k++) {
+        fs += river.fall[k] * (ear ? ear[k + 1] : 0.6);
+        if (river.born[k] !== bornSeen[k]) {
+          if (river.born[k] > bornSeen[k]) fallBorn(t + 0.05, k);
+          bornSeen[k] = river.born[k];
+        }
+      }
+    }
+    gFall.gain.setTargetAtTime(0.05 * Math.min(1.5, fs), t, 0.5);
+    fFall.frequency.setTargetAtTime(800 + 250 * Math.min(1, fs), t, 0.6);
     gWind.gain.setTargetAtTime(0.03 + 0.012 * Math.sin(tAcc * 0.23) + 0.008 * Math.sin(tAcc * 0.61), t, 0.5);
     // 鳥は静かな時だけ
     nextBird -= dt;
     if (nextBird <= 0) {
-      if (flow < 0.15 && impact < 0.15) bird(t + 0.05);
+      if (flow < 0.15 && impact < 0.15 && fs < 0.15) bird(t + 0.05);
       nextBird = 4 + Math.random() * 6;
     }
     // 虹が出るころ（水煙が十分に広がった時）に一度だけ鈴

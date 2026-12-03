@@ -106,5 +106,16 @@
     return cv;
   }
 
-  g.Rainbow = { build: build };
+  /* 像面の矩形 r=[x0,y0,x1,y1] を kp 画素/単位で描いたキャンバス。tx0, ty1, kp を持たせて返す */
+  function buildPlane(r, kp, gain) {
+    if (!LUT) LUT = buildLUT();
+    const w = Math.max(2, Math.ceil((r[2] - r[0]) * kp)), h = Math.max(2, Math.ceil((r[3] - r[1]) * kp));
+    const C = S.CAM;
+    const cam = { W: w, H: h, F: kp, cx: -r[0] * kp, hy: r[3] * kp, fx: C.fx, fz: C.fz, rx: C.rx, rz: C.rz };
+    const cv = build(cam, 1, gain);
+    cv.tx0 = r[0]; cv.ty1 = r[3]; cv.kp = kp;
+    return cv;
+  }
+
+  g.Rainbow = { build: build, buildPlane: buildPlane };
 })(window);

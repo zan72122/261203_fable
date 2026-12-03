@@ -195,7 +195,7 @@
 
   /* ---------- 地面・岩・樹木 ---------- */
   let wallK = 0;      // 樹冠の側面らしさ（renderCols が画素ごとに設定）
-  function shadeTerrain(x, y, z, nx, ny, nz, tree, tid, rock, cav, zc) {
+  function shadeTerrain(x, y, z, nx, ny, nz, tree, tid, rock, cav, zc, bed, wref, ref) {
     let rr, gg, bb;
     let dif = nx * S.Lx + ny * S.Ly + nz * S.Lz;
     let lit = S.sunlit(x, z);
@@ -240,7 +240,7 @@
       // 岩でない所・緩い所は下草と低木
       let veg = (1 - sstep(0.25, 0.7, rock)) + sstep(0.70, 0.90, ny + (n - 0.5) * 0.5) * 0.85;
       if (veg > 1) veg = 1;
-      veg *= sstep(5, 14, y - (-2 + (S.LAKE + 2) * sstep(236, 280, z)));   // 湖岸の裸地（境目は z でなめらかに）
+      veg *= sstep(5, 14, y - (z < 74 ? ref - 16 * sstep(74, 40, z) : -2 + (S.LAKE + 2) * sstep(236, 280, z)));   // 湖岸の裸地（境目は z でなめらかに）。下流の段丘は草地
       const vk = 0.6 + 0.8 * fine;
       rr += (0.105 * vk - rr) * veg; gg += (0.185 * vk - gg) * veg; bb += (0.055 * vk - bb) * veg;
       // 高い所に残雪
@@ -248,8 +248,16 @@
         const sn = sstep(0.62, 0.74, fbm(x / 60 + 7, z / 60 + 3, 3) + (y - 560) / 900) * sstep(0.5, 0.8, ny);
         rr += (0.93 - rr) * sn; gg += (0.95 - gg) * sn; bb += (0.98 - bb) * sn;
       }
+      // 河床：白っぽい丸石（水が来ると上を水が覆う）
+      if (bed > 0.01) {
+        const st2 = vnoise(x * 1.9 + 3.3, z * 1.9 + 1.1), st3 = vnoise(x * 5.3, z * 5.3);
+        const g0 = (0.29 + 0.13 * st2 + 0.07 * st3) * (0.85 + 0.3 * fbm(x / 6 + 4, z / 6 + 2, 2));
+        const k = bed;
+        rr += (g0 * 1.02 - rr) * k; gg += (g0 * 0.99 - gg) * k; bb += (g0 * 0.92 - bb) * k;
+        dif = dif * (1 - bed) + (0.55 + 0.6 * st2) * Math.max(0, dif) * bed;
+      }
       // 水際は濡れて暗い
-      const wet = sstep(5.5, 0.5, y - (z > 262 ? S.LAKE : S.POOL));
+      const wet = sstep(5.5, 0.5, y - wref);
       rr *= 1 - 0.40 * wet; gg *= 1 - 0.36 * wet; bb *= 1 - 0.32 * wet;
     }
     if (dif < 0) dif = 0;
@@ -266,10 +274,10 @@
   }
 
   /* ---------- 湖・減勢池 ---------- */
-  function shadeWater(x, z, zc, pool, gh) {
+  function shadeWater(x, z, zc, pool, gh, wl) {
     if (pool) {
       const lit = S.sunlit(x, z);
-      const depth = S.POOL - gh;
+      const depth = wl - gh;
       const sh = Math.exp(-depth / 2.2);                     // 浅い所は川底が透ける
       const n = fbm(x / 9 + 1, z / 9 + 2, 3);
       const rip = fbm(x / 2.6 + 5, z / 1.3 + 9, 3);
@@ -302,6 +310,7 @@
      step: 画素ピッチ（プレビュー用の間引き。1=等倍） */
   function renderCols(cam, x0, x1, out, fg) {
     const H = cam.H, F = cam.F, cw = x1 - x0;
+    const stepK = 2.6 / F;      // 歩幅：画素ひとつ分の 2.6 倍（どの切り出しでも同じきめ）
     const py = cam.py, hy = cam.hy;
     S.buildShadow();
     const lakeTop = new Int32Array(1);
@@ -318,20 +327,23 @@
       let psy = hy - F * (ph - py) / zc;
       // 直前サンプルの属性
       let pnx = 0, pny = 1, pnz = 0, ptree = S.tree, ptid = S.tid, prock = S.rock, pcav = S.cav, pvalid = false, pgh = S.gh;
+      let pbed = S.bed, pwref = S.wref, pref = S.ref;
       let lake0 = -1, lake1 = -1;                   // 湖の行範囲 [lake0, lake1)
 
       while (zc < Z_FAR && yTop > 0) {
         // 歩幅：近くは細かく、ダム付近は特に細かく
-        let dz = zc * 0.0021;
-        if (dz < 0.8) dz = 0.8; else if (dz > 30) dz = 30;
+        let dz = zc * stepK;
+        if (dz < 0.6) dz = 0.6; else if (dz > 30) dz = 30;
         const wxp = cam.px + dirx * zc, wzp = cam.pz + dirz * zc;
         const r2p = wxp * wxp + wzp * wzp;
-        if (r2p > 46000 && r2p < 69000 && wzp > -60) dz = 0.45;
+        if (r2p > 46000 && r2p < 69000 && wzp > -60) dz = dz * 0.35 < 0.3 ? 0.3 : (dz * 0.35 > 0.6 ? 0.6 : dz * 0.35);
+        else if (wzp < S.WEIR_Z && wzp > -300 && Math.abs(wxp - S.riverX(wzp)) < 70) { for (let q = 0; q < 3; q++) { if (Math.abs(wzp - S.DROPS[q].z + 1.8) < 9) { dz *= 0.4; break; } } }
         zc += dz;
         const o = zc < 1200 ? 5 : (zc < 3500 ? 4 : 3);
         const wx = cam.px + dirx * zc, wz = cam.pz + dirz * zc;
         const h = S.sceneH(wx, wz, o, zc);
         const mat = S.mat, tree = S.tree, tid = S.tid, rock = S.rock, cav = S.cav, gh = S.gh;
+        const bed = S.bed, wref = S.wref, wl = S.wl, ref = S.ref;
         const sy = hy - F * (h - py) / zc;
         if (sy < yTop - 0.5) {
           let j0 = Math.ceil(sy - 0.5);
@@ -368,7 +380,7 @@
               if (lake1 < 0) lake1 = j + 1;
               lake0 = j;
             } else if (m === 3) {
-              shadeWater(xi, zw, zi, true, pmat === 3 ? pgh + (gh - pgh) * u : gh);
+              shadeWater(xi, zw, zi, true, pmat === 3 ? pgh + (gh - pgh) * u : gh, wl);
             } else {
               let ax = nx, ay = ny, az = nz, tr = tree;
               wallK = 0;
@@ -393,7 +405,8 @@
               } else if (mat !== 0) {
                 ax = pnx; ay = pny; az = pnz; tr = ptree;
               }
-              shadeTerrain(xi, hi, zw, ax, ay, az, tr, mat === 0 ? tid : ptid, mat === 0 ? rock : prock, mat === 0 ? cav : pcav, zi);
+              shadeTerrain(xi, hi, zw, ax, ay, az, tr, mat === 0 ? tid : ptid, mat === 0 ? rock : prock, mat === 0 ? cav : pcav, zi,
+                mat === 0 ? pbed + (bed - pbed) * u : pbed, mat === 0 ? wref : pwref, mat === 0 ? ref : pref);
             }
             // 空気遠近
             const dist = zi * Math.sqrt(1 + tx * tx);
@@ -413,6 +426,7 @@
           pvalid = false;
         }
         pzc = zc; ph = h; pmat = mat; psy = sy; ptree = tree; ptid = tid; prock = rock; pcav = cav; pgh = gh;
+        pbed = bed; pwref = wref; pref = ref;
       }
       // 空
       for (let j = yTop - 1; j >= 0; j--) {
@@ -428,7 +442,7 @@
           let jm = shore - 1 - Math.floor(dj * (0.9 + 0.5 * hash2(sx >> 1, j)));
           if (jm < 0) jm = 0;
           const k = (j * cw + ci) * 4, km = (jm * cw + ci) * 4;
-          const kk = 0.50 * Math.exp(-dj / (H * 0.03)) + 0.06;
+          const kk = 0.50 * Math.exp(-dj / (F * 0.025)) + 0.06;
           out[k] += (out[km] - out[k]) * kk;
           out[k + 1] += (out[km + 1] - out[k + 1]) * kk;
           out[k + 2] += (out[km + 2] - out[k + 2]) * kk;
