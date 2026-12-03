@@ -16,7 +16,7 @@
     this.pal = FS.WHITE; this.bright = 1;
     this.n = 0; this.acc = 0; this.froth = 0; this.topY = 0; this.seed = Math.random();
     this.sa = 0.014; this.sv = 0.035; this.sw = 0; this.kick = 10; this.turb = 26; this.u = 0;
-    this.streams = 1; this.sidx = 0; this.v0 = 0; this.baseGlow = 1;
+    this.streams = 1; this.sidx = 0; this.v0 = 0; this.baseGlow = 1; this.fallS = FALLS; this.fallW = 0.5;
     this.px = new Float32Array(cap); this.py = new Float32Array(cap);
     this.vx = new Float32Array(cap); this.vy = new Float32Array(cap);
     this.k = new Float32Array(cap);
@@ -38,7 +38,7 @@
       for (i = 0; i < 9; i++) {
         j = new Jet('fan', 100, 18, 2.1);
         j.side = s; j.fa = (i - 4) / 4; j.xm = s * 15; j.u = s * 0.5;
-        j.sa = 0.012; j.sv = 0.03; j.kick = 5; j.turb = 12; j.baseGlow = 0.22;
+        j.sa = 0.012; j.sv = 0.03; j.kick = 5; j.turb = 12; j.baseGlow = 0.22; j.fallS = STREAK; j.fallW = 0.75;
         fans.push(j); jets.push(j);
       }
     }
@@ -46,7 +46,7 @@
     for (i = 0; i < 6; i++) {
       j = new Jet('arch', 100, 19, 2.3);
       j.xm = ax[i]; j.dir = ad[i]; j.u = ax[i] / 30;
-      j.sa = 0.008; j.sv = 0.02; j.kick = 3; j.turb = 6;
+      j.sa = 0.008; j.sv = 0.02; j.kick = 3; j.turb = 6; j.fallS = STREAK; j.fallW = 0.8;
       arches.push(j); jets.push(j);
     }
     for (i = 0; i < FS.PAL.length; i++) {
@@ -266,7 +266,7 @@
       P = FS.PAL[J.pal];
       var px = J.px, py = J.py, vx = J.vx, vy = J.vy, kk = J.k, w = J.w * (0.55 + 0.45 * sc);
       c.globalAlpha = J.bright;
-      var split = J.kind === 'center', vsp = -0.45 * J.v0;
+      var split = J.kind === 'center', vsp = -0.45 * J.v0, fS = J.fallS;
       c.beginPath();
       for (i = 0; i < n; i++) {
         if (vy[i] < 0 && kk[i] >= 0 && !(split && vy[i] > vsp)) {
@@ -292,10 +292,10 @@
       for (i = 0; i < n; i++) {
         if (!(vy[i] < 0 && kk[i] >= 0)) {
           c.moveTo(px[i], py[i] + 0.9);
-          c.lineTo(px[i] - vx[i] * FALLS, py[i] - vy[i] * FALLS - 0.9);
+          c.lineTo(px[i] - vx[i] * fS, py[i] - vy[i] * fS - 0.9);
         }
       }
-      c.strokeStyle = P.fall; c.lineWidth = w * 0.5; c.stroke();
+      c.strokeStyle = P.fall; c.lineWidth = w * J.fallW; c.stroke();
     }
     c.globalAlpha = 1;
   };

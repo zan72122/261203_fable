@@ -10,7 +10,7 @@
 
   // ---- 入力: 画面のどこをさわっても「ポンプを押す」。正確さは求めない ----
   var In = FS.input = { n: 0, list: [], taps: [] };
-  var pts = {};
+  var pts = {}, marks = [];
   function sync() {
     In.list.length = 0;
     for (var k in pts) In.list.push(pts[k]);
@@ -21,6 +21,9 @@
     FS.audio.unlock();
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     In.taps.push({ x: e.clientX, y: e.clientY });
+    marks.push({ x: e.clientX, y: e.clientY, a: 0 });
+    if (marks.length > 6) marks.shift();
+    if (e.clientY > L.hz + 8 && e.clientY < L.pb - 12) Wt.ring(e.clientX, e.clientY, 1.5, 1.7);   // 池にさわると波紋
     sync();
   }
   function move(e) {
@@ -84,21 +87,25 @@
   // ---- 水面への映り込み（加算レイヤーを上下反転して、さざ波でゆらす）----
   function reflection(t) {
     var ms = L.ms, fs = L.fs, W = L.W;
-    var by = L.base + 5, ph = L.pb - by + 8;
-    var strips = 40, sh = ph / strips;
+    // 帯の境目をデバイスピクセルに合わせる（加算合成で重なりや隙間の筋が出ないように）
+    var byD = Math.round((L.base + 5) * ms), totalD = Math.round((L.pb + 8) * ms) - byD;
+    var strips = 56, shD = Math.max(2, Math.ceil(totalD / strips));
+    strips = Math.ceil(totalD / shD);
+    var by = byD / ms, sh = shD / ms;
     var ag = 0.45 + Math.min(1, Wt.land / 1800) * 0.9;
     ctx.globalCompositeOperation = 'lighter';
     for (var pass = 0; pass < 2; pass++) {
       var st = pass ? 2.2 : 1.0;
       ctx.globalAlpha = pass ? 0.2 : 0.4;
       for (var j = 0; j < strips; j++) {
-        var dy = by + j * sh;
+        var dy = by + j * sh, v = j / strips;
         var sy = by - (dy + sh - by) / st, shs = sh / st;
         if (sy < 0) continue;
-        var amp = (0.7 + 4.2 * j / strips) * ag;
-        var ox = Math.sin(t * 2.3 + j * 0.71 + pass * 2) * amp + Math.sin(t * 3.9 + j * 0.37) * amp * 0.5;
-        ctx.setTransform(ms, 0, 0, -ms, ox * ms, (2 * dy + sh) * ms);
-        ctx.drawImage(fx, 0, sy * fs, W * fs, shs * fs, -6, dy, W + 12, sh + 0.6);
+        var amp = (0.7 + 4.2 * v) * ag;
+        var ph = 21 * Math.sqrt(v + 0.02);            // 手前ほど波がゆったり大きい
+        var ox = Math.sin(t * 2.3 + ph + pass * 2) * amp + Math.sin(t * 3.9 + ph * 0.52) * amp * 0.5;
+        ctx.setTransform(ms, 0, 0, -ms, Math.round(ox * ms), byD + (2 * j + 1) * shD + byD);
+        ctx.drawImage(fx, 0, sy * fs, W * fs, shs * fs, -6, dy, W + 12, sh);
       }
     }
     ctx.setTransform(ms, 0, 0, ms, 0, 0);
@@ -114,6 +121,7 @@
     Wt.update(dt, L, t);
     FS.machine.update(dt, L);
     FS.audio.update(dt, Wt, S);
+    for (var i = 0; i < marks.length;) { marks[i].a += dt / 0.5; if (marks[i].a >= 1) marks.splice(i, 1); else i++; }
   }
   function render() {
     var W = L.W, H = L.H, ms = L.ms;
@@ -134,6 +142,20 @@
     FS.scene.drawFront(ctx, L, t);
     FS.machine.draw(ctx, L, t);
     FS.scene.drawSpill(ctx, L);
+    // さわった所がふわっと光る（さわれたことが分かる合図）
+    if (marks.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 2.4;
+      for (var i = 0; i < marks.length; i++) {
+        var m = marks[i], e = 1 - (1 - m.a) * (1 - m.a), r = 16 + 44 * e;
+        ctx.globalAlpha = (1 - m.a) * 0.4;
+        ctx.drawImage(FS.softWhite, m.x - r, m.y - r, r * 2, r * 2);
+        ctx.globalAlpha = (1 - m.a) * 0.6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 6.2832); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
   }
   function frame(now) {
     requestAnimationFrame(frame);

@@ -22,6 +22,14 @@
   function win(ts, a, b) { return sstep((ts - a) / 1.0) * (1 - sstep((ts - b) / 1.0)); }
   function pulse(p) { p = p - Math.floor(p); var tri = 1 - Math.abs(2 * p - 1); return sstep(tri * 1.7 - 0.35); }
 
+  var strokeCool = 0;
+  function fireStroke() {
+    S.strokeFlash = 1;
+    pulses.push(0);
+    if (pulses.length > 8) pulses.shift();
+    FS.audio.stroke(S.P, S.state === 'show');
+  }
+
   function startShow() {
     S.state = 'show'; S.ts = 0; S.P = 1; S.auto = false;
     if (S.firstShowAt < 0) S.firstShowAt = S.real;
@@ -32,8 +40,12 @@
   function onTap(x, y, L) {
     S.idle = 0;
     if (S.state === 'calm' || S.state === 'pump') {
-      S.P = Math.min(1, S.P + 0.11);
-      S.omega = Math.max(S.omega, TAU * 1.25);
+      S.P = Math.min(1, S.P + 0.125);
+      S.lastTouch = 0;                       // 短いタップでも、押した直後は圧力が下がらない
+      // 1 タップ = ピストンのひと押し（押した瞬間に水が押し出されるのが見える）
+      if (S.omega < TAU * 0.6) S.phi = Math.PI + Math.floor(S.phi / TAU) * TAU;
+      S.omega = Math.max(S.omega, TAU * 2.0);
+      if (strokeCool <= 0) { fireStroke(); strokeCool = 0.3; }
     } else if (S.state === 'show') {
       var row = Wt.row, sig = L.W * 0.075;
       for (var i = 0; i < row.length; i++) {
@@ -176,12 +188,10 @@
     var prev = S.phi;
     S.phi += S.omega * dt;
     S.strokeFlash *= Math.exp(-dt / 0.18);
+    strokeCool -= dt;
     if (Math.floor((S.phi - Math.PI) / TAU) !== Math.floor((prev - Math.PI) / TAU)) {
       // ピストンが水を押しはじめる瞬間
-      S.strokeFlash = 1;
-      pulses.push(0);
-      if (pulses.length > 8) pulses.shift();
-      FS.audio.stroke(S.P, S.state === 'show');
+      if (strokeCool <= 0) fireStroke();
     }
     for (i = 0; i < pulses.length;) { pulses[i] += dt * 1.6; if (pulses[i] > 1) pulses.splice(i, 1); else i++; }
 
