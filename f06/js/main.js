@@ -22,11 +22,35 @@
   const Snd = window.Snd || null;
 
   let W = 0, H = 0, cam = null;
+  /* ---------------- 切り出し（ショット） ----------------
+   * dam: はじまりの構図（ダムと減勢池、水路の入口） / d1〜d3: 各段差 / wide: 全体を引いて見る */
+  const SHOT_PTS = {
+    dam: [[-206, 186, 150], [206, 186, 150], [0, 236, 262], [-4, 1, 50], [-60, 2, 110], [60, 2, 110]],
+    wide: [[-212, 186, 150], [212, 186, 150], [0, 262, 300], [-70, -104, -370], [80, -104, -370]],
+    d1: [[0, 6, 82], [-14, -27, -72], [44, 0, -30], [-58, -2, -30]],
+    d2: [[-10, -22, -38], [4, -60, -194], [44, -28, -152], [-52, -30, -152]],
+    d3: [[-4, -56, -160], [18, -102, -350], [64, -62, -266], [-42, -64, -266]]
+  };
+  const SHOT_ORDER = ['dam', 'wide', 'd1', 'd2', 'd3'];
+  const views = {};
+  const PP = [0, 0, 0];
+  function planeRect(pts, pad) {
+    const r = [1e9, 1e9, -1e9, -1e9];
+    for (const p of pts) {
+      S.toPlane(p[0], p[1], p[2], PP);
+      if (PP[0] < r[0]) r[0] = PP[0]; if (PP[0] > r[2]) r[2] = PP[0];
+      if (PP[1] < r[1]) r[1] = PP[1]; if (PP[1] > r[3]) r[3] = PP[1];
+    }
+    const px = (r[2] - r[0]) * pad, py = (r[3] - r[1]) * pad;
+    r[0] -= px; r[2] += px; r[1] -= py; r[3] += py;
+    return r;
+  }
+  let view = { ux: 0, uy: 0, F: 1 };
   let fxC = document.createElement('canvas'), fxX = fxC.getContext('2d'), fs = 0.5;
   let miC = document.createElement('canvas'), miX = miC.getContext('2d'), ms = 0.25;
   let mkC = document.createElement('canvas'), mkX = mkC.getContext('2d');
   let rbC = document.createElement('canvas'), rbX = rbC.getContext('2d'), rbImg = null;
-  let wetC = null, fgBox = null;
+  let wetC = null;
   const P3 = [0, 0, 0];
 
   const st = {
@@ -55,26 +79,36 @@
     if (nw === W && nh === H) return;
     W = nw; H = nh;
     canvas.width = W; canvas.height = H;
-    cam = S.makeCamera(W, H);
+    for (const k of SHOT_ORDER) views[k] = S.fitView(W, H, planeRect(SHOT_PTS[k], 0.05));
+    const fv = params.get('view');
+    view = Object.assign({}, views[fv && views[fv] ? fv : 'dam']);
+    cam = S.makeCamera(W, H, view);
     setupBuffers();
-    wetC = null; fgBox = null; fxBox[2] = 0; miBox[2] = 0;
-    bg.start(W, H);
+    wetC = null; fxBox[2] = 0; miBox[2] = 0;
+    const defs = SHOT_ORDER.map(function (k) { return { name: k, view: views[k], scale: 1, pad: k === 'wide' ? 0.02 : 0.05, fade: k !== 'wide' && k !== 'dam' }; });
+    if (fv && views[fv]) { const i = SHOT_ORDER.indexOf(fv); const d = defs.splice(i, 1)[0]; defs.unshift(d); }
+    bg.start(W, H, defs);
   }
   function setupBuffers() {
     fxC.width = Math.ceil(W * fs); fxC.height = Math.ceil(H * fs);
     miC.width = mkC.width = rbC.width = Math.ceil(W * ms);
     miC.height = mkC.height = rbC.height = Math.ceil(H * ms);
-    rbImg = window.Rainbow.build(cam, ms, 1.5);
+    // 虹は像面の上で一度だけ計算しておき、切り出しに合わせて拡大して使う
+    const r = planeRect(SHOT_PTS.wide, 0.25);
+    rbImg = window.Rainbow.buildPlane(r, 420, 1.5);
   }
-  bg.onDone = function () {
-    window.__bgTime = performance.now() - st.t0;
-    buildWet();
-    findFgBox();
+  bg.onShotDone = function (k) {
+    const sh = bg.shots[k];
+    window.__bgTimes = window.__bgTimes || {};
+    window.__bgTimes[sh.name] = performance.now() - st.t0;
+    if (sh.name === 'dam') { window.__bgTime = performance.now() - st.t0; buildWet(sh); }
   };
 
   /* ---------------- 濡れた壁（放水中、霧で壁が濡れて色が沈む） ---------------- */
-  function buildWet() {
-    const w = Math.ceil(W * ms), h = Math.ceil(H * ms);
+  let wetCam = null;
+  function buildWet(sh) {
+    const cam = S.camFrom(sh.W, sh.H, sh.F, sh.cx, sh.hy);
+    const w = Math.ceil(sh.W * ms), h = Math.ceil(sh.H * ms);
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const c2 = cv.getContext('2d');
@@ -118,24 +152,7 @@
     if (x1 < 0) return;
     wetBox = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
     wetC = cv;
-  }
-
-  /* 前景レイヤの外接矩形（毎フレーム全画面を重ねないため） */
-  function findFgBox() {
-    const w = 96, h = 72;
-    const cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
-    const c2 = cv.getContext('2d');
-    c2.drawImage(bg.fg, 0, 0, w, h);
-    const d = c2.getImageData(0, 0, w, h).data;
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      if (d[(j * w + i) * 4 + 3] > 0) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
-    }
-    if (x1 < 0) { fgBox = null; return; }
-    const sx = W / w, sy = H / h;
-    const bx = Math.max(0, Math.floor((x0 - 1) * sx)), by = Math.max(0, Math.floor((y0 - 1) * sy));
-    fgBox = [bx, by, Math.min(W, Math.ceil((x1 + 2) * sx)) - bx, Math.min(H, Math.ceil((y1 + 2) * sy)) - by];
+    wetCam = { F: sh.F * ms, cx: sh.cx * ms, hy: sh.hy * ms };
   }
 
   /* ---------------- ゲート ---------------- */
@@ -440,11 +457,12 @@
       return;
     }
     tmLast = performance.now();
-    ctx.drawImage(bg.canvas, 0, 0);
+    bg.draw(ctx, cam);
     tm(0);
     if (wetC && st.wet > 0.01) {
       ctx.globalAlpha = st.wet;
-      blit(wetC, wetBox);
+      const s = cam.F / wetCam.F, ox = cam.cx - s * wetCam.cx, oy = cam.hy - s * wetCam.hy;
+      ctx.drawImage(wetC, wetBox[0], wetBox[1], wetBox[2], wetBox[3], ox + wetBox[0] * s, oy + wetBox[1] * s, wetBox[2] * s, wetBox[3] * s);
       ctx.globalAlpha = 1;
     }
     tm(1);
@@ -474,8 +492,13 @@
           if (NO.indexOf('r') < 0) {
           mkX.clearRect(x, y, w, h);
           for (let k = 0; k < 4; k++) mkX.drawImage(miC, x, y, w, h, x, y, w, h);
-          rbX.globalCompositeOperation = 'copy';
-          rbX.drawImage(rbImg, x, y, w, h, x, y, w, h);
+          rbX.clearRect(x, y, w, h);
+          rbX.save();
+          rbX.beginPath(); rbX.rect(x, y, w, h); rbX.clip();
+          const a = ms * cam.F / rbImg.kp;
+          rbX.setTransform(a, 0, 0, a, ms * (cam.cx + cam.F * rbImg.tx0), ms * (cam.hy - cam.F * rbImg.ty1));
+          rbX.drawImage(rbImg, 0, 0);
+          rbX.restore();
           rbX.globalCompositeOperation = 'destination-in';
           rbX.drawImage(mkC, x, y, w, h, x, y, w, h);
           ctx.globalCompositeOperation = 'screen';
@@ -485,7 +508,6 @@
         }
       } else miBox[2] = 0;
       tm(4);
-      if (fgBox) ctx.drawImage(bg.fg, fgBox[0], fgBox[1], fgBox[2], fgBox[3], fgBox[0], fgBox[1], fgBox[2], fgBox[3]);
       if (NO.indexOf('d') < 0) water.drawDrops(ctx, cam);
       tm(5);
     }
@@ -502,7 +524,7 @@
     }
     ctx.globalAlpha = 1;
     drawHint(t);
-    if (params.get('rb')) { ctx.globalCompositeOperation = 'screen'; ctx.drawImage(rbImg, 0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
+    if (params.get('rb')) { ctx.globalCompositeOperation = 'screen'; const a = cam.F / rbImg.kp; ctx.drawImage(rbImg, cam.cx + cam.F * rbImg.tx0, cam.hy - cam.F * rbImg.ty1, rbImg.width * a, rbImg.height * a); ctx.globalCompositeOperation = 'source-over'; }
   }
 
   /* ---------------- ループと品質の自動調整 ---------------- */
