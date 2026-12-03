@@ -180,12 +180,12 @@
     }
   }
   function winFace(ctx, f, u0, u1, v0, v1, w0, w1) {
-    if (f === 4) return;
+    if (f === 4 || R.lo) return;
     ctx.beginPath(); windows(ctx, f, u0, u1, v0, v1, w0, w1, 2.1, 0.9, 0.75);
     ctx.fillStyle = U.css(col.glass); ctx.fill();
   }
   function bridgeFace(ctx, f, u0, u1, v0, v1, w0, w1) {
-    if (f === 4) return;
+    if (f === 4 || R.lo) return;
     ctx.beginPath(); windows(ctx, f, u0, u1, v0, v1, w0, w1, 1.25, 1.05, 1.35);
     ctx.fillStyle = U.css(col.glass); ctx.fill();
   }
@@ -227,6 +227,7 @@
       box(ctx, c.u0, c.u1, c.v0, c.v1, w0, w0 + 2.56, c.cols[k], null);
     }
     /* ひだ */
+    if (R.lo) return;
     ctx.beginPath();
     for (k = 0; k < c.n; k++) {
       var a = w + k * 2.6;

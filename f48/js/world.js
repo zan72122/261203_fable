@@ -82,7 +82,7 @@
     /* 上の運河 */
     band(ctx, Lc, 2400, lv[2], yU + 0.5, C.stain, k);
     band(ctx, Lc, 2400, Math.max(lv[2], yU + 0.5), yT, C.concrete, k);
-    W.drawWallDetail(ctx, lv);
+    if (!R.lo) W.drawWallDetail(ctx, lv);
   };
 
   /* 壁のつなぎ目・はしご・係船柱のくぼみ（高さがわかるように） */
@@ -178,7 +178,7 @@
       var col = ny > 0.5 ? C.steelLight : C.steel;
       R.fillS(ctx, fp, 4, R.shade(col, R.lit(nx, ny, nz)), yClip);
     }
-    this.detail(ctx, side, yClip);
+    if (!R.lo) this.detail(ctx, side, yClip);
   };
 
   /* 扉の細部：横のけた・両はしの柱・上の通路の手すり */

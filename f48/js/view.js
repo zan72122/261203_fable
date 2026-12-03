@@ -38,7 +38,8 @@
     update: function () {
       /* fov は横長の画面での縦の画角。縦長の画面では横の画角が狭くなりすぎないようにする */
       var fv = cam.H * 0.5 / Math.tan(cam.fov * 0.5);
-      var fh = cam.W * 0.5 / Math.tan(cam.fov * 0.5 * 1.36);
+      var a = cam.W / Math.max(1, cam.H), m = a >= 1 ? 1.36 : 1.0 + 0.36 * Math.max(0, Math.min(1, (a - 0.7) / 0.3));
+      var fh = cam.W * 0.5 / Math.tan(cam.fov * 0.5 * m);
       cam.f = Math.min(fv, fh);
       cam.cy_ = Math.cos(cam.yaw); cam.sy_ = Math.sin(cam.yaw);
       cam.cp = Math.cos(cam.pitch); cam.sp = Math.sin(cam.pitch);
@@ -104,6 +105,7 @@
   /* 多角形をパスに加える（pts は [x,y,z, x,y,z, ...]）。yMin があれば、その高さより下を切る。
      見えなければ false */
   R.mirror = null;   /* 水面の高さ。映り込みを描くあいだだけ数を入れる */
+  R.lo = false;      /* 映り込みなど、細部をはぶいて描くとき */
   R.path = function (ctx, pts, n, yMin) {
     var i, m, M = R.mirror;
     if (M !== null) {
@@ -154,14 +156,15 @@
   /* ぬって、同じ色でふちを少し太らせる（となりの面とのすき間を消す） */
   R.fillS = function (ctx, pts, n, style, yMin) {
     ctx.beginPath();
-    if (R.path(ctx, pts, n, yMin)) { ctx.fillStyle = style; ctx.fill(); ctx.strokeStyle = style; ctx.stroke(); return true; }
+    if (R.path(ctx, pts, n, yMin)) { ctx.fillStyle = style; ctx.fill(); if (!R.lo) { ctx.strokeStyle = style; ctx.stroke(); } return true; }
     return false;
   };
 
   /* 線（3Dの2点）。手前の面で切る */
+  var la = {}, lb = {};
   R.line = function (ctx, x0, y0, z0, x1, y1, z1) {
     if (R.mirror !== null) { if (y0 < R.mirror || y1 < R.mirror) return false; y0 = 2 * R.mirror - y0; y1 = 2 * R.mirror - y1; }
-    var a = cam.toCam(x0, y0, z0, {}), b = cam.toCam(x1, y1, z1, {});
+    var a = cam.toCam(x0, y0, z0, la), b = cam.toCam(x1, y1, z1, lb);
     if (a.z < NEAR && b.z < NEAR) return false;
     if (a.z < NEAR) { var t = (NEAR - a.z) / (b.z - a.z); a.x += (b.x - a.x) * t; a.y += (b.y - a.y) * t; a.z = NEAR; }
     if (b.z < NEAR) { var u = (NEAR - b.z) / (a.z - b.z); b.x += (a.x - b.x) * u; b.y += (a.y - b.y) * u; b.z = NEAR; }

@@ -19,14 +19,31 @@
     return { x: px, y: py, z: pz, yaw: Math.atan2(dx, dz), pitch: Math.atan2(py - ty, Math.sqrt(dx * dx + dz * dz)), fov: fovDeg * U.D2R };
   }
   /* 構え：[位置 x,y,z, 見る点 x,y,z, 画角] */
-  var POSE = {
+  /* 横長の画面の構え（横から見る） */
+  var POSE_L = {
     wait:  [5, 45, -43, -34, 1, 12, 56],
     close: [-14, 40, -34, 30, 3, 12, 54],
     fill:  [-8, 40, -30, 70, 5, 12, 52],
     top:   [-6, 42, -34, 108, 8, 12, 50],
     exit:  [40, 38, -32, D.Lc + 300, 10, 12, 50]
   };
+  /* 縦長の画面の構え（運河にそって、船のうしろから見る） */
+  var POSE_P = {
+    wait:  [-150, 46, -14, -30, 0, 14, 56],
+    close: [-75, 50, -14, 30, 2, 14, 56],
+    fill:  [-55, 50, -14, 70, 6, 14, 54],
+    top:   [-40, 50, -14, 105, 9, 14, 52],
+    exit:  [-10, 46, -12, D.Lc + 300, 9, 14, 52]
+  };
+  var POSE = {}, poseAsp = -1;
   function mixPose(a, b, k) { return a.map(function (v, i) { return U.lerp(v, b[i], k); }); }
+  function setPoses() {
+    var a = V.W / Math.max(1, V.H);
+    if (a === poseAsp) return;
+    poseAsp = a;
+    var k = U.sstep(1.08, 0.8, a);
+    for (var n in POSE_L) POSE[n] = mixPose(POSE_L[n], POSE_P[n], k);
+  }
   var camOverride = LK.param('cam', '');
   var cs = null;  /* なめらかに追う今の構え */
   function poseFor(ph) {
@@ -47,6 +64,7 @@
     return POSE.fill;
   }
   function updateCam(dt) {
+    setPoses();
     var tg = poseFor(G.phase);
     if (!cs || dt <= 0) cs = tg.slice();
     else for (var i = 0; i < 7; i++) cs[i] = U.approach(cs[i], tg[i], 0.9, dt);
@@ -66,11 +84,13 @@
 
   /* 水にうつるもの（R.mirror が入っているあいだに呼ばれる） */
   function reflect(c, y, id) {
+    R.lo = true;
     W.drawFarWalls(c, G.lv);
     if (id === 1) W.drawLiftWall(c, G.lv[1]);
     D.gates.low.drawLeaf(c, 1, y); D.gates.low.drawLeaf(c, 0, y);
     D.gates.up.drawLeaf(c, 1, y); D.gates.up.drawLeaf(c, 0, y);
     if (Math.abs(S.wl - y) < 0.01) S.draw(c);
+    R.lo = false;
   }
 
   function render() {
@@ -179,6 +199,22 @@
     render();
     var t2 = g.performance.now();
     var st = LK.stats; st.upd += t1 - t0; st.ren += t2 - t1; st.n++;
+    adapt(now - (frame.prev || now)); frame.prev = now;
+  }
+
+  /* 重いときは画素を少しへらす（iPad でもなめらかに） */
+  var aq = { sum: 0, n: 0, good: 0, warm: 1.5, downs: 0 };
+  function adapt(ms) {
+    if (aq.warm > 0) { aq.warm -= ms / 1000; return; }
+    if (ms <= 0 || ms > 60) return;   /* 裏に回ったときなどは数えない */
+    aq.sum += ms; aq.n++;
+    if (aq.n < 90) return;
+    var avg = aq.sum / aq.n; aq.sum = 0; aq.n = 0;
+    if (avg > 22 && V.quality > 0.55) {
+      V.quality = Math.max(0.55, V.quality - 0.15); aq.downs++; aq.good = 0; V.resize();
+    } else if (avg < 17.5 && V.quality < 1 && aq.downs < 4) {
+      if (++aq.good >= 4) { V.quality = Math.min(1, V.quality + 0.1); aq.good = 0; V.resize(); }
+    } else aq.good = 0;
   }
   g.requestAnimationFrame(frame);
   LK.render = render;
