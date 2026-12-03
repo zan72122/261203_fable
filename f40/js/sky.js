@@ -14,7 +14,7 @@
   SK.sunDir = sunDir;
 
   /* 色のキーフレーム（S：0 夕日・0.3 日の入り・0.55 夕焼けの残り・0.75 青い時間・1 夜） */
-  const ZEN = [[0, [70, 102, 172]], [0.3, [62, 86, 158]], [0.55, [40, 58, 124]], [0.75, [21, 32, 82]], [1, [7, 12, 36]]];
+  const ZEN = [[0, [54, 96, 174]], [0.3, [56, 80, 156]], [0.55, [40, 58, 124]], [0.75, [21, 32, 82]], [1, [7, 12, 36]]];
   const HOR_A = [[0, [246, 190, 164]], [0.3, [222, 160, 170]], [0.55, [128, 112, 160]], [0.75, [54, 62, 112]], [1, [20, 27, 62]]];
   const HOR_S = [[0, [255, 172, 92]], [0.3, [255, 140, 76]], [0.55, [222, 104, 84]], [0.75, [104, 66, 96]], [1, [30, 30, 64]]];
   const GLOW = [[0, [255, 214, 150]], [0.3, [255, 140, 70]], [0.55, [210, 80, 60]], [0.75, [90, 40, 70]], [1, [0, 0, 0]]];
@@ -38,7 +38,11 @@
   let lastS = -1, lastDrift = -9, lastT = -9;
   SK.drift = 0;
 
+  let lastW = 0, lastH = 0;
   SK.resize = function () {
+    /* 画面の大きさが同じなら（解像度だけ変わったとき）空と雲の下ごしらえはそのまま */
+    if (V.W === lastW && V.H === lastH && dens) { lastS = -1; SK.buildFar(); return; }
+    lastW = V.W; lastH = V.H;
     gw = Math.ceil(V.W / STEP) + 1; gh = Math.ceil(V.H / STEP) + 1;
     can = U.canvas(gw, gh); cx2 = can.getContext('2d'); img = cx2.createImageData(gw, gh);
     dirX = new Float32Array(gw * gh); dirY = new Float32Array(gw * gh); dirZ = new Float32Array(gw * gh); sideA = new Float32Array(gw * gh); vigA = new Float32Array(gw * gh);

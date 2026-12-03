@@ -25,8 +25,8 @@
   function Pr(r, th, a) { return P(r * Math.cos(th), CY + r * Math.sin(th), a); }
 
   /* ---------- 光の当たり方 ---------- */
-  const AMB = [[0, [128, 134, 172]], [0.3, [112, 104, 150]], [0.55, [84, 80, 124]], [0.75, [46, 52, 90]], [1, [22, 26, 52]]];
-  const SUN = [[0, [255, 198, 140]], [0.15, [255, 160, 104]], [0.3, [255, 120, 80]]];
+  const AMB = [[0, [106, 112, 156]], [0.3, [104, 98, 146]], [0.55, [84, 80, 124]], [0.75, [46, 52, 90]], [1, [22, 26, 52]]];
+  const SUN = [[0, [255, 184, 116]], [0.15, [255, 150, 92]], [0.3, [255, 112, 72]]];
   let L = null;
   function lighting(S, glowK) {
     const amb = U.keys(AMB, S), sun = U.keys(SUN, Math.min(S, 0.3)), dirK = U.sstep(0.3, 0.0, S);
@@ -623,6 +623,14 @@
       strokeBuckets(gctx, 2.5, gs, 0.56, false);
       clearBuckets();
       hubLights(ctx, gctx, gs, t, 1);
+      /* 観覧車のまわりの空気がうっすら光る（いまの模様の色をまぜた色） */
+      let ar = 0, ag = 0, ab = 0;
+      for (let i = 0; i < 8; i++) { const pv = pattern(WH.lights.pat, i / 8, 0.6, t, i); const c = PAL[pv.c]; ar += c[0]; ag += c[1]; ab += c[2]; }
+      Pr(0, 0, 0); const hx = o.x * gs, hy = o.y * gs, hr = R * o.s * gs * 1.3;
+      const ha = 0.2 * glowK;
+      const hg = gctx.createRadialGradient(hx, hy, hr * 0.15, hx, hy, hr);
+      hg.addColorStop(0, U.rgb([ar / 8, ag / 8, ab / 8], ha * 0.5)); hg.addColorStop(0.55, U.rgb([ar / 8, ag / 8, ab / 8], ha * 0.45)); hg.addColorStop(1, U.rgb([ar / 8, ag / 8, ab / 8], 0));
+      gctx.fillStyle = hg; gctx.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
     }
     drawStation(ctx, S, glowK);
     drawFrame(ctx, -1, legC);

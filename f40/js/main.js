@@ -61,8 +61,9 @@
       const y0 = Math.max(0, Math.floor((PK.bandY0 - 4) * GS)), y1 = Math.min(glow.height, Math.ceil((PK.shoreY + 14) * GS));
       ctx.drawImage(glow, 0, y0, glow.width, y1 - y0, 0, y0 / GS, glow.width / GS, (y1 - y0) / GS);
       if (lightsK > 0) {
-        const b = WH.bbox, bx0 = Math.max(0, Math.floor((b.x0 - 30) * GS)), bx1 = Math.min(glow.width, Math.ceil((b.x1 + 30) * GS));
-        const by0 = Math.max(0, Math.floor((b.y0 - 30) * GS));
+        const b = WH.bbox, m = (b.x1 - b.x0) * 0.2 + 24;
+        const bx0 = Math.max(0, Math.floor((b.x0 - m) * GS)), bx1 = Math.min(glow.width, Math.ceil((b.x1 + m) * GS));
+        const by0 = Math.max(0, Math.floor((b.y0 - m) * GS));
         if (y0 > by0 && bx1 > bx0) ctx.drawImage(glow, bx0, by0, bx1 - bx0, y0 - by0, bx0 / GS, by0 / GS, (bx1 - bx0) / GS, (y0 - by0) / GS);
       }
     }
@@ -120,11 +121,13 @@
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); layout(); }
   function adapt(ms, now) {
     if (document.hidden || qFix) return;
-    ft.push(ms); if (ft.length > 120) ft.shift();
-    if (now - lastAdapt < 4000 || ft.length < 120) return;
-    const a = ft.slice().sort((x, y) => x - y), n = a.length - 8;
+    ft.push(ms); if (ft.length > 90) ft.shift();
+    if (now - lastAdapt < 2500 || ft.length < 75) return;
+    const a = ft.slice().sort((x, y) => x - y), n = a.length - 6;
     let avg = 0; for (let i = 0; i < n; i++) avg += a[i]; avg /= n;
-    if (avg > 21 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(V.quality * 0.84); }
+    /* とても重いときは大きく、少し重いときは少しずつ下げる */
+    if (avg > 30 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(Math.max(0.5, V.quality * 0.72)); }
+    else if (avg > 21 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(Math.max(0.5, V.quality * 0.86)); }
     else if (avg < 17.2 && V.quality < ceil - 0.01) setQuality(Math.min(ceil, V.quality * 1.1));
     else lastAdapt = now;
   }
