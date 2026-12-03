@@ -102,8 +102,8 @@
     if (!ok || ac.state !== 'running') return;
     var t = ac.currentTime + 0.03, dur = 5.2;
     var s = ac.createBufferSource(); s.buffer = nBrown; s.loop = true;
-    var lp = biq('lowpass', 280, 0.4);
-    lp.frequency.setValueAtTime(280, t); lp.frequency.exponentialRampToValueAtTime(90, t + 3.6);
+    var lp = biq('lowpass', 300, 0.4);
+    lp.frequency.setValueAtTime(300, t); lp.frequency.exponentialRampToValueAtTime(120, t + 3.6);
     var g = gain(0), pk = 0.50;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(pk, t + 0.5);
@@ -112,7 +112,7 @@
     g.gain.linearRampToValueAtTime(pk * 0.5, t + 1.95);
     g.gain.linearRampToValueAtTime(pk * 0.64, t + 2.5);
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    var body = biq('bandpass', 360, 0.7), bg = gain(0.22);
+    var body = biq('bandpass', 360, 0.7), bg = gain(0.34);   // 小さなスピーカーでも聞こえる高さの成分を少し
     chain(s, lp, g, master);
     chain(s, body, bg, g);
     s.start(t, rnd() * 3); s.stop(t + dur + 0.1);
