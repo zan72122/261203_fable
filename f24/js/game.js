@@ -140,7 +140,7 @@
     for (var k = 0; k < 24 && M.room(sx, sy) < V.S * 0.16 && sy > V.H * 0.06; k++) { sx += dx / d * V.S * 0.015; sy += dy / d * V.S * 0.015; }
     var kind = 'm';
     if (G.phase === 'shower' && G.showerT > 8 && G.T - G.lastFb > 10 && !aliveFb() && G.r() < 0.22 && M.room(sx, sy) > V.S * 0.3) kind = 'fb';
-    M.spawn({ x: sx, y: sy, kind: kind, slow: G.phase === 'calm', B: kind === 'm' ? 1.0 + 0.5 * G.r() : 0, fromTap: true, r: G.r });
+    M.spawn({ x: sx, y: sy, kind: kind, slow: G.phase !== 'shower', B: kind === 'm' ? 1.0 + 0.5 * G.r() : 0, fromTap: true, r: G.r });
     if (kind === 'fb') G.lastFb = G.T;
     G.lastSpawn = G.T;
     G.tapMeteors++;
