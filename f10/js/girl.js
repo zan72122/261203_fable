@@ -103,23 +103,29 @@
     ctx.beginPath(); ctx.ellipse(sx + side * 1, sy + 4, 17, 15, 0, 0, TAU); ctx.fill();
   }
 
-  Girl.prototype.draw = function (ctx) {
+  /* noShadow: 足もとの影をはぶく（重ね描き用） */
+  Girl.prototype.draw = function (ctx, noShadow) {
     var t = this.time;
     var breath = Math.sin(t * 1.9) * 1.4;
     ctx.save();
     ctx.translate(this.x, this.footY);
     // 足もとの影
-    ctx.fillStyle = 'rgba(90,60,30,' + (0.28 - this.jump * 0.008) + ')';
-    ctx.beginPath(); ctx.ellipse(4, 1, 44 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
+    if (!noShadow) {
+      ctx.fillStyle = 'rgba(90,60,30,' + (0.28 - this.jump * 0.008) + ')';
+      ctx.beginPath(); ctx.ellipse(4, 1, 44 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
+    }
     ctx.translate(0, -this.jump);
 
     // --- 後ろ髪 ---
-    var hx = this.lookX * 3, hy = -318 - breath + this.lookY * 2;
+    var hx = this.lookX * 5, hy = -318 - breath + this.lookY * 3;
     ctx.fillStyle = HAIR;
     ctx.beginPath(); ctx.ellipse(hx, hy - 6, 67, 63, 0, 0, TAU); ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(hx - 64, hy - 10); ctx.quadraticCurveTo(hx - 72, hy + 44, hx - 50, hy + 54);
-    ctx.lineTo(hx + 50, hy + 54); ctx.quadraticCurveTo(hx + 72, hy + 44, hx + 64, hy - 10);
+    ctx.moveTo(hx - 64, hy - 10); ctx.quadraticCurveTo(hx - 75, hy + 40, hx - 53, hy + 51);
+    ctx.quadraticCurveTo(hx - 40, hy + 57, hx - 30, hy + 42);
+    ctx.lineTo(hx + 30, hy + 42);
+    ctx.quadraticCurveTo(hx + 40, hy + 57, hx + 53, hy + 51);
+    ctx.quadraticCurveTo(hx + 75, hy + 40, hx + 64, hy - 10);
     ctx.closePath(); ctx.fill();
     // おさげ
     var s;
@@ -219,7 +225,7 @@
     ctx.beginPath(); ctx.ellipse(hx - 58, hy + 6, 7, 10, 0, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.ellipse(hx + 58, hy + 6, 7, 10, 0, 0, TAU); ctx.fill();
 
-    var fx = hx + this.lookX * 9, fy = hy + this.lookY * 6;
+    var fx = hx + this.lookX * 14, fy = hy + this.lookY * 8;
     // ほっぺ
     ctx.fillStyle = 'rgba(255,120,135,0.34)';
     ctx.beginPath(); ctx.ellipse(fx - 36, fy + 22, 13, 8.5, 0, 0, TAU); ctx.fill();
@@ -237,12 +243,12 @@
       } else {
         var eh = 12.5 * (0.35 + 0.65 * open) * (1 + this.mouth * 0.12);
         ctx.fillStyle = '#3a2418';
-        ctx.beginPath(); ctx.ellipse(ex + this.lookX * 2.5, ey + this.lookY * 2, 9.2, eh, 0, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex + this.lookX * 4, ey + this.lookY * 3, 9.2, eh, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#6b4630';
-        ctx.beginPath(); ctx.ellipse(ex + this.lookX * 2.5, ey + this.lookY * 2 + eh * 0.25, 6, eh * 0.55, 0, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex + this.lookX * 4, ey + this.lookY * 3 + eh * 0.25, 6, eh * 0.55, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(ex + this.lookX * 2.5 - 3.2, ey + this.lookY * 2 - eh * 0.38, 3.6, 0, TAU); ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + this.lookX * 2.5 + 3.4, ey + this.lookY * 2 + eh * 0.3, 1.7, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + this.lookX * 4 - 3.2, ey + this.lookY * 3 - eh * 0.38, 3.6, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + this.lookX * 4 + 3.4, ey + this.lookY * 3 + eh * 0.3, 1.7, 0, TAU); ctx.fill();
       }
       // まゆ
       ctx.strokeStyle = 'rgba(90,58,42,0.75)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';

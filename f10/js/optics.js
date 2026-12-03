@@ -134,7 +134,7 @@
       var gr = 0.20 + 0.14 * grassN, gg = 0.40 + 0.18 * grassN, gb = 0.10 + 0.05 * grassN;
       // 真下は石けん水のトレーが空を映して明るい
       var tray = BB.smooth(-0.55, -0.9, dy);
-      gr = BB.lerp(gr, 0.62, tray); gg = BB.lerp(gg, 0.78, tray); gb = BB.lerp(gb, 0.95, tray);
+      gr = BB.lerp(gr, 0.42, tray); gg = BB.lerp(gg, 0.56, tray); gb = BB.lerp(gb, 0.70, tray);
       r = BB.lerp(r, gr, gt); g = BB.lerp(g, gg, gt); b = BB.lerp(b, gb, gt);
     }
     out[0] = r; out[1] = g; out[2] = b;
@@ -352,21 +352,22 @@
     var S = 160, c = BB.makeCanvas(S, S), g = c.getContext('2d');
     var gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
     gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.06, 'rgba(255,255,250,0.95)');
-    gr.addColorStop(0.16, 'rgba(255,250,235,0.36)');
-    gr.addColorStop(0.42, 'rgba(255,245,225,0.08)');
+    gr.addColorStop(0.045, 'rgba(255,255,252,0.98)');
+    gr.addColorStop(0.10, 'rgba(255,252,240,0.42)');
+    gr.addColorStop(0.28, 'rgba(255,248,230,0.10)');
+    gr.addColorStop(0.6, 'rgba(255,245,225,0.025)');
     gr.addColorStop(1, 'rgba(255,240,220,0)');
     g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    // 細い光条
+    // ごく細い光条（まぶしさ）
     g.globalCompositeOperation = 'lighter';
-    for (var k = 0; k < 4; k++) {
-      g.save(); g.translate(S / 2, S / 2); g.rotate(k * Math.PI / 4 + 0.3);
+    for (var k = 0; k < 3; k++) {
+      g.save(); g.translate(S / 2, S / 2); g.rotate(k * Math.PI / 3 + 0.35);
       var lg = g.createLinearGradient(-S / 2, 0, S / 2, 0);
       lg.addColorStop(0, 'rgba(255,255,255,0)');
-      lg.addColorStop(0.5, 'rgba(255,255,255,' + (k % 2 ? 0.28 : 0.5) + ')');
+      lg.addColorStop(0.5, 'rgba(255,255,255,' + (k === 0 ? 0.32 : 0.16) + ')');
       lg.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = lg;
-      g.beginPath(); g.ellipse(0, 0, S * (k % 2 ? 0.3 : 0.48), 1.1, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(0, 0, S * (k === 0 ? 0.42 : 0.3), 0.8, 0, 0, TAU); g.fill();
       g.restore();
     }
     return c;

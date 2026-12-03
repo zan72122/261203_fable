@@ -418,8 +418,8 @@
       if (g.c > 0.6) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        this.glintAt(ctx, NH[0], NH[1], this.Rs * 0.34, a * BB.smooth(0.6, 1, g.c));
-        this.glintAt(ctx, -NH[0], -NH[1], this.Rs * 0.2, a * 0.7 * BB.smooth(0.6, 1, g.c));
+        this.glintAt(ctx, NH[0], NH[1], this.Rs * 0.30, a * BB.smooth(0.6, 1, g.c));
+        this.glintAt(ctx, -NH[0], -NH[1], this.Rs * 0.17, a * 0.75 * BB.smooth(0.6, 1, g.c));
         ctx.restore();
       }
     }
@@ -453,16 +453,21 @@
       ctx.strokeStyle = 'rgba(255,255,255,' + 0.8 * a + ')'; ctx.lineWidth = c.rimW * 1.3;
       ctx.beginPath(); ctx.ellipse(this.cxAt(0), this.ly, g.Rb, BB.persp(this.ly) * g.Rb, 0, 0.05, PI - 0.05, false); ctx.stroke();
     }
-    // 輪っかに残った平らな膜
+    // 輪っかに残った平らな膜（ほぼ真横から見るので、景色を映す鏡に近い）
     if (this.flat > 0.01 && this.state !== 'ready' && this.state !== 'pull') {
       var y = this.ringY(), k = BB.persp(y), ry = Math.max(0.3, Math.abs(k) * this.R);
+      var fa = this.flat * (this.state === 'return' ? BB.clamp(this.h / c.parkH * 3 - 0.3, 0, 1) : 1);
       ctx.save();
       ctx.beginPath(); ctx.ellipse(this.x, y, this.R - c.ringT * 0.4, ry * (1 - c.ringT * 0.4 / this.R), 0, 0, TAU); ctx.clip();
-      ctx.globalAlpha = 0.5 * this.flat * (this.state === 'return' ? BB.clamp(this.h / c.parkH * 3 - 0.3, 0, 1) : 1);
-      var off = this.R * (1 + Math.sin(this.time * 0.35));
-      ctx.drawImage(flatTex, this.x - this.R - off, y - ry, this.R * 4, ry * 2);
+      ctx.fillStyle = 'rgba(30,70,45,' + 0.16 * fa + ')';
+      ctx.fillRect(this.x - this.R, y - ry, this.R * 2, ry * 2);
+      ctx.globalAlpha = 0.30 * fa;
+      var off = this.R * 0.25 * Math.sin(this.time * 0.35);
+      ctx.drawImage(flatTex, this.x - this.R * 1.25 + off, y - ry * 1.25, this.R * 2.5, ry * 2.5);
+      ctx.globalAlpha = fa;
       var fg = ctx.createLinearGradient(this.x - this.R, 0, this.x + this.R, 0);
-      fg.addColorStop(0, 'rgba(255,255,255,0.55)'); fg.addColorStop(0.4, 'rgba(255,255,255,0.05)'); fg.addColorStop(1, 'rgba(255,255,255,0.25)');
+      fg.addColorStop(0, 'rgba(255,255,255,0.42)'); fg.addColorStop(0.3, 'rgba(255,255,255,0.04)');
+      fg.addColorStop(0.75, 'rgba(255,255,255,0.0)'); fg.addColorStop(1, 'rgba(255,255,255,0.16)');
       ctx.fillStyle = fg; ctx.fillRect(this.x - this.R, y - ry, this.R * 2, ry * 2);
       ctx.restore();
     }

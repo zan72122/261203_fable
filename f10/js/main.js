@@ -13,6 +13,7 @@
   var camA = null, camB = null, camT = 1, camDur = 1;
   var small, giant, girl, rigs;
   var satFilm, SAT_R = 33, glintSprite;
+  var girlCv = null, girlCtx = null, girlK = 0;
   var phase = 'small', phaseT = 0, T = 0, lastNow = 0, frame = 0;
   var pointers = {}, nPointers = 0, idleT = 0;
   var autoFrac = { small: 0, giant: 0 };
@@ -40,7 +41,7 @@
       U: 4, ringT: 9, ropeW: 2.4, knotH: 600, hangY: -80, rimW: 1.7,
       ks: 55, kd: 13, closeT: 0.6, wobF: 1.05, wobZ: 0.085, wobKick: 0.075,
       pokeSway: 150, tubeSway: 14, domeSway: 10, breezeWob: 1,
-      life: 26, popSpeed: 3000, popSamples: 460, dropSize: 1.6, landR: 250,
+      life: 26, popSpeed: 3000, popSamples: 620, dropSize: 1.15, landR: 250,
       gain: 0.9, flow: 1.0, spin: 0.12
     });
     rigs = [small, giant];
@@ -74,6 +75,10 @@
     canvas.addEventListener('pointerleave', onUp);
     ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick'].forEach(function (n) {
       document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+    });
+    // iOS は指を離した瞬間にしか音を許可しないことがある
+    ['touchend', 'pointerup', 'mouseup', 'keydown'].forEach(function (n) {
+      document.addEventListener(n, function () { Au.unlock(); }, { passive: true });
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) Au.suspend(); else { Au.resume(); lastNow = 0; }
@@ -142,7 +147,8 @@
     var rig = pickRig(w[0]);
     if (rig.hasBubble()) {
       if (rig === small && phase !== 'free') return;
-      if (rig.hitBubble(w[0], w[1], rig === small ? 60 : 40)) rig.pop(w[0], w[1]);
+      // できた直後は割れない（つづけてトントンしても、まず見られるように）
+      if (rig.age > 0.9 && rig.hitBubble(w[0], w[1], rig === small ? 60 : 40)) rig.pop(w[0], w[1]);
       else rig.poke(w[0] < rig.x ? 1 : -1, 1);
       return;
     }
@@ -316,10 +322,11 @@
     lastNow = now;
     var dt = Math.min(0.05, raw / 1000) * (BB.timeScale || 1);
     if (dt <= 0) return;
-    // 重い端末では自動で軽くする
-    emaDt += (raw - emaDt) * 0.05;
-    if (emaDt > 22 && frame > 120) { slowT += dt; } else slowT = Math.max(0, slowT - dt);
-    if (slowT > 2.5 && quality < 2) {
+    // 重い端末では自動で軽くする（1: 静かな膜の更新を半分に、2: 解像度を下げる）
+    emaDt += (Math.min(raw, 100) - emaDt) * 0.05;
+    var lim = quality === 0 ? 22 : 40;
+    if (emaDt > lim && frame > 120) { slowT += dt; } else slowT = Math.max(0, slowT - dt);
+    if (slowT > 3 && quality < 2) {
       quality++; slowT = 0;
       if (quality === 2) { dprScale = 0.8; resize(); }
     }
@@ -373,16 +380,50 @@
     Scene.drawTableFront(ctx);
     small.drawFront(ctx);
     giant.drawFilm(ctx);
+    drawGirlThroughFilm(k);
     giant.drawFront(ctx);
     Scene.drawTrayFront(ctx);
     FX.drawSats(ctx, satFilm.canvas, SAT_R, glintSprite, T);
     FX.drawDrops(ctx);
     drawHint(ctx);
+    if (cssH > cssW * 1.05) drawRotateHint();
     if (fade > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = 'rgba(255,255,255,' + fade + ')';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+  }
+
+  // 縦に持っているとき: 横にしてね、の絵
+  function drawRotateHint() {
+    var u = (T % 2.6) / 2.6, a = BB.ease(BB.clamp(u * 2.2, 0, 1)) * Math.PI / 2;
+    var s = cssW * dpr / 9;
+    ctx.setTransform(1, 0, 0, 1, canvas.width / 2, s * 1.6);
+    ctx.rotate(-a);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = 'rgba(60,100,120,0.9)'; ctx.lineWidth = s * 0.06;
+    ctx.beginPath(); ctx.roundRect(-s * 0.42, -s * 0.6, s * 0.84, s * 1.2, s * 0.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(140,200,240,0.9)';
+    ctx.beginPath(); ctx.roundRect(-s * 0.34, -s * 0.5, s * 0.68, s * 1.0, s * 0.05); ctx.fill();
+  }
+
+  /* 膜の裏側の面は女の子より奥にある。1枚のテクスチャに表裏をまとめて塗っているぶん
+     手前に重なりすぎるので、女の子をうすく重ね描きして補う（膜がなければ何も変わらない） */
+  function drawGirlThroughFilm(k) {
+    if (giant.filmA <= 0.01 || giant.state === 'ready' || giant.state === 'return') return;
+    var gw = 300, gh = 500;
+    var kk = Math.min(k, 2.6);
+    if (!girlCv || Math.abs(kk - girlK) > 0.01) {
+      girlK = kk;
+      girlCv = BB.makeCanvas(gw * kk, gh * kk);
+      girlCtx = girlCv.getContext('2d');
+    }
+    girlCtx.setTransform(1, 0, 0, 1, 0, 0);
+    girlCtx.clearRect(0, 0, girlCv.width, girlCv.height);
+    girlCtx.setTransform(kk, 0, 0, kk, (gw / 2 - girl.x) * kk, (gh - 22 - girl.footY) * kk);
+    girl.draw(girlCtx, true);
+    ctx.globalAlpha = 0.45 * giant.filmA;
+    ctx.drawImage(girlCv, girl.x - gw / 2, girl.footY - gh + 22, gw, gh);
+    ctx.globalAlpha = 1;
   }
 
   // 自動テスト用ののぞき窓

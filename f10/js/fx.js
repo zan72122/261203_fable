@@ -83,21 +83,27 @@
     }
   };
 
-  // 粒は透明度ごとにまとめて塗る（塗りの回数を少なく）
+  // 粒は速いほど尾を引く。透明度ごとにまとめて描く（描画回数を少なく）
   FX.drawDrops = function (ctx) {
     if (!nd) return;
-    for (var b = 0; b < 3; b++) {
-      ctx.fillStyle = b === 0 ? 'rgba(255,255,255,0.9)' : (b === 1 ? 'rgba(240,250,255,0.55)' : 'rgba(230,245,255,0.25)');
+    ctx.lineCap = 'round';
+    for (var b = 0; b < 6; b++) {
+      var ab = b >> 1, big = b & 1;
+      ctx.strokeStyle = ab === 0 ? 'rgba(255,255,255,0.92)' : (ab === 1 ? 'rgba(240,250,255,0.55)' : 'rgba(230,245,255,0.24)');
+      ctx.lineWidth = big ? 2.6 : 1.3;
       ctx.beginPath();
+      var any = false;
       for (var i = 0; i < nd; i++) {
         var u = dage[i] / dlife[i];
         var bb = u < 0.35 ? 0 : (u < 0.7 ? 1 : 2);
-        if (bb !== b) continue;
-        var s = dsz[i];
-        ctx.moveTo(dx[i] + s, dy[i]);
-        ctx.arc(dx[i], dy[i], s, 0, TAU);
+        if (bb !== ab || (dsz[i] > 1.4 ? 1 : 0) !== big) continue;
+        var tx = dvx[i] * 0.008, ty = dvy[i] * 0.008;
+        if (tx * tx + ty * ty < 0.09) tx = 0.3;
+        ctx.moveTo(dx[i], dy[i]);
+        ctx.lineTo(dx[i] - tx, dy[i] - ty);
+        any = true;
       }
-      ctx.fill();
+      if (any) ctx.stroke();
     }
   };
 
