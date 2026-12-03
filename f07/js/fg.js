@@ -11,7 +11,14 @@
   S.buildFg = function (seed, V) {
     var rng = S.makeRng(seed * 3 + 11), k = V.k;
     var oy = Math.min(Math.max(0, V.gy) * 0.45, 70);
-    var FG = { V: V, clusters: [], ang: 0, av: 0, px: -160, py: 60 + oy, live: 0, queue: [], rng: rng, finale: false, events: 0 };
+    var FG = { V: V, clusters: [], ang: 0, av: 0, px: -160, py: 60 + oy, live: 0, queue: [], rng: rng, finale: false, events: 0, hand: 0, cherries: [], dew: 0 };
+    FG.glint = (function () {
+      var c = S.makeCanvas(16 * V.k, 16 * V.k), x = c.getContext('2d'), r = 8 * V.k;
+      var g = x.createRadialGradient(r, r, 0, r, r, r);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,250,0.55)'); g.addColorStop(1, 'rgba(255,255,250,0)');
+      x.fillStyle = g; x.fillRect(0, 0, r * 2, r * 2);
+      return c;
+    })();
 
     /* ---- 枝の骨組み ---- */
     var chains = [];
@@ -130,7 +137,7 @@
       }
       c.fillStyle = 'rgba(214,190,140,0.5)'; c.fillRect(s.x - 1.6, s.y - 1.8, 1.4, 1.4);
     }
-    FG.branch = bc; FG.brect = [bx0, by0, bw, bh];
+    FG.branch = bc; FG.brect = [bx0, by0, bw, bh]; FG.main = main;
 
     /* ---- 房 ---- */
     for (i = 0; i < sites.length; i++) {
@@ -139,7 +146,7 @@
       var L = rng.range(20.5, 23.5);
       /* 重みで下がる: 付け根の向きと真下のあいだ */
       var hang = Math.atan2(Math.sin(st.a) * 0.45 + 1, Math.cos(st.a) * 0.45);
-      var cl = { x: st.x, y: st.y, fl: [], state: 0, heat: 0, thr: rng.range(0.25, 0.7), t: 0, ang: 0, av: 0, freq: rng.range(1.1, 1.9), L: L, sprite: null, z: rng() };
+      var cl = { x: st.x, y: st.y, fl: [], state: 0, heat: 0, thr: rng.range(0.25, 0.7), t: 0, ang: 0, av: 0, freq: rng.range(1.1, 1.9), L: L, sprite: null, z: rng(), pal: 0, byHand: false, dew: null, seed: rng.int(1e9) };
       var ord = [];
       for (q = 0; q < nf; q++) ord.push(q);
       for (q = nf - 1; q > 0; q--) { var jj = rng.int(q + 1), tm = ord[q]; ord[q] = ord[jj]; ord[jj] = tm; }
@@ -170,14 +177,14 @@
   };
 
   /* 房の中の花1輪を描く (座標は房の付け根を原点に) */
-  function drawOne(ctx, f, x, y) {
-    var o = f.o, L = f.L;
+  function drawOne(ctx, f, x, y, pal) {
+    var o = f.o, L = f.L, PI = S.PALS[pal || 0];
     var len = L * lerp(0.62, f.pl, smooth(0, 1, o));
     var m = smooth(0.12, 0.85, o);
     var kd = S.v3norm([lerp(f.ped[0], f.ko[0], m), lerp(f.ped[1], f.ko[1], m), lerp(f.ped[2], f.ko[2], m)]);
     var ex = x + f.ped[0] * len, ey = y + f.ped[1] * len;
     var fx = ex + kd[0] * L * 0.5, fy = ey + kd[1] * L * 0.5;
-    S.drawFlower(ctx, fx, fy, L, S.basisFromAxis(kd, f.spin), o, f.sp, { detail: 2, base: [x, y] });
+    (PI.yae ? S.drawFlowerYae : S.drawFlower)(ctx, fx, fy, L, S.basisFromAxis(kd, f.spin), o, f.sp, { detail: 2, base: [x, y], pal: PI.near });
     f.fx = fx - x; f.fy = fy - y;
   }
   function renderSprite(FG, cl) {
@@ -186,11 +193,47 @@
     var c = cl.sprite.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cl.sprite.width, cl.sprite.height);
     c.setTransform(k, 0, 0, k, R * k, R * k);
-    for (var q = 0; q < cl.fl.length; q++) drawOne(c, cl.fl[q], 0, 0);
+    for (var q = 0; q < cl.fl.length; q++) drawOne(c, cl.fl[q], 0, 0, cl.pal);
+    if (cl.dew) drawDew(c, cl);
   }
+  /* 朝つゆ: 花びらの上の小さな水玉 (左上から光があたる) */
+  function makeDew(cl, n) {
+    var r = S.makeRng(cl.seed + 7), d = [];
+    for (var q = 0; q < cl.fl.length; q++) {
+      var f = cl.fl[q]; if (f.fx === undefined) continue;
+      var m = Math.max(1, Math.round(n * r.range(0.6, 1.4)));
+      for (var j = 0; j < m; j++) {
+        var a = r.range(0, 6.2832), rr = f.L * r.range(0.25, 0.72);
+        d.push({ x: f.fx + Math.cos(a) * rr, y: f.fy + Math.sin(a) * rr * 0.8, r: r.range(1.3, 2.6), ph: r.range(0, 6.28) });
+      }
+    }
+    return d;
+  }
+  function drawDew(c, cl) {
+    for (var i = 0; i < cl.dew.length; i++) {
+      var d = cl.dew[i], x = d.x, y = d.y, r = d.r;
+      c.fillStyle = 'rgba(150,60,90,0.18)'; c.beginPath(); c.ellipse(x + r * 0.35, y + r * 0.45, r * 1.05, r * 0.95, 0, 0, 6.2832); c.fill();
+      var g = c.createRadialGradient(x + r * 0.25, y + r * 0.3, r * 0.1, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,0.35)'); g.addColorStop(0.7, 'rgba(255,240,246,0.15)'); g.addColorStop(1, 'rgba(200,110,150,0.45)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.95)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.38, r * 0.3, 0, 6.2832); c.fill();
+    }
+  }
+  /* level 0:なし 1:すこし 2:いっぱい */
+  S.fgSetDew = function (FG, level) {
+    FG.dew = level;
+    var C = FG.clusters;
+    for (var i = 0; i < C.length; i++) {
+      var cl = C[i]; if (cl.state !== 2) continue;
+      var on = level >= 2 || (level === 1 && (cl.seed % 3) === 0);
+      cl.dew = on ? makeDew(cl, level >= 2 ? 2.2 : 1.4) : null;
+      renderSprite(FG, cl);
+    }
+  };
 
   function start(FG, cl) {
     if (cl.state !== 0) return;
+    if (cl.byHand) FG.hand++;
     cl.state = 1; cl.t = 0; FG.live++;
   }
   function request(FG, cl) {
@@ -199,24 +242,25 @@
   }
 
   /* あたたまった房からひらく */
-  S.fgWarm = function (FG, x, y, R, rate) {
+  /* pal: ひらく房の色。byHand: 指でひらいた */
+  S.fgWarm = function (FG, x, y, R, rate, pal, byHand) {
     var C = FG.clusters, R2 = R * R;
     for (var i = 0; i < C.length; i++) {
       var cl = C[i]; if (cl.state !== 0 || cl.queued) continue;
       var dx = cl.cx - x, dy = cl.cy - y, d2 = dx * dx + dy * dy;
       if (d2 > R2) continue;
       cl.heat += rate * (1 - d2 / R2);
-      if (cl.heat >= cl.thr) request(FG, cl);
+      if (cl.heat >= cl.thr) { cl.pal = pal || 0; cl.byHand = !!byHand; request(FG, cl); }
     }
   };
-  S.fgOpenRandom = function (FG, rng) {
+  S.fgOpenRandom = function (FG, rng, pal) {
     var C = FG.clusters, n = C.length, s = rng.int(n);
-    for (var i = 0; i < n; i++) { var cl = C[(s + i) % n]; if (cl.state === 0 && !cl.queued) { request(FG, cl); return; } }
+    for (var i = 0; i < n; i++) { var cl = C[(s + i) % n]; if (cl.state === 0 && !cl.queued) { cl.pal = pal || 0; request(FG, cl); return; } }
   };
-  S.fgOpenAll = function (FG) {
+  S.fgOpenAll = function (FG, pal) {
     if (FG.finale) return;
     FG.finale = true;
-    for (var i = 0; i < FG.clusters.length; i++) request(FG, FG.clusters[i]);
+    for (var i = 0; i < FG.clusters.length; i++) { var cl = FG.clusters[i]; if (cl.state === 0 && !cl.queued) cl.pal = pal || 0; request(FG, cl); }
   };
   S.fgAllOpen = function (FG) {
     for (var i = 0; i < FG.clusters.length; i++) if (FG.clusters[i].state !== 2) return false;
@@ -260,14 +304,75 @@
     ctx.save();
     ctx.translate(FG.px, FG.py); ctx.rotate(FG.ang); ctx.translate(-FG.px, -FG.py);
     ctx.drawImage(FG.branch, br[0], br[1], br[2], br[3]);
+    if (S.fgDeco) S.fgDeco(ctx, FG);
     for (i = 0; i < C.length; i++) {
       var cl = C[i];
       ctx.save(); ctx.translate(cl.x, cl.y); ctx.rotate(cl.ang);
-      if (cl.state === 1) { for (q = 0; q < cl.fl.length; q++) drawOne(ctx, cl.fl[q], 0, 0); }
+      if (cl.state === 1) { for (q = 0; q < cl.fl.length; q++) drawOne(ctx, cl.fl[q], 0, 0, cl.pal); }
       else ctx.drawImage(cl.sprite, -cl.R, -cl.R, cl.R * 2, cl.R * 2);
+      /* 朝つゆのきらめき */
+      if (cl.dew && FG.tw !== undefined) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (q = 0; q < cl.dew.length; q++) {
+          var dw = cl.dew[q], tw = Math.sin(FG.tw * 1.7 + dw.ph * 3);
+          if (tw < 0.55) continue;
+          var gs = dw.r * (1.6 + 3.2 * (tw - 0.55));
+          ctx.globalAlpha = (tw - 0.55) * 1.6;
+          ctx.drawImage(FG.glint, dw.x - dw.r * 0.35 - gs, dw.y - dw.r * 0.38 - gs, gs * 2, gs * 2);
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
+      drawCherries(ctx, FG, cl);
       ctx.restore();
     }
     ctx.restore();
+  };
+
+  /* ---------- さくらんぼ (品種が3つ以上そろった丘で、満開のあとに実る) ---------- */
+  function drawCherries(ctx, FG, cl) {
+    var CH = FG.cherries;
+    for (var i = 0; i < CH.length; i++) {
+      var c = CH[i]; if (c.cl !== cl || c.gone) continue;
+      var g = S.smooth(0, 1, c.g), r = 5.6 * (0.3 + 0.7 * g);
+      var hx = c.ox, hy = c.oy;
+      ctx.strokeStyle = 'rgba(96,120,52,0.95)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(hx * 0.25 + c.bend, hy * 0.5, hx, hy - r * 0.8); ctx.stroke();
+      /* 色: みどり → きいろ → あか (じゅくしていく) */
+      var col = g < 0.5 ? S.mix3([150, 196, 90], [244, 196, 70], g * 2) : S.mix3([244, 196, 70], [206, 28, 52], (g - 0.5) * 2);
+      var gr = ctx.createRadialGradient(hx - r * 0.35, hy - r * 0.35, r * 0.1, hx, hy, r);
+      gr.addColorStop(0, S.rgb(S.mix3(col, [255, 255, 255], 0.35))); gr.addColorStop(0.55, S.rgb(col)); gr.addColorStop(1, S.rgb(S.scale3(col, 0.62)));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(hx, hy, r, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(hx - r * 0.38, hy - r * 0.42, r * 0.26, r * 0.17, -0.6, 0, 6.2832); ctx.fill();
+    }
+  }
+  S.fgGrowCherries = function (FG, n, rng) {
+    var C = FG.clusters.filter(function (c) { return c.state === 2; }), used = {};
+    for (var k = 0; k < n && C.length; k++) {
+      var cl = C[rng.int(C.length)]; if (used[cl.seed]) continue; used[cl.seed] = 1;
+      var f = cl.fl[rng.int(cl.fl.length)];
+      var ox = (f.fx || 0) * 0.55 + rng.range(-4, 4), oy = Math.max(cl.L * 1.2, (f.fy || 20) * 0.7) + cl.L * 0.9;
+      FG.cherries.push({ cl: cl, ox: ox, oy: oy, g: 0, bend: rng.range(-6, 6), gone: false, t: -k * 0.6 });
+    }
+  };
+  /* (x,y) の近くのじゅくした実をとる → 画面での位置を返す */
+  S.fgTakeCherry = function (FG, x, y) {
+    var CH = FG.cherries, best = null, bd = 60 * 60, bp = null;
+    var ca = Math.cos(FG.ang), sa = Math.sin(FG.ang);
+    for (var i = 0; i < CH.length; i++) {
+      var c = CH[i]; if (c.gone || c.g < 0.85) continue;
+      var cc = Math.cos(c.cl.ang), cs = Math.sin(c.cl.ang);
+      var lx = c.cl.x + c.ox * cc - c.oy * cs, ly = c.cl.y + c.ox * cs + c.oy * cc;
+      var wx = FG.px + (lx - FG.px) * ca - (ly - FG.py) * sa, wy = FG.py + (lx - FG.px) * sa + (ly - FG.py) * ca;
+      var d2 = (wx - x) * (wx - x) + (wy - y) * (wy - y);
+      if (d2 < bd) { bd = d2; best = c; bp = [wx, wy]; }
+    }
+    if (!best) return null;
+    best.gone = true;
+    return bp;
+  };
+  S.fgCherryUpdate = function (FG, dt) {
+    FG.tw = (FG.tw || 0) + dt;
+    for (var i = 0; i < FG.cherries.length; i++) { var c = FG.cherries[i]; c.t += dt; if (c.t > 0) c.g = Math.min(1, c.g + dt / 3.2); }
   };
 
   /* 花びらを手ばなす */
@@ -276,7 +381,7 @@
       var f = cl.fl[rng.int(cl.fl.length)];
       if (f.o < 1 || f.fx === undefined) continue;
       var a = rng.range(0, 6.28), r = f.L * 0.6;
-      S.petalsSpawn(P, cl.x + f.fx + Math.cos(a) * r, cl.y + f.fy + Math.sin(a) * r, 2, rng.range(-0.2, 0.2), 0);
+      S.petalsSpawn(P, cl.x + f.fx + Math.cos(a) * r, cl.y + f.fy + Math.sin(a) * r, 2, rng.range(-0.2, 0.2), 0, cl.pal);
     }
   }
   S.fgShed = function (FG, P, rng) {
@@ -302,10 +407,12 @@
   S.fgRestore = function (FG, old) {
     for (var i = 0; i < FG.clusters.length && i < old.clusters.length; i++) {
       if (old.clusters[i].state !== 0 && FG.clusters[i].state === 0) {
-        var cl = FG.clusters[i];
+        var cl = FG.clusters[i]; cl.pal = old.clusters[i].pal; cl.byHand = old.clusters[i].byHand;
         for (var q = 0; q < cl.fl.length; q++) { cl.fl[q].o = 1; cl.fl[q].started = true; }
         cl.state = 2; renderSprite(FG, cl);
       }
     }
+    FG.hand = old.hand;
+    if (old.dew) S.fgSetDew(FG, old.dew);
   };
 })();

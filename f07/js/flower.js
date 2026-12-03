@@ -119,6 +119,49 @@
     vein: [226, 122, 166], edge: [210, 110, 152]
   };
   S.PAL_NEAR = PAL_NEAR; S.PAL_TREE = PAL_TREE;
+
+  /* ---------- 花の色 11 種 (案1: さわり方で色が変わる・まぜ色を見つける) ----------
+     0〜3 はしぐさの色 (なでる/ちょん/ながおし/ぐるぐる・2本指)、4〜9 は2色のまぜ色、10 はめずらしい色。
+     near: 目の前の枝用、tree: 遠くの木・苗木用 (0 は今までの色をそのまま使う) */
+  function P(bb, bt, b, m, t, v, e) { return { budBase: bb, budTip: bt, base: b, mid: m, tip: t, vein: v, edge: e }; }
+  function toTree(p) {
+    function f(c, k) { return [c[0] * k[0], c[1] * k[1], c[2] * k[2]]; }
+    var K = [0.99, 0.925, 0.955];
+    return { budBase: p.budBase, budTip: p.budTip, base: f(p.base, K), mid: f(p.mid, K), tip: f(p.tip, [1, 0.955, 0.972]), vein: p.vein, edge: f(p.edge, K) };
+  }
+  var NEAR = [
+    PAL_NEAR,
+    P([206, 96, 128], [238, 170, 190], [246, 214, 224], [253, 240, 244], [255, 252, 252], [232, 176, 196], [226, 186, 200]),   /* 1 しろ */
+    P([184, 40, 92], [226, 88, 140], [226, 72, 132], [240, 128, 176], [248, 178, 208], [208, 70, 128], [200, 72, 126]),          /* 2 こいピンク */
+    P([190, 46, 100], [230, 100, 150], [234, 104, 158], [246, 160, 198], [252, 204, 224], [214, 96, 148], [206, 94, 144]),       /* 3 八重 */
+    P([204, 80, 120], [240, 150, 180], [246, 190, 208], [253, 226, 236], [255, 244, 248], [230, 150, 180], [222, 150, 176]),     /* 4 さくらいろ (0x1) */
+    P([192, 50, 100], [232, 104, 150], [234, 104, 154], [248, 168, 200], [252, 214, 230], [218, 100, 150], [208, 96, 146]),      /* 5 べにざくら (0x2) */
+    P([190, 46, 100], [230, 100, 150], [238, 124, 172], [250, 182, 212], [254, 222, 236], [220, 110, 160], [210, 106, 152]),     /* 6 ぼたん色の八重 (0x3) */
+    P([190, 56, 104], [236, 130, 166], [222, 80, 136], [250, 214, 226], [255, 246, 248], [220, 120, 160], [236, 150, 182]),      /* 7 うすべに (1x2) */
+    P([206, 96, 128], [238, 170, 190], [244, 200, 216], [253, 234, 240], [255, 250, 251], [230, 170, 190], [224, 180, 196]),     /* 8 しろの八重 (1x3) */
+    P([180, 36, 88], [222, 84, 136], [220, 64, 128], [236, 118, 170], [246, 170, 204], [204, 62, 120], [196, 64, 118]),          /* 9 こいピンクの八重 (2x3) */
+    P([120, 150, 70], [170, 196, 110], [176, 196, 110], [218, 230, 166], [238, 244, 206], [150, 176, 96], [170, 188, 110])       /* 10 みどり (めずらしい色) */
+  ];
+  S.PALS = [];
+  for (var pi2 = 0; pi2 < NEAR.length; pi2++) {
+    S.PALS.push({ near: NEAR[pi2], tree: pi2 === 0 ? PAL_TREE : toTree(NEAR[pi2]), yae: pi2 === 3 || pi2 === 6 || pi2 === 8 || pi2 === 9 });
+  }
+  /* 2 つのしぐさの色 → まぜ色の番号 */
+  S.mixColor = function (a, b) {
+    if (a === b) return a;
+    var lo = Math.min(a, b), hi = Math.max(a, b);
+    return { '0,1': 4, '0,2': 5, '0,3': 6, '1,2': 7, '1,3': 8, '2,3': 9 }[lo + ',' + hi];
+  };
+
+  /* 八重: 外がわの5枚の内がわに、すこし小さい5枚をずらして重ねる */
+  S.drawFlowerYae = function (ctx, x, y, L, R, open, sp, opt) {
+    S.drawFlower(ctx, x, y, L, R, open, sp, opt);
+    var c = 0.809, s = 0.588;   /* 36° */
+    var R2 = [R[0] * c + R[1] * s, R[1] * c - R[0] * s, R[2], R[3] * c + R[4] * s, R[4] * c - R[3] * s, R[5], R[6] * c + R[7] * s, R[7] * c - R[6] * s, R[8]];
+    var o2 = {}; for (var key in opt) o2[key] = opt[key];
+    o2.calyx = false; o2.base = null; o2.level = (opt.level === undefined ? 1 : opt.level) * 1.03;
+    S.drawFlower(ctx, x + R[2] * L * 0.1, y + R[5] * L * 0.1, L * 0.78, R2, Math.min(1, open * 1.05), sp, o2);
+  };
   var COOL = [0.965, 0.93, 0.995], WARM = [1.03, 0.955, 0.95], WHITE = [1, 1, 1];
   var mix3 = S.mix3, rgb = S.rgb, smooth = S.smooth, lerp = S.lerp, clamp = S.clamp;
 
@@ -422,14 +465,16 @@
   S.CL_CELL = 46; S.CL_LEVELS = 6; S.CL_VARIANTS = 8;
   var LEVEL_I = [0.8, 0.86, 0.91, 0.96, 1.01, 1.06];
   var LEVEL_T = [[0.95, 0.87, 0.985], [0.97, 0.91, 0.99], [0.985, 0.95, 0.995], [1, 0.985, 0.995], [1.0, 1.0, 0.99], [1.01, 1.01, 0.985]];
-  S.buildClusterAtlas = function (density, seed) {
+  S.buildClusterAtlas = function (density, seed, palIdx) {
     var cell = S.CL_CELL, nl = S.CL_LEVELS, nv = S.CL_VARIANTS;
+    var PI = S.PALS[palIdx || 0], pal = PI.tree, yae = PI.yae, draw = yae ? S.drawFlowerYae : S.drawFlower;
     var cv = S.makeCanvas(cell * nv * density, cell * nl * density);
     var ctx = cv.getContext('2d');
     for (var v = 0; v < nv; v++) {
       /* 形は明るさが違っても同じにする */
       var rng = S.makeRng(seed + v * 977);
       var nf = 6 + rng.int(4), fl = [], tries = 0;
+      if (yae) nf = Math.max(5, nf - 2);
       while (fl.length < nf && tries < 200) {
         tries++;
         var a = rng.range(0, 6.2832), r = 13.5 * Math.sqrt(rng());
@@ -440,7 +485,7 @@
         }
         if (!ok) continue;
         var k = S.v3norm([fx * 0.045 + rng.range(-0.45, 0.45), fy * 0.045 + rng.range(-0.3, 0.55), rng.range(0.35, 1)]);
-        fl.push({ x: fx, y: fy, L: rng.range(4.3, 5.4), R: S.basisFromAxis(k, rng.range(0, 6.28)), sp: S.makeFlowerSpec(rng), z: k[2] + rng() * 0.2, bud: false });
+        fl.push({ x: fx, y: fy, L: rng.range(4.3, 5.4) * (yae ? 1.18 : 1), R: S.basisFromAxis(k, rng.range(0, 6.28)), sp: S.makeFlowerSpec(rng), z: k[2] + rng() * 0.2, bud: false });
       }
       /* まだ開いていないつぼみを少し混ぜる */
       var nb = 1 + rng.int(2);
@@ -454,7 +499,7 @@
         ctx.setTransform(density, 0, 0, density, (v * cell + cell / 2) * density, (l * cell + cell / 2) * density);
         for (var f = 0; f < fl.length; f++) {
           var F = fl[f];
-          S.drawFlower(ctx, F.x, F.y, F.L, F.R, F.bud ? 0.05 : 1, F.sp, { detail: 0, level: LEVEL_I[l], tint: LEVEL_T[l], pal: PAL_TREE, calyx: false });
+          (F.bud ? S.drawFlower : draw)(ctx, F.x, F.y, F.L, F.R, F.bud ? 0.05 : 1, F.sp, { detail: 0, level: LEVEL_I[l], tint: LEVEL_T[l], pal: pal, calyx: false });
         }
       }
     }
