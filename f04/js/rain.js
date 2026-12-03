@@ -8,7 +8,7 @@
   R.initPuddles = function (Lx) {
     L = Lx;
     G.garden.init(L);
-    R.puddles = G.garden.basins;
+    R.puddles = G.garden.basins; rimDirty = true;
   };
 
   function prad(p, th) {
@@ -33,7 +33,7 @@
       path.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     }
     path.closePath();
-    p.path = path;
+    p.path = path; p.tg = null; rimDirty = true;
   }
 
   // ---- 雨すじ ----
@@ -67,6 +67,7 @@
 
   var ang = 0.1, active = [0, 0, 0];
   var ripAcc = 0, splAcc = 0, spotAcc = 0, sillAcc = 0;
+  var rimAll = null, rimDirty = true;   // 見えている水たまりのふちをまとめた形（ふちは1回で描く）
 
   // st: {rain, wet, puddle, wind, time}
   R.update = function (dt, st) {
@@ -165,15 +166,24 @@
 
   // 水たまり：空と雲と稲妻が映る。env: {cloudCanvas（空こみ）, reflect(ctx)}
   R.drawPuddles = function (ctx, st, env) {
-    var P = R.puddles, i, q;
+    var P = R.puddles, i, q, p;
     var k = 0.74, yh = L.yh;
     for (i = 0; i < P.length; i++) {
-      var p = P[i];
-      var pv = Math.min(1.06, p.f);
-      if (pv <= 0.012) { p.g = 0; p.pv = pv; continue; }
+      p = P[i];
+      var pv = Math.min(1.06, p.f), vis = pv > 0.012;
+      if (vis !== !!p.vis) { p.vis = vis; rimDirty = true; }
+      if (!vis) { p.g = 0; p.pv = pv; continue; }
       if (Math.abs(pv - p.pv) > 0.004 || !p.path) rebuildPath(p, pv);
-      // ぬれたふち
-      ctx.strokeStyle = 'rgba(40,28,18,0.30)'; ctx.lineWidth = 5; ctx.stroke(p.path);
+    }
+    if (rimDirty) {
+      rimAll = new Path2D(); rimDirty = false;
+      for (i = 0; i < P.length; i++) if (P[i].vis) rimAll.addPath(P[i].path);
+    }
+    // ぬれたふち（全部まとめて）
+    ctx.strokeStyle = 'rgba(40,28,18,0.30)'; ctx.lineWidth = 5; ctx.stroke(rimAll);
+    for (i = 0; i < P.length; i++) {
+      p = P[i];
+      if (!p.vis) continue;
       ctx.save();
       ctx.clip(p.path);
       var bx = p.x - p.ex, bw = p.ex * 2, by = p.y - p.ey, bh = p.ey * 2;   // いまの水たまりの大きさだけ
@@ -184,30 +194,36 @@
       ctx.drawImage(cc, bx * sc, sy0 * sc, bw * sc, (sy1 - sy0) * sc, bx, sy0, bw, sy1 - sy0);
       if (env.reflect) env.reflect(ctx, bx, sy0, bw, sy1 - sy0);
       ctx.setTransform(rs, 0, 0, rs, 0, 0);
-      // 水のにごりと、手前ほど底が見えて暗い
-      var tg = ctx.createLinearGradient(0, by, 0, by + bh);
-      if (p.shallow) { tg.addColorStop(0, 'rgba(96,76,54,0.26)'); tg.addColorStop(1, 'rgba(84,64,44,0.44)'); }   // 浅い：底の土が少し見える
-      else { tg.addColorStop(0, 'rgba(84,66,46,0.20)'); tg.addColorStop(1, 'rgba(60,46,32,0.50)'); }
+      // 水のにごりと、手前ほど底が見えて暗い（形が変わるまで使い回す）
+      var tg = p.tg;
+      if (!tg) {
+        tg = p.tg = ctx.createLinearGradient(0, by, 0, by + bh);
+        if (p.shallow) { tg.addColorStop(0, 'rgba(96,76,54,0.26)'); tg.addColorStop(1, 'rgba(84,64,44,0.44)'); }   // 浅い：底の土が少し見える
+        else { tg.addColorStop(0, 'rgba(84,66,46,0.20)'); tg.addColorStop(1, 'rgba(60,46,32,0.50)'); }
+      }
       ctx.fillStyle = tg; ctx.fillRect(bx, by, bw, bh);
-      // 波紋
+      // 波紋（ほとんど見えない薄い輪は描かない）
       var ds = 0.55 + 0.9 * p.depth;
       for (q = 0; q < p.rip.length; q++) {
         var rp = p.rip[q], u = rp.t / rp.life, rr = (5 + 44 * u) * ds * rp.m;
         var al = (1 - u) * (1 - u) * 0.55;
+        if (al < 0.012) continue;
         ctx.lineWidth = 1.2 + 1.2 * (1 - u);
         ctx.strokeStyle = 'rgba(226,234,244,' + al.toFixed(3) + ')';
         ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
-        ctx.strokeStyle = 'rgba(20,24,34,' + (al * 0.6).toFixed(3) + ')';
-        ctx.beginPath(); ctx.ellipse(rp.x, rp.y + 1.6, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
-        if (u > 0.3) {
-          ctx.strokeStyle = 'rgba(226,234,244,' + (al * 0.6).toFixed(3) + ')';
-          ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr * 0.5, rr * 0.5 * p.sq, 0, 0, 6.2832); ctx.stroke();
+        if (al > 0.05) {
+          ctx.strokeStyle = 'rgba(20,24,34,' + (al * 0.6).toFixed(3) + ')';
+          ctx.beginPath(); ctx.ellipse(rp.x, rp.y + 1.6, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
+          if (u > 0.3) {
+            ctx.strokeStyle = 'rgba(226,234,244,' + (al * 0.6).toFixed(3) + ')';
+            ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr * 0.5, rr * 0.5 * p.sq, 0, 0, 6.2832); ctx.stroke();
+          }
         }
       }
       ctx.restore();
-      // 奥のふちの光
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.10 + 0.10 * (1 - st.dark)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke(p.path);
     }
+    // 奥のふちの光（全部まとめて）
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.10 + 0.10 * (1 - st.dark)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke(rimAll);
   };
 
   R.drawSplashes = function (ctx, st) {
