@@ -358,8 +358,8 @@
   const UF = 1000 / 40;
   function snowflake(X, Z) {
     const u = UF, m = (v) => v * u, r = G.rng(6060);
-    const cy = 6.4, R = 3.9;
-    const o = mkProp('flake', X, Z, u, { W: m(5.6), H: m(11.2), tint: G.COL.cyan, cy: cy, R: R });
+    const cy = 8.4, R = 4.6;
+    const o = mkProp('flake', X, Z, u, { W: m(R + 0.5), H: m(cy + R + 0.6), tint: G.COL.cyan, cy: cy, R: R });
     const C = [0, -m(cy)];
     const at = (a, d) => [C[0] + Math.cos(a) * m(d), C[1] + Math.sin(a) * m(d)];
     const arms = [];
@@ -383,12 +383,10 @@
   }
   function paintFlake(ctx, o, lit) {
     const m = (v) => v * o.u;
-    ctx.strokeStyle = lit ? 'rgba(60,64,80,0.85)' : 'rgba(22,26,42,0.95)';
-    ctx.lineWidth = Math.max(0.7, m(0.12));
-    ctx.beginPath();
-    ctx.moveTo(m(-5.6), 0); ctx.lineTo(m(-5.6), -m(11)); ctx.lineTo(m(5.6), -m(11)); ctx.lineTo(m(5.6), 0);
-    ctx.moveTo(0, -m(11)); ctx.lineTo(0, -m(o.cy + o.R));
-    ctx.stroke();
+    // 細い支柱 1 本で立てる（遠目には宙に浮かんで見える）
+    ctx.strokeStyle = lit ? 'rgba(34,38,56,0.9)' : 'rgba(14,16,28,0.95)';
+    ctx.lineWidth = Math.max(0.7, m(0.16));
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -m(o.cy)); ctx.stroke();
     ctx.lineWidth = Math.max(0.6, m(0.07));
     ctx.strokeStyle = lit ? 'rgba(120,150,190,0.5)' : 'rgba(40,50,80,0.9)';
     ctx.beginPath();

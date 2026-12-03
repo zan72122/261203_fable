@@ -7,7 +7,7 @@
 
   const fx = (G.fx = {
     flakes: [], twinkles: [], glints: [], shells: [], sparks: [], waves: [], puffs: [], rings: [], starTw: [], meteors: [],
-    wind: 0,
+    wind: 0, snowMove: { fwd: 0, vy: 0 },
   });
 
   // ---------- 降る雪 ----------
@@ -25,6 +25,15 @@
       const f = fx.flakes[i];
       f.y += (24 + 70 * f.z) * dt;
       f.x += (fx.wind * (0.4 + f.z) + Math.sin(f.ph + t * (0.7 + f.z)) * 9) * dt;
+      // 視点が動くあいだ: 前進なら消失点から外へ流れ、見上げ/見下ろしなら上下に流れる
+      const mv = fx.snowMove;
+      if (mv.fwd) {
+        const k = mv.fwd * (0.012 + 0.05 * f.z) * dt;
+        f.x += f.x * k; f.y += (f.y - HZ) * k;
+        if (mv.fwd > 0 && (f.y < -26 || f.y > 1030 || f.x < v.x0 - 70 || f.x > v.x1 + 70)) { f.x = (R() - 0.5) * v.VW * 0.7; f.y = HZ - 300 + R() * 560; }
+        if (mv.fwd < 0 && Math.abs(f.x) < 60 && Math.abs(f.y - HZ) < 50) { f.y = R() < 0.5 ? -20 : 1025; f.x = v.x0 + R() * v.VW; }
+      }
+      if (mv.vy) { f.y += mv.vy * (0.4 + 0.8 * f.z) * dt; if (f.y < -26) { f.y = 1025; f.x = v.x0 - 60 + R() * (v.VW + 120); } }
       if (f.y > 1030) { f.y = -24; f.x = v.x0 - 60 + R() * (v.VW + 120); }
       if (f.x > v.x1 + 70) f.x -= v.VW + 130; else if (f.x < v.x0 - 70) f.x += v.VW + 130;
       const sz = 2.2 + f.z * f.z * 9;
@@ -146,8 +155,9 @@
   };
 
   // ---------- 木をさわったときの光の波 ----------
+  fx.waveCap = 6;
   fx.wave = function (o, x, y) {
-    if (fx.waves.length > 5) fx.waves.shift();
+    while (fx.waves.length >= fx.waveCap) fx.waves.shift();
     let far = 0;
     for (let i = 0; i < o.bulbs.length; i += 7) far = Math.max(far, Math.hypot(o.bulbs[i].x - x, o.bulbs[i].y - y));
     fx.waves.push({ o: o, x: x, y: y, t: 0, dur: far / 560 + 0.42, step: o.bulbs.length > 1300 ? 3 : o.bulbs.length > 600 ? 2 : 1 });

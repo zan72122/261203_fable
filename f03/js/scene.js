@@ -20,7 +20,7 @@
       if (o.kind === 'keyaki') { add(-o.Wl * 1.1, -o.Hl * 1.06); add(o.Wl * 1.1, 0.3 * u); }
       else if (o.kind === 'arch') { add(-(o.hw + 0.4) * u, -(o.post + o.hw + 0.4) * u); add((o.hw + 0.4) * u, 0.2 * u); }
       else if (o.kind === 'castle') { add(-12.6 * u, -28 * u); add(12.6 * u, 0.4 * u); }
-      else if (o.kind === 'flake') { add(-6 * u, -11.6 * u); add(6 * u, 0.3 * u); }
+      else if (o.kind === 'flake') { add(-(o.R + 0.7) * u, -(o.cy + o.R + 0.8) * u); add((o.R + 0.7) * u, 0.3 * u); }
       else if (o.kind === 'lamp') { add(-0.5 * u, -4.4 * u); add(0.5 * u, 0.2 * u); }
     } else if (o.kind === 'conifer') { add(o.x - o.W * 1.25 - 12, o.y - o.H - (o.main ? 70 : 30)); add(o.x + o.W * 1.25 + 12, o.y + 8); }
     else if (o.kind === 'birch') { for (const s of o.segs) { add(s.x0, s.y0); add(s.x1, s.y1); } x0 -= 12; x1 += 12; y0 -= 12; y1 += 6; }

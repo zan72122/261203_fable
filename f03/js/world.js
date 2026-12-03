@@ -93,6 +93,29 @@
     g.addColorStop(0, 'rgba(0,0,6,0)'); g.addColorStop(1, 'rgba(0,0,6,0.45)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 48);
     M.gA = L.gMove;
+    // 見上げた夜空（星の旅で、空へ視線を上げたときに見える）。半分の解像度
+    M.high = G.mk(sw, sh);
+    const hx = M.high.getContext('2d', { alpha: false });
+    const hg = hx.createLinearGradient(0, 0, 0, sh);
+    hg.addColorStop(0, 'rgb(1,2,8)'); hg.addColorStop(0.7, 'rgb(3,5,14)'); hg.addColorStop(1, 'rgb(5,7,18)');
+    hx.fillStyle = hg; hx.fillRect(0, 0, sw, sh);
+    const r = G.rng(77);
+    // うっすらとした天の川
+    hx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25, x = sw * (0.05 + 0.9 * t), y = sh * (0.75 - 0.5 * t) + (r() - 0.5) * sh * 0.12, d = sh * (0.25 + r() * 0.2);
+      hx.globalAlpha = 0.05 + r() * 0.04;
+      hx.drawImage(G.soft([90, 100, 170]), x - d / 2, y - d / 2, d, d);
+    }
+    hx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 340; i++) {
+      const x = r() * sw, y = r() * sh, m = Math.pow(r(), 3), sz = 0.35 + m * 1.1;
+      hx.globalAlpha = 0.25 + 0.7 * m;
+      hx.fillStyle = r() < 0.15 ? 'rgb(255,220,180)' : r() < 0.3 ? 'rgb(180,205,255)' : 'rgb(236,240,255)';
+      hx.beginPath(); hx.arc(x, y, sz, 0, G.TAU); hx.fill();
+      if (m > 0.5) { hx.globalAlpha = 0.4 * m; hx.drawImage(G.soft('ice'), x - sz * 5, y - sz * 5, sz * 10, sz * 10); }
+    }
+    hx.globalAlpha = 1;
     return M;
   };
 
