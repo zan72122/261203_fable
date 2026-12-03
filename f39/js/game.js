@@ -3,8 +3,9 @@
    up    : のぼり（赤いゴンドラにカメラが並んで飛ぶ。途中で青いゴンドラとすれちがう）
    arrive: 山頂駅に着く → カメラがふり返って雲の上の景色
    view  : 景色。だんだん夕方に
-   down  : 夕日にむかって ふもとへ下っていく（カメラは山頂から見送る）
-   dusk  : たそがれ → 朝にもどる */
+   down  : 夕日にむかって ふもとへ下っていく（うしろ上から追いかける）
+   dusk  : 雲海にしずみ、雲をぬけると たそがれのふもと（町の灯り）。駅へ帰る
+   home  : ふもとの駅に着く → 朝にもどる */
 (function (g) {
   'use strict';
   var RW = g.RW, U = RW.U, V = RW.view, W = RW.world, R = RW.rope, S = RW.sky;
@@ -87,10 +88,10 @@
   function setCam(c, t, snap) {
     c.x = t.x; c.y = t.y; c.z = t.z; c.yaw = t.yaw; c.zoom = t.zoom; c.oyK = t.oyK;
   }
-  /* 駅でまっているとき：乗り場の横、少し高い所から */
+  /* 駅でまっているとき：駅の南西の空から。駅・ゴンドラ・谷・鉄塔の丘が一度に見える */
   function camWait(tt) {
-    var dr = Math.sin(tt * 0.09) * 1.2;
-    return { x: -24 + dr, y: 9.5, z: -46, yaw: 30 * U.DEG, zoom: 1.0, oyK: 0.40 };
+    /* 止めておく（止まっている間は細かく描き直されて くっきりする） */
+    return { x: -60, y: 45, z: -75, yaw: 56 * U.DEG, zoom: 1.0, oyK: 0.40 };
   }
   /* のぼり：ゴンドラの左うしろ・少し上 */
   function camFollow(p, prog) {
@@ -108,6 +109,10 @@
     var x = Math.max(1105, Math.min(1446, p.x + 58));
     var y = Math.max(W.CLOUD_TOP + 78, Math.min(W.SUMMIT.y + 40, p.y + 24));
     return { x: x, y: y, z: -40, yaw: -74 * U.DEG, zoom: 1.0, oyK: 0.3 };
+  }
+  /* 帰り道（雲の下）：ゴンドラの右うしろから、ふもとの駅へ向かうのを追う */
+  function camHome(p) {
+    return { x: Math.max(66, p.x + 44), y: Math.max(34, p.y + 13), z: -66, yaw: -50 * U.DEG, zoom: 1.0, oyK: 0.38 };
   }
   function blendCam(a, b, t) {
     return { x: U.lerp(a.x, b.x, t), y: U.lerp(a.y, b.y, t), z: U.lerp(a.z, b.z, t), yaw: U.lerp(a.yaw, b.yaw, t), zoom: U.lerp(a.zoom, b.zoom, t), oyK: U.lerp(a.oyK, b.oyK, t) };
@@ -173,15 +178,24 @@
         G.hint = 0;
         break;
       }
-      case 'dusk':
-        move(dt);
-        G.k = Math.min(1.66, G.k + dt / 16);
-        tgt = blendCam(G.camFrom, { x: G.camFrom.x, y: G.camFrom.y + 10, z: G.camFrom.z, yaw: G.camFrom.yaw - 12 * U.DEG, zoom: 1, oyK: 0.34 }, U.easeInOut(G.pt / 14));
-        if (G.pt > 11) G.fade = Math.min(1, (G.pt - 11) / 3);
-        if (G.pt > 14.5) { G.reset(); G.t = 0; }
+      case 'dusk': {
+        var doneD = move(dt);
+        G.k = Math.min(1.5, G.k + dt / 40);
+        /* カメラも雲の中へ。ぬけるとふもと */
+        tgt = blendCam(G.camFrom, camHome(R.pose(G.cabA.s)), U.easeInOut(U.sat(G.pt / 6)));
+        if (doneD) { G.phase = 'home'; G.pt = 0; G.emit('arrive'); G.camFrom = tgt; }
+        break;
+      }
+      case 'home':
+        tgt = G.camFrom;
+        G.k = Math.min(1.55, G.k + dt / 40);
+        if (G.pt > 1.5 && G.pt < 1.6) { var cb2 = G.cabA; for (var q = 0; q < cb2.people.length; q++) { cb2.people[q].wave = 1; cb2.people[q].wt = 0; } }
+        if (G.pt > 5) G.fade = Math.min(1, (G.pt - 5) / 2.5);
+        if (G.pt > 8) { G.reset(); G.t = 0; }
         break;
     }
     if (G.phase === 'wait' && G.fade > 0) G.fade = Math.max(0, G.fade - dt / 1.5);
+    if (G.camOverride) tgt = G.camOverride;   /* 確かめ用 */
     setCam(cam, tgt);
     /* ゆれ */
     var xA = R.xAt(G.cabA.s), xB = R.xAt(G.cabB.s);

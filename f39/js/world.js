@@ -26,7 +26,7 @@
 
   /* ---------- 尾根（支柱の丘 → 山頂駅）の高さ ---------- */
   var CREST = [
-    [250, -200], [380, -120], [450, 10], [530, 160], [620, 230], [690, 214], [780, 238], [900, 300],
+    [250, -170], [380, -40], [450, 35], [530, 125], [620, 222], [690, 214], [780, 238], [900, 300],
     [1020, 372], [1140, 466], [1250, 570], [1340, 668], [1405, 760], [1450, 832], [1476, 872], [1520, 886],
     [1640, 905], [1820, 950], [2100, 1040], [2450, 1160], [2800, 1220], [3300, 1150]
   ];
@@ -88,8 +88,11 @@
     }
     /* 谷（川）を刻む */
     var rx = W.riverX(z), dr = Math.abs(x - rx);
-    var gv = W.RIVER_Y + 0.8 * dr + 0.0009 * dr * dr;
-    if (dr < 14) gv = W.RIVER_Y + 0.25 * dr * dr / 14;
+    /* 谷の断面：川ぞいは急（岩の峡谷）、上へいくほどゆるやか（V字の谷） */
+    var du = dr - 8, gv;
+    if (du <= 0) gv = W.RIVER_Y;
+    else if (du < 392) gv = W.RIVER_Y + 1.62 * du - 0.00115 * du * du;
+    else gv = W.RIVER_Y + 458 + 0.72 * (du - 392);
     h = U.smin(h, gv, 50);
     /* 山頂駅の平らな岩棚 */
     var px = (x - 1508) / 46, pz = z / 40, pd = px * px + pz * pz;
@@ -142,20 +145,39 @@
   }
   /* 木（森の天井）：1本ずつの丸い樹冠。高さと、どの木か を返す */
   var crown = { h: 0, id: 0, d: 1 };
+  /* 樹冠の並びは 32×32 本（204.8m）でくり返す。近くの地面に重ねる「木の丸み」の模様（W.CROWN）と ぴったり合わせるため */
+  var CELL = 6.4;
   function canopy(x, z) {
-    var cx = x / 6.5, cz = z / 6.5, ix = Math.floor(cx), iz = Math.floor(cz);
+    var cx = x / CELL, cz = z / CELL, ix = Math.floor(cx), iz = Math.floor(cz);
     var best = -1, bid = 0, hash2 = U.hash2;
     for (var j = -1; j <= 1; j++) for (var i = -1; i <= 1; i++) {
-      var hx = ix + i, hz = iz + j;
-      var px = hx + 0.2 + 0.6 * hash2(hx + 91, hz + 17), pz = hz + 0.2 + 0.6 * hash2(hx + 33, hz + 71);
-      var r = hash2(hx * 7 + 3, hz * 13 + 5);
+      var hx = ix + i, hz = iz + j, qx = hx & 31, qz = hz & 31;
+      var px = hx + 0.2 + 0.6 * hash2(qx + 91, qz + 17), pz = hz + 0.2 + 0.6 * hash2(qx + 33, qz + 71);
+      var r = hash2(qx * 7 + 3, qz * 13 + 5);
       var dx = cx - px, dz = cz - pz, d2 = (dx * dx + dz * dz) * (1.6 + 0.8 * r);
       var v = (1 - d2) * (0.7 + 0.6 * r);
-      if (v > best) { best = v; bid = hx * 7 + hz * 13; }
+      if (v > best) { best = v; bid = qx * 7 + qz * 13; }
     }
     crown.h = best > 0 ? best : 0; crown.id = bid;
     return crown;
   }
+  /* 木の丸みの模様：512×512（0.4m ごと、204.8m でくり返し）。値 /128 が明るさの倍率。
+     上からのやわらかい光で、てっぺんは明るく、すきまは暗い */
+  W.CROWN = (function () {
+    var N = 512, S = 0.4, hgt = new Float32Array(N * N), out = new Uint8Array(N * N);
+    for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) hgt[j * N + i] = canopy((i + 0.5) * S, (j + 0.5) * S).h;
+    var lx = 0.32, ly = 0.86, lz = -0.4;
+    for (var j2 = 0; j2 < N; j2++) for (var i2 = 0; i2 < N; i2++) {
+      var k = j2 * N + i2, hc = hgt[k];
+      var gx = (hgt[j2 * N + ((i2 + 1) & 511)] - hgt[j2 * N + ((i2 - 1) & 511)]) * 6;
+      var gz = (hgt[((j2 + 1) & 511) * N + i2] - hgt[((j2 - 1) & 511) * N + i2]) * 6;
+      var nl = Math.sqrt(gx * gx + 1 + gz * gz);
+      var lam = (-gx * lx + ly - gz * lz) / nl;
+      var sh = (0.42 + 0.62 * (lam > 0 ? lam : 0)) * (0.62 + 0.38 * Math.min(1, hc * 2.2));
+      out[k] = Math.max(0, Math.min(255, Math.round(sh * 128)));
+    }
+    return out;
+  })();
 
   /* ---------- 地図 ---------- */
   function Grid(name, x0, z0, x1, z1, step, detail, F) {
@@ -266,7 +288,9 @@
     var nB = n2(x / 37 + 5, z / 37 + 8);
     var dr = Math.abs(x - rx);
     var hiF = sst(620, 950, h);
-    var forestK = (1 - sst(1.1, 1.5, slope)) * (1 - sst(1100, 1350, h));
+    /* 急な所は岩。低い所の急な谷の斜面にも木がしがみつく */
+    var rk0 = 1.75 - 0.6 * hiF;
+    var forestK = (1 - sst(rk0 - 0.05, rk0 + 0.35, slope)) * (1 - sst(1100, 1350, h));
     if (st <= 4) {
       /* 1本ずつ：樹冠ごとに種類を決める（地図のはしでは細かさを弱める） */
       var cr = canopy(x, z), jit = U.hash2(cr.id & 255, (cr.id >> 8) + 77);
@@ -286,7 +310,7 @@
     var mead = sst(830, 900, h) * (1 - sst(0.5, 0.9, slope)) * sst(0.35, 0.6, nA);
     if (mead > 0.5) { var m = 0.85 + 0.3 * nB; r = C.meadow[0] * m; gg = C.meadow[1] * m; b = C.meadow[2] * m; can = 0; }
     /* 岩（急な所・高い所） */
-    var rockK = sst(1.15, 1.6, slope + 0.3 * (nA - 0.5)) + sst(1550, 1950, h) * 0.8;
+    var rockK = sst(rk0, rk0 + 0.45, slope + 0.3 * (nA - 0.5)) + sst(1550, 1950, h) * 0.8;
     if (rockK > 0.5 || (h > 1350 && slope > 0.75 + 0.3 * nA)) {
       var rc = slope > 1.6 ? C.rockD : (nB > 0.6 ? C.scree : C.rock);
       var lay = 0.85 + 0.3 * n2(x / 20, h / 6);
@@ -321,7 +345,13 @@
     }
     /* ふもとの駅のまわりは木を切りひらいた広場 */
     var bdx = (x + 30) / 150, bdz = (z + 20) / 120, bd2 = bdx * bdx + bdz * bdz;
-    if (bd2 < 1) can *= 0; else if (bd2 < 1.6) can *= (bd2 - 1) / 0.6;
+    if (bd2 < 1.6 && h > -40) {
+      /* 切りひらいた所は 秋の草地（低い木がところどころ） */
+      var gk = bd2 < 1 ? 1 : 1 - (bd2 - 1) / 0.6, gq = 0.86 + 0.28 * nB, gq2 = n2(x / 9 + 4, z / 9 + 2);
+      var grs = [118 * gq + 22 * gq2, 116 * gq + 6 * gq2, 66 * gq];
+      r += (grs[0] - r) * gk; gg += (grs[1] - gg) * gk; b += (grs[2] - b) * gk;
+      can *= 1 - gk;
+    }
     /* 山頂のまわりは背の低いハイマツと草（高い木はない） */
     var sdx = x - W.SUMMIT.x, sdz = z, sdd = Math.sqrt(sdx * sdx + sdz * sdz);
     var alp = (1 - sst(150, 280, sdd)) * sst(720, 800, h);
@@ -345,10 +375,10 @@
     var bil = fbm(x / 230 + 1.1, z / 230 + 4.7, 3);
     var d1 = n2(x / 95 + 3.3, z / 95 + 9.1), d2 = n2(x / 41 + 7.7, z / 41 + 1.3);
     var top = W.CLOUD_TOP - 36 + 60 * bil + 30 * d1 * d1 + 9 * d2 * d2 + 40 * (cov - 0.5);
-    /* 切れ間：ふもとの南西は切れ間が多い。ゴンドラの通り道の雲はかならずある */
+    /* 切れ間：ふもとの南西はやや多い。ゴンドラの通り道の雲はかならずある */
     var dx = (x + 600) / 1300, dz = (z + 900) / 1300, near = Math.exp(-(dx * dx + dz * dz));
     var px = (x - 900) / 380, pz = z / 420, path = Math.exp(-(px * px + pz * pz));
-    var thr = 0.27 + 0.2 * near - 0.4 * path;
+    var thr = 0.27 + 0.05 * near - 0.4 * path;
     /* 切れ間：雲の上面がなだらかに下がり、底より下は透けて消える（描くときに薄くする） */
     var hole = sst(thr + 0.1, thr - 0.06, cov);
     return top - hole * hole * (3 - 2 * hole) * 240;

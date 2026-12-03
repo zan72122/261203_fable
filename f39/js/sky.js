@@ -34,16 +34,19 @@
     var sunI = 1.05 - 0.15 * U.sstep(0.6, 1, k);
     /* 雲の下にいる間は、日ざしが雲にさえぎられて やわらかい光 */
     var und = S.under || 0;
+    /* 雲の明るさ（たそがれには暗くなる） */
+    var lf = 1 - 0.72 * U.sstep(0.95, 1.6, k);
     S.L = {
       sunK: U.smooth(U.sstep(0.35, 1, k)),
-      sun: U.mul(R(KEYS.sun, k), sunI * 1.02 * (1 - 0.62 * und)),
-      sky: U.mul(R(KEYS.sky, k), 0.8 + 0.15 * und),   /* 雲海の上では 雲の照り返しで かげも明るい */
+      sun: U.mul(R(KEYS.sun, k), sunI * 1.02 * (1 - 0.74 * und)),
+      /* 雲の上では 雲の照り返しで かげも明るい。雲の下（くもり）は 青より灰色の光 */
+      sky: U.mul(U.mix(R(KEYS.sky, k), U.mul([150, 152, 156], lf), 0.55 * und), 0.8 + 0.26 * und),
       cSun: R(KEYS.cSun, k),
       cSky: U.mul(R(KEYS.cSky, k), 1.0)
     };
     /* 雲の底の色（厚い所は暗く、うすい所は光が透けて明るい） */
-    T.deckLo = U.mix(U.mul(R(KEYS.cSky, k), 1.05), [150, 158, 172], 0.5);
-    T.deckHi = U.mix(R(KEYS.cSun, k), [250, 251, 252], 0.3);
+    T.deckLo = U.mix(U.mul(R(KEYS.cSky, k), 1.05), U.mul([150, 158, 172], lf), 0.5);
+    T.deckHi = U.mix(R(KEYS.cSun, k), U.mul([250, 251, 252], lf), 0.3);
     T.hz = R(KEYS.haze, k);
     T.hzSun = R(KEYS.hazeSun, k);
     var hl = Math.sqrt(S.sun[0] * S.sun[0] + S.sun[2] * S.sun[2]);

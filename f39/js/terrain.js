@@ -68,11 +68,12 @@
     var cloud = T.cloudOn > 0.01, cLift = (1 - T.cloudOn) * 260;
     /* 雲の層の底（カメラが雲より下のとき） */
     var deck = T.deck > 0.01 && cy < W.CLOUD_BASE - 3, dBase = W.CLOUD_BASE, dA = T.deck;
-    var dLo = T.deckLo, dHi = T.deckHi, CB = W.CLOUD_BASE;
+    var dLo = T.deckLo, dHi = T.deckHi, CB = W.CLOUD_BASE, dTop = W.CLOUD_TOP;
     var hz = T.hz, hzS = T.hzSun, sunX = T.sunDirX, sunZ = T.sunDirZ, sunPow = T.sunPow;
     var STEP = opt && opt.step || 0.011, tMax = 36000;
     var camA = Math.exp(-(cy - Y0) / HS) * RHO * T.fogK;
     var hmax = W.hmax, samples = 0;
+    var CROWN = W.CROWN, nG = near.G;
     var nCOL = near.COL, nH = near.H, nCH = near.CH, nCC = near.CCOL, nnx = near.nx, nx0 = near.x0, nz0 = near.z0, ninv = near.inv, nnz = near.nz;
     for (var u = u0; u < u1; u++) {
       var k = (u + 0.5 - oxb) / fb;
@@ -140,15 +141,34 @@
           /* 近くは細かいむら（葉・草・石のつぶ） */
           if (t < 700 && ch < h - 30) {
             var dk = NT[((Z * 1.3) & 255) << 8 | ((X * 1.3) & 255)] * 0.6 + NT[((Z * 0.43 + 77) & 255) << 8 | ((X * 0.43 + 31) & 255)] * 0.4;
-            var amp = 0.34 * (1 - t / 700);
-            var m = 1 + amp * (dk - 0.5);
+            var amp = 1 - t / 700;
+            var m = 1 + 0.34 * amp * (dk - 0.5);
+            /* 森：1本ずつの木の丸み（てっぺんは明るく、すきまは暗い） */
+            if (gr === near) {
+              var fk = (nH[kk] - nG[kk]) * 0.1;
+              if (fk > 0.05) {
+                if (fk > 1) fk = 1;
+                var cs = CROWN[(((Z * 2.5) & 511) << 9) | ((X * 2.5) & 511)] * 0.0078125;
+                var ak = amp * 1.7; if (ak > 1) ak = 1;
+                m *= 1 + (cs - 1) * fk * ak;
+              }
+            }
             cr *= m; cg *= m; cb *= m;
           }
           /* 雲の底より上の山は雲にかくれる */
           if (deck && hh > dBase - 25) {
             var tc = t * (dBase - cy) / Math.max(1, hh - cy);
             var thk = deckThick(cx + dX * tc, cz + dZ * tc);
-            var dv = U.sstep(-25, 30, hh - dBase) * U.sstep(8, 45, thk) * dA;
+            if (hh > dBase + 15) {
+              /* 雲の層をななめに長くぬける線は、切れ間があっても どこかで雲にかかる */
+              var tt2 = t * ((hh < dTop ? hh : dTop) - cy) / Math.max(1, hh - cy), tm2 = (tc + tt2) * 0.5;
+              var k2 = deckThick(cx + dX * tt2, cz + dZ * tt2), k3 = deckThick(cx + dX * tm2, cz + dZ * tm2);
+              if (k2 > thk) thk = k2; if (k3 > thk) thk = k3;
+              if ((tt2 - tc) * q > 2600 && thk < 120) thk = 120;
+            }
+            /* 雲の底より上の山は、切れ間ごしでもほとんど見えない（ふちのギザギザを出さない） */
+            var dvk = U.sstep(8, 45, thk); if (dvk < 0.92) dvk = 0.92 * U.sstep(dBase - 10, dBase + 40, hh) + dvk * (1 - U.sstep(dBase - 10, dBase + 40, hh)) ;
+            var dv = U.sstep(-25, 30, hh - dBase) * dvk * dA;
             if (dv > 0.003) {
               var dl = U.sstep(50, 175, thk);
               cr += (dHi[0] + (dLo[0] - dHi[0]) * dl - cr) * dv; cg += (dHi[1] + (dLo[1] - dHi[1]) * dl - cg) * dv; cb += (dHi[2] + (dLo[2] - dHi[2]) * dl - cb) * dv;
@@ -194,12 +214,14 @@
       var yt = ybuf < 0 ? 0 : ybuf, yi = Math.ceil(yt);
       if (deck) {
         var hzy = oyb - 1;
-        for (var y3 = 0, p = u; y3 < yi - 1 && y3 < bh; y3++, p += bw) {
+        for (var y3 = 0, p = u; y3 < yi && y3 < bh; y3++, p += bw) {
           var el = oyb - (y3 + 0.5);
           if (el <= 0.5) { pix[p] = 0; continue; }
           var td = fb * (dBase - cy) / el;
-          if (td > 30000) { pix[p] = 0; continue; }
+          if (td > 30000) td = 30000;
           var th2 = deckThick(cx + dX * td, cz + dZ * td);
+          var tdT = fb * (dTop - cy) / el;
+          if (tdT < 30000) { var th2b = deckThick(cx + dX * tdT, cz + dZ * tdT); if (th2b > th2) th2 = th2b; } else if (th2 < 120) th2 = 120;
           var av = U.sstep(8, 45, th2) * dA;
           if (av < 0.004) { pix[p] = 0; continue; }
           var dl2 = U.sstep(50, 175, th2);
@@ -216,7 +238,15 @@
       if (yi - 1 >= 0 && yi - 1 < bh) {
         var cov = yi - yt;
         var pp = (yi - 1) * bw + u;
-        pix[pp] = cov > 0.02 && prevR >= 0 ? ((Math.round(cov * 255) << 24) | ((prevB | 0) << 16) | ((prevG | 0) << 8) | (prevR | 0)) >>> 0 : 0;
+        if (cov > 0.02 && prevR >= 0) {
+          /* 雲の底の上に重ねるときは まぜる（山のふちに空色の線が出ないように） */
+          var dp = deck ? pix[pp] : 0, da = (dp >>> 24) / 255;
+          if (da > 0.004) {
+            var oa = cov + da * (1 - cov), wt = cov / oa, wd = 1 - wt;
+            var r5 = prevR * wt + (dp & 255) * wd, g5 = prevG * wt + ((dp >> 8) & 255) * wd, b5 = prevB * wt + ((dp >> 16) & 255) * wd;
+            pix[pp] = ((Math.round(oa * 255) << 24) | ((b5 | 0) << 16) | ((g5 | 0) << 8) | (r5 | 0)) >>> 0;
+          } else pix[pp] = ((Math.round(cov * 255) << 24) | ((prevB | 0) << 16) | ((prevG | 0) << 8) | (prevR | 0)) >>> 0;
+        } else if (!deck) pix[pp] = 0;
       }
     }
     T.stat.samples = samples;

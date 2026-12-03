@@ -77,6 +77,7 @@
   function drawObjects(c) {
     /* 奥から：山頂駅・ふもとの駅（奥）→ 奥の線と青 → 鉄塔 → 手前の線と赤 → 駅の手前 */
     R.drawSummitBack(c);
+    R.drawTownLights(c);
     R.drawBaseBack(c);
     R.drawTrack(c, W.GAUGE);
     R.drawCabin(c, G.cabB);
@@ -164,6 +165,10 @@
       W.step(40);
       if (W.ready()) {
         booting = false; bootMs = U.now() - bootStart;
+        /* 鉄塔の足もとを地面にあわせる */
+        var tg = 1e9;
+        for (var lx = -1; lx <= 1; lx += 2) for (var lz = -1; lz <= 1; lz += 2) tg = Math.min(tg, W.near.gAt(W.TOWER.x + lx * 5.2, lz * 5.2));
+        W.TOWER.ground = tg;
         S.under = 1; S.set(G.k); relightFull();
         G.fade = 1;
         doJump();
@@ -174,7 +179,7 @@
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) { V.resize(); lastCam = ''; } }
     for (var s = 0; s < SPEED; s++) G.update(dt);
     /* 雲の下か上かで、日ざしの強さを切りかえる（雲の中で切りかえるので目立たない） */
-    var und = G.cam.y < W.CLOUD_BASE + 60 && G.phase !== 'view' && G.phase !== 'down' && G.phase !== 'dusk' && G.phase !== 'arrive' ? 1 : 0;
+    var und = G.cam.y < W.CLOUD_BASE + 60 ? 1 : 0;
     if (und !== S.under) { S.under = und; S.set(G.k); lightK = -1; }
     if (G.phase === 'wait' && G.fade > 0 && G.t < 3) G.fade = Math.max(0, G.fade - dt / 1.2);
     /* 光が変わったら色をまとめ直す */
@@ -198,7 +203,7 @@
     W.step(1e9);
     var steps = Math.round(jump * 30);
     for (var j = 0; j < steps; j++) { G.update(1 / 30); G.events.length = 0; }
-    S.under = G.cam.y < W.CLOUD_BASE + 60 && G.phase === 'up' || G.phase === 'wait' ? 1 : 0;
+    S.under = G.cam.y < W.CLOUD_BASE + 60 ? 1 : 0;
     S.set(G.k);
     relightFull();
     G.fade = 0;

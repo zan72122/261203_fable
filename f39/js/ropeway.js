@@ -283,15 +283,42 @@
     wcol = fogged(wcol, hk);
     var warm = U.sstep(0.95, 1.35, S.k);
     if (warm > 0) wcol = U.mix(wcol, [255, 200, 130], warm * 0.75);
-    c.fillStyle = css(wcol);
+    var gcs = css(wcol), fcs = css(U.mul(col, 0.52)), skip = opt.skipCols || [], du = 0.03 / cols * 4;
     for (var r = 0; r < rows.length; r++) {
       for (var q = 0; q < cols; q++) {
+        if (r === 0 && skip.indexOf(q) >= 0) continue;
         var u0 = (q + 0.15) / cols, u1 = (q + 0.85) / cols, v0 = rows[r][0], v1 = rows[r][1];
-        var P0 = lerp3(a, b, d, u0, v0), P1 = lerp3(a, b, d, u1, v0), P2 = lerp3(a, b, d, u1, v1), P3 = lerp3(a, b, d, u0, v1);
-        face(c, [P0, P1, P2, P3], c.fillStyle);
+        /* 窓わく（少し大きい暗い四角）→ ガラス（上ほど空が映って明るい） */
+        quadUV(c, a, b, d, u0 - du * 0.5, v0 - 0.025, u1 + du * 0.5, v1 + 0.025, fcs);
+        quadUV(c, a, b, d, u0, v0, u1, v1, gcs);
+        quadUV(c, a, b, d, u0, v0 + (v1 - v0) * 0.62, u1, v1, css(U.mix(wcol, S.hor, 0.35)));
+        quadUV(c, a, b, d, (u0 + u1) / 2 - du * 0.18, v0, (u0 + u1) / 2 + du * 0.18, v1, fcs);
       }
     }
   }
+  function quadUV(c, a, b, d, u0, v0, u1, v1, col) {
+    face(c, [lerp3(a, b, d, u0, v0), lerp3(a, b, d, u1, v0), lerp3(a, b, d, u1, v1), lerp3(a, b, d, u0, v1)], col);
+  }
+  /* 案内の板（文字なし）：青い板に白いゴンドラの絵。南（-z）向き */
+  function signBoard(c, x, y, z, s) {
+    var dist = Math.hypot(x - V.x, y - V.y, z - V.z);
+    if (dist > 900) return;
+    box(c, x - 0.12, x + 0.12, -1, y - s, z + 0.05, z + 0.29, [110, 114, 118], 1);
+    box(c, x - s, x + s, y - s, y + s, z - 0.1, z + 0.05, [34, 92, 168], 1, { deco: function (cc, side, pts, col, hk2) {
+      if (side !== 'S') return;
+      var a = pts[0], b = pts[1], d = pts[3], wh = css(fogged(lit([240, 240, 236], 0, 0, -1, 1), hk2)), bl = css(col);
+      quadUV(cc, a, b, d, 0.08, 0.08, 0.92, 0.92, css(U.mul(col, 1.12)));
+      /* ロープ（ななめ） */
+      face(cc, [lerp3(a, b, d, 0.1, 0.72), lerp3(a, b, d, 0.9, 0.86), lerp3(a, b, d, 0.9, 0.92), lerp3(a, b, d, 0.1, 0.78)], wh);
+      /* つり金具 */
+      quadUV(cc, a, b, d, 0.47, 0.5, 0.53, 0.81, wh);
+      /* ゴンドラの箱と窓 */
+      quadUV(cc, a, b, d, 0.24, 0.18, 0.76, 0.52, wh);
+      quadUV(cc, a, b, d, 0.29, 0.34, 0.71, 0.46, bl);
+      quadUV(cc, a, b, d, 0.49, 0.34, 0.51, 0.46, wh);
+    } });
+  }
+  R.signBoard = signBoard;
   function lerp3(a, b, d, u, v) {
     return [a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v, a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v, a[2] + (b[2] - a[2]) * u + (d[2] - a[2]) * v];
   }
@@ -302,15 +329,27 @@
     var hk = hazeK(dist, 10);
     /* 本館 */
     box(c, -38, -6, -1, 19, -17, 17, CONC, 1, { cols: { T: ROOF }, deco: function (cc, side, pts, col, hk2) {
-      if (side === 'S' || side === 'N') windows(cc, side, pts, col, hk2, { cols: 8, rows: [[0.12, 0.38], [0.55, 0.85]] });
+      if (side === 'S') {
+        windows(cc, side, pts, col, hk2, { cols: 8, rows: [[0.12, 0.38], [0.55, 0.85]], skipCols: [2, 3] });
+        /* 入口：大きなガラス戸 */
+        var a = pts[0], b = pts[1], d = pts[3];
+        quadUV(cc, a, b, d, 0.25, 0.05, 0.5, 0.42, css(U.mul(col, 0.5)));
+        quadUV(cc, a, b, d, 0.265, 0.05, 0.485, 0.4, css(fogged(U.mix(GLASS, S.hor, 0.25), hk2)));
+        quadUV(cc, a, b, d, 0.372, 0.05, 0.378, 0.4, css(U.mul(col, 0.5)));
+      }
+      if (side === 'N') windows(cc, side, pts, col, hk2, { cols: 8, rows: [[0.12, 0.38], [0.55, 0.85]] });
       if (side === 'W') windows(cc, side, pts, col, hk2, { cols: 5, rows: [[0.55, 0.85]] });
       if (side === 'E') { /* ロープが入る穴 */
         cc.fillStyle = css(fogged([28, 28, 30], hk2));
         for (var s2 = -1; s2 <= 1; s2 += 2) face(cc, [[-6, 10.5, s2 * GA - 1.6], [-6, 10.5, s2 * GA + 1.6], [-6, 15, s2 * GA + 1.6], [-6, 15, s2 * GA - 1.6]], cc.fillStyle);
       }
     } });
+    /* 屋根のふち */
+    box(c, -38.4, -5.6, 19, 19.9, -17.4, 17.4, [150, 148, 142], 1, { cols: { T: ROOF } });
+    /* 入口のひさし */
+    box(c, -30.5, -21.5, 7.6, 8.2, -20.5, -17, [150, 150, 146], 1, { cols: { T: ROOF } });
     /* 屋上の機械室 */
-    box(c, -30, -14, 19, 23, -9, 9, CONC2, 1, { cols: { T: ROOF } });
+    box(c, -30, -14, 19.9, 23, -9, 9, CONC2, 1, { cols: { T: ROOF } });
     /* 乗り場のホーム（2つの線の間） */
     box(c, -6, 12, -1, 4.4, -5.5, 5.5, CONC2, 1);
     /* 奥の柱 */
@@ -320,6 +359,9 @@
   R.drawBaseFront = function (c) {
     /* 乗り場の屋根と手前の柱 */
     box(c, -6, 15, 17, 18.4, -16, 16, CONC, 1, { cols: { T: ROOF, B: [120, 118, 114] } });
+    box(c, -6, 15.4, 18.4, 19.2, -16.4, 16.4, [150, 148, 142], 1, { cols: { T: ROOF } });
+    /* 入口の前の案内板 */
+    signBoard(c, -14, 6.2, -23, 1.5);
     box(c, 11.6, 12.6, -1, 17, -14.6, -13.6, CONC, 1);
     box(c, 1.6, 2.6, -1, 17, -14.6, -13.6, CONC, 1);
     /* ホームの手すり */
@@ -591,6 +633,37 @@
       c.beginPath(); c.arc(o1.x, o1.y, Math.max(0.7, 0.28 * k), 0, Math.PI * 2); c.fill();
     }
   }
+  /* ---------- ふもとの町の灯り（たそがれ） ---------- */
+  var LIGHTS = null;
+  function makeLights() {
+    LIGHTS = [];
+    for (var cz = -40; cz < 40; cz++) for (var cx = 0; cx < 80; cx++) {
+      var x = (cx + 0.5) * 15 - 1000, z = (cz + 0.5) * 13 - 1000;
+      var tx = (x + 280) / 250, tz = (z + 60) / 270;
+      if (tx * tx + tz * tz >= 0.95) continue;
+      var cellx = Math.floor((x + 1000) / 15), cellz = Math.floor((z + 1000) / 13), hv = U.hash2(cellx * 3 + 1, cellz * 5 + 2);
+      if (hv >= 0.5) continue;
+      var y = W.near.inside(x, z) ? W.near.gAt(x, z) : W.mid.h(x, z);
+      if (y > 30) continue;
+      LIGHTS.push(x + 2 * (hv - 0.25), y + 2.5, z, 0.6 + 0.8 * U.hash2(cellx + 9, cellz + 4));
+    }
+  }
+  R.drawTownLights = function (c) {
+    var a = U.sstep(1.02, 1.35, S.k);
+    if (a < 0.02 || V.y > W.CLOUD_BASE || !W.ready()) return;
+    if (!LIGHTS) makeLights();
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < LIGHTS.length; i += 4) {
+      if (!V.proj(LIGHTS[i], LIGHTS[i + 1], LIGHTS[i + 2], o1)) continue;
+      if (o1.x < -4 || o1.x > V.W + 4 || o1.y < -4 || o1.y > V.H + 4) continue;
+      var hk = hazeK(o1.d, LIGHTS[i + 1]), r = U.clamp(0.9 * o1.k, 0.7, 3) * LIGHTS[i + 3];
+      c.fillStyle = 'rgba(255,196,120,' + (a * 0.9 * (1 - hk * 0.8)).toFixed(3) + ')';
+      c.fillRect(o1.x - r, o1.y - r, r * 2, r * 2);
+    }
+    c.restore();
+  };
+
   /* 雲にかくれる物はうすく（または描かない） */
   R.drawTower = withVis(R.drawTower, function () { return [TW.x, TW.top + 4, 0]; });
   R.drawBaseBack = withVis(R.drawBaseBack, function () { return [0, 12, 0]; });
