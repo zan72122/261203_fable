@@ -33,7 +33,10 @@
   };
 
   /* ---------- みお筋（潮の通り道） ---------- */
-  function xA(z) { return -7 - 0.10 * (z - 20) + 6 * sin(z / 16 + 0.4) * sstep(20, 50, z) + 14 * sin(z / 60 + 2.0) * sstep(30, 120, z); }
+  function xA(z) {
+    return -7 - 0.10 * (z - 20) + 6 * sin(z / 16 + 0.4) * sstep(20, 50, z) + 14 * sin(z / 60 + 2.0) * sstep(30, 120, z)
+      + 1.2 * sin(z / 2.6 + 2.4) * sstep(18.5, 22, z) * (1 - sstep(25, 30, z));   /* 先の方の小さな蛇行 */
+  }
   function xB(z) { var k = sstep(30, 104, z); return (9 + 3 * sin(z / 9 + 1.0) - 0.06 * (z - 30)) * (1 - k) + xA(z) * k; }
   function xC(z) { return 26 + 0.14 * (z - 55) + 8 * sin(z / 31 + 1.0) + 3 * sin(z / 11 + 0.3) * sstep(55, 90, z); }
   var CH = [
@@ -50,8 +53,9 @@
       var xc = c.x(z), sl = (c.x(z + 0.5) - c.x(z - 0.5));
       var fade = sstep(c.z0, c.z0 + 16, z);
       if (c.end) fade *= 1 - sstep(c.end, c.end + 14, z);
-      chv[k] = xc;
-      chv[k + 1] = (c.w0 + c.wk * (z - c.z0)) * (0.55 + 0.45 * fade);
+      /* 岸は少しでこぼこ、先は細い筋になって消える */
+      chv[k] = xc + (0.25 + 0.004 * z) * pn(z * 0.21, i * 7.3 + 0.5);
+      chv[k + 1] = (c.w0 + c.wk * (z - c.z0)) * (0.12 + 0.88 * sstep(c.z0, c.z0 + 9, z)) * (0.6 + 0.4 * fade) * (1 + 0.22 * pn(z * 0.37, i * 5.1 + 2.2));
       chv[k + 2] = (c.d0 + c.dk * (z - c.z0)) * fade;
       chv[k + 3] = 1 / sqrt(1 + sl * sl);
     }
