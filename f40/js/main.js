@@ -79,11 +79,12 @@
   function drawUI() {
     const t = G.t;
     /* はじめ：観覧車のまんなかから、やさしい光の輪 */
-    if (G.phase === 'still' && t > 2.0) {
-      const h = WH.hub(), k = U.sstep(2.0, 3.0, t);
+    if (G.phase === 'still' && t > 1.6) {
+      const k = U.sstep(1.6, 2.6, t);
       for (let i = 0; i < 2; i++) {
-        const u = (t * 0.55 + i * 0.5) % 1;
-        ring(h.x, h.y, h.r * (0.12 + u * 0.95), 0.42 * (1 - u) * k, 3, '255,246,220');
+        const u = (t * 0.5 + i * 0.5) % 1, fr = 0.1 + u * 0.92, a = Math.sin(u * Math.PI) * k;
+        WH.hintRing(ctx, fr, 0.2 * a, 9, '120,90,140');
+        WH.hintRing(ctx, fr, 0.75 * a, 4, '255,248,228');
       }
     }
     for (const q of G.rings) {

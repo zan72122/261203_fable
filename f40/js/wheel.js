@@ -205,6 +205,13 @@
     }
     return { i: best, d: Math.sqrt(bd) };
   };
+  /* はじめの合図：観覧車の面の上の光の輪（半径 fr、0〜1） */
+  WH.hintRing = function (ctx, fr, a, lw, col) {
+    ctx.strokeStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')'; ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) { Pr(R * fr, i / 48 * U.TAU, -RIM - 0.3); if (i) ctx.lineTo(o.x, o.y); else ctx.moveTo(o.x, o.y); }
+    ctx.stroke();
+  };
   WH.hub = function () { Pr(0, 0, -HUB); return { x: o.x, y: o.y, s: o.s, r: R * o.s }; };
   WH.gpos = function (i) { return { x: GP.x[i], y: GP.y[i] + GP.s[i] * 2, s: GP.s[i] }; };
 
