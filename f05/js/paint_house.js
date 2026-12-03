@@ -83,11 +83,13 @@
     [0.25, 5.5, 1.35, 6.5],
     [-0.42, 7.42, 0.42, 8.12],
   ];
+  let glowCache = null;
   House.glowPolys = function () {
-    return [0, 1, 2].map((i) => {
-      const s = SHOJI[i];
-      return grect(s[0], s[1], s[2], s[3], wF);
-    });
+    if (glowCache && glowCache.W === S.W) return glowCache.list;
+    const list = SHOJI.map((s) => grect(s[0], s[1], s[2], s[3], wF));
+    list.push(grect(0.6, 1.05, 2.16, 1.98, wF)); // 戸の障子
+    glowCache = { W: S.W, list };
+    return list;
   };
 
   function shoji(ctx, s, w, r) {

@@ -16,6 +16,8 @@
     deg = 4,
     bright = 0,
     lastDepthStep = 0;
+  // 除雪車のエンジン(低いうなり)と、雪を投げる音
+  let eng = null;
   const PENTA = [0, 2, 4, 7, 9];
   const BASE = 261.63; // ド
   function hz(d) {
@@ -145,6 +147,94 @@
     o.stop(when + dur + 0.1);
   }
 
+  // 短いノイズ(足音・雪のくだける音)
+  let nbuf = null;
+  function noiseBuf() {
+    if (nbuf) return nbuf;
+    const len = (ac.sampleRate * 0.5) | 0;
+    nbuf = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = nbuf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    return nbuf;
+  }
+  function puff(when, freq, q, vol, dur) {
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf();
+    const f = ac.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(vol, when + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0002, when + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(master);
+    src.start(when);
+    src.stop(when + dur + 0.05);
+  }
+  function soft(freq, when, vol, dur, type) {
+    const o = ac.createOscillator();
+    o.type = type || 'triangle';
+    o.frequency.value = freq;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(vol, when + 0.03);
+    g.gain.setValueAtTime(vol, when + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0.0001, when + dur);
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(master);
+    o.start(when);
+    o.stop(when + dur + 0.05);
+  }
+  function engine() {
+    if (eng) return eng;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf();
+    src.loop = true;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 170;
+    const o = ac.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = 52;
+    const lfo = ac.createOscillator();
+    lfo.frequency.value = 7.5;
+    const lg = ac.createGain();
+    lg.gain.value = 3;
+    lfo.connect(lg);
+    lg.connect(o.frequency);
+    const og = ac.createGain();
+    og.gain.value = 0.5;
+    const g = ac.createGain();
+    g.gain.value = 0;
+    src.connect(lp);
+    lp.connect(g);
+    o.connect(og);
+    og.connect(g);
+    g.connect(master);
+    // 雪を投げる「しゅー」
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1100;
+    bp.Q.value = 0.7;
+    const bg = ac.createGain();
+    bg.gain.value = 0;
+    src.connect(bp);
+    bp.connect(bg);
+    bg.connect(master);
+    src.start();
+    o.start();
+    lfo.start();
+    eng = { g, bg };
+    return eng;
+  }
+
   const A = (S.Audio = {
     unlock: function () {
       try {
@@ -164,7 +254,7 @@
         else ac.suspend();
       } catch (e) {}
     },
-    cue: function (name) {
+    cue: function (name, arg) {
       if (!ac || ac.state !== 'running') return;
       const t = ac.currentTime + 0.05;
       if (name === 'finale') {
@@ -175,6 +265,31 @@
         pad(hz(2) / 1, t + 3.2, 0.045, 6);
         bright = 1;
         nextNote = t + 6.5;
+      } else if (name === 'close') {
+        // 家の窓へ寄る: やわらかい和音
+        pad(hz(0), t, 0.05, 4.5);
+        pad(hz(2), t + 0.15, 0.04, 4.2);
+        [7, 9, 12].forEach((d, i) => bell(hz(d), t + 0.25 + i * 0.22, 0.05, 2.2));
+      } else if (name === 'wide') {
+        [12, 9, 7].forEach((d, i) => bell(hz(d), t + i * 0.2, 0.04, 1.8));
+      } else if (name === 'window') {
+        // 窓ごとに高さの違う鈴
+        const d = 7 + ((arg | 0) % 8);
+        bell(hz(d), t, 0.07, 1.8);
+        bell(hz(d + 2), t + 0.12, 0.04, 1.4);
+      } else if (name === 'plow') {
+        engine();
+        [5, 7, 9].forEach((d, i) => bell(hz(d), t + i * 0.3, 0.04, 1.6));
+      } else if (name === 'horn') {
+        // ぷっ ぷー(やわらかい2音)
+        soft(392, t, 0.07, 0.18);
+        soft(494, t, 0.04, 0.18);
+        soft(392, t + 0.26, 0.07, 0.42);
+        soft(494, t + 0.26, 0.04, 0.42);
+      } else if (name === 'kid') {
+        [9, 11, 14].forEach((d, i) => bell(hz(d), t + i * 0.1, 0.05, 1.2));
+      } else if (name === 'step') {
+        puff(t, 700 + Math.random() * 300, 0.9, 0.03, 0.09);
       } else if (name === 'reset') {
         [10, 8, 7, 5].forEach((d, i) => bell(hz(d), t + i * 0.2, 0.08, 1.6));
         bright = 0;
@@ -190,7 +305,7 @@
       windGain.gain.setTargetAtTime(wv * (0.8 + 0.3 * Math.sin(st.T * 0.31)), now, 0.6);
       windFilter.frequency.setTargetAtTime(300 + 110 * Math.sin(st.T * 0.17) - 80 * dep, now, 0.8);
       // 触っている間のさらさら
-      const nf = st.phase === 'snow' || st.phase === 'finale' ? fingers.length : 0;
+      const nf = (st.phase === 'snow' && st.cam.k < 0.5) || st.phase === 'finale' ? fingers.length : 0;
       shhGain.gain.setTargetAtTime(nf ? 0.016 : 0, now, 0.25);
       // ゆっくりしたオルゴール
       if (now >= nextNote) {
@@ -217,6 +332,20 @@
           touchT = 0.17 + Math.random() * 0.16;
         }
       } else touchT = 0;
+      // 除雪車: 近づくほど少し大きく
+      if (eng) {
+        const P = S.Plow;
+        let ev = 0,
+          bv = 0;
+        if (P && P.active() && !P.done() && st.phase === 'plow') {
+          const zz = P.zFront();
+          const near = S.sstep(32, 3, zz);
+          ev = 0.05 + 0.11 * near;
+          bv = (0.008 + 0.022 * near) * (P.moving() ? 1 : 0);
+        }
+        eng.g.gain.setTargetAtTime(ev, now, 0.5);
+        eng.bg.gain.setTargetAtTime(bv, now, 0.4);
+      }
       // 雪が一段深くなるたびに、ぽふっと低い音
       const stp = Math.floor(st.stake.d * 4);
       if (stp > lastDepthStep && st.phase === 'snow') {
