@@ -11,7 +11,7 @@
   var S = G.S = {
     phase: PH.SUNNY, pt: 0, time: 0, cycle: 0,
     cover: 0, dark: 0, gloom: 0, rain: 0, wet: 0, puddle: 0, charge: 0, wind: 0.12, flash: 0,
-    driftX: 0, shiftX: 0, mainK: 1, boost: 0, bolts: 0, stormT: 0, rainbow: 0,
+    driftX: 0, shiftX: 0, mainK: 1, boost: 0, bolts: 0, stormT: 0, rainbow: 0, calm: 0,
     lastTouch: -99, touchedEver: false, thunderAt: -1, veilCol: [122, 132, 146]
   };
   G.PH = PH;
@@ -28,6 +28,7 @@
   }
 
   function build() {
+    G.freeCanvases();
     layout();
     canvas.width = Math.round(W * RS); canvas.height = Math.round(H * RS);
     G.clouds.resize(W, L.skyH, 2);
@@ -72,12 +73,14 @@
     } else if (ph === PH.RAIN) {
       windT = 0.8;
       rainT = S.pt < 2.6 ? 0.07 : G.lerp(0.07, 1, G.smooth(2.6, 7.0, S.pt));
-      if (S.pt > 10) { setPhase(PH.STORM); S.stormT = 0; S.bolts = 0; S.charge = 0; }
+      if (S.pt > 10) { setPhase(PH.STORM); S.stormT = 0; S.bolts = 0; S.charge = 0; S.calm = 0; }
     } else if (ph === PH.STORM) {
       S.stormT += dt;
       windT = 0.78 + 0.2 * G.noise1(S.time * 0.3);
       rainT = 0.9 + 0.1 * G.noise1(S.time * 0.23 + 9);
-      if (!G.lightning.active) {
+      if (G.lightning.active) S.calm = 0;
+      else {
+        S.calm += dt;
         var auto = dt / 9.5;
         S.charge += auto; S.autoAcc = (S.autoAcc || 0) + auto;
         if (S.autoAcc > 0.09) { G.lightning.addCharge(null, null, S.autoAcc, false); S.autoAcc = 0; }
@@ -88,6 +91,9 @@
             S.lastX = p.x;
           }
         }
+        // どんなに速くさわっても、電気がたまっていくようすが見えてから光る（続けざまに光らせない）
+        var cap = 0.15 + S.calm * 0.42;
+        if (S.charge > cap) S.charge = cap;
         if (S.charge >= 1) strike(S.lastX);
         else if ((S.bolts >= 6 && S.stormT > 70) || S.stormT > 130) { G.lightning.clearCharge(); setPhase(PH.CLEAR); S.charge = 0; }
       }
@@ -127,6 +133,8 @@
     if (G.room) G.room.update(dt, S);
     if (G.audio) G.audio.update(dt, S);
     for (var i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t > 0.6) rings.splice(i, 1); }
+    // 指を離した合図が届かなかったとき（システムの操作に取られた等）のために、古い押しっぱなしは忘れる
+    if (nDown > 0) for (var pid in pointers) if (S.time - pointers[pid].d > 12) { delete pointers[pid]; nDown = Math.max(0, nDown - 1); }
     updateHint(dt);
   }
 
@@ -153,7 +161,7 @@
     if (G.audio) G.audio.unlock();
     var p = pos(e);
     if (!pointers[e.pointerId]) nDown++;
-    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time };
+    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time, d: S.time };
     touch(p.x, p.y, true);
   }
   function onMove(e) {
@@ -163,6 +171,8 @@
     if (dx * dx + dy * dy > 900 && S.time - q.t > 0.09) { q.x = p.x; q.y = p.y; q.t = S.time; touch(p.x, p.y, false); }
   }
   function onUp(e) { if (pointers[e.pointerId]) { delete pointers[e.pointerId]; nDown = Math.max(0, nDown - 1); } if (G.audio) G.audio.unlock(); }
+  function dropPointers() { pointers = {}; nDown = 0; }
+  window.addEventListener('blur', dropPointers);
   canvas.addEventListener('pointerdown', onDown, { passive: false });
   canvas.addEventListener('pointermove', onMove, { passive: false });
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
@@ -277,7 +287,7 @@
 
   var rsT = 0;
   window.addEventListener('resize', function () { clearTimeout(rsT); rsT = setTimeout(function () { if (window.innerWidth !== W || window.innerHeight !== H) build(); }, 180); });
-  document.addEventListener('visibilitychange', function () { if (G.audio) G.audio.visible(!document.hidden); });
+  document.addEventListener('visibilitychange', function () { dropPointers(); if (G.audio) G.audio.visible(!document.hidden); });
 
   RS = Math.min(window.devicePixelRatio || 1, 1.5);
   var qs = /[?&]rs=([\d.]+)/.exec(location.search); if (qs) RS = parseFloat(qs[1]);

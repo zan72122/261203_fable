@@ -32,11 +32,23 @@ var G = window.G = {};
     if (a === undefined) return 'rgb(' + r + ',' + g + ',' + b + ')';
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
   };
+  // 裏キャンバス。作り直すときは古いものを必ず空にする（iPad の Safari はキャンバス用メモリに上限があるため）
+  var pool = [];
   G.makeCanvas = function (w, h) {
     var c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w));
     c.height = Math.max(1, Math.round(h));
+    pool.push(c);
     return c;
+  };
+  G.freeCanvas = function (c) {
+    if (!c) return;
+    var i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1);
+    c.width = 0; c.height = 0;
+  };
+  G.freeCanvases = function () {
+    for (var i = 0; i < pool.length; i++) { pool[i].width = 0; pool[i].height = 0; }
+    pool.length = 0;
   };
   // 角丸の矩形パス（roundRect 非対応環境向け）
   G.roundRect = function (ctx, x, y, w, h, r) {

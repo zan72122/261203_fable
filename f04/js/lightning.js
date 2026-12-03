@@ -12,6 +12,7 @@
   Z.active = false;  // 稲妻が出ているあいだ true
   Z.glowOn = false;
 
+  var boltCv = null;
   function makeBlob(size, c0, c1) {
     var cv = G.makeCanvas(size, size), c = cv.getContext('2d'), h = size / 2;
     var g = c.createRadialGradient(h, h, 0, h, h, h);
@@ -23,10 +24,10 @@
 
   Z.init = function (Lx, rsx, cw, ch) {
     L = Lx; rs = rsx; CW = cw; CH = ch; sx = CW / L.W; sy = CH / L.skyH;
-    glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext("2d"); Z._glow = glowCv;
+    glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext('2d');
     blob = makeBlob(128, '176,194,255', '112,132,255');
     blobBig = makeBlob(192, '232,236,255', '160,176,255');
-    cells = []; fil = []; bolt = null; Z.flash = 0; Z.active = false; Z.box = null;
+    cells = []; fil = []; bolt = null; boltCv = null; Z.flash = 0; Z.active = false; Z.box = null;
   };
 
   function cloudY(y) { // 電気は雲の中（空の上のほう）にたまる
@@ -113,7 +114,8 @@
     }
     var pad = 34; x0b -= pad; y0b -= pad; x1b += pad; y1b += 6;
     var bw = x1b - x0b, bh = y1b - y0b;
-    var cv = G.makeCanvas(bw * rs, bh * rs); c = cv.getContext('2d');
+    G.freeCanvas(boltCv);   // 前の稲妻の絵は捨てる
+    var cv = boltCv = G.makeCanvas(bw * rs, bh * rs); c = cv.getContext('2d');
     c.setTransform(rs, 0, 0, rs, -x0b * rs, -y0b * rs);
     c.lineCap = 'round'; c.lineJoin = 'round';
     var passes = [[40, 'rgba(120,140,255,0.05)'], [22, 'rgba(140,160,255,0.09)'], [11, 'rgba(176,192,255,0.22)'], [5.2, 'rgba(214,224,255,0.6)'], [2.6, 'rgba(252,253,255,1)']];

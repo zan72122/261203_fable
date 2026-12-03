@@ -318,6 +318,7 @@
     S.farY = H * 0.48; S.farH = H * 0.24;
     S.nearY = H * 0.635; S.nearH = H - S.nearY;
     S.far = []; S.near = [];
+    mixes = {}; treeCv = null;
     for (var m = 0; m < 2; m++) {
       var f = G.makeCanvas(W * rs, S.farH * rs), c = f.getContext('2d');
       c.setTransform(rs, 0, 0, rs, 0, -S.farY * rs); paintFar(c, L, m); S.far.push(f);
