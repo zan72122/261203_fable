@@ -113,8 +113,8 @@
   function puffJob(k) {
     var sz = 112, c0 = sz / 2, r = U.rng(300 + k), blobs = [];
     for (var i = 0; i < 8; i++) {
-      var a = r() * U.TAU, d = Math.pow(r(), 0.7) * 0.5;
-      blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.9, 0.22 + r() * 0.22]);
+      var a = r() * U.TAU, d = Math.pow(r(), 0.7) * 0.34;
+      blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.9, 0.18 + r() * 0.16]);
     }
     function dens(x, y) {
       var v = 0;
@@ -124,7 +124,8 @@
     return pixelJob(sz, sz, function (px, py, o) {
       var x = (px + 0.5 - c0) / c0, y = (py + 0.5 - c0) / c0, rr = Math.sqrt(x * x + y * y);
       var d = dens(x, y);
-      var a = U.sstep(0.12, 1.3, d) * U.sat((1 - rr) * 2.5) * 0.95;
+      var ef = U.sat((1 - rr) * 1.8);
+      var a = U.sstep(0.12, 1.3, d) * ef * ef * 0.95;
       if (a <= 0) { o[3] = 0; return; }
       /* 光の来る方向（左上）へ少しずらした密度との差で陰影（やわらかく） */
       var dl = dens(x - 0.07, y - 0.06);

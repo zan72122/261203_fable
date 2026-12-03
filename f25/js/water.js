@@ -6,6 +6,7 @@
   var refl = null, rctx = null, rs = 0.5;
   var lt = {};
 
+  W.reflCanvas = function () { return refl; };
   W.resize = function () {
     rs = V.dpr * 0.5;
     var w = Math.ceil((V.W + 2 * W.M) * rs), h = Math.ceil(V.H * rs);
@@ -170,7 +171,7 @@
           pts.push(X, Yt, (pr.x + ox) * bs, pr.y * bs, pr.s);
         }
         /* 手前の面（空を映して明るい帯）と、うしろの暗い帯。近くの若い波はてっぺんが白くくだける */
-        var alpha = U.sat(a * 0.7) * 0.42;
+        var alpha = U.sat(a * 0.7) * 0.26;
         var run = [];
         for (var q = 0; q <= pts.length; q++) {
           if (q < pts.length && pts[q] !== null) {

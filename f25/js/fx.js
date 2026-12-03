@@ -78,7 +78,8 @@
       /* 0.5 秒かけて下から次々に噴き上がる */
       var want = Math.round(p.n * U.sat(p.t / 0.5)), made = p.made || 0;
       for (; made < want; made++) {
-        var u = rnd(), x = U.lerp(p.x0 - 4, p.x1 + 4, u), k = made / p.n;
+        /* 真ん中に多く */
+        var u = 0.5 + (rnd() - 0.5) * (0.45 + 0.55 * rnd()), x = U.lerp(p.x0 - 4, p.x1 + 4, u), k = made / p.n;
         /* 真ん中ほど高く */
         var mid = 1 - Math.abs(u - 0.5) * 1.2;
         var up = (26 + rnd() * 26) * (0.55 + 0.45 * mid) * (1 - k * 0.35) * (0.5 + 0.5 * p.e);
