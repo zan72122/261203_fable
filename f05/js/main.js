@@ -259,7 +259,7 @@
     return [(e.clientX - view.cssX) * view.cssK, (e.clientY - view.cssY) * view.cssK];
   }
   function restartHit(x, y) {
-    if (st.phase !== 'finale' || st.finT < 8.5) return false;
+    if (st.phase !== 'finale' || st.finT < 10.2) return false;
     const bx = S.W - 92,
       by = 1000 - 92;
     return Math.hypot(x - bx, y - by) < 74;
@@ -271,6 +271,12 @@
     const p = toLogical(e);
     if (restartHit(p[0], p[1])) {
       beginReset();
+      return;
+    }
+    // 除雪車(クラクション)や家の子(手をふる)にさわった
+    if (S.Plow && (st.phase === 'plow' || st.phase === 'finale') && st.cam.k < 0.01 && S.Plow.tap(p[0], p[1])) {
+      st.ripples.push({ x: p[0], y: p[1], t: 0 });
+      st.idle = 0;
       return;
     }
     pointers.set(e.pointerId, { x: p[0], y: p[1], down: true, t: 0, hold: 0 });
@@ -714,9 +720,29 @@
       c.fillRect(0, 446, W, 554);
     }
 
-    // 家・木・小物(奥から)
+    // 家・木・小物(奥から)。除雪車と家の子は、その奥行きの所に
+    const Pl = S.Plow;
+    let keyP = -1,
+      keyK = -1;
+    if (Pl && (st.phase === 'plow' || st.phase === 'finale')) {
+      keyP = Pl.drawKey();
+      keyK = Pl.kidKey();
+    }
+    const movers = (zz) => {
+      while ((keyP >= 0 && keyP > zz) || (keyK >= 0 && keyK > zz)) {
+        if (keyP >= keyK) {
+          Pl.drawPlow(c, st);
+          Pl.drawSpray(c);
+          keyP = -1;
+        } else {
+          Pl.drawKid(c, st);
+          keyK = -1;
+        }
+      }
+    };
     for (let i = 0; i < drawables.length; i++) {
       const d = drawables[i];
+      movers(d.z);
       if (d.kind === 'sprite') {
         const ly = d.ly,
           b = ly.bbox,
@@ -765,6 +791,7 @@
       else if (d.kind === 'post') S.Props.fencePost(c, d.i, st.fence);
       else if (d.kind === 'bay') S.Props.fenceBay(c, d.i, st.fence);
     }
+    movers(-1);
 
     // くもりの日のうす暗さ(雪雲が厚くなると、夕方のように)
     if (wO > 0.01) {
@@ -960,28 +987,61 @@
     }
 
     if (st.phase === 'finale' && thumb) {
-      // 雪の前の写真(くらべる)
-      const k = sstep(6.2, 7.6, st.finT);
-      if (k > 0) {
-        const pw = 300,
-          ph = (pw * thumb.height) / thumb.width;
-        const x = W - (pw + 62) * (0.02 + 0.98 * (1 - Math.pow(1 - k, 3))) + 8,
-          y = 40;
+      // はじめと、おわりの写真をならべる(くらべる)
+      const pw = 272,
+        ph = (pw * thumb.height) / thumb.width,
+        gap = 92,
+        y = 34;
+      const k1 = sstep(8.0, 9.2, st.finT),
+        k2 = st.endThumb ? sstep(8.6, 9.8, st.finT) : 0,
+        ka = sstep(9.5, 10.2, st.finT);
+      const photo = (img, cx, rot, k, from) => {
+        if (k <= 0) return;
+        const e = 1 - Math.pow(1 - k, 3);
+        const x = lerp(from, cx, e);
         c.save();
-        c.translate(x + pw / 2, y + ph / 2);
-        c.rotate(0.045 + (1 - k) * 0.2);
+        c.translate(x, y + ph / 2);
+        c.rotate(rot + (1 - e) * 0.25 * Math.sign(rot));
         c.fillStyle = 'rgba(30,44,70,0.22)';
         c.fillRect(-pw / 2 - 10 + 5, -ph / 2 - 10 + 8, pw + 20, ph + 34);
         c.fillStyle = '#fdfdfb';
         c.fillRect(-pw / 2 - 10, -ph / 2 - 10, pw + 20, ph + 34);
-        c.drawImage(thumb, -pw / 2, -ph / 2, pw, ph);
+        c.drawImage(img, -pw / 2, -ph / 2, pw, ph);
         c.strokeStyle = 'rgba(40,50,70,0.18)';
         c.lineWidth = 1;
         c.strokeRect(-pw / 2, -ph / 2, pw, ph);
         c.restore();
+      };
+      const cL = W / 2 - (pw / 2 + 10 + gap / 2),
+        cR = W / 2 + (pw / 2 + 10 + gap / 2);
+      photo(thumb, cL, -0.04, k1, -pw);
+      if (st.endThumb) photo(st.endThumb, cR, 0.04, k2, W + pw);
+      // あいだの矢印(はじめ → おわり)
+      if (ka > 0) {
+        const ax = W / 2,
+          ay = y + ph / 2 + 6;
+        const bob = 4 * Math.sin(st.T * 3);
+        c.save();
+        c.translate(ax + bob, ay);
+        c.scale(ka, ka);
+        for (let pass = 0; pass < 2; pass++) {
+          c.fillStyle = pass === 0 ? 'rgba(30,44,70,0.22)' : 'rgba(255,255,255,0.96)';
+          const o = pass === 0 ? 3 : 0;
+          c.beginPath();
+          c.moveTo(-30 + o, -10 + o);
+          c.lineTo(4 + o, -10 + o);
+          c.lineTo(4 + o, -24 + o);
+          c.lineTo(32 + o, 0 + o);
+          c.lineTo(4 + o, 24 + o);
+          c.lineTo(4 + o, 10 + o);
+          c.lineTo(-30 + o, 10 + o);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
       }
       // もういちど(まるい矢印)
-      const kb = sstep(8.5, 9.6, st.finT);
+      const kb = sstep(10.2, 11.2, st.finT);
       if (kb > 0) {
         const bx = W - 92,
           by = 1000 - 92;
