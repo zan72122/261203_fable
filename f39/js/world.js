@@ -8,9 +8,9 @@
   var W = RW.world = {};
 
   /* ---------- ロープウェイの位置 ---------- */
-  W.BASE = { x: 0, y: 0, ropeX: 16, ropeY: 13 };
+  W.BASE = { x: 0, y: 0, ropeX: 14, ropeY: 13, dockX: 4 };
   W.TOWER = { x: 620, ground: 226, top: 274 };
-  W.SUMMIT = { x: 1500, y: 884, ropeX: 1486, ropeY: 897 };
+  W.SUMMIT = { x: 1500, y: 884, ropeX: 1474, ropeY: 897, dockX: 1484 };
   W.GAUGE = 7.2;            /* 2本の線の間（中心から片側）。手前 z=-7.2、奥 z=+7.2 */
   W.RIVER_Y = -178;
   W.CLOUD_TOP = 520;        /* 雲海の上面のだいたいの高さ */
@@ -27,7 +27,7 @@
   /* ---------- 尾根（支柱の丘 → 山頂駅）の高さ ---------- */
   var CREST = [
     [250, -200], [380, -120], [450, 10], [530, 160], [620, 230], [690, 214], [780, 238], [900, 300],
-    [1020, 372], [1140, 470], [1250, 586], [1340, 712], [1410, 818], [1462, 872], [1520, 888],
+    [1020, 372], [1140, 466], [1250, 570], [1340, 668], [1405, 760], [1450, 832], [1476, 872], [1520, 886],
     [1640, 905], [1820, 950], [2100, 1040], [2450, 1160], [2800, 1220], [3300, 1150]
   ];
   function crest(x) {
@@ -45,7 +45,7 @@
     return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
   }
   function crestZ(x) { return 22 * Math.sin(x / 310 + 0.6) + 10 * Math.sin(x / 97); }
-  W.riverX = function (z) { return 272 + 75 * Math.sin(z / 640) - 0.04 * z + 18 * Math.sin(z / 170); };
+  W.riverX = function (z) { return 222 + 75 * Math.sin(z / 640) - 0.04 * z + 18 * Math.sin(z / 170); };
 
   /* ---------- 高さ ---------- */
   var n2 = U.n2, fbm = U.fbm, ridged = U.ridged, sst = U.sstep;
@@ -72,7 +72,7 @@
   function spur(x, z) {
     var c = crest(x), d = Math.abs(z - crestZ(x));
     /* 南側はやや急、北側はゆるやか */
-    var k = z < crestZ(x) ? 0.70 : 0.58;
+    var k = z < crestZ(x) ? 0.62 : 0.56;
     return c - (k * d + 0.00026 * d * d);
   }
   /* 地面の高さのうち大きな形（粗い格子で計算する） */
@@ -88,17 +88,26 @@
     }
     /* 谷（川）を刻む */
     var rx = W.riverX(z), dr = Math.abs(x - rx);
-    var gv = W.RIVER_Y + 0.92 * dr + 0.0007 * dr * dr;
+    var gv = W.RIVER_Y + 0.8 * dr + 0.0009 * dr * dr;
     if (dr < 14) gv = W.RIVER_Y + 0.25 * dr * dr / 14;
     h = U.smin(h, gv, 50);
-    /* 沢・尾根のひだ */
+    /* 山頂駅の平らな岩棚 */
+    var px = (x - 1508) / 46, pz = z / 40, pd = px * px + pz * pz;
+    if (pd < 2.2) { var pm = 1 - sst(0.8, 2.2, pd); h += (W.SUMMIT.y - 1 - h) * pm; }
+    /* 沢・尾根のひだ（駅のまわりは弱く） */
     var rel = U.clamp((h - W.RIVER_Y) / 500, 0.15, 1.6);
-    h += rel * (34 * (ridged(x / 330 + 1.3, z / 330 + 7.9, 2 + detail, 1.4) - 0.42));
+    var calm = 1;
+    if (pd < 3) calm *= sst(0.6, 3, pd);
+    var bq = (x + 15) * (x + 15) / 3600 + z * z / 3600;
+    if (bq < 3) calm *= 0.25 + 0.75 * sst(0.7, 3, bq);
+    h += calm * rel * (34 * (ridged(x / 330 + 1.3, z / 330 + 7.9, 2 + detail, 1.4) - 0.42));
     return h;
   }
   function groundFine(x, z, h, detail) {
     if (detail <= 0) return 0;
     var rel = U.clamp((h - W.RIVER_Y) / 500, 0.15, 1.6);
+    if (Math.abs(x + 15) < 70 && Math.abs(z) < 60) rel *= 0.2;
+    if (Math.abs(x - 1508) < 60 && Math.abs(z) < 50) rel *= 0.2;
     return rel * 11 * (fbm(x / 70 + 5, z / 70 + 2, 1 + detail) - 0.5);
   }
   function ground(x, z, detail) { var h = groundCoarse(x, z, detail); return h + groundFine(x, z, h, detail); }
@@ -108,23 +117,23 @@
   /* ---------- 地表の種類と色 ---------- */
   var COLS = {
     conifer: [30, 46, 30], conifer2: [42, 60, 36],
-    maple: [172, 62, 28], larch: [200, 140, 48], birch: [206, 172, 74], oak: [130, 90, 42],
+    maple: [148, 60, 36], larch: [166, 126, 58], birch: [168, 148, 84], oak: [114, 88, 52],
     meadow: [140, 128, 78], haimatsu: [46, 66, 40],
-    rock: [120, 114, 106], rockD: [78, 74, 70], scree: [152, 146, 134],
+    rock: [124, 118, 108], rockD: [100, 96, 90], scree: [150, 144, 132],
     snow: [236, 240, 246], river: [74, 104, 112], gravel: [182, 176, 164],
     road: [96, 96, 98], field: [126, 120, 72]
   };
   W.COLS = COLS;
   var SPECIES = [COLS.maple, COLS.larch, COLS.birch, COLS.oak, COLS.conifer, COLS.conifer2];
-  /* 森の木の種類の割合（mix: まだらのノイズ、hi: 高い所ほど針葉樹） */
-  function speciesW(mix, hi, out) {
-    var red = 0.10 + 0.22 * sst(0.55, 0.75, mix), yel = 0.16 + 0.16 * sst(0.4, 0.7, mix);
-    var con = 0.40 + 0.5 * hi;
-    var sum = red + yel + 0.10 + 0.12 + con;
-    out[0] = red / sum; out[1] = yel / sum; out[2] = 0.10 / sum; out[3] = 0.12 / sum; out[4] = con / sum * 0.7; out[5] = con / sum * 0.3;
-    return out;
+  /* 木の種類：まとまった群れになるように（j: 1本ごとのばらつき 0..1） */
+  function species(x, z, hiF, j) {
+    var r1 = n2(x / 46 + 3.3, z / 46 + 7.1) * 0.6 + n2(x / 15 + 1.7, z / 15 + 2.9) * 0.4;
+    r1 = r1 * 0.7 + j * 0.3;
+    var con = 0.6 + 0.3 * hiF;
+    if (r1 < con) return j < 0.6 ? 4 : 5;
+    var r2 = n2(x / 33 + 9.1, z / 33 + 4.3) * 0.7 + j * 0.3;
+    return r2 < 0.36 ? 0 : r2 < 0.62 ? 1 : r2 < 0.74 ? 2 : 3;
   }
-  var SW = [0, 0, 0, 0, 0, 0];
   /* 木（森の天井）：1本ずつの丸い樹冠。高さと、どの木か を返す */
   var crown = { h: 0, id: 0, d: 1 };
   function canopy(x, z) {
@@ -251,31 +260,28 @@
     var nB = n2(x / 37 + 5, z / 37 + 8);
     var dr = Math.abs(x - rx);
     var hiF = sst(620, 950, h);
-    var forestK = (1 - sst(0.95, 1.3, slope)) * (1 - sst(1050, 1300, h));
-    speciesW(mix, hiF, SW);
+    var forestK = (1 - sst(1.1, 1.5, slope)) * (1 - sst(1100, 1350, h));
     if (st <= 4) {
-      /* 1本ずつ：樹冠ごとに種類を決める */
-      var cr = canopy(x, z), hv = U.hash2(cr.id & 255, (cr.id >> 8) + 77), acc = 0, sp = 5;
-      for (i = 0; i < 6; i++) { acc += SW[i]; if (hv < acc) { sp = i; break; } }
-      var col = SPECIES[sp];
-      /* 樹冠のふち（すき間）は暗い */
-      var sh = 0.55 + 0.5 * U.sat(cr.h * 1.6) + 0.12 * (U.hash2(cr.id & 255, 3) - 0.5);
+      /* 1本ずつ：樹冠ごとに種類を決める（地図のはしでは細かさを弱める） */
+      var cr = canopy(x, z), jit = U.hash2(cr.id & 255, (cr.id >> 8) + 77);
+      var edge = U.sat(Math.min(x - W.near.x0, W.near.x1 - x, z - W.near.z0, W.near.z1 - z) / 140);
+      var col = SPECIES[species(x, z, hiF, jit)];
+      var sh = 0.86 + edge * (-0.14 + 0.26 * U.sat(cr.h * 1.6)) + 0.08 * (U.hash2(cr.id & 255, 3) - 0.5);
       r = col[0] * sh; gg = col[1] * sh; b = col[2] * sh;
-      can = forestK * (9 + 7 * cr.h);
+      can = forestK * (12 + edge * (3.5 * cr.h - 1.5));
     } else {
-      /* 遠く：まざった色 */
-      r = 0; gg = 0; b = 0;
-      for (i = 0; i < 6; i++) { r += SPECIES[i][0] * SW[i]; gg += SPECIES[i][1] * SW[i]; b += SPECIES[i][2] * SW[i]; }
-      var v = 0.8 + 0.35 * nB;
-      r *= v * 0.88; gg *= v * 0.88; b *= v * 0.88;
+      /* 遠く：その場所の木の種類（となりと少しまぜる） */
+      var c1 = SPECIES[species(x, z, hiF, nB)], c2 = SPECIES[species(x + st * 0.5, z - st * 0.5, hiF, 1 - nB)];
+      var v = 0.84 + 0.2 * nB;
+      r = (c1[0] + c2[0]) * 0.5 * v; gg = (c1[1] + c2[1]) * 0.5 * v; b = (c1[2] + c2[2]) * 0.5 * v;
       can = forestK * 12;
     }
     /* 草地（高い所・ゆるい所） */
     var mead = sst(830, 900, h) * (1 - sst(0.5, 0.9, slope)) * sst(0.35, 0.6, nA);
     if (mead > 0.5) { var m = 0.85 + 0.3 * nB; r = C.meadow[0] * m; gg = C.meadow[1] * m; b = C.meadow[2] * m; can = 0; }
     /* 岩（急な所・高い所） */
-    var rockK = sst(0.95, 1.35, slope + 0.25 * (nA - 0.5)) + sst(1500, 1900, h) * 0.8;
-    if (rockK > 0.5 || (h > 1250 && slope > 0.6)) {
+    var rockK = sst(1.15, 1.6, slope + 0.3 * (nA - 0.5)) + sst(1550, 1950, h) * 0.8;
+    if (rockK > 0.5 || (h > 1350 && slope > 0.75 + 0.3 * nA)) {
       var rc = slope > 1.6 ? C.rockD : (nB > 0.6 ? C.scree : C.rock);
       var lay = 0.85 + 0.3 * n2(x / 20, h / 6);
       r = rc[0] * lay; gg = rc[1] * lay; b = rc[2] * lay; can = 0;
@@ -304,9 +310,12 @@
         var roofs = [[150, 62, 52], [72, 92, 122], [112, 112, 114], [162, 142, 112], [62, 102, 82]];
         var rc2 = roofs[(hv2 * 9 | 0) % 5], lit = inx < 0.52 ? 1.05 : 0.8;
         r = rc2[0] * lit; gg = rc2[1] * lit; b = rc2[2] * lit; can = 5;
-      } else if (hv2 > 0.75) { /* 庭木はそのまま */ can *= 0.7; }
+      } else if (hv2 > 0.86) { can *= 0.8; }
       else { var f2 = 0.8 + 0.3 * nB; r = C.field[0] * f2; gg = C.field[1] * f2; b = C.field[2] * f2; can = 0; }
     }
+    /* ふもとの駅のまわりは木を切りひらいた広場 */
+    var bdx = (x + 30) / 150, bdz = (z + 20) / 120, bd2 = bdx * bdx + bdz * bdz;
+    if (bd2 < 1) can *= 0; else if (bd2 < 1.6) can *= (bd2 - 1) / 0.6;
     /* 駅・支柱のまわりは土と舗装 */
     if (Math.abs(x + 12) < 48 && Math.abs(z) < 40) { var p = 0.92 + 0.15 * nB; r = 122 * p; gg = 118 * p; b = 110 * p; can = 0; }
     if (Math.abs(x - W.TOWER.x) < 11 && Math.abs(z) < 17) { r = 120; gg = 108; b = 90; can = 0; }

@@ -1,40 +1,212 @@
 /* ロープウェイ — 起動・描く順番・入力・メインループ */
 (function (g) {
   'use strict';
-  var RW = g.RW, U = RW.U, V = RW.view, W = RW.world, T = RW.terrain, S = RW.sky;
+  var RW = g.RW, U = RW.U, V = RW.view, W = RW.world, T = RW.terrain, S = RW.sky, R = RW.rope, G = RW.game;
+  var C = RW.cloud, A = RW.audio;
   var canvas = document.getElementById('c');
   V.init(canvas);
   var ctx = V.ctx;
+  var SPEED = U.qp('speed') || 1;
 
+  /* ---------- 世界づくり（起動時は少しずつ。空を見せながら） ---------- */
   W.make();
-  var tb = U.now();
-  W.step(1e9);
-  var buildMs = U.now() - tb;
+  S.set(0);
+  G.init();
+  var booting = true, bootStart = U.now(), bootMs = 0;
+  var lightK = -1, relightRow = 0;
 
-  var cam = {
-    x: U.qp('cx') !== null ? U.qp('cx') : -60, y: U.qp('cy') !== null ? U.qp('cy') : 60,
-    z: U.qp('cz') !== null ? U.qp('cz') : -160, yaw: (U.qp('yaw') || 18) * U.DEG,
-    zoom: U.qp('zoom') || 1, oyK: U.qp('oy') || 0.38
-  };
-  S.set(U.qp('k') || 0);
-  T.cloudOn = U.qp('cloud') || 0;
-  for (var i = 0; i < W.grids.length; i++) W.grids[i].relight(S.L, 0, 1e9);
+  /* 光の色をまとめ直す（少しずつ） */
+  function relightStep(rows) {
+    var gs = W.grids;
+    for (var i = 0; i < gs.length; i++) {
+      var gr = gs[i], n = Math.ceil(gr.nz * rows);
+      var j0 = Math.floor(relightRow * gr.nz), j1 = Math.min(gr.nz, j0 + n);
+      gr.relight(S.L, j0, j1);
+    }
+    relightRow += rows;
+    if (relightRow >= 0.999) { relightRow = 0; return true; }
+    return false;
+  }
+  function relightFull() { for (var i = 0; i < W.grids.length; i++) W.grids[i].relight(S.L, 0, 1e9); lightK = S.k; relightRow = 0; }
 
-  function render() {
+  /* ---------- 描く ---------- */
+  var tm = { terrain: 0, total: 0, objs: 0 };
+  var hiA = 0, still = 0, hiCol = 0, lastCam = '';
+  function render(dt) {
+    var t0 = U.now();
+    var cam = G.cam;
     V.set(cam.x, cam.y, cam.z, cam.yaw, cam.zoom, cam.oyK);
-    var rs = U.qp('rs') || 0.5;
-    var B = T.ensure('lo', rs);
-    T.full(B);
+    /* 雲の上に出たら雲海を地面として描く */
+    T.cloudOn = W.cloudsReady() ? U.sstep(W.CLOUD_TOP + 10, W.CLOUD_TOP + 60, V.y) : 0;
+    /* 地形 */
+    var camKey = [V.x.toFixed(2), V.y.toFixed(2), V.z.toFixed(2), V.yaw.toFixed(4), V.f.toFixed(2), V.oy.toFixed(1), lightK.toFixed(3), T.cloudOn.toFixed(2), V.W, V.H].join(',');
+    var moved = camKey !== lastCam; lastCam = camKey;
+    var B = T.ensure('lo', T.rs);
+    if (moved || !B.ok) { T.full(B); B.ok = true; still = 0; hiA = 0; hiCol = 0; }
+    else still += dt;
+    tm.terrain = T.stat.ms;
+    /* 止まっている間は細かく描き直す */
+    var useHi = false;
+    if (still > 0.25 && V.dpr * 0.9 > T.rs * 1.25) {
+      var H = T.ensure('hi', Math.min(1.1, V.dpr * 0.75));
+      if (hiCol === 0) H.done = false;
+      if (!H.done) {
+        var n = Math.ceil(H.w / 8);
+        T.render(H, hiCol, Math.min(H.w, hiCol + n), { step: 0.008 });
+        hiCol += n;
+        if (hiCol >= H.w) { H.cx.putImageData(H.img, 0, 0); H.done = true; }
+      } else { hiA = Math.min(1, hiA + dt / 0.6); useHi = true; }
+    }
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     S.draw(ctx);
+    if (C) C.drawHigh(ctx);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(B.cv, 0, 0, V.W, V.H);
+    if (useHi && hiA > 0) { ctx.globalAlpha = U.smooth(hiA); ctx.drawImage(T.hi.cv, 0, 0, V.W, V.H); ctx.globalAlpha = 1; }
     S.drawSun(ctx);
+    var t1 = U.now();
+    if (C) C.drawBand(ctx, useHi && hiA > 0.5 ? T.hi : B);
+    drawObjects(ctx);
+    if (C) C.drawNear(ctx, dt);
+    tm.objs = U.now() - t1;
+    drawHint(ctx);
+    if (G.fade > 0) { ctx.fillStyle = 'rgba(0,0,0,' + U.smooth(G.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, V.W, V.H); }
+    tm.total = U.now() - t0;
   }
-  function frame() {
+  function drawObjects(c) {
+    /* 奥から：山頂駅・ふもとの駅（奥）→ 奥の線と青 → 鉄塔 → 手前の線と赤 → 駅の手前 */
+    R.drawSummitBack(c);
+    R.drawBaseBack(c);
+    R.drawTrack(c, W.GAUGE);
+    R.drawCabin(c, G.cabB);
+    R.drawTower(c);
+    R.drawTrack(c, -W.GAUGE);
+    R.drawCabin(c, G.cabA);
+    R.drawBaseFront(c);
+    R.drawSummitFront(c);
+  }
+  /* さわる合図：ゴンドラのまわりにやわらかい光の輪 */
+  var o = {};
+  function drawHint(c) {
+    var a = G.hint;
+    if (a < 0.02) return;
+    var p = R.pose(G.cabA.s);
+    if (!V.proj(p.x, p.y - R.HANG - R.BODY * 0.5 - 0.9, G.cabA.z, o)) return;
+    var r0 = Math.max(40, 6.5 * o.k);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < 2; i++) {
+      var ph = ((G.t * 0.55 + i * 0.5) % 1);
+      var rr = r0 * (0.7 + ph * 0.8);
+      c.strokeStyle = 'rgba(255,246,220,' + (a * 0.5 * (1 - ph)).toFixed(3) + ')';
+      c.lineWidth = 2 + 3 * (1 - ph);
+      c.beginPath(); c.arc(o.x, o.y, rr, 0, Math.PI * 2); c.stroke();
+    }
+    c.restore();
+  }
+  /* 起動中：空だけ（暗いまま） */
+  function drawBoot(c) {
+    var cam = G.cam;
+    V.set(cam.x, cam.y, cam.z, cam.yaw, cam.zoom, cam.oyK);
+    c.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    S.draw(c);
+    c.fillStyle = 'rgba(0,0,0,0.88)';
+    c.fillRect(0, 0, V.W, V.H);
+  }
+
+  /* ---------- 入力 ---------- */
+  var downs = {};
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (A) A.unlock();
+    if (booting) return;
+    var r = canvas.getBoundingClientRect();
+    downs[e.pointerId] = 1;
+    G.tap(e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  function up(e) { if (A) A.unlock(); delete downs[e.pointerId]; }
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', up);
+  document.addEventListener('touchend', function () { if (A) A.unlock(); }, { passive: true });
+  ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu'].forEach(function (n) {
+    document.addEventListener(n, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  });
+
+  /* ---------- 画面サイズ ---------- */
+  var resizeT = 0;
+  g.addEventListener('resize', function () { resizeT = 0.3; });
+  document.addEventListener('visibilitychange', function () { if (A) A.pause(document.hidden); last = 0; });
+
+  /* ---------- 重いときは地形の解像度を下げる（行ったり来たりしない） ---------- */
+  var ft = [], lastAdapt = 0, rsCeil = 0.5, rsFixed = U.qp('rs');
+  if (rsFixed) T.rs = rsFixed;
+  function adapt(ms, now) {
+    if (document.hidden || rsFixed || booting) return;
+    ft.push(ms); if (ft.length > 90) ft.shift();
+    if (now - lastAdapt < 3000 || ft.length < 90) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
+    for (var i = 0; i < n; i++) avg += a[i];
+    avg /= n;
+    if (avg > 24 && T.rs > 0.3) { rsCeil = T.rs * 0.96; T.rs = Math.max(0.3, T.rs * 0.85); lastAdapt = now; ft.length = 0; }
+    else if (avg < 17.5 && T.rs < rsCeil - 0.01) { T.rs = Math.min(rsCeil, T.rs * 1.08); lastAdapt = now; ft.length = 0; }
+    else lastAdapt = now;
+  }
+
+  /* ---------- メインループ ---------- */
+  var last = 0, frames = 0;
+  function frame(now) {
     g.requestAnimationFrame(frame);
-    render();
+    if (!last) last = now;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (booting) {
+      W.step(40);
+      if (W.ready()) {
+        booting = false; bootMs = U.now() - bootStart;
+        S.set(G.k); relightFull();
+        G.fade = 1;
+        doJump();
+      } else { drawBoot(ctx); return; }
+    }
+    /* 遊んでいる間の残りの計算（雲・夕日の影） */
+    if (!W.done()) W.step(3);
+    if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) { V.resize(); lastCam = ''; } }
+    for (var s = 0; s < SPEED; s++) G.update(dt);
+    if (G.phase === 'wait' && G.fade > 0 && G.t < 3) G.fade = Math.max(0, G.fade - dt / 1.2);
+    /* 光が変わったら色をまとめ直す */
+    if (Math.abs(S.k - lightK) > 0.004 || relightRow > 0) {
+      if (relightRow === 0) lightK = S.k;
+      relightStep(0.25);
+    }
+    render(dt);
+    if (A) A.update(dt, G);
+    G.events.length = 0;
+    frames++;
+    adapt(dt * 1000, now);
   }
   g.requestAnimationFrame(frame);
-  g.F39 = { V: V, W: W, T: T, S: S, cam: cam, buildMs: function () { return buildMs; }, render: render };
+
+  /* ---------- 確かめ用（?t=秒 で先へ進める、?k= で夕方の具合） ---------- */
+  function doJump() {
+    var jump = U.qp('t');
+    if (U.qp('k') !== null) { G.k = U.qp('k'); S.set(G.k); relightFull(); }
+    if (!jump) return;
+    W.step(1e9);
+    var steps = Math.round(jump * 30);
+    for (var j = 0; j < steps; j++) { G.update(1 / 30); G.events.length = 0; if (j % 30 === 0 && Math.abs(S.k - lightK) > 0.004) relightFull(); }
+    relightFull();
+    G.fade = 0;
+  }
+
+  g.F39 = {
+    G: G, V: V, W: W, T: T, S: S, R: R,
+    buildMs: function () { return bootMs; },
+    stat: function () {
+      return {
+        t: +G.t.toFixed(2), phase: G.phase, pt: +G.pt.toFixed(2), k: +G.k.toFixed(3), sA: +G.sA.toFixed(1), v: +G.vA.toFixed(1),
+        camY: +V.y.toFixed(1), terrain: +tm.terrain.toFixed(2), objs: +tm.objs.toFixed(2), total: +tm.total.toFixed(2),
+        samples: T.stat.samples, rs: T.rs, dpr: V.dpr, frames: frames, boot: Math.round(bootMs), worldDone: W.done()
+      };
+    },
+    render: render
+  };
 })(window);

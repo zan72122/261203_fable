@@ -3,7 +3,7 @@
    細かい解像度で少しずつ描き直して、ふわっと入れかえる。 */
 (function (g) {
   'use strict';
-  var RW = g.RW, U = RW.U, V = RW.view, W = RW.world;
+  var RW = g.RW, U = RW.U, V = RW.view, W = RW.world, NT = U.NT;
   var T = RW.terrain = {
     rs: 0.5,              /* 画面1px あたりの画素（動いているとき） */
     stat: { ms: 0, samples: 0 },
@@ -36,6 +36,8 @@
   /* 大気：高さで薄くなるかすみ */
   var Y0 = -200, HS = 900, RHO = 1 / 9000;
   T.setAir = function (rho, hs) { RHO = rho; HS = hs; };
+  T.airRho = function () { return RHO; };
+  T.airHs = function () { return HS; };
   var EXPT = new Float32Array(1025);
   for (var i = 0; i <= 1024; i++) EXPT[i] = Math.exp(-i / 64);
   function ex(x) { /* exp(-x) を表で（0..16） */
@@ -110,7 +112,7 @@
         if (ys < ybuf) {
           /* 色 */
           var cr, cg, cb, c;
-          if (gr === near) c = bilCol(near.COL, kk, tx, tz, nnx); else c = nearestCol(gr.COL, gr, X, Z);
+          if (gr === near) c = bilCol(near.COL, kk, tx, tz, nnx); else if (gr === mid || t < 14000) c = bilColG(gr.COL, gr, X, Z); else c = nearestCol(gr.COL, gr, X, Z);
           if (bl > 0 && gr === near) { var c2 = nearestCol(mid.COL, mid, X, Z); c = lerpCol(c, c2, bl); }
           if (ch > h - 30) {
             var cc = gr === near ? bilCol(nCC, kk, tx, tz, nnx) : nearestCol(gr.CCOL, gr, X, Z);
@@ -119,6 +121,13 @@
             c = lerpCol(c, cc, th);
           }
           cr = c & 255; cg = (c >> 8) & 255; cb = (c >> 16) & 255;
+          /* 近くは細かいむら（葉・草・石のつぶ） */
+          if (t < 700 && ch < h - 30) {
+            var dk = NT[((Z * 1.3) & 255) << 8 | ((X * 1.3) & 255)] * 0.6 + NT[((Z * 0.43 + 77) & 255) << 8 | ((X * 0.43 + 31) & 255)] * 0.4;
+            var amp = 0.34 * (1 - t / 700);
+            var m = 1 + amp * (dk - 0.5);
+            cr *= m; cg *= m; cb *= m;
+          }
           /* かすみ */
           var dy = hh - cy, od;
           if (dy > 1 || dy < -1) { var e = dy / HS; od = camA * dist * (1 - Math.exp(-e)) / e; } else od = camA * dist;
@@ -182,6 +191,12 @@
     if (ix < 0) ix = 0; else if (ix > gr.nx - 1) ix = gr.nx - 1;
     if (iz < 0) iz = 0; else if (iz > gr.nz - 1) iz = gr.nz - 1;
     return A[iz * gr.nx + ix];
+  }
+  function bilColG(A, gr, x, z) {
+    var fx = (x - gr.x0) * gr.inv, fz = (z - gr.z0) * gr.inv, nx = gr.nx, ix = fx | 0, iz = fz | 0;
+    if (ix < 0) ix = 0; else if (ix > nx - 2) ix = nx - 2;
+    if (iz < 0) iz = 0; else if (iz > gr.nz - 2) iz = gr.nz - 2;
+    return bilCol(A, iz * nx + ix, fx - ix, fz - iz, nx);
   }
   function bilCol(A, k, tx, tz, nx) {
     var a = A[k], b = A[k + 1], c = A[k + nx], d = A[k + nx + 1];
