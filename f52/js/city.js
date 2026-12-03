@@ -34,7 +34,7 @@
   /* ---------- 木の絵 ----------
      樹冠は小さな葉のかたまりの集まり（ノイズで細かい凹凸）。光は左うしろ上から。
      形と日なたの2枚のアルファの絵を作っておき、時間帯の色で塗りなおす。幹と枝は毎回描く。 */
-  var TW_ = 230, TH_ = 204;
+  var TW_ = 300, TH_ = 266, NF = 230 / 300;   /* NF：ノイズの細かさを絵の大きさにあわせる */
   function bakeTreeMasks(k) {
     var w = TW_, h = TH_, r = U.rng(101 + k * 37), n = U.makeNoise(300 + k), i;
     var cl = [], nc = 9 + k * 2;
@@ -51,10 +51,12 @@
           var q = cl[i], dx = (x - q.x) / q.r, dy = (y - q.y) / q.r, d = 1 - (dx * dx + dy * dy);
           if (d > best) { best = d; nx = dx; ny = dy; }
         }
-        var fine = n(x * 0.33, y * 0.33), mid = n.fbm(x * 0.09, y * 0.09, 3);
-        var dens = U.sstep(0.0, 0.12, best + mid * 0.35 + fine * 0.18 - 0.04);
-        /* 球の法線の向きで明るさ（左上が明るい）＋ 葉のつぶつぶ */
-        var lit = U.sat(0.5 - nx * 0.38 - ny * 0.5 + fine * 0.45 + mid * 0.2);
+        /* 葉のかたまり（数画素より大きく：縮めて描いてもざらつかない）と、ごく細かい葉 */
+        var fine = n(x * 0.15 * NF * 1.53, y * 0.15 * NF * 1.53) * 0.75 + n(x * 0.4 * NF, y * 0.4 * NF) * 0.25;
+        var mid = n.fbm(x * 0.09 * NF, y * 0.09 * NF, 3);
+        var dens = U.sstep(0.0, 0.16, best + mid * 0.35 + fine * 0.2 - 0.04);
+        /* 球の法線の向きで明るさ（左上が明るい）＋ 葉のかたまりの陰 */
+        var lit = U.sat(0.5 - nx * 0.38 - ny * 0.5 + fine * 0.5 + mid * 0.2);
         var outer = U.sstep(0.15, 0.9, 1 - best);
         lit = lit * (0.55 + 0.45 * outer) * U.sstep(h * 0.95, h * 0.35, y);
         A[y * w + x] = dens; B[y * w + x] = dens * U.sat(lit * 1.15);

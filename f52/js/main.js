@@ -28,13 +28,21 @@
   for (var s = 0; s < skip * 30; s++) G.update(1 / 30);
 
   var lod = 2;
-  function renderReflection() {
+  /* 映りこみ：ぬれている長方形の中だけ、上下さかさの絵を描いて水たまりの形で切りぬく */
+  var rq = { x: 0, y: 0, w: 0, h: 0 };
+  function renderReflection(q) {
     sizeRefl();
     var k = V.dpr * RS;
+    var x0 = Math.max(0, Math.floor(q.x * k) - 1), y0 = Math.max(0, Math.floor(q.y * k) - 1);
+    var x1 = Math.min(refl.width, Math.ceil((q.x + q.w) * k) + 1), y1 = Math.min(refl.height, Math.ceil((q.y + q.h) * k) + 1);
+    rq.x = x0; rq.y = y0; rq.w = x1 - x0; rq.h = y1 - y0;
+    if (rq.w < 1 || rq.h < 1) return false;
     rctx.setTransform(1, 0, 0, 1, 0, 0);
-    rctx.clearRect(0, 0, refl.width, refl.height);
+    rctx.clearRect(x0, y0, rq.w, rq.h);
+    rctx.save();
+    rctx.beginPath(); rctx.rect(x0, y0, rq.w, rq.h); rctx.clip();
     cam.my = -1; cam.k = k; cam.ty = 0;
-    SK.drawSky(rctx, cam.oy, V.H);
+    SK.drawSky(rctx, Math.max(cam.oy, y0 / k), y1 / k);
     CT.drawFarMirror(rctx);
     CT.drawTrees(rctx);
     T.draw(rctx, 0);
@@ -42,7 +50,9 @@
     W.draw(rctx, 0, G.t);
     cam.my = 1; cam.k = V.dpr;
     GR.updateMask();
-    GR.maskReflection(rctx, k, 0);
+    GR.maskReflection(rctx, k);
+    rctx.restore();
+    return true;
   }
 
   function render() {
@@ -56,13 +66,16 @@
     CT.drawFar(ctx);
     GR.drawGround(ctx);
     T.drawShadows(ctx);
-    if (GR.wetAmt > 0) {
+    var wq = GR.wetRect();
+    if (wq) {
       GR.drawWet(ctx, 0.5);
-      renderReflection();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 0.92;
-      ctx.drawImage(refl, 0, 0, V.canvas.width, V.canvas.height);
-      ctx.globalAlpha = 1;
+      if (renderReflection(wq)) {
+        var sc = 1 / RS;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(refl, rq.x, rq.y, rq.w, rq.h, rq.x * sc, rq.y * sc, rq.w * sc, rq.h * sc);
+        ctx.globalAlpha = 1;
+      }
     }
     CT.drawTrees(ctx);
     CT.drawLamps(ctx, T.ZT + 1, 1e9);

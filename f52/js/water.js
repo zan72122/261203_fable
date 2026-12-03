@@ -20,7 +20,6 @@
     age: new Float32Array(NP), on: new Uint8Array(NP), shed: new Float32Array(NP), seq: new Float32Array(NP)
   };
   var head = 0, emitAcc = 0, seqN = 0;
-  W._P = P;
   /* ---- しずく ---- */
   var ND = 2600, Dp = {
     x: new Float32Array(ND), y: new Float32Array(ND), z: new Float32Array(ND),
@@ -334,7 +333,13 @@
   }
 
   /* ---------- 霧と虹（画面の 1/4 の大きさの絵で） ---------- */
-  var mc, mx, rc, rx, puff, MS = 0.25, bowKey = '', lut = null;
+  var mc, mx, rc, rx, puff, MS = 0.25, bowKey = '', lut = null, bb = [0, 0, 0, 0];
+  function grow(x0, y0, x1, y1) {
+    if (x0 < bb[0]) bb[0] = x0;
+    if (y0 < bb[1]) bb[1] = y0;
+    if (x1 > bb[2]) bb[2] = x1;
+    if (y1 > bb[3]) bb[3] = y1;
+  }
   W.initMist = function () {
     mc = U.canvas(4, 4); mx = mc.getContext('2d');
     rc = U.canvas(4, 4); rx = rc.getContext('2d');
@@ -400,6 +405,7 @@
     mx.globalCompositeOperation = 'source-over';
     mx.clearRect(0, 0, mc.width, mc.height);
     var i, k = MS;
+    bb[0] = bb[1] = 1e9; bb[2] = bb[3] = -1e9;
     /* 残る霧 */
     for (i = 0; i < NM; i++) {
       if (M.life[i] <= 0) continue;
@@ -409,6 +415,7 @@
       var r = M.r[i] * o.s * k;
       mx.globalAlpha = Math.min(1, a);
       mx.drawImage(puff, o.x * k - r, o.y * k - r, r * 2, r * 2);
+      grow(o.x * k - r, o.y * k - r, o.x * k + r, o.y * k + r);
     }
     /* 落ちていく水柱のまわりのしぶきの雲（毎回、水柱の位置に） */
     var s = collect();
@@ -421,8 +428,14 @@
       var rr = (1.2 + 1.4 * U.sat((ag - 1.2) / 2)) * o.s * k;
       mx.globalAlpha = aa;
       mx.drawImage(puff, o.x * k - rr, o.y * k - rr * 1.3, rr * 2, rr * 2.6);
+      grow(o.x * k - rr, o.y * k - rr * 1.3, o.x * k + rr, o.y * k + rr * 1.3);
     }
     mx.globalAlpha = 1;
+    /* 霧のある長方形（この外は描かない） */
+    var bx0 = Math.max(0, Math.floor(bb[0]) - 2), by0 = Math.max(0, Math.floor(bb[1]) - 2);
+    var bx1 = Math.min(mc.width, Math.ceil(bb[2]) + 2), by1 = Math.min(mc.height, Math.ceil(bb[3]) + 2);
+    if (bx1 - bx0 < 1 || by1 - by0 < 1) return;
+    var bw = bx1 - bx0, bh = by1 - by0;
     /* 虹：虹の絵を、霧のあるところだけ残す */
     var bowOn = bowK > 0.01 && SK.sunI > 0.05;
     if (bowOn) {
@@ -430,23 +443,24 @@
       if (key !== bowKey) { bowKey = key; makeBowGrad(); }
       rx.globalCompositeOperation = 'copy';
       rx.fillStyle = bowGrad;
-      rx.fillRect(0, 0, rc.width, rc.height);
+      rx.fillRect(bx0, by0, bw, bh);
       rx.globalCompositeOperation = 'destination-in';
-      rx.drawImage(mc, 0, 0);
+      rx.drawImage(mc, bx0, by0, bw, bh, bx0, by0, bw, bh);
       rx.globalCompositeOperation = 'source-over';
     }
     /* 霧の色：日なたの白（夕方はあたたかい色） */
     mx.globalCompositeOperation = 'source-in';
     mx.fillStyle = U.css(U.mix3(SK.lit([0.97, 0.98, 1.0], -0.2, 0.4, -0.9), SK.cols[1], 0.15));
-    mx.fillRect(0, 0, mc.width, mc.height);
+    mx.fillRect(bx0, by0, bw, bh);
     mx.globalCompositeOperation = 'source-over';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 0.85;
-    ctx.drawImage(mc, 0, 0, V.canvas.width, V.canvas.height);
+    var sx = V.canvas.width / mc.width, sy = V.canvas.height / mc.height;
+    ctx.drawImage(mc, bx0, by0, bw, bh, bx0 * sx, by0 * sy, bw * sx, bh * sy);
     if (bowOn) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = U.clamp(bowK, 0, 1) * 0.95;
-      ctx.drawImage(rc, 0, 0, V.canvas.width, V.canvas.height);
+      ctx.drawImage(rc, bx0, by0, bw, bh, bx0 * sx, by0 * sy, bw * sx, bh * sy);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;

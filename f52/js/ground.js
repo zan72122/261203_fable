@@ -65,7 +65,9 @@
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     return c;
   }
-  GR.clearWet = function () { wetX.clearRect(0, 0, WW, WH); GR.wetAmt = 0; GR.maskDirty = true; };
+  /* ぬれている範囲（ぬれの絵の画素で）。映りこみはこの中だけ描く */
+  var wb = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+  GR.clearWet = function () { wetX.clearRect(0, 0, WW, WH); GR.wetAmt = 0; GR.maskDirty = true; wb.x0 = wb.y0 = 1e9; wb.x1 = wb.y1 = -1e9; };
 
   /* 地面の点 (x, z) を半径 r[m] だけぬらす（a：濃さ） */
   GR.wetAt = function (x, z, r, a) {
@@ -78,6 +80,10 @@
     wetX.globalAlpha = a;
     wetX.drawImage(GR.blob, px - rw, py - rh, rw * 2, rh * 2);
     wetX.globalAlpha = 1;
+    if (px - rw < wb.x0) wb.x0 = px - rw;
+    if (px + rw > wb.x1) wb.x1 = px + rw;
+    if (py - rh < wb.y0) wb.y0 = py - rh;
+    if (py + rh > wb.y1) wb.y1 = py + rh;
     GR.wetAmt += a * 0.001;
     GR.maskDirty = true;
   };
@@ -187,21 +193,30 @@
     rmaskX.drawImage(puddle, 0, 0);
     rmaskX.globalCompositeOperation = 'source-over';
   };
-  GR.drawWet = function (ctx, dark) {
-    if (GR.wetAmt <= 0) return;
-    cam.screen(ctx);
+  /* ぬれている範囲を画面の長方形で（CSS px、画面の外は切る）。なければ null */
+  GR.wetRect = function () {
+    if (GR.wetAmt <= 0 || wb.x1 < wb.x0) return null;
     var r = imgRect(), yH = cam.oy + cam.f * cam.ey / GR.HEDGE_Z;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, yH, V.W, V.H - yH); ctx.clip();
+    var x0 = Math.max(0, r.x + Math.max(0, wb.x0) / WW * r.w), x1 = Math.min(V.W, r.x + Math.min(WW, wb.x1) / WW * r.w);
+    var y0 = Math.max(0, yH, r.y + Math.max(0, wb.y0) / WH * r.h), y1 = Math.min(V.H, r.y + Math.min(WH, wb.y1) / WH * r.h);
+    if (x1 - x0 < 1 || y1 - y0 < 1) return null;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
+  GR.drawWet = function (ctx, dark) {
+    var q = GR.wetRect();
+    if (!q) return;
+    cam.screen(ctx);
+    var r = imgRect();
+    /* 絵のうち、画面のこの長方形に当たる部分だけを拡大して重ねる */
+    var sx = (q.x - r.x) / r.w * WW, sy = (q.y - r.y) / r.h * WH, sw = q.w / r.w * WW, sh = q.h / r.h * WH;
     ctx.globalAlpha = dark;
-    ctx.drawImage(wet, r.x, r.y, r.w, r.h);
-    ctx.restore();
+    ctx.drawImage(wet, sx, sy, sw, sh, q.x, q.y, q.w, q.h);
     ctx.globalAlpha = 1;
   };
   /* 映りこみの面（ふつうの絵を上下さかさに描いたもの）に、水たまりのマスクをかける */
-  GR.maskReflection = function (rctx, k, ty) {
+  GR.maskReflection = function (rctx, k) {
     var r = imgRect();
-    rctx.setTransform(k, 0, 0, k, 0, k * ty);
+    rctx.setTransform(k, 0, 0, k, 0, 0);
     rctx.globalCompositeOperation = 'destination-in';
     rctx.drawImage(rmask, r.x, r.y, r.w, r.h);
     /* マスクの外側（範囲外）は消す */

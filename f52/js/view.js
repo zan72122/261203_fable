@@ -30,7 +30,7 @@
     ex: 0, ey: 1.5,          /* 目の位置（z=0） */
     f: 1000, ox: 0, oy: 0,   /* 像面 → 画面：sx = ox + f*u, sy = oy - f*v（CSS px） */
     my: 1,                   /* 1：ふつう、-1：地面に映った像（y を反転） */
-    k: 1, ty: 0,             /* いま描いている面の画素の倍率と、上下のずらし */
+    k: 1, tx: 0, ty: 0,      /* いま描いている面の画素の倍率と、左右・上下のずらし */
 
     /* 像面の長方形 [u0,u1]×[v0,v1] が画面に入るように（横は少しはみ出してよい：slack） */
     fit: function (r, out) {
@@ -58,10 +58,10 @@
     /* 奥行き z の縦の面に、世界の (x, y)[m] で描けるようにする */
     plane: function (ctx, z) {
       var s = cam.f / z, k = cam.k;
-      ctx.setTransform(k * s, 0, 0, -k * s * cam.my, k * (cam.ox - s * cam.ex), k * (cam.oy + s * cam.ey + cam.ty));
+      ctx.setTransform(k * s, 0, 0, -k * s * cam.my, k * (cam.ox - s * cam.ex + cam.tx), k * (cam.oy + s * cam.ey + cam.ty));
     },
     /* 画面の CSS px で描く */
-    screen: function (ctx) { ctx.setTransform(cam.k, 0, 0, cam.k, 0, cam.k * cam.ty); },
+    screen: function (ctx) { ctx.setTransform(cam.k, 0, 0, cam.k, cam.k * cam.tx, cam.k * cam.ty); },
     sx2u: function (sx) { return (sx - cam.ox) / cam.f; },
     sy2v: function (sy) { return (cam.oy - sy) / cam.f; },
     u2sx: function (u) { return cam.ox + cam.f * u; },

@@ -32,12 +32,15 @@
       r.v1 = Math.max(r.v1, (b.y + (ph === 'deploy' && td < TL.ext1 ? 7 : 3.4) - cam.ey) / z);
       /* 水の落ちる広場 */
       var k = ph === 'deploy' ? U.smooth(seg(td, TL.ext1 - 3, TL.open + 1)) : ph === 'retract' ? 1 - U.smooth(seg(td, TL.retract0, TL.ext2)) : 1;
-      r.u1 = U.lerp(r.u1, Math.max(r.u1, 1.06), k);
+      var lu = W.land.n > 0 ? (W.land.x + 3) / W.land.z : 1.3;
+      r.u1 = U.lerp(r.u1, Math.max(r.u1, 1.06, Math.min(1.6, lu)), k);
       r.v0 = U.lerp(r.v0, -0.40, k);
       if (ph === 'evening' || ph === 'retract') r.v0 = U.lerp(r.v0, -0.52, G.eveK);
     }
     var wide = U.sat((r.u1 - r.u0 - 0.69) / 1.0);
-    r.slack = U.lerp(1, 1.3, wide); r.ax = U.lerp(0.5, 0.3, wide); r.ay = U.lerp(r.ay, 0.5, wide);
+    /* 横長の画面では左右を少しはみ出させて大きく見せる。縦長の画面では全部を入れる */
+    var land = U.sstep(0.85, 1.3, V.W / V.H);
+    r.slack = U.lerp(1, U.lerp(1.04, 1.3, land), wide); r.ax = U.lerp(0.5, 0.42, wide); r.ay = U.lerp(r.ay, 0.5, wide);
     return r;
   }
   function frameCam(dt) {
