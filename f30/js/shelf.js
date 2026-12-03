@@ -72,6 +72,8 @@
       g.localStorage.setItem(KEY, JSON.stringify(out));
     } catch (e) { /* 保存できなくても遊べる */ }
   };
+  /* 棚にのりきらないときは新しい器から並べる（向きを変えて棚の数が変わっても） */
+  SH.offset = function () { return Math.max(0, SH.pots.length - RK.scene.slots.length); };
   /* 次に置く場所 */
   SH.nextSlot = function () {
     var n = RK.scene.slots.length;

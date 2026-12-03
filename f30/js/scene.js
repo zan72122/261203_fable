@@ -138,7 +138,8 @@
       x.fillStyle = 'rgba(40,24,12,0.5)'; x.fillRect(W * 0.02, y + th - 1, W * 0.96, 1);
       x.fillStyle = 'rgba(40,24,12,0.35)'; x.fillRect(W * 0.02, y - 2, 1.5, th + 2); x.fillRect(W * 0.98 - 1.5, y - 2, 1.5, th + 2);
     }
-    for (i = 0; i < pots.length && i < S.slots.length; i++) drawShelfPot(x, pots[i], S.slots[i]);
+    var off = Math.max(0, pots.length - S.slots.length);
+    for (i = off; i < pots.length; i++) drawShelfPot(x, pots[i], S.slots[i - off]);
   }
 
   /* 棚の器（乾いた色）。sprite は一度だけ作る */

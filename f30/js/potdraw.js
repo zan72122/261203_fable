@@ -14,7 +14,7 @@
   var L3 = nrm([0.6, 0.3, -0.74]);    /* うしろからの縁の光 */
   var KEY = [1.0, 0.95, 0.86], FILL = [0.6, 0.68, 0.8];
 
-  var D = RK.potDraw = { bandPx: 2.3 };   /* 輪切りの間かく（画面px）。重い端末では広げる */
+  var D = RK.potDraw = { bandPx: 2.3, bodyDpr: 9 };   /* 輪切りの間かく（画面px）。重い端末では広げる */
   var Vx = 0, Vy = 0, Vz = 1, Hx = 0, Hy = 0, Hz = 1, lastSinT = -1;
   var TH = [], THs = [], THc = [];      /* 横グラデーションの角度の並び */
 
@@ -143,7 +143,7 @@
     return hmix(h, pw * 40);
   }
   function drawCached(ctx, cam, G, opt, R) {
-    var dpr = RK.view.dpr, k = cam.k, sinT = cam.sinT, cosT = cam.cosT, n = R.n;
+    var vd = RK.view.dpr, dpr = Math.min(vd, D.bodyDpr), k = cam.k, sinT = cam.sinT, cosT = cam.cosT, n = R.n;
     var key = bodyKey(cam, G, R, opt, dpr);
     /* 重い端末では、少しずつ変わる形を1フレームおきに描き直す（回る粒や線は毎フレーム） */
     if (key !== BC.key && BC.c && BC.stale < (opt.maxStale || 0)) { BC.stale++; key = BC.key; }
@@ -165,10 +165,11 @@
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, BC.c.width, BC.c.height);
       x.setTransform(dpr, 0, 0, dpr, -bx, -by);
       drawBody(x, cam, G, opt, R, false);
-      BC.key = key; BC.w = w; BC.h = h; BC.bx = bx; BC.by = by;
+      BC.key = key; BC.w = w; BC.h = h; BC.bx = bx; BC.by = by; BC.d = dpr;
     }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(BC.c, 0, 0, BC.w, BC.h, BC.bx, BC.by, BC.w, BC.h);
+    var sc = vd / BC.d;
+    ctx.drawImage(BC.c, 0, 0, BC.w, BC.h, BC.bx * sc, BC.by * sc, BC.w * sc, BC.h * sc);
     ctx.restore();
     return true;
   }

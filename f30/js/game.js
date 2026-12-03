@@ -58,10 +58,10 @@
   G.anyDown = function () { for (var k in this.ptrs) if (!this.ptrs[k].dead) return true; return false; };
 
   function shelfHit(x, y) {
-    var S = RK.scene, pots = RK.shelf.pots;
-    for (var i = 0; i < pots.length && i < S.slots.length; i++) {
-      var sp = pots[i]._sp, sl = S.slots[i]; if (!sp) continue;
-      if (Math.abs(x - sl.x) < sp.w * 0.55 && y < sl.y + 4 && y > sl.y - sp.h) return i;
+    var S = RK.scene, pots = RK.shelf.pots, off = RK.shelf.offset();
+    for (var i = off; i < pots.length; i++) {
+      var sp = pots[i]._sp, sl = S.slots[i - off]; if (!sp || !sl) continue;
+      if (Math.abs(x - sl.x) < sp.w * 0.55 && y < sl.y + 4 && y > sl.y - sp.h) return i - off;
     }
     return -1;
   }
@@ -259,7 +259,7 @@
       if (this.t > 4.6) startLift();
     } else if (ph === 'lift') {
       var f = this.flight, e = U.easeInOut(this.t / f.dur);
-      var slot = RK.scene.slots[f.slot];
+      var slots = RK.scene.slots, slot = slots[Math.min(f.slot, slots.length - 1)];   /* とちゅうで向きが変わっても */
       var T = U.lerp(V.T, RK.scene.shelfT, e);
       f.cam = V.makeCam(U.lerp(cam.cx, slot.x, e), U.lerp(cam.cy, slot.y, e) - Math.sin(e * PI) * V.H * 0.12, U.lerp(cam.k, RK.scene.ks, e), T);
       f.geo = clay.computeGeo(f.cam, WH.rot);
@@ -268,7 +268,7 @@
         RK.shelf.add(f.pd);
         RK.scene.build(RK.shelf.pots);
         A.play('knock'); A.play('shelf');
-        var si = RK.shelf.pots.indexOf(f.pd);
+        var si = RK.shelf.pots.indexOf(f.pd) - RK.shelf.offset();
         this.shelfFlash = { i: si, t: 0 };
         for (var j = 0; j < 14; j++) this.sparks.push({ a: Math.random() * TAU, s: Math.random(), l: -Math.random() * 0.3, L: 0.7 + Math.random() * 0.5, shelf: si });
         this.flight = null;
