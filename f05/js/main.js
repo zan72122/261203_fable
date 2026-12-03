@@ -515,10 +515,18 @@
         if (A) A.cue('plow');
       }
     }
+    // 小道が埋まる終盤: 地面を少しずつ深い雪の絵へなじませる(道が雪で見えなくなってから除雪車が来るように)
+    if (st.phase === 'snow' && st.A > 56) {
+      st.lateT = (st.lateT || 0) + dt;
+      if (st.lateT > 0.25) {
+        st.lateT = 0;
+        ground.settle('snowC', 0.05 * sstep(56, 66, st.A));
+      }
+    }
     // 除雪車が来る前に、景色を雪の絵へなじませる(数回に分けて)
     if (st.phase === 'plow' && st.settleN < 12) {
       st.settleT += dt;
-      if (st.settleT > 0.14) {
+      if (st.settleT > 0.1) {
         st.settleT = 0;
         st.settleN++;
         for (const ly of layers) ly.settle(ly.lv.snowC ? 'snowC' : 'snowB', 0.24);

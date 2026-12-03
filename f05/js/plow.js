@@ -1,9 +1,10 @@
 /* f05 — 除雪車と、切りひらいた道(雪の壁)。
    ・経路: 画面の左から家の妻面の前を通り、戸の前から小道へ曲がって手前へ(奥から手前へ一方向)
-   ・溝 : 除雪車が進んだぶんを、地面の絵(ground.work)へ奥から順に描きこむ = 毎フレームの負担は増えない
-          床(踏み固めた雪とキャタピラの跡)・左右の雪の壁(切り口・層)・壁の上へ寄せた雪
+   ・溝 : 除雪車が進んだぶんを、地面の絵(ground.work)へ描きこむ = 毎フレームの負担は増えない
+          雪面より下は「切った口」を通してしか見えないので、新しく切った口の中に、そこから見える
+          奥の床(踏み固めた雪とキャタピラの跡)・内側の壁(層のすじ)を描き、口の外に投げた雪の山と縁を描く
    ・溝の深さは、その場所に積もった量で決まる(たくさん積もらせた所ほど高い雪の壁)
-   ・溝の中のもの(除雪車・家の子)は、手前の雪の縁より下を切り抜いて隠す                  */
+   ・溝の中のもの(除雪車・家の子)は、雪面より下を切り抜いて隠す(手前の口から見える所は見せる)   */
 (function () {
   'use strict';
   const S = window.S,
@@ -12,7 +13,6 @@
   const G = () => S.Grid;
 
   const HW = 1.15; // 溝の半幅(m)
-  const OW = 1.7; // 溝の外側を雪の絵で塗り直す幅(奥の溝を隠すため)
   const Z_END = 1.5; // ここまで来たら画面の外
 
   // ---- 経路 X(Z) ----------------------------------------------------------
@@ -37,7 +37,7 @@
   function setupRoute() {
     gate = L.houseW(1.6, 0, -10.0);
     gate = [gate[0], gate[2]];
-    const s0 = L.houseW(-12.5, 0, -10.0);
+    const s0 = L.houseW(-8.6, 0, -10.0);
     zStart = s0[2];
   }
 
@@ -91,7 +91,7 @@
     lastCut = zStart + 0.01;
   };
   P.active = () => on;
-  P.moving = () => on && !out && t > 2.0;
+  P.moving = () => on && !out && t > 2.4;
   P.done = () => on && out;
   // 進み具合 0..1(雪の降り方を弱めるのに使う)
   P.prog = () => (on ? clamp((zStart - z) / (zStart - Z_END), 0, 1) : 0);
@@ -392,7 +392,7 @@
     horn = Math.max(0, horn - dt);
     wave = Math.max(0, wave - dt);
     if (!out) {
-      if (t > 2.0) {
+      if (t > 2.4) {
         heading(z, hv);
         z -= speedAt(z) * Math.abs(hv[1]) * dt;
         // 投げる向き: 家の前では手前へ、小道では右の畑へ
@@ -409,7 +409,7 @@
       if (z < Z_END) out = true;
     }
     // 投げた雪
-    if (!out && t > 2.0) {
+    if (!out && t > 2.4) {
       const E = spout();
       while (emitAcc >= 1 && pp.n < MAXP) {
         emitAcc -= 1;
@@ -560,7 +560,7 @@
     setFrame();
     const k = ppm(z);
     const dim = 1 - 0.12 * st.dusk * st.overcast;
-    const appear = clamp(t / 1.2, 0, 1);
+    const appear = clamp((t - 1.3) / 1.0, 0, 1);
     const D = -frame.oy;
     const hb = housingH();
     const yb1 = Math.max(0.95, hb * 0.84);
@@ -764,7 +764,7 @@
     c.restore();
     // 先頭で雪がくだける(雪面の高さで)
     c.save();
-    c.globalAlpha = 0.8 * appear * clamp((t - 2) / 0.5, 0, 1);
+    c.globalAlpha = 0.8 * appear * clamp((t - 2.4) / 0.5, 0, 1);
     c.fillStyle = '#f4f7fb';
     c.beginPath();
     for (let j = 0; j <= 14; j++) {
@@ -782,7 +782,7 @@
     const fl = PJ(0.05, -HW, D),
       fr = PJ(0.05, HW, D);
     const tp = PJ(-1.9, 0, yc1 + 0.3);
-    hitBox = { x0: Math.min(fl[0], fr[0], tp[0]) - 24, x1: Math.max(fl[0], fr[0], tp[0]) + 24, y0: tp[1] - 30, y1: Math.max(fl[1], fr[1]) + 12 };
+    hitBox = appear > 0.3 ? { x0: Math.min(fl[0], fr[0], tp[0]) - 24, x1: Math.max(fl[0], fr[0], tp[0]) + 24, y0: tp[1] - 30, y1: Math.max(fl[1], fr[1]) + 12 } : null;
   };
 
   // 投げた雪(除雪車のすぐあとに)
