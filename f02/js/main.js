@@ -134,6 +134,7 @@
     ctx.globalCompositeOperation = 'source-over';
     FS.scene.drawFront(ctx, L, t);
     FS.machine.draw(ctx, L, t);
+    FS.scene.drawSpill(ctx, L);
 
     // ---- 描画が重い端末では段階的に軽くする ----
     warm += dt;
