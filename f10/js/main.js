@@ -240,7 +240,8 @@
     if (!p) return;
     delete pointers[e.pointerId]; nPointers--;
     // 内側で「とん」とたたいた（すばやく・あまり動かさず）→ 3回目からは そこから割れる
-    if (p.inside && view === 'inside' && Inside.mode === 'observe' && T - p.t0 < 0.45 && p.moved < cssH * 0.06) {
+    // 入ってすぐ（2秒）は割れない。トントンを続けていても まず内側を見られるように
+    if (p.inside && view === 'inside' && Inside.mode === 'observe' && Inside.t > 2 && T - p.t0 < 0.45 && p.moved < cssH * 0.06) {
       popInside(p.vx, p.vy);
     }
   }
