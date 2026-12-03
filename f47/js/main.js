@@ -25,7 +25,7 @@
     SE.addRing(d.X, d.Z, { r0: 10, v: 3, lam: 6, amp: 0.2, w: 3, life: 5 });
     SE.addRing(0, 40, { r0: 1, v: 1, lam: 0.6, amp: 0.03, w: 0.4, life: 3 });
     var rings = SE.rings.slice(), blobs = d.blobs.slice();
-    for (var k = 0; k < 14; k++) {
+    for (var k = 0; k < 8; k++) {
       /* 盛り上がり・泡・輪を入れたり消したりして、どの道すじも速く走るようにする */
       d.A = k % 3 === 2 ? 0 : k % 3 === 1 ? 0.05 : 2;
       SE.rings.length = 0; if (k % 2 === 0) for (var r = 0; r < rings.length; r++) SE.rings.push(rings[r]);
