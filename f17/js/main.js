@@ -43,6 +43,11 @@
       var y0 = V.H * cam.ay - (b.y1 - cam.y) * cam.s, y1 = V.H * cam.ay - (Math.min(b.y0, AG.pot.deckY * cam.cosT) - cam.y) * cam.s;
       p.snap = AG.cards.snap(canvas, { x0: Math.max(0, x0 - 10), x1: Math.min(W, x1 + 10), y0: Math.max(0, y0 - 10), y1: Math.min(H, y1 + 10) }, G.ci);
     }
+    /* 庭に置いてある道具（じょうろ・種袋・色水・支柱の絵）も、夜や夕方の光の色に染める */
+    AG.supportPick.draw(ctx);
+    AG.cup.draw(ctx);
+    AG.can.draw(ctx);
+    AG.packs.draw(ctx);
     AG.sky.drawTint(ctx);
     drawUI();
   }
@@ -64,10 +69,6 @@
       AG.drawHint(ctx, gx + W * 0.04, gy - H * 0.06, H * 0.09, t);
     }
     AG.cards.draw(ctx);
-    AG.supportPick.draw(ctx);
-    AG.cup.draw(ctx);
-    AG.can.draw(ctx);
-    AG.packs.draw(ctx);
     /* 植える種 */
     if (G.seedFly && G.phase === 'planting') {
       var sf = G.seedFly, k = U.easeInOut(sf.t), tx = cam.px(G.plant.seed.x, G.plant.seed.z) + AG.pot.slideX(), ty = cam.py(AG.pot.soilY, G.plant.seed.z);
@@ -87,6 +88,7 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     if (G.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (G.flash * 0.7).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+    AG.cards.drawView(ctx);
   }
 
   /* ---------- 入力 ---------- */
@@ -96,11 +98,16 @@
     e.preventDefault();
     AG.audio.unlock();
     var p = pos(e); down[e.pointerId] = p;
+    if (AG.cards.view) { AG.cards.close(); AG.audio.play('blip'); return; }
+    var cd = AG.cards.hit(p.x, p.y);
+    if (cd >= 0 && G.phase !== 'swapOut' && G.phase !== 'swapIn') { AG.cards.open(cd); AG.audio.play('photo'); G.idle = 0; return; }
     var cw = AG.cup.hit(p.x, p.y);
     if (cw) { AG.cup.tap(cw); G.idle = 0; return; }
     G.tap(p.x, p.y);
   }, { passive: false });
-  function up(e) { delete down[e.pointerId]; if (!Object.keys(down).length) G.release(); }
+  function up(e) { AG.audio.unlock(); delete down[e.pointerId]; if (!Object.keys(down).length) G.release(); }
+  /* iPad の Safari は指をはなしたときでないと音を出せないことがある */
+  document.addEventListener('touchend', function () { AG.audio.unlock(); }, { passive: true });
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', up);
   ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
 

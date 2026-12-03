@@ -424,7 +424,7 @@
     var p = this.plant;
     var ok = p.water > 0.22 ? 1 : p.water > 0.14 ? 0.35 : 0.1, li = AG.light.sunny > 0.45 ? 1 : 0.2;
     p.grow(rate * ok * li * (1 + AG.sky.beam) * (1 + 0.6 * Math.max(0, p.vines.length - 1)) * dt);
-    if (p.water < 0.2) { this.dryT += dt; if (this.dryT > 1.5) AG.can.hint = 0.5; if (this.dryT > 9 && this.idle > 6) { AG.can.start(true); this.dryT = 0; } } else this.dryT = 0;
+    if (p.water < 0.2) { this.dryT += dt; if (this.dryT > 1.5) AG.can.hint = 0.5; if (this.dryT > 9 && this.idle > 6 && AG.sky.nightK < 0.2 && this.phase !== 'bloom') { AG.can.start(true); this.dryT = 0; } } else this.dryT = 0;
   };
 
   G.updateGrow = function (dt, quiet) {

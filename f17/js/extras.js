@@ -139,17 +139,18 @@
     },
     /* 画面の一部を切り取ってカードにする */
     snap: function (canvas, box, ci) {
-      var cw = 150, ch = 190, c = U.makeCanvas(cw, ch), x = c.getContext('2d');
+      var cw = 300, ch = 380, m = 16, mb = 60, c = U.makeCanvas(cw, ch), x = c.getContext('2d');
       x.fillStyle = 'rgb(252,250,244)'; x.fillRect(0, 0, cw, ch);
-      var dpr = V.dpr, bw = box.x1 - box.x0, bh = box.y1 - box.y0, asp = (cw - 16) / (ch - 30);
+      var dpr = V.dpr, bw = box.x1 - box.x0, bh = box.y1 - box.y0, asp = (cw - 2 * m) / (ch - m - mb);
       if (bw / bh > asp) { var nh = bw / asp; box.y0 -= (nh - bh) / 2; bh = nh; } else { var nw = bh * asp; box.x0 -= (nw - bw) / 2; bw = nw; }
-      try { x.drawImage(canvas, box.x0 * dpr, box.y0 * dpr, bw * dpr, bh * dpr, 8, 8, cw - 16, ch - 30); } catch (e) {}
-      x.strokeStyle = 'rgba(0,0,0,0.15)'; x.strokeRect(8.5, 8.5, cw - 17, ch - 31);
+      x.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in x) x.imageSmoothingQuality = 'high';
+      try { x.drawImage(canvas, box.x0 * dpr, box.y0 * dpr, bw * dpr, bh * dpr, m, m, cw - 2 * m, ch - m - mb); } catch (e) {}
+      x.strokeStyle = 'rgba(0,0,0,0.15)'; x.lineWidth = 2; x.strokeRect(m + 0.5, m + 0.5, cw - 2 * m - 1, ch - m - mb - 1);
       /* 花の色のしるし */
       x.fillStyle = U.rgb(AG.FLOWER_COLORS[ci].limb);
-      x.beginPath(); x.arc(cw / 2, ch - 11, 6, 0, TAU); x.fill();
+      x.beginPath(); x.arc(cw / 2, ch - mb / 2 + 4, 12, 0, TAU); x.fill();
       x.strokeStyle = 'rgba(0,0,0,0.2)'; x.stroke();
-      var u = ''; try { u = c.toDataURL('image/jpeg', 0.72); } catch (e) {}
+      var u = ''; try { u = c.toDataURL('image/jpeg', 0.8); } catch (e) {}
       return { c: c, u: u };
     },
     add: function (snap, ci) {
@@ -164,7 +165,26 @@
       var x = W - cw * 0.7 - (n - 1 - i) * cw * 1.05, y = chh * 0.62;
       return { x: x, y: y, w: cw, h: chh, r: ((i * 7) % 5 - 2) * 0.03 };
     },
-    update: function (dt) { this.t += dt; if (this.anim) { this.anim.t += dt; if (this.anim.t > 2.2) this.anim = null; } },
+    update: function (dt) {
+      this.t += dt; if (this.anim) { this.anim.t += dt; if (this.anim.t > 2.2) this.anim = null; }
+      if (this.view) { this.view.t += dt; if (this.view.closing) { this.view.k -= dt * 4; if (this.view.k <= 0) this.view = null; } else this.view.k = Math.min(1, this.view.k + dt * 4); }
+    },
+    /* カードをさわると大きく見られる（もう一度さわると戻る） */
+    hit: function (x, y) {
+      var n = this.list.length;
+      for (var i = n - 1; i >= 0; i--) { var s = this.slot(i, n); if (Math.abs(x - s.x) < s.w * 0.62 && Math.abs(y - s.y) < s.h * 0.62) return i; }
+      return -1;
+    },
+    open: function (i) { this.view = { i: i, t: 0, k: 0 }; },
+    close: function () { if (this.view) this.view.closing = true; },
+    drawView: function (ctx) {
+      var v = this.view; if (!v) return;
+      var c = this.list[v.i]; if (!c) { this.view = null; return; }
+      var k = U.easeOut(Math.max(0, v.k)), n = this.list.length, s = this.slot(v.i, n);
+      ctx.fillStyle = 'rgba(10,14,24,' + (0.45 * k).toFixed(3) + ')'; ctx.fillRect(0, 0, V.W, V.H);
+      var big = Math.min(V.W * 0.5, V.H * 0.62), w = U.lerp(s.w, big, k), h = w * 190 / 150;
+      this.drawCard(ctx, c, U.lerp(s.x, V.W / 2, k), U.lerp(s.y, V.H / 2, k), w, h, U.lerp(s.r, Math.sin(v.t * 1.3) * 0.015, k));
+    },
     draw: function (ctx) {
       var n = this.list.length;
       for (var i = 0; i < n; i++) {
