@@ -125,11 +125,11 @@
       x.fillStyle = col; x.beginPath(); x.arc(px, py, rad, 0, U.TAU); x.fill();
     }
     /* 葉のつぶつぶ */
+    var px0 = x.getImageData(0, 0, W, H).data;
     for (i = 0; i < 260; i++) {
       var a2 = r() * U.TAU, r2 = Math.sqrt(r());
       var qx = conifer ? W * 0.5 + (r() - 0.5) * W * 0.4 : W * 0.5 + Math.cos(a2) * r2 * W * 0.4, qy = conifer ? H * (0.1 + 0.7 * r()) : H * 0.38 + Math.sin(a2) * r2 * H * 0.3;
-      var px2 = x.getImageData(Math.round(U.clamp(qx, 0, W - 1)), Math.round(U.clamp(qy, 0, H - 1)), 1, 1).data;
-      if (px2[3] < 200) continue;
+      if (px0[(Math.round(U.clamp(qy, 0, H - 1)) * W + Math.round(U.clamp(qx, 0, W - 1))) * 4 + 3] < 200) continue;
       x.fillStyle = r() < 0.5 ? 'rgba(140,190,90,0.5)' : 'rgba(20,50,20,0.45)';
       x.beginPath(); x.arc(qx, qy, 1.5 + r() * 2.5, 0, U.TAU); x.fill();
     }
@@ -166,8 +166,8 @@
       trees.push({ x: x, z: z, h: h, img: treeImgs[Math.floor(r() * treeImgs.length)], flip: r() < 0.5 });
     }
     /* 芝生のまだら */
-    for (i = 0; i < 90; i++) {
-      var px = -200 + r() * 420, pz = -90 + r() * 240, rad = 6 + r() * 18, pts = [];
+    for (i = 0; i < 70; i++) {
+      var px = -220 + r() * 420, pz = -4 + r() * 160, rad = 6 + r() * 18, pts = [];
       for (var k = 0; k < 9; k++) { var an = k / 9 * U.TAU; pts.push([px + Math.cos(an) * rad * (0.7 + 0.5 * r()), 0, pz + Math.sin(an) * rad * 0.6 * (0.7 + 0.5 * r())]); }
       patches.push({ pts: pts, col: r() < 0.5 ? 'rgba(50,95,30,0.18)' : 'rgba(150,180,80,0.14)' });
     }
@@ -175,8 +175,8 @@
     paths.push({ pts: [[-260, 0.01, -14], [300, 0.01, -14], [300, 0.01, -10.5], [-260, 0.01, -10.5]], col: '#c9bfa6', edge: true });
     paths.push({ pts: [[SX0 - 6, 0.01, -10.5], [SX1 + 6, 0.01, -10.5], [SX1 + 6, 0.01, -4], [SX0 - 6, 0.01, -4]], col: '#cfc6b2' });
     /* 芝刈りのしま */
-    for (i = 0; i < 26; i++) {
-      var z0 = -90 + i * 10;
+    for (i = 0; i < 16; i++) {
+      var z0 = -5 + i * 10;
       stripes.push([[-260, 0, z0], [300, 0, z0], [300, 0, z0 + 5], [-260, 0, z0 + 5]]);
     }
     paths.push({ pts: [[SX0 - 6, 0.012, 8], [SX1 + 6, 0.012, 8], [SX1 + 4, 0.012, 14], [SX0 - 4, 0.012, 14]], col: '#cfc6b2' });
@@ -473,7 +473,7 @@
       ctx.strokeStyle = q.shirt; ctx.lineWidth = Math.max(1, h * 0.2 * k);
       ctx.beginPath(); ctx.moveTo(hip.x, hip.y - lw); ctx.lineTo(neck.x, neck.y + lw * 0.5); ctx.stroke();
       /* 腕：ときどき手をふる */
-      var wave = q.wave && JC.game && JC.game.cheerT > 0 ? 1 : (q.wave ? U.sstep(0.6, 1, Math.sin(t * 0.4 + q.ph)) : 0);
+      var wave = q.wave && JC.game && (JC.game.cheerT > 0 || JC.game.waveT > 0) ? 1 : (q.wave ? U.sstep(0.6, 1, Math.sin(t * 0.4 + q.ph)) : 0);
       ctx.strokeStyle = q.skin; ctx.lineWidth = Math.max(0.7, lw * 0.75);
       ctx.beginPath();
       ctx.moveTo(neck.x - lw * 1.1, neck.y + lw); ctx.lineTo(neck.x - lw * 1.6, hip.y);

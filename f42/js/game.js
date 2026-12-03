@@ -13,7 +13,7 @@
     var M = TR.mark;
     G.trains = [new JC.Train(0, M.stationStop, 'load'), new JC.Train(1, M.brakeStop, 'hold')];
     G.feature = 0; G.t = 0; G.started = false; G.taps = 0; G.rings = []; G.cheerT = 0; G.readyT = 0;
-    G.events = [];
+    G.events = []; G.passed = {}; G.waveT = 0;
     buildKeys();
     var k = camKey(0);
     G.cam = { x: k.p[0], y: k.p[1], z: k.p[2], vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, wy: 0, wp: 0, fov: k.fov };
@@ -31,13 +31,13 @@
     var loopC = [-100, 13.5, 38], crest = at(M.crest), stn = at(M.stationStop - 6, 1), end = TR.ahead(s0, M.brakeStop);
     var dropB = at(M.dropBottom);
     /* 見物人はほぼ同じ場所に立って、首を振り、ズームする */
-    var home = [-32, 1.7, -43];
+    var home = [-24, 1.7, -46];
     KEYS = [
-      { q: 0, p: home, fov: 64, a: crest, k: 0.3 },
+      { q: 0, p: home, fov: 70, a: crest, k: 0.4 },
       { q: 8, p: home, fov: 46, a: crest, k: 0.2 },
-      { q: q(M.turnR) + 20, p: [-33, 1.7, -43], fov: 40, a: [30, 6, 30], k: 0.15 },
-      { q: q(M.liftStart) + 6, p: [-36, 1.7, -43], fov: 36, a: crest, k: 0.18 },
-      { q: q(M.crest) - 20, p: [-46, 1.7, -42], fov: 34, a: crest, k: 0.05 },
+      { q: q(M.turnR) + 20, p: [-28, 1.7, -45], fov: 40, a: [30, 6, 30], k: 0.15 },
+      { q: q(M.liftStart) + 6, p: [-36, 1.7, -43], fov: 30, a: crest, k: 0.16 },
+      { q: q(M.crest) - 20, p: [-46, 1.7, -42], fov: 25, a: crest, k: 0.04 },
       { q: q(M.crest) - 2, p: [-52, 1.7, -41], fov: 38, a: dropB, k: 0.12 },
       { q: q(M.dropBottom0), p: [-56, 1.7, -40], fov: 56, a: loopC, k: 0.3 },
       { q: q(M.loopIn), p: [-60, 1.7, -39], fov: 58, a: loopC, k: 0.45 },
@@ -45,7 +45,7 @@
       { q: q(M.turnTop), p: [-62, 1.7, -40], fov: 46, a: [-130, 5, 10], k: 0.12 },
       { q: q(M.hop), p: [-54, 1.7, -41], fov: 46, a: [-60, 4, 0], k: 0.1 },
       { q: q(M.brakeStart), p: [-42, 1.7, -42], fov: 50, a: stn, k: 0.3 },
-      { q: end, p: home, fov: 64, a: crest, k: 0.3 }
+      { q: end, p: home, fov: 70, a: crest, k: 0.4 }
     ];
   }
   function camKey(q) {
@@ -88,6 +88,8 @@
   function updateCam(dt) {
     var tr = G.trains[G.feature], q = tr.state === 'load' ? 0 : tr.q;
     var key = camKey(q), c = G.cam, r;
+    /* 縦長の画面：列車に寄せて、少し広く */
+    if (cam.W < cam.H) { key.k *= 0.6; key.fov = Math.min(80, key.fov * 1.12); }
     r = spring(c.x, c.vx, key.p[0], 0.6, dt); c.x = r[0]; c.vx = r[1];
     r = spring(c.y, c.vy, key.p[1], 0.6, dt); c.y = r[0]; c.vy = r[1];
     r = spring(c.z, c.vz, key.p[2], 0.6, dt); c.z = r[0]; c.vz = r[1];
@@ -105,7 +107,8 @@
   function dispatch(i) {
     var tr = G.trains[i];
     if (!tr.dispatch()) return;
-    G.feature = i; G.started = true; G.readyT = 0;
+    G.feature = i; G.started = true; G.readyT = 0; G.waveT = 4;
+    G.passed = {};
     G.events.push({ t: G.t, e: 'dispatch', train: i });
     if (JC.audio) JC.audio.bell();
   }
@@ -125,7 +128,14 @@
     }
     if (sa !== A.state) G.events.push({ t: G.t, e: A.state, train: 0 });
     if (sb !== B.state) G.events.push({ t: G.t, e: B.state, train: 1 });
-    G.cheerT = Math.max(0, G.cheerT - dt);
+    G.cheerT = Math.max(0, G.cheerT - dt); G.waveT = Math.max(0, (G.waveT || 0) - dt);
+    /* 見どころを通った時刻（確認用） */
+    var ft = G.trains[G.feature], M = TR.mark, s0 = M.stationStop;
+    if (G.started && ft.state === 'run') {
+      [['crest', M.crest], ['drop', M.liftEnd + 6], ['loopIn', M.loopIn], ['loopTop', M.loopTop], ['loopOut', M.loopOut]].forEach(function (m) {
+        if (!G.passed[m[0]] && ft.q >= TR.ahead(s0, m[1])) { G.passed[m[0]] = 1; G.events.push({ t: G.t, e: m[0], train: G.feature }); }
+      });
+    }
     for (i = G.rings.length - 1; i >= 0; i--) { G.rings[i].t += dt; if (G.rings[i].t > 1) G.rings.splice(i, 1); }
     updateCam(dt);
   };
