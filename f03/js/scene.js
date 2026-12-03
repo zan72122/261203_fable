@@ -33,54 +33,93 @@
       opt = opt || {};
       const r = G.rng(sd);
       const o = addObj({ kind: 'conifer', x: x, y: y, H: H, W: W, tufts: [], main: !!opt.main });
-      let v = 0.03;
-      while (v < 0.965) {
-        const hw = W * Math.pow(1 - v, 0.9);
-        const a = W * (0.215 - 0.135 * v);
-        const n = Math.max(1, Math.round((hw * 2) / (a * 1.08)));
+      const NT = Math.round(5 + H / 52), ph = r() * 6, asym = (r() - 0.5) * 0.16;
+      // 段々になった外形（枝の層）
+      function env(v, side) {
+        const f = (v * NT) % 1;
+        return W * Math.pow(1 - v, 0.86) * (1 + 0.24 * (0.5 - f)) * (1 + 0.06 * Math.sin(v * 19 + ph)) * (1 + side * asym);
+      }
+      o.env = env;
+      let v = 0.02, rowi = 0;
+      while (v < 0.955) {
+        const a = W * (0.2 - 0.125 * v) * (0.9 + r() * 0.2);
+        const hwm = env(v, 0);
+        const n = Math.max(1, Math.round((hwm * 2) / (a * 1.02)));
         const row = [];
         for (let j = 0; j < n; j++) {
           let fx = n === 1 ? 0 : -1 + (2 * j) / (n - 1);
-          fx += ((r() - 0.5) * 0.7) / n;
-          const sz = 0.85 + r() * 0.35;
+          fx += ((rowi % 2 ? 0.5 : -0.5) + (r() - 0.5) * 0.8) / n;
+          fx = G.clamp(fx, -1.04, 1.04);
+          const edge = Math.abs(fx) > 0.78;
+          const sz = (0.85 + r() * 0.4) * (edge ? 1.12 : 1);
+          const hw = env(v, fx < 0 ? -1 : 1);
           row.push({
-            x: x + fx * Math.max(0, hw - a * 0.25),
-            y: y - v * H + (r() - 0.5) * a * 0.3,
-            a: a * sz, h: a * sz * (0.9 + r() * 0.3),
-            tilt: fx * 0.62 + (r() - 0.5) * 0.22, sh: r(), fx: fx,
+            x: x + fx * Math.max(0, hw - a * 0.3) + (edge ? Math.sign(fx) * r() * a * 0.3 : 0),
+            y: y - v * H + (r() - 0.5) * a * 0.4 + (edge ? a * 0.12 : 0),
+            a: a * sz, h: a * sz * (0.85 + r() * 0.3),
+            tilt: fx * 0.7 + (r() - 0.5) * 0.28, sh: r(), fx: fx,
           });
         }
         row.sort((p, q) => Math.abs(q.fx) - Math.abs(p.fx));
         for (let j = 0; j < row.length; j++) o.tufts.push(row[j]);
-        v += (a * 0.6) / H;
+        v += (a * 0.8) / H; rowi++;
       }
-      // 電球（ネットライト）
       const ds = G.clamp((y - HZ) / 165, 0.75, 1.6);
-      const sp = (opt.sp || 8.6) * ds;
-      const dBase = (opt.d || 13) * ds;
-      let rowi = 0;
-      for (let vv = 0.025; vv < 0.975; vv += (sp * 0.84) / H, rowi++) {
-        const hw = W * Math.pow(1 - vv, 0.9) * 0.98 + 2;
-        const n = Math.floor((hw * 2) / sp);
-        for (let i = 0; i <= n; i++) {
-          const bx = x - hw + (i + (rowi % 2) * 0.5) * sp + (r() - 0.5) * sp * 0.6;
-          const fx = (bx - x) / hw;
-          if (Math.abs(fx) > 1) continue;
-          const by = y - vv * H + (r() - 0.5) * sp * 0.7 + Math.abs(fx) * sp * 0.5;
-          const q = r();
-          let c = cols[0], d = dBase * (0.8 + r() * 0.45), b = 0.5 + r() * 0.5;
-          if (opt.jewels && q < 0.17) {
-            c = opt.jewels[(r() * opt.jewels.length) | 0];
-            d *= 1.5; b = 0.85 + r() * 0.15;
-          } else if (cols.length > 1 && q > 0.8) {
-            c = cols[1 + ((r() * (cols.length - 1)) | 0)];
+      if (opt.main) {
+        // メインツリー: らせんに巻いたストリング + 宝石色の大きな電球
+        const pitch = 13.5, sp = 5.6;
+        let th = r() * 6, vv = 0.02, cnt = 0;
+        while (vv < 0.975) {
+          const side = Math.sin(th) < 0 ? -1 : 1;
+          const hw = env(vv, side) * 0.97 + 1.5;
+          const dth = G.clamp(sp / hw, 0.02, 0.6);
+          th += dth; vv += ((pitch / G.TAU) * dth) / H;
+          const cz = Math.cos(th);
+          if (cz < -0.12) continue;
+          cnt++;
+          const bx = x + hw * Math.sin(th) + (r() - 0.5) * 2.6;
+          const by = y - vv * H + 2.2 * Math.sin(th * 5.3) + (r() - 0.5) * 2.6;
+          const face = 0.42 + 0.58 * Math.max(0, cz);
+          if (cnt % 6 === 0) {
+            bulb(o, bx, by, 19 * (0.9 + r() * 0.25), opt.jewels[(r() * opt.jewels.length) | 0], G.clamp(face + 0.25, 0, 1));
+          } else {
+            bulb(o, bx, by, 12 * (0.8 + r() * 0.4), r() < 0.8 ? 'gold' : 'warm', face * (0.55 + r() * 0.45));
           }
-          bulb(o, bx, by, d, c, b);
+        }
+        // 枝の奥にのぞく電球
+        for (let i = 0; i < 520; i++) {
+          const v2 = 0.02 + Math.pow(r(), 1.25) * 0.95, fx = (r() * 2 - 1);
+          const hw = env(v2, fx < 0 ? -1 : 1) * 0.94;
+          bulb(o, x + fx * hw, y - v2 * H + (r() - 0.5) * 4, 10.5 * (0.8 + r() * 0.4), 'gold', 0.22 + r() * 0.3);
+        }
+      } else {
+        // ネットライト（枝や雪に隠れてまばらに見える）
+        const sp = (opt.sp || 9.4) * ds;
+        const dBase = (opt.d || 12.5) * ds;
+        let rw = 0;
+        for (let vv = 0.025; vv < 0.975; vv += (sp * 0.84) / H, rw++) {
+          const hwm = env(vv, 0) * 0.98 + 2;
+          const n = Math.floor((hwm * 2) / sp);
+          for (let i = 0; i <= n; i++) {
+            const bx = x - hwm + (i + (rw % 2) * 0.5) * sp + (r() - 0.5) * sp * 0.7;
+            const side = bx < x ? -1 : 1;
+            const hw = env(vv, side) * 0.98 + 2;
+            const fx = (bx - x) / hw;
+            if (Math.abs(fx) > 1) continue;
+            const by = y - vv * H + (r() - 0.5) * sp * 0.8 + Math.abs(fx) * sp * 0.5;
+            const patch = G.fbm(bx * 0.045 + sd, by * 0.045, sd, 2);
+            if (patch < 0.36 && r() < 0.75) continue;
+            let c = cols[0], d = dBase * (0.8 + r() * 0.45), b = (0.4 + r() * 0.6) * G.clamp(0.35 + patch * 1.3, 0.4, 1);
+            if (cols.length > 1 && r() > 0.82) c = cols[1 + ((r() * (cols.length - 1)) | 0)];
+            bulb(o, bx, by, d, c, b);
+          }
         }
       }
       o.tint = G.COL[cols[0]];
-      addLight(x, y, H * 0.22, o.tint, opt.I || 9 + H * 0.03);
-      addLight(x, y, H * 0.6, o.tint, (opt.I || 9 + H * 0.03) * 0.8);
+      const I = opt.I || 4.5 + H * 0.014;
+      addLight(x, y + 6, H * 0.07, o.tint, I * 0.55);
+      addLight(x, y, H * 0.22, o.tint, I);
+      addLight(x, y, H * 0.6, o.tint, I * 0.4);
       S.shadows.push({ x: x, y: y, w: W, h: H });
       return o;
     }
@@ -114,7 +153,7 @@
       grow(x, y, -Math.PI / 2 + (r() - 0.5) * 0.12, H * 0.72, H * 0.036, 0);
       for (let i = 0; i < 14; i++) o.marks.push({ t: 0.04 + r() * 0.9, s: r() });
       // 幹・枝に巻いた電球
-      const sp = 3.0 * ds;
+      const sp = 3.7 * ds;
       for (const s of o.segs) {
         if (s.lvl > 2) continue;
         const L = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
@@ -124,11 +163,11 @@
           const t = (i + r() * 0.6) / n;
           const off = (r() - 0.5) * (s.w0 + 1.2);
           bulb(o, s.x0 + (s.x1 - s.x0) * t + nx * off, s.y0 + (s.y1 - s.y0) * t + ny * off,
-            (s.lvl === 0 ? 10.5 : 9) * ds * (0.8 + r() * 0.4), col, 0.55 + r() * 0.45);
+            (s.lvl === 0 ? 8.6 : 7.4) * ds * (0.8 + r() * 0.4), col, 0.36 + r() * 0.44);
         }
       }
       o.tint = G.COL[col];
-      addLight(x, y, H * 0.35, o.tint, 7);
+      addLight(x, y, H * 0.35, o.tint, 3.4);
       return o;
     }
 
@@ -154,7 +193,7 @@
         }
       }
       o.tint = G.COL[cols[0]];
-      addLight(x, y, ry * 0.8, o.tint, 3.2);
+      addLight(x, y, ry * 0.8, o.tint, 1.7);
       return o;
     }
 
@@ -199,9 +238,9 @@
       // 屋根裏の星
       bulb(o, o.g.attic.x, o.g.attic.y, 26, 'warm', 1);
       o.tint = G.COL.warm;
-      for (const w of o.g.win) addLight(w.x + w.w / 2, by + 6, 34, G.COL.amber, 5);
-      addLight(cx, by + 4, 90, G.COL.ice, 5);
-      addLight(cx - 18, by + 8, 30, G.COL.warm, 4);
+      for (const w of o.g.win) addLight(w.x + w.w / 2, by + 6, 34, G.COL.amber, 2.6);
+      addLight(cx, by + 4, 90, G.COL.ice, 2.4);
+      addLight(cx - 18, by + 8, 30, G.COL.warm, 2);
       S.shadows.push({ x: cx, y: by, w: 130, h: 200 });
       return o;
     }
@@ -230,25 +269,25 @@
         o.arches.push({ pts: pts, s: c.s, cx: c.x, cy: c.y });
         // 枠に沿った電球色の小さなライト
         const path = G.makePath(pts);
-        const sp = 0.115 * c.s;
+        const sp = 0.2 * c.s;
         for (let s = sp; s < path.len - sp * 0.5; s += sp) {
           const q = path.at(s);
-          bulb(o, q[0] + (r() - 0.5) * 0.6, q[1] + (r() - 0.5) * 0.6, 0.24 * c.s, 'warm', 0.6 + r() * 0.4);
+          o.bulbs.push({ x: q[0] + (r() - 0.5) * 0.6, y: q[1] + (r() - 0.5) * 0.6, d: 0.2 * c.s, c: 'warm', b: 0.3 + r() * 0.35, k: 0, gy: c.y - q[1] });
         }
         // ランタン
         const spots = [[1, 0.62], [1, 1.32], [-1, 0.62], [-1, 1.32]];
         for (const sp2 of spots) {
           const p = P(i, sp2[0] * 0.93, sp2[1] + (r() - 0.5) * 0.12);
-          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i, ph: r() });
+          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i, ph: r(), g: P(i, sp2[0] * 0.93, 0).y });
         }
         for (const ph of [0.17, 0.36, 0.5, 0.64, 0.83]) {
           const a = Math.PI * ph;
           const p = P(i, Math.cos(a) * 0.93, PH + RISE * Math.sin(a) - 0.3 + (r() - 0.5) * 0.1);
-          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i, ph: r() });
+          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i, ph: r(), g: P(i, Math.cos(a) * 0.93, 0).y });
         }
         if (i < NA - 1) {
           const p = P(i + 0.5, 0, PH + RISE - 0.32);
-          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i + 0.5, ph: r() });
+          o.lanterns.push({ x: p.x, y: p.y, s: p.s, i: i + 0.5, ph: r(), g: P(i + 0.5, 0, 0).y });
           for (const ph of [0.2, 0.5, 0.8]) {
             const a = Math.PI * ph;
             const q0 = archPt(i, a), q1 = archPt(i + 1, a);
@@ -256,12 +295,12 @@
           }
         }
         const t = i / (NA - 1);
-        S.lights.push({ X: A0.X + dX * len * t, Y: 1.7, Z: A0.Z + dZ * len * t, c: [1, 0.61, 0.23], I: 6.5 });
+        S.lights.push({ X: A0.X + dX * len * t, Y: 1.7, Z: A0.Z + dZ * len * t, c: [1, 0.6, 0.22], I: 2.6 });
       }
       o.lanterns.sort((a, b) => a.s - b.s);
       for (const l of o.lanterns) {
-        o.bulbs.push({ x: l.x, y: l.y, d: 1.9 * l.s, c: 'amber', b: 0.55, k: 2 });
-        o.bulbs.push({ x: l.x, y: l.y, d: 0.62 * l.s, c: 'warm', b: 0.8, k: 2 });
+        o.bulbs.push({ x: l.x, y: l.y, d: 1.5 * l.s, c: 'amber', b: 0.15, k: 2, gy: l.g - l.y });
+        o.bulbs.push({ x: l.x, y: l.y, d: 0.5 * l.s, c: 'warm', b: 0.34, k: 2, gy: l.g - l.y });
       }
       o.tint = G.COL.amber;
       // 当たり判定用の外形
@@ -301,18 +340,18 @@
       o.nose = { x: nose[0], y: nose[1], d: size * 0.34 };
       o.bulbs.push({ x: nose[0], y: nose[1], d: size * 0.3, c: 'red', b: 1, k: 0 });
       o.tint = G.COL[col];
-      addLight(o.x, y, size * 0.6, o.tint, 3.5);
+      addLight(o.x, y, size * 0.6, o.tint, 1.6);
       return o;
     }
 
     // ================= 配置 =================
     const JW = ['red', 'green', 'blue', 'pink', 'purple', 'cyan'];
     // メインツリー
-    const main = conifer(0, 725, 590, 178, ['gold', 'warm'], seed + 1, { main: true, sp: 7.4, d: 12.5, jewels: JW, I: 34 });
+    const main = conifer(0, 725, 590, 178, ['gold', 'warm'], seed + 1, { main: true, jewels: JW, I: 15 });
     S.main = main;
     S.star = { x: 0, y: 725 - 590 - 12, r: 25 };
-    main.bulbs.push({ x: S.star.x, y: S.star.y, d: 150, c: 'warm', b: 1, k: 3 });
-    S.lights.push({ X: 0, Y: 13, Z: 27, c: [1, 0.82, 0.56], I: 30 });
+    main.bulbs.push({ x: S.star.x, y: S.star.y, d: 92, c: 'warm', b: 0.9, k: 3 });
+    S.lights.push({ X: 0, Y: 13, Z: 27, c: [1, 0.8, 0.52], I: 5 });
 
     // 左の木々
     conifer(-292, 684, 250, 78, ['blue', 'ice'], seed + 2);
@@ -376,13 +415,13 @@
         canopyObj.bulbs.push(b);
       }
       canopyObj.strings.push(line);
-      S.lights.push({ X: G.lerp(T.X, a[0], 0.5), Y: G.lerp(T.Y, a[1], 0.5) - sag, Z: G.lerp(T.Z, a[2], 0.5), c: [1, 0.84, 0.62], I: 10 });
+      S.lights.push({ X: G.lerp(T.X, a[0], 0.5), Y: G.lerp(T.Y, a[1], 0.5) - sag, Z: G.lerp(T.Z, a[2], 0.5), c: [1, 0.84, 0.62], I: 0.9 });
     }
     S.canopy = canopyObj;
 
     // ---------- 電気のケーブル ----------
     S.jbox = { x: -92, y: 756 };
-    S.cable = G.makePath(G.spline([[-318, 962], [-262, 986], [-176, 958], [-112, 908], [-168, 852], [-216, 806], [-152, 772], [-92, 754]], 14));
+    S.cable = G.makePath(G.spline([[-250, 946], [-196, 974], [-140, 950], [-104, 904], [-160, 850], [-206, 806], [-150, 772], [-92, 754]], 14));
     S.branches = [];
     for (const o of S.objs) {
       if (o.kind === 'canopy' || o.kind === 'shrub') continue;

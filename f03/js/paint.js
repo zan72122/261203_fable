@@ -8,6 +8,17 @@
   function setT(ctx, v) { ctx.setTransform(v.S, 0, 0, v.S, v.ox, v.oy); }
 
   // ---------------- 空 ----------------
+  let starCache = null;
+  G.starList = function () {
+    if (starCache) return starCache;
+    const r = G.rng(4242);
+    starCache = [];
+    for (let i = 0; i < 620; i++) {
+      const x = (r() - 0.5) * 2300, y = -60 + r() * 600, m = Math.pow(r(), 4), q = r();
+      starCache.push({ x: x, y: y, m: m, q: q, fade: G.smooth(585, 430, y) });
+    }
+    return starCache;
+  };
   function paintSky(ctx, v, lit) {
     const g = ctx.createLinearGradient(0, -60, 0, 610);
     if (lit) {
@@ -20,14 +31,12 @@
     ctx.fillStyle = g;
     ctx.fillRect(v.x0 - 4, -400, v.VW + 8, 1030);
     // 星
-    const r = G.rng(4242);
-    for (let i = 0; i < 620; i++) {
-      const x = (r() - 0.5) * 2300, y = -60 + r() * 600, m = Math.pow(r(), 4);
-      const q = r();
+    const stars = G.starList();
+    for (let i = 0; i < stars.length; i++) {
+      const st = stars[i], x = st.x, y = st.y, m = st.m;
       if (x < v.x0 - 5 || x > v.x1 + 5) continue;
-      const fade = G.smooth(585, 430, y);
-      let a = (0.2 + 0.8 * m) * fade * (lit ? 0.42 : 1);
-      const col = q < 0.12 ? [255, 214, 170] : q < 0.3 ? [170, 200, 255] : [232, 238, 255];
+      const a = (0.2 + 0.8 * m) * st.fade * (lit ? 0.42 : 1);
+      const col = st.q < 0.12 ? [255, 214, 170] : st.q < 0.3 ? [170, 200, 255] : [232, 238, 255];
       const sz = 0.55 + m * 1.25;
       ctx.fillStyle = rgb(col, a.toFixed(3));
       ctx.beginPath(); ctx.arc(x, y, sz, 0, TAU); ctx.fill();
@@ -159,9 +168,9 @@
         let R = (0.04 + 0.5 * m + spec) * alb, Gc = (0.056 + 0.62 * m + spec) * alb, B = (0.105 + 0.95 * m + spec * 1.1) * alb;
         if (lit) {
           lightAt(S, X, h0 * 0.2, Z, nx, ny, nz, acc);
-          R = R * 0.85 + (1 - Math.exp(-acc[0] * 1.15)) * alb;
-          Gc = Gc * 0.85 + (1 - Math.exp(-acc[1] * 1.15)) * alb;
-          B = B * 0.85 + (1 - Math.exp(-acc[2] * 1.15)) * alb;
+          R = R * 0.9 + (1 - Math.exp(-acc[0] * 1.3)) * alb * 0.92;
+          Gc = Gc * 0.9 + (1 - Math.exp(-acc[1] * 1.3)) * alb * 0.92;
+          B = B * 0.9 + (1 - Math.exp(-acc[2] * 1.3)) * alb * 0.92;
         }
         const fc = lit ? fogL : fogD;
         const o = (j * gw + i) * 4;
@@ -210,7 +219,7 @@
       for (let i = 0; i < o.bulbs.length; i += stepN) {
         const b = o.bulbs[i];
         if (b.k === 3) continue;
-        const gy = o.kind === 'tunnel' ? b.y + (b.gy || 40) : o.y;
+        const gy = b.gy !== undefined ? b.y + b.gy : o.y;
         const hgt = gy - b.y;
         if (hgt < 0 || hgt > 170 * ds) continue;
         const a = 0.2 * b.b * Math.exp(-hgt / (70 * ds));
@@ -234,14 +243,20 @@
     }
   }
   function paintCables(ctx, S, lit) {
-    const wMain = (y) => 0.02 * (y - HZ) + 1.3, wBr = (y) => 0.0075 * (y - HZ) + 0.7;
+    const wMain = (y) => 0.02 * (y - HZ) + 1.3, wBr = (y) => 0.0045 * (y - HZ) + 0.5;
+    ctx.globalAlpha = lit ? 0.5 : 0.62;
     for (const b of S.branches) {
-      strokeTaper(ctx, b, wBr, 'rgba(0,0,6,0.32)', 1.6);
-      strokeTaper(ctx, b, wBr, lit ? '#17100c' : '#030408', 0);
+      strokeTaper(ctx, b, wBr, lit ? '#1a110c' : '#04050a', 0);
     }
+    ctx.globalAlpha = 1;
     strokeTaper(ctx, S.cable, (y) => wMain(y) * 1.5, 'rgba(0,0,8,0.34)', 3);
     strokeTaper(ctx, S.cable, wMain, lit ? '#1b130e' : '#030408', 0);
-    strokeTaper(ctx, S.cable, (y) => wMain(y) * 0.28, lit ? 'rgba(255,214,160,0.34)' : 'rgba(150,175,230,0.3)', -1.2);
+    // ゴム被覆のつや
+    ctx.strokeStyle = lit ? 'rgba(255,214,160,0.3)' : 'rgba(150,175,230,0.26)';
+    ctx.lineWidth = 1.1; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    S.cable.pts.forEach((p, i) => { const yy = p[1] - wMain(p[1]) * 0.26; if (i) ctx.lineTo(p[0], yy); else ctx.moveTo(p[0], yy); });
+    ctx.stroke();
     // 分電ボックス
     const J = S.jbox;
     ctx.fillStyle = 'rgba(0,0,8,0.4)';
@@ -293,10 +308,10 @@
       ctx.beginPath();
       ctx.moveTo(X(-1, 0.2), Y(-1, 0.2));
       ctx.quadraticCurveTo(X(0, -1.5), Y(0, -1.5), X(1, 0.2), Y(1, 0.2));
-      ctx.lineTo(X(0.82, 0.62), Y(0.82, 0.62)); ctx.lineTo(X(0.6, 0.28), Y(0.6, 0.28));
-      ctx.lineTo(X(0.36, 0.86), Y(0.36, 0.86)); ctx.lineTo(X(0.1, 0.36), Y(0.1, 0.36));
-      ctx.lineTo(X(-0.14, 0.95), Y(-0.14, 0.95)); ctx.lineTo(X(-0.4, 0.34), Y(-0.4, 0.34));
-      ctx.lineTo(X(-0.64, 0.8), Y(-0.64, 0.8)); ctx.lineTo(X(-0.86, 0.3), Y(-0.86, 0.3));
+      ctx.lineTo(X(0.84, 0.5), Y(0.84, 0.5)); ctx.lineTo(X(0.62, 0.2), Y(0.62, 0.2));
+      ctx.lineTo(X(0.38, 0.68), Y(0.38, 0.68)); ctx.lineTo(X(0.12, 0.24), Y(0.12, 0.24));
+      ctx.lineTo(X(-0.12, 0.74), Y(-0.12, 0.74)); ctx.lineTo(X(-0.4, 0.22), Y(-0.4, 0.22));
+      ctx.lineTo(X(-0.64, 0.62), Y(-0.64, 0.62)); ctx.lineTo(X(-0.86, 0.24), Y(-0.86, 0.24));
       ctx.fill();
       // 枝に積もった雪
       const sn = 0.35 + 0.75 * t.sh;
@@ -591,7 +606,7 @@
         ctx.drawImage(spr, b.x - b.d / 2, b.y - b.d / 2, b.d, b.d);
         if (b.k === 3) {
           ctx.globalAlpha = 0.95;
-          ctx.drawImage(G.spike('warm'), b.x - 115, b.y - 115, 230, 230);
+          ctx.drawImage(G.spike('warm'), b.x - 100, b.y - 100, 200, 200);
         }
       }
     }
