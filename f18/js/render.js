@@ -282,11 +282,15 @@
   var BG = VO.bg = { cv: {}, ready: {}, progress: 0, busy: false };
   var job = null;
 
-  BG.start = function (W, H, q) {
+  /* first：先に作る時間帯（画面を回したときは、いまの時間帯から） */
+  BG.start = function (W, H, q, first) {
     cam.setup(W, H);
     var bw = Math.round(W * q), bh = Math.round(H * q);
+    first = first && first.length ? first : ['day'];
+    var rest = VNAMES.filter(function (n) { return first.indexOf(n) < 0; });
     job = { W: W, H: H, q: q, bw: bw, bh: bh, fb: cam.f * q, hYb: cam.hY * q, cxb: cam.cx * q, col: 0, pass: 0,
-      lists: [['day'], ['dusk', 'night', 'dawn']], imgs: {}, hz: {} };
+      lists: [first.slice(), rest], imgs: {}, hz: {} };
+    BG.first = first.slice();
     job.colZ = new Float32Array(bh); job.colM = new Float32Array(bh);
     for (var i = 0; i < VNAMES.length; i++) {
       var V = VARS[VNAMES[i]];

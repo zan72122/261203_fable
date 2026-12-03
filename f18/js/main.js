@@ -28,7 +28,7 @@
 
   /* ---------- 時間帯のまぜ具合 ---------- */
   var VP = {
-    day: { tint8: [255, 255, 255], tintA: 0, lt: [1, 1, 1], exp: 1.0, emit: 0.3, glow: 0.15, bombA: 0.75, glowK: 0.1, dayLight: 1 },
+    day: { tint8: [255, 255, 255], tintA: 0, lt: [1, 1, 1], exp: 1.0, emit: 0.6, glow: 0.15, bombA: 0.75, glowK: 0.1, dayLight: 1 },
     dusk: { tint8: [255, 160, 125], tintA: 0.45, lt: [1.25, 0.85, 0.7], exp: 1.15, emit: 0.8, glow: 0.75, bombA: 0.95, glowK: 0.65, dayLight: 0.5 },
     night: { tint8: [34, 42, 70], tintA: 0.85, lt: [0.75, 0.85, 1.25], exp: 1.6, emit: 1.0, glow: 1.15, bombA: 1, glowK: 1, dayLight: 0 },
     dawn: { tint8: [255, 200, 185], tintA: 0.3, lt: [1.15, 0.95, 0.95], exp: 1.1, emit: 0.65, glow: 0.55, bombA: 0.85, glowK: 0.5, dayLight: 0.6 }
@@ -142,9 +142,15 @@
   /* ---------- 画面サイズが変わったら作り直す ---------- */
   var resizeT = 0, needRebuild = false;
   g.addEventListener('resize', function () { resizeT = 0.4; });
+  /* その時刻を描くのに要る背景がそろっているか */
+  function bgReadyFor(clock) {
+    var c = ((clock % 4) + 4) % 4, i = Math.floor(c), f = c - i, n = VO.VNAMES;
+    return !!BG.ready[n[i]] && (f < 0.002 || !!BG.ready[n[(i + 1) % 4]]);
+  }
   function rebuildView() {
     measure();
-    BG.start(W, H, bgQ);
+    var c = ((G.clock % 4) + 4) % 4, i = Math.floor(c), n = VO.VNAMES;
+    BG.start(W, H, bgQ, c - i > 0.002 ? [n[i], n[(i + 1) % 4]] : [n[i]]);
     VO.pick.build(W, H, 0.5);
     LV.buildMap();
     SM.resize(W, H);
@@ -192,7 +198,7 @@
     }
     if (stage === 'bgday') {
       BG.step(28);
-      if (BG.ready.day) {
+      if (BG.first.every(function (n) { return BG.ready[n]; })) {
         VO.timing.bgday = g.performance.now() - tStart;
         if (G.state === 'load') {
           G.start(); startT = t;
@@ -211,19 +217,22 @@
       while (VO.ffLeft > 0 && g.performance.now() - t1 < 200) {
         if (BG.busy) BG.step(20);
         var h = Math.min(VO.ffLeft, 1 / 30);
+        var c0 = G.clock, st0 = G.state;
         G.update(h); VO.ffLeft -= h;
+        if (!bgReadyFor(G.clock) && G.state === st0) G.clock = c0;
         if (prm('auto', '') && G.state !== 'erupt' && Math.random() < 0.1) { var ax = W * (0.3 + Math.random() * 0.3), ay = H * (0.4 + Math.random() * 0.25); G.touch(9, ax, ay, 'down'); G.touch(9, ax + 30, ay + 10, 'move'); G.touch(9, 0, 0, 'up'); }
-        if (G.clock > 0.9 && !BG.ready.night) G.clock = Math.min(G.clock, 0.9);
       }
       if (VO.ffLeft <= 0) VO.stage = 3;
     }
     var steps = speed > 1 ? Math.round(speed) : 1;
     for (var s2 = 0; s2 < steps; s2++) {
+      var c1 = G.clock, st1 = G.state;
       G.update(dt);
-      /* 夜の背景がまだなら、時刻を進めない */
-      if (G.clock > 0.9 && !BG.ready.night) G.clock = Math.min(G.clock, 0.9);
+      /* 次の時間帯の背景がまだなら、時刻を進めずに待つ */
+      if (!bgReadyFor(G.clock) && G.state === st1) G.clock = c1;
     }
     var env = envAt(G.clock);
+    G.dayLight = env.dayLight;
     /* 煙を照らす明かり */
     centT -= dt;
     if (centT <= 0) { centT = 0.4; VO.lights = LV.hotSpots ? LV.hotSpots() : []; }

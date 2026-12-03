@@ -276,7 +276,7 @@
     var tone = U.tone, LK = U.LUTK, LN = U.LUTN;
     var w0 = env.w[0], w1 = env.w[1], w2 = env.w[2], w3 = env.w[3];
     reflK = 0.12 + 0.38 * (1 - env.dayLight);
-    var dayHide = env.dayLight * 0.08;
+    var dayHide = env.dayLight * 0.16;
     var emK = env.emit, fogK = env.fogK, hz = env.haze, lavaAlb = 0.0145;
     var scroll = Math.floor(time * 9) ;
     var ex = env.exp;
@@ -320,9 +320,10 @@
           var ck = crack[o] / 255;
           var crust = U.sat(1.02 - flow * 1.15) * (0.75 + 0.25 * sstep(0.95, 0.6, t));
           var th = crust * 0.92 + dayHide;
-          var open = sstep(th - 0.04, th + 0.08, ck * 0.88 + 0.12 * (crack2[o] / 255));
+          /* 昼は殻のひびの光は見えにくい（流れの中心だけが明るい） */
+          var open = sstep(th - 0.04, th + 0.08, ck * 0.88 + 0.12 * (crack2[o] / 255)) * (1 - 0.85 * env.dayLight);
           /* 流れている所は模様が下へ動く */
-          if (flow > 0.2) open = Math.max(open, (flow - 0.2) * 1.25 * (0.35 + 0.65 * (FT[(((y - scroll) & 63) << 6) + (x & 63)] / 255)));
+          if (flow > 0.25) open = Math.max(open, sstep(0.25, 0.7, flow) * (0.5 + 0.5 * (FT[(((y - scroll) & 63) << 6) + (x & 63)] / 255)));
           open *= hotFrac;
           var hotness = t * (0.7 + 0.18 * open + 0.12 * flow);
           var e = emit(hotness);
@@ -352,16 +353,14 @@
     for (var yy = gy0; yy <= gy1; yy++) {
       for (var xx = gx0; xx <= gx1; xx++) {
         var s0 = 0, s1 = 0, s2 = 0;
+        /* 実際に見えている光（殻のすき間・流れ）だけをにじませる */
         for (var sy = 0; sy < 4; sy += 2) for (var sx = 0; sx < 4; sx += 2) {
-          var pp = ((yy * 4 + sy) * pw + xx * 4 + sx), u2 = mapU[pp];
-          if (u2 < 0 || (yy * 4 + sy) >= ph || (xx * 4 + sx) >= pw) continue;
-          var v2 = mapV[pp], kk = (v2 | 0) * NX + (u2 | 0);
-          var hh = H[kk]; if (hh < 0.3) continue;
-          var tt = Q[kk] / hh; if (tt < 0.2) continue;
-          var e2 = emit(tt);
-          s0 += e2[0]; s1 += e2[1]; s2 += e2[2];
+          var py2 = yy * 4 + sy, px2 = xx * 4 + sx;
+          if (py2 >= ph || px2 >= pw || mapU[py2 * pw + px2] < 0) continue;
+          var q3 = (py2 * pw + px2) * 3;
+          s0 += emB[q3]; s1 += emB[q3 + 1]; s2 += emB[q3 + 2];
         }
-        var go = (yy * gw + xx) * 4, gk = env.glow * 0.25 * 26;
+        var go = (yy * gw + xx) * 4, gk = env.glow * 0.25 * 34;
         gd[go] = Math.min(255, s0 * gk); gd[go + 1] = Math.min(255, s1 * gk); gd[go + 2] = Math.min(255, s2 * gk); gd[go + 3] = 255;
       }
     }

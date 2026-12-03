@@ -198,8 +198,12 @@
       /* 湧き出しが止まったら、表面から早めに冷えて黒くなる（時間を縮めて見せる） */
       LV.params.coolMul = te < TL.effEnd + 4 ? 1 : 1 + Math.min(9, (te - TL.effEnd - 4) * 0.35);
       /* 噴煙 */
-      ventAcc += dt * (3 + 15 * G.intensity) * (te < TL.effEnd + TL.effFade ? 1 : 0.2);
-      while (ventAcc > 1) { ventAcc -= 1; puffCrater(1, G.intensity); }
+      /* 噴煙（灰）。おさまったあとは、白い湯気がうすく立つだけ */
+      var ashOn = te < TL.effEnd + TL.effFade;
+      ventAcc += dt * (ashOn ? 3 + 15 * G.intensity : 0.8);
+      while (ventAcc > 1) { ventAcc -= 1; puffCrater(ashOn ? 1 : 0, ashOn ? G.intensity : 0.3); }
+      /* 残った灰の煙は、空にとけるように消えていく */
+      if (!ashOn) for (var ai = 0; ai < SM.puffs.length; ai++) if (SM.puffs[ai].kind === 1) SM.puffs[ai].age += dt * 0.8;
       /* 火のしぶき */
       bombAcc += dt * 34 * Math.max(0, G.intensity - 0.15) * (te < TL.effEnd + 6 ? 1 : 0);
       while (bombAcc > 1) { bombAcc -= 1; emitBomb(0.6 + G.intensity * 0.5); }
@@ -226,11 +230,11 @@
     /* 亀裂 */
     for (var i = 0; i < G.cracks.length; i++) {
       var cr = G.cracks[i]; cr.age += dt;
-      cr.heat = U.approach(cr.heat, st === 'unrest' ? G.energy * 0.5 : st === 'erupt' ? 0.7 : 0, 0.5, dt);
+      cr.heat = U.approach(cr.heat, st === 'unrest' ? G.energy * 0.5 : st === 'erupt' && G.t < 6 ? 0.5 : 0, 0.5, dt);
     }
-    if (st === 'after' && G.t > 4) {
+    if ((st === 'after' && G.t > 4) || (st === 'erupt' && G.t > 5)) {
       /* 新しい周回まで亀裂はゆっくり消える */
-      for (var k = G.cracks.length - 1; k >= 0; k--) { G.cracks[k].fade += dt * 0.05; if (G.cracks[k].fade >= 1) G.cracks.splice(k, 1); }
+      for (var k = G.cracks.length - 1; k >= 0; k--) { G.cracks[k].fade += dt * (st === 'erupt' ? 0.09 : 0.05); if (G.cracks[k].fade >= 1) G.cracks.splice(k, 1); }
     }
     /* 溶岩の計算（時間を分けて） */
     if (LV.bbox()) LV.advance(dt);
@@ -261,7 +265,7 @@
     var a = Math.random() * U.TAU, rr = Math.random() * 90;
     var x = Math.cos(a) * rr, z = Math.sin(a) * rr;
     if (kind === 0) {
-      SM.add(0, x, T.RIM_H - 10, z, U.rand(-2, 2), U.rand(14, 22) * (0.6 + k * 0.6), 0, U.rand(30, 55) * (0.6 + k * 0.5), U.rand(7, 11), 0.32 + 0.35 * Math.min(1, k), 1.4);
+      SM.add(0, x, T.RIM_H - 10, z, U.rand(-2, 2), U.rand(14, 22) * (0.6 + k * 0.6), 0, U.rand(30, 55) * (0.6 + k * 0.5), U.rand(7, 11), 0.2 + 0.28 * Math.min(1, k), 1.6);
     } else {
       var vy = U.rand(90, 150) * (0.55 + 0.45 * k);
       SM.add(1, x * 0.4, T.RIM_H + 10, z * 0.4, U.rand(-8, 8), vy, U.rand(-8, 8), U.rand(40, 70), U.rand(16, 22), 0.95, 1.0);
@@ -273,7 +277,7 @@
     if (!so.length) return;
     var tot = 0;
     for (var i = 1; i < so.length; i += 2) tot += so[i];
-    steamAcc += dt * Math.min(22, 4 + tot * 0.5);
+    steamAcc += dt * Math.min(13, 3 + tot * 0.3);
     while (steamAcc > 1) {
       steamAcc -= 1;
       /* 多く冷えている所ほど選ばれやすい */
@@ -281,7 +285,8 @@
       for (var m = 1; m < so.length; m += 2) { pick -= so[m]; if (pick <= 0) { k = so[m - 1]; break; } }
       var ci = k % NX, cj = (k / NX) | 0;
       var x = LV.X0 + ci * LV.D + U.rand(-9, 9), z = LV.Z0 + cj * LV.D + U.rand(-9, 9);
-      SM.add(0, x, 4, z, U.rand(-3, 3), U.rand(22, 34), U.rand(-2, 2), U.rand(22, 36), U.rand(7, 10), 0.9, 1.2);
+      /* 海に入った所から、大きくまとまってわき上がる */
+      SM.add(0, x, 4, z, U.rand(-4, 4), U.rand(16, 26), U.rand(-3, 3), U.rand(38, 58), U.rand(8, 11), 0.72, 1.4);
     }
   }
 
@@ -289,7 +294,7 @@
   function rockSteam(dt) {
     var bb = LV.rockBox; if (!bb) return;
     var warm = G.state === 'after' ? 2.2 : (G.state === 'erupt' && G.t > G.TL.effEnd ? 3 : 0.6);
-    rockAcc += dt * warm;
+    rockAcc += dt * warm * (1 - 0.5 * (G.dayLight || 0));
     var tries = 0;
     while (rockAcc > 1 && tries < 30) {
       tries++;
@@ -300,7 +305,7 @@
       rockAcc -= 1;
       var x = LV.X0 + i * LV.D, z = LV.Z0 + j * LV.D, y = LV.B[k] + LV.R[k] + LV.H[k];
       var sea = LV.B[k] < 0;
-      SM.add(0, x, y + 3, z, U.rand(-2, 2), U.rand(10, 18), 0, U.rand(26, 44) * (sea ? 1.3 : 1), U.rand(6, 9), sea ? 0.6 : 0.42, 1.5);
+      SM.add(0, x, y + 3, z, U.rand(-2, 2), U.rand(8, 14), 0, U.rand(24, 40) * (sea ? 1.3 : 1), U.rand(6, 9), (sea ? 0.45 : 0.28) * (1 - 0.55 * (G.dayLight || 0)), 1.5);
     }
     if (tries >= 30) rockAcc = 0;
   }
@@ -371,7 +376,7 @@
         if (pass === 0) { ctx.strokeStyle = 'rgba(225,215,170,' + (0.2 * a * lit * Math.min(1, c.age * 0.4)).toFixed(3) + ')'; ctx.lineWidth = lw * 4.5; }
         else if (pass === 1) { ctx.strokeStyle = 'rgba(205,190,170,' + (0.4 * a * lit).toFixed(3) + ')'; ctx.lineWidth = lw * 0.9; }
         else if (pass === 2) { ctx.strokeStyle = 'rgba(30,22,18,' + (0.9 * a).toFixed(3) + ')'; ctx.lineWidth = lw * 0.75; }
-        else { ctx.strokeStyle = 'rgba(255,' + ((90 + 60 * c.heat) | 0) + ',30,' + (c.heat * env.glowK * a).toFixed(3) + ')'; ctx.lineWidth = lw * 0.55; ctx.globalCompositeOperation = 'lighter'; }
+        else { ctx.strokeStyle = 'rgba(255,' + ((90 + 60 * c.heat) | 0) + ',30,' + (c.heat * env.glowK * a * 0.6).toFixed(3) + ')'; ctx.lineWidth = lw * 0.6; ctx.globalCompositeOperation = 'lighter'; }
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
       }

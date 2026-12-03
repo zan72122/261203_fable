@@ -74,7 +74,7 @@
       for (var k = 0; k < bl.length; k++) { var b = bl[k], dx = u - b[0], dy = v - b[1]; s0 += Math.exp(-(dx * dx + dy * dy) / (b[2] * b[2])); }
       /* 上下にのびるすじ（ゆらぐ湯気） */
       var n = U.fbm(px * 0.055 + seed * 3, py * 0.022 + seed, 4), n2 = U.fbm(px * 0.11 + 40, py * 0.11 + seed * 2, 3);
-      s0 *= U.sstep(0.28, 0.78, n * 0.75 + n2 * 0.4);
+      s0 *= 0.5 + 0.5 * U.sstep(0.2, 0.85, n * 0.75 + n2 * 0.4);
       var rr2 = u * u + v * v; s0 *= 1 - U.sstep(0.45, 1.0, rr2);
       var o = (py * size + px) * 4;
       /* 光の向きの陰はほとんどつけない（湯気はすけて明るい） */
@@ -191,7 +191,8 @@
       var d = rad * 2.2;
       if (p.kind === 0) {
         /* 湯気は、はじめ縦長にのぼり、だんだん横にひろがる */
-        var dw = d * (0.75 + 0.55 * f), dh = d * (1.35 - 0.25 * f);
+        var tall = 1 + 0.6 * U.sat(1 - rad / 40);   /* 小さい湯気ほど細く縦にのびる */
+        var dw = d * (0.85 + 0.45 * f) / Math.sqrt(tall), dh = d * (1.2 - 0.1 * f) * tall;
         cx.drawImage(spr, x - dw / 2, y - dh * 0.6, dw, dh);
       } else if (p.rot) {
         cx.setTransform(Math.cos(p.rot), Math.sin(p.rot), -Math.sin(p.rot), Math.cos(p.rot), x, y);
