@@ -117,7 +117,7 @@
       dop = U.approach(dop, U.clamp(343 / (343 + vr), 0.75, 1.3), 6, dt);
     }
     prevD = d;
-    var n1 = s[4], pw = U.sat((n1 - 0.22) / 0.78);
+    var n1 = s[4], pw = U.clamp((n1 - 0.22) / 0.78, 0, 1.06);
     var att = U.clamp(160 / Math.max(d, 60), 0, 2.6);
     eng.out.gain.setTargetAtTime(att, now, 0.08);
     eng.air.frequency.setTargetAtTime(500 + 16000 * Math.exp(-d / 900), now, 0.1);

@@ -18,7 +18,8 @@
   var autotap = AP.param('autotap', '');
   function step(dt) {
     G.update(dt);
-    if (AP.audio) AP.audio.record(G.t, PL.x, PL.y, PL.z, G.n1);
+    /* さわって急がせると、エンジンの音も少し高くなる */
+    if (AP.audio) AP.audio.record(G.t, PL.x, PL.y, PL.z, Math.min(1.04, G.n1 + G.boost * 0.05));
   }
   if (skip > 0) {
     for (var s = 0; s < skip * 30; s++) { step(1 / 30); CL.update(1 / 30, 0); }
