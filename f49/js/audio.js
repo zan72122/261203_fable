@@ -220,7 +220,7 @@
       vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
       var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.5;
       lp.frequency.setValueAtTime(700, t0); lp.frequency.linearRampToValueAtTime(3200, t0 + 0.04); lp.frequency.setTargetAtTime(1900, t0 + 0.05, 0.12);
-      var gn = c.createGain(), vol = v ? 0.065 : 0.09;
+      var gn = c.createGain(), vol = v ? 0.1 : 0.14;
       gn.gain.setValueAtTime(0, t0); gn.gain.linearRampToValueAtTime(vol, t0 + 0.03); gn.gain.setValueAtTime(vol * 0.85, t0 + Math.max(0.05, dur - 0.06));
       gn.gain.linearRampToValueAtTime(0, t0 + dur + 0.05);
       var mix = c.createGain(); mix.gain.value = 0.5;
