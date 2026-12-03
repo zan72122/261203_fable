@@ -55,7 +55,10 @@
       }
       for (var i = 0; i < vents.length; i++) W.turbAdd(vents[i].x + U.rand(-0.1, 0.1), vents[i].z + U.rand(-0.1, 0.1), dt * (tau < 20 ? 0.25 : 0.08), 0.35);
     }
-    if (tau > 2 && !G._col1) { G._col1 = true; var h = Sp.hit(); St.column(h.x + 0.1, h.z - 0.1, 1); A.play('column'); }
+    /* 湯けむりの柱がつぎつぎに立ちのぼる（このあと風で流されて形を変える） */
+    if (tau > 2 && !G._col1) { G._col1 = true; var h = Sp.hit(); St.column(h.x + 0.1, h.z - 0.1, 1.2); A.play('column'); }
+    if (tau > 4.5 && !G._col2) { G._col2 = true; St.column(0.2, 3.3, 1.2); }
+    if (tau > 7 && !G._col3) { G._col3 = true; var pr = G.randomSurface(2.6); St.column(pr.x, pr.z, 1.1); A.play('column'); }
     if (tau > 35) { G.phase = 'after'; G.nextColumn = G.T + U.rand(6, 10); G.nextGust = G.T + U.rand(25, 40); }
   }
   function afterStage(dt) {
@@ -95,7 +98,7 @@
     else afterStage(dt);
 
     /* ふだんの湯けむり（場所によってむらがある） */
-    emitAcc += dt * St.density * (5 + St.grow * 7);
+    emitAcc += dt * St.density * (5 + St.grow * 10 + St.gust * 4);
     while (emitAcc > 1) {
       emitAcc -= 1;
       var p = G.randomSurface();

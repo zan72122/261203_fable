@@ -292,7 +292,9 @@
           nx += ((rsx[i00] + (rsx[i01] - rsx[i00]) * fu) * (1 - fvz) + (rsx[i10] + (rsx[i11] - rsx[i10]) * fu) * fvz) * ripA;
           nz += ((rsz[i00] + (rsz[i01] - rsz[i00]) * fu) * (1 - fvz) + (rsz[i10] + (rsz[i11] - rsz[i10]) * fu) * fvz) * ripA;
         }
-        /* 映り込み（傾きでずれる） */
+        /* 映り込み（傾きでずれる。ずれすぎないように） */
+        if (nx > 0.12) nx = 0.12; else if (nx < -0.12) nx = -0.12;
+        if (nz > 0.12) nz = 0.12; else if (nz < -0.12) nz = -0.12;
         var rx = (i + nx * KR) | 0, ry = (j + nz * KR * 0.8) | 0;
         if (rx < 0) rx = 0; else if (rx >= w) rx = w - 1;
         if (ry < 0) ry = 0; else if (ry >= hgt) ry = hgt - 1;
@@ -309,7 +311,7 @@
         var tix = (gx * C / TC) | 0;
         if (tix >= 0 && tix < TX) {
           var m = turb[tzo + tix];
-          if (m > 0.004) { m = m * 0.5; cr += (milkR - cr) * m; cg += (milkG - cg) * m; cb += (milkB - cb) * m; }
+          if (m > 0.004) { m = m > 1 ? 0.62 : m * 0.62; cr += (milkR - cr) * m; cg += (milkG - cg) * m; cb += (milkB - cb) * m; }
         }
         var r = cr + (R[ri] - cr) * F, gg = cg + (R[ri + 1] - cg) * F, bb = cb + (R[ri + 2] - cb) * F;
         if (r > 255) r = 255; if (gg > 255) gg = 255; if (bb > 255) bb = 255;

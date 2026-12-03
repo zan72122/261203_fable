@@ -27,7 +27,7 @@
       if (Y.list.length >= Y.max) return;
       var px = x + U.rand(-spread, spread), pz = z + U.rand(-spread, spread) * 0.7;
       if (!W.inPool(px, pz)) continue;
-      Y.list.push({ x: px, z: pz, vx: 0, vz: 0, s: U.rand(0.008, 0.026) * (Math.random() < 0.12 ? 1.9 : 1), rot: Math.random() * 6, spr: (Math.random() * spr.length) | 0, a: 0, A: U.rand(0.22, 0.6), age: 0, life: U.rand(50, 90) });
+      Y.list.push({ x: px, z: pz, vx: 0, vz: 0, s: U.rand(0.008, 0.026) * (Math.random() < 0.12 ? 1.9 : 1), rot: Math.random() * 6, spr: (Math.random() * spr.length) | 0, a: 0, A: U.rand(0.3, 0.75), age: 0, life: U.rand(50, 90), jx: Math.random() * 100 });
     }
   };
 
@@ -48,7 +48,8 @@
       W.flowAt(p.x, p.z, fl);
       W.slopeAt(p.x, p.z, sl);
       /* 流れにのる＋波の坂をすべる＋指で押しのけられる */
-      var ax = fl.x - sl.x * 18, az = fl.z - sl.z * 18;
+      /* 少しずつばらける（ゆらゆら） */
+      var ax = fl.x - sl.x * 18 + (U.noise1(p.age * 0.3 + p.jx, 3) - 0.5) * 0.06, az = fl.z - sl.z * 18 + (U.noise1(p.age * 0.3 + p.jx, 4) - 0.5) * 0.06;
       for (var k = 0; k < touches.length; k++) {
         var tc = touches[k], dx = p.x - tc.x, dz = p.z - tc.z, d2 = dx * dx + dz * dz;
         if (d2 < 0.16) { var d = Math.sqrt(d2) + 0.02, f = (0.4 - d) * 3.2 * tc.k; ax += dx / d * f; az += dz / d * f; }

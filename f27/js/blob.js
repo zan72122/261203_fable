@@ -13,10 +13,10 @@
     var w = o.w, h = o.h, T0 = o.T0 || 0, us = o.us || 0.75, rs = o.rs || 1;
     var a = kind === 'rock' ? r.range(1.5, 2.8) : r.range(1.8, 2.4), b = kind === 'rock' ? r.range(0.42, 0.75) : r.range(0.5, 0.65);
     var skew = r.range(-0.35, 0.35), ph = r() * 50, ph2 = r() * 50, ph3 = r() * 50;
-    var pad = 3, below = o.below || 0;
-    var Wc = w * 1.12 + pad * 2, Hc = h * 1.3 + T0 * 1.6 + pad * 2 + below;
+    var pad = 3, below = o.below || 0, under = o.under || 0;
+    var Wc = w * 1.12 + pad * 2, Hc = h * 1.3 + T0 * 1.6 + pad * 2 + below + under;
     var cw = Math.max(2, Math.ceil(Wc * rs)), ch = Math.max(2, Math.ceil(Hc * rs));
-    var ox = Wc / 2, oy = Hc - pad - below;
+    var ox = Wc / 2, oy = Hc - pad - below - under;
     var c = U.makeCanvas(cw, ch), x = c.getContext('2d'), im = x.createImageData(cw, ch), d = im.data;
     /* 列ごとの輪郭（岩の上の線・雪の上の線） */
     var topR = new Float32Array(cw), tpR = new Float32Array(cw), topS = new Float32Array(cw), tpS = new Float32Array(cw), uu = new Float32Array(cw);
@@ -32,7 +32,7 @@
       }
       topR[i] = tr;
       var T = 0;
-      if (Math.abs(u) < us && tr > 0) T = T0 * Math.pow(1 - (u / us) * (u / us), 0.55) * (0.7 + 0.6 * U.noise1(u * 3.5 + ph3, o.seed + 2));
+      if (Math.abs(u) < us && tr > 0) T = T0 * Math.pow(1 - (u / us) * (u / us), 0.55) * (0.65 + 0.6 * U.noise1(u * 3.5 + ph3, o.seed + 2) + 0.12 * (U.noise1(u * 16 + ph, o.seed + 4) - 0.5));
       topS[i] = tr + T;
     }
     for (i = 0; i < cw; i++) {
@@ -63,7 +63,7 @@
       var v = oy - (j + 0.5) / rs;
       for (i = 0; i < cw; i++) {
         var k = (j * cw + i) * 4, tR = topR[i], tS = topS[i];
-        if (tR < -1e8 || v > tS + 1.5 / rs || v < -below - 1) continue;
+        if (tR < -1e8 || v > tS + 1.5 / rs || v < -below - under - 1) continue;
         /* 岩の面の向き */
         var LR = Math.sqrt(1 + tpR[i] * tpR[i]), dd = (tR - v) / LR;
         var nx, ny, nz, dq, q, hd;
@@ -82,7 +82,7 @@
         var nn = nb[p], snow = 0;
         if (v > tR) snow = 1;
         else if (Math.abs(uu[i]) < us * 1.15 && v > tR * 0.25) {
-          snow = U.sstep(snowTh, snowTh + 0.12, nyS + (nn - 0.5) * 0.9 - (1 - U.sat(v / (h * 0.6))) * 0.3);
+          snow = U.sstep(snowTh, snowTh + 0.14, nyS + (nn - 0.5) * 1.1 + (fine[p] - 0.5) * 0.06 - (1 - U.sat(v / (h * 0.6))) * 0.35);
         }
         if (kind === 'mound') snow = 1;
         var cr, cg, cb;
@@ -112,7 +112,7 @@
           if (v <= tR) { sx = sx * 0.5 + nx * 0.5; sy = sy * 0.5 + ny * 0.5; sz = sz * 0.5 + nz * 0.5; }
           var w1 = (sx * Ls[0] + sy * Ls[1] + sz * Ls[2] + 0.35) / 1.35, w2 = (sx * Ll[0] + sy * Ll[1] + sz * Ll[2] + 0.3) / 1.3, w3 = (sx * Li[0] + sy * Li[1] + sz * Li[2] + 0.3) / 1.3;
           w1 = w1 < 0 ? 0 : w1; w2 = w2 < 0 ? 0 : w2; w3 = w3 < 0 ? 0 : w3;
-          var alb = 0.86 + (fine[p] - 0.5) * 0.05;
+          var alb = 0.8 + (fine[p] - 0.5) * 0.08 + (nn - 0.5) * 0.08;
           sr = alb * (Camb[0] * 1.6 + Csky[0] * w1 * 1.05 + Cl[0] * w2 + Ci[0] * w3 * 1.5);
           sg = alb * (Camb[1] * 1.6 + Csky[1] * w1 * 1.05 + Cl[1] * w2 + Ci[1] * w3 * 1.5);
           sb = alb * (Camb[2] * 1.6 + Csky[2] * w1 * 1.08 + Cl[2] * w2 + Ci[2] * w3 * 1.5);
@@ -123,7 +123,19 @@
         /* ふちのなめらかさ */
         var al = U.sat((tS - v) * rs + 0.5);
         if (!inRock && v > tR && tS - tR < 0.01) al = 0;
-        al *= U.sat((v + below) * rs + 0.5);
+        if (under > 0 && v < 0) {
+          /* 湯の中の部分：暗く、湯の色に、深いほど見えなくなる。下へ行くほど細くなる */
+          var dk = U.sat(-v / under);
+          var edgeU = 1 - Math.abs(uu[i]) / (1 - 0.35 * dk);
+          if (edgeU <= 0) continue;
+          al *= U.sat(edgeU * 6);
+          cr = cr * (0.55 - 0.3 * dk) + 0.045 * (0.5 + dk); cg = cg * (0.55 - 0.3 * dk) + 0.11 * (0.5 + dk); cb = cb * (0.55 - 0.3 * dk) + 0.12 * (0.5 + dk);
+          al *= (1 - dk) * (1 - dk) * 0.8;
+        } else {
+          al *= U.sat((v + below) * rs + 0.5);
+          /* 水ぎわのぬれた光 */
+          if (under > 0 && v < 1.6) { cr += 0.05; cg += 0.06; cb += 0.08; }
+        }
         d[k] = Math.min(255, Math.pow(Math.max(0, cr), 0.85) * 255);
         d[k + 1] = Math.min(255, Math.pow(Math.max(0, cg), 0.85) * 255);
         d[k + 2] = Math.min(255, Math.pow(Math.max(0, cb), 0.85) * 255);

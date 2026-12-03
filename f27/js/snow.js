@@ -13,12 +13,24 @@
     return c;
   }
   function makeClump(seed) {
+    /* でこぼこの雪のかたまり（上が明るく下が青いかげ） */
+    var n = 64, c = U.makeCanvas(n, n), x = c.getContext('2d'), r = U.rng(seed), p = [], m = 12;
+    for (var i = 0; i < m; i++) { var a = i / m * U.TAU, rr = n * 0.36 * r.range(0.65, 1); p.push(n / 2 + Math.cos(a) * rr, n / 2 + Math.sin(a) * rr * 0.8); }
+    x.beginPath(); YK.scene.smoothPath(x, p, true);
+    var gr = x.createLinearGradient(n * 0.3, n * 0.15, n * 0.6, n * 0.85);
+    gr.addColorStop(0, 'rgb(226,232,242)'); gr.addColorStop(0.55, 'rgb(182,194,216)'); gr.addColorStop(1, 'rgb(120,134,164)');
+    x.fillStyle = gr; x.fill();
+    for (i = 0; i < 6; i++) { x.fillStyle = 'rgba(240,244,250,0.5)'; x.beginPath(); x.arc(n / 2 + r.range(-12, 8), n / 2 + r.range(-14, 0), r.range(3, 7), 0, U.TAU); x.fill(); }
+    return c;
+  }
+  function makeSlush(seed) {
+    /* 湯に浮いてとけていく雪（うすい灰白色のまだら） */
     var n = 64, c = U.makeCanvas(n, n), x = c.getContext('2d'), r = U.rng(seed);
-    for (var i = 0; i < 9; i++) {
-      var cx = n / 2 + r.range(-12, 12), cy = n / 2 + r.range(-9, 9), rr = r.range(8, 16);
-      var gr = x.createRadialGradient(cx - rr * 0.3, cy - rr * 0.4, 0, cx, cy, rr);
-      gr.addColorStop(0, 'rgba(240,244,250,1)'); gr.addColorStop(0.75, 'rgba(176,190,214,1)'); gr.addColorStop(1, 'rgba(160,176,204,0)');
-      x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, rr, 0, U.TAU); x.fill();
+    for (var i = 0; i < 10; i++) {
+      var cx = n / 2 + r.range(-16, 16), cy = n / 2 + r.range(-10, 10), rr = r.range(5, 13);
+      var gr = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gr.addColorStop(0, 'rgba(214,222,232,0.7)'); gr.addColorStop(1, 'rgba(200,210,224,0)');
+      x.fillStyle = gr; x.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
     }
     return c;
   }
@@ -28,6 +40,7 @@
       spr.warm = makeDot(16, 0.45, [255, 226, 190]);
       spr.bokeh = makeDot(16, 0.1, [214, 222, 238]);
       spr.clump = [makeClump(1), makeClump(2), makeClump(3)];
+      spr.slush = [makeSlush(4), makeSlush(5), makeSlush(6)];
     }
   };
 
@@ -40,7 +53,7 @@
     var ty = topY(p.z);
     p.y = fill ? U.rand(0, ty) : ty + U.rand(0, 0.4);
     var big = Math.random() < 0.08;
-    p.r = big ? U.rand(0.007, 0.012) : U.rand(0.0025, 0.006);
+    p.r = big ? U.rand(0.008, 0.014) : U.rand(0.003, 0.007);
     p.vy = U.rand(0.55, 0.95) * (big ? 1.1 : 1);
     p.ph = Math.random() * U.TAU; p.wf = U.rand(0.8, 2.2); p.wa = U.rand(0.05, 0.16);
     p.lamp = S.lampAt(p.x, 1, p.z);
@@ -97,7 +110,7 @@
       if (Math.random() < dt * 30) Sn.dust.push({ x: c.x + U.rand(-0.05, 0.05), y: c.y, z: c.z + U.rand(-0.05, 0.05), vx: c.vx * 0.3 + U.rand(-0.1, 0.1), vy: c.vy * 0.15, t: 0, L: U.rand(0.8, 1.6), r: U.rand(0.004, 0.01) });
       if (c.y <= 0.02) {
         if (W.inPool(c.x, c.z)) {
-          W.poke(c.x, c.z, -0.045 * c.size / 0.12, 0.05 + c.size * 0.4);
+          W.poke(c.x, c.z, -0.018 * c.size / 0.12, 0.05 + c.size * 0.3);
           c.floating = true; c.t = 0; c.y = 0;
           if (Sn.onClump) Sn.onClump(c);
         } else Sn.clumps.splice(i, 1);
@@ -146,8 +159,8 @@
     for (i = 0; i < Sn.clumps.length; i++) {
       var c = Sn.clumps[i]; if (!c.floating) continue;
       var s = c.size * f / c.z, cx = V.px(c.x, c.z), cy = V.py(0, c.z), k = V.eyeH / c.z;
-      ctx.globalAlpha = Math.min(1, c.size / 0.04) * 0.9;
-      ctx.drawImage(spr.clump[c.spr], cx - s, cy - s * k * 1.4, s * 2, s * 2 * k * 1.6);
+      ctx.globalAlpha = Math.min(1, c.size / 0.04) * 0.85;
+      ctx.drawImage(spr.slush[c.spr], cx - s * 1.3, cy - s * k * 1.2, s * 2.6, s * 2.4 * k);
     }
     ctx.globalAlpha = 1;
   };

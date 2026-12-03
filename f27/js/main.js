@@ -9,10 +9,10 @@
 
   /* 画質の段階（重いときだけ下げる） */
   var LEVELS = [
-    { q: 1.0, wq: 0.5, sq: 0.42, snow: 360, steam: 300 },
-    { q: 1.0, wq: 0.4, sq: 0.36, snow: 300, steam: 260 },
-    { q: 0.82, wq: 0.34, sq: 0.32, snow: 260, steam: 220 },
-    { q: 0.68, wq: 0.3, sq: 0.28, snow: 220, steam: 180 }
+    { q: 1.0, wq: 0.5, sq: 0.38, snow: 560, steam: 280 },
+    { q: 1.0, wq: 0.42, sq: 0.34, snow: 460, steam: 230 },
+    { q: 0.82, wq: 0.36, sq: 0.3, snow: 380, steam: 200 },
+    { q: 0.68, wq: 0.3, sq: 0.27, snow: 300, steam: 170 }
   ];
   var level = 0;
   var lv = /level=(\d)/.exec(params); if (lv) level = Math.min(3, parseInt(lv[1], 10));
