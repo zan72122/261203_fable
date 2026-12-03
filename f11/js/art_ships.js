@@ -57,7 +57,6 @@
       }
     }
   }
-  function foamLine() { }
 
   /* 船体の断面（水線より上）。wD=甲板の半幅, yD=舷の高さ, wW=水線の半幅 */
   function hullPath(ctx, wD, yD, wW, bowRise) {

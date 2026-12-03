@@ -345,7 +345,6 @@
   }
   /* 橋の上の街灯（手前側） */
   function deckLamp(ctx, P, X) {
-    world(ctx, () => { });
     HB.drawLamp(ctx, P, bx(X), by(BR.deckY), S * 0.92, 0);
   }
   HB.DECK_LAMPS = [-28.2, -38.6, 28.2, 38.6];

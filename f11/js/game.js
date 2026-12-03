@@ -163,7 +163,8 @@
       if (G.idle > 15) G.auto = true;
     } else if (st === 'PASS') {
       const s = ship;
-      if (!s.passed && ((s.dir > 0 && s.z > 84) || (s.dir < 0 && s.z < 56))) { s.passed = true; setState('LOWER'); A.chime(1); G.readyFx = 1; }
+      /* 船の最後尾が橋（z=70）を十分に過ぎてから下ろせる。海へ出る船は船尾、帰る船は船首が見えているので船の長さぶん余裕を見る */
+      if (!s.passed && ((s.dir > 0 && s.z > 84) || (s.dir < 0 && s.z < 46))) { s.passed = true; setState('LOWER'); A.chime(1); G.readyFx = 1; }
     } else if (st === 'REOPEN') {
       G.gate = Math.max(0, G.gate - dt / 1.2);
       if (G.stT > 3.4 && !G.stick) {
@@ -329,9 +330,12 @@
     if (rec.water && Math.hypot(p[0] - rec.x, p[1] - rec.y) > 30 && p[1] > HB.FAR_WL + 6 && !UI.inButton(p[0], p[1])) { rec.x = p[0]; rec.y = p[1]; W.addRippleAt(p[0], p[1], 0.8); }
   }
   function onUp(e) { pointers.delete(e.pointerId); }
+  /* iPad の Safari は「指をはなした」ときにしか音を開けないので、ここでも開ける */
+  function onRelease(e) { onUp(e); A.unlock(); }
   canvas.addEventListener('pointerdown', onDown, { passive: false });
   canvas.addEventListener('pointermove', onMove, { passive: false });
-  canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp); canvas.addEventListener('pointerout', onUp);
+  canvas.addEventListener('pointerup', onRelease); canvas.addEventListener('pointercancel', onUp); canvas.addEventListener('pointerout', onUp);
+  document.addEventListener('touchend', () => A.unlock(), { passive: true });
   ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
   window.addEventListener('blur', () => pointers.clear());
 
@@ -346,18 +350,24 @@
     if (!keep) Pp.reset(edge); else Pp.edge = edge;
     ships.forEach(s => { HB.free(s.sp.c); s.sp = shipSprites[s.idx] = HB.buildShip(setA.P, s.idx); });
   }
+  let cAcc = 0;
   function frame(ts) {
     requestAnimationFrame(frame);
     let dt = (ts - last) / 1000; last = ts;
     if (!(dt > 0) || dt > 0.5) dt = 1 / 60;
-    /* 描画が重い端末では解像度を一段さげる（最大2回） */
-    if (!DBG && G.T > 3 && !build && !setB) {
-      fAcc += dt; fN++;
-      if (fN >= 100) { const avg = fAcc / fN; fAcc = 0; fN = 0; if (avg > 0.024 && qDrops < 2) { qDrops++; HB.quality *= 0.7; setup(true); } }
-    } else { fAcc = 0; fN = 0; }
     dt = Math.min(dt, 1 / 20);
+    const c0 = performance.now();
     step(dt);
     draw(G.T);
+    /* 描画が重い端末では解像度を一段さげる（最大2回）。
+       低電力モードの30fps制限と区別するため、1コマの計算時間も見る */
+    if (!DBG && G.T > 3 && !build && !setB) {
+      fAcc += dt; cAcc += performance.now() - c0; fN++;
+      if (fN >= 120) {
+        const avg = fAcc / fN, cpu = cAcc / fN; fAcc = 0; cAcc = 0; fN = 0;
+        if (qDrops < 2 && (cpu > 13 || (avg > 0.022 && cpu > 8))) { qDrops++; HB.quality *= 0.7; setup(true); }
+      }
+    } else { fAcc = 0; cAcc = 0; fN = 0; }
   }
   function step(dt) {
     G.T += dt;

@@ -44,23 +44,33 @@
       L.push(make(kind, rnd() < 0.5 ? -1 : 1)); Pp.spawnT = 2.6 + rnd() * 3.2;
     }
     if (!open && !L.some(p => p.kind === 'couple')) L.push(make('couple', -1));
+    /* 橋を上げる前: 両岸ごとに「遮断機のうしろの待ち位置」を近い順に割りあてる。
+       可動部の上にいる人がいちばん前（＝いちばん早く岸へ着ける位置）、来る人はその後ろ */
+    if (!open) {
+      for (let side = -1; side <= 1; side += 2) {
+        const q = [];
+        for (let k = 0; k < L.length; k++) {
+          const p = L[k], ax = Math.abs(p.X);
+          if ((p.X < 0 ? -1 : 1) !== side) { continue; }
+          if (ax < wX || p.state === 'flee' || p.state === 'wait' || p.dir === -side) q.push(p); else p.slot = -1;
+        }
+        q.sort((a, b) => Math.abs(a.X) - Math.abs(b.X));
+        let slot = wX + 0.25;
+        for (let k = 0; k < q.length; k++) { const w = width(q[k]); q[k].slot = slot + w / 2; slot += w + 0.3; }
+      }
+    }
     for (let i = L.length - 1; i >= 0; i--) {
       const p = L[i]; let v = p.sp * p.dir, moving = true;
-      if (!open) {
-        const side = p.X < 0 ? -1 : 1, ax = Math.abs(p.X);
-        if (ax < wX) {
-          /* 可動部の上にいる: 近い岸へ急ぐ */
-          if (p.state !== 'flee') { p.state = 'flee'; if ((p.dir > 0 ? wX - p.X : p.X + wX) > wX) p.dir = -p.dir; }
-          v = p.sp * 2.3 * p.dir;
-        } else {
-          if (p.state === 'flee') { p.state = 'wait'; p.dir = -side; }   // ふり返って橋のほうを向いて待つ
-          if (p.dir === -side) {
-            /* 遮断機に向かっている: 前の人の後ろで止まる */
-            let lim = wX + 0.2;
-            for (let j = 0; j < L.length; j++) { const o = L[j]; if (o !== p && (o.X < 0 ? -1 : 1) === side && o.dir === -side && Math.abs(o.X) < ax) lim += width(o) + 0.25; }
-            if (ax <= lim) { moving = false; v = 0; p.state = 'wait'; }
-          }
-        }
+      if (!open && p.slot >= 0) {
+        const side = p.X < 0 ? -1 : 1, ax = Math.abs(p.X), d = ax - p.slot;
+        if (ax < wX || p.state === 'flee') {
+          /* 可動部の上: 近い岸へ早足で。岸に着いたら待ち位置まで進み、ふり返って橋のほうを向く */
+          p.state = 'flee'; p.dir = side;
+          v = side * Math.min(3.2, p.sp * (ax < wX ? 2.7 : 1.1));
+          if (d >= 0) { p.state = 'wait'; p.dir = -side; v = 0; moving = false; }
+        } else if (d > 0.06) { p.state = 'walk'; p.dir = -side; v = -side * p.sp; }          // 列のうしろまで歩く
+        else if (d < -0.06) { v = side * 0.7; }                                              // 前の人のために一歩さがる
+        else { p.state = 'wait'; p.dir = -side; v = 0; moving = false; }
       } else if (p.state === 'wait' || p.state === 'flee') p.state = 'walk';
       p.X += v * dt; p.moving = moving;
       if (moving) p.ph += Math.abs(v) * dt * 4.6;
