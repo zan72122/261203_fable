@@ -3,6 +3,7 @@
   'use strict';
   var GY = g.GY, U = GY.U, V = GY.view, LD = GY.land;
   var N = 72;
+  function hash(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
   var P = GY.pool = {
     lev: 0,                 /* 水位（0=満水、負=穴へ引いている） */
@@ -175,6 +176,45 @@
       ctx.beginPath();
       for (var e2 = 0; e2 <= N / 2; e2++) { var p2 = nearPts[e2]; if (e2 === 0) ctx.moveTo(p2.x, p2.y + 1); else ctx.lineTo(p2.x, p2.y + 1); }
       ctx.stroke();
+    },
+
+    /* あふれた湯が流れ道を流れていく（噴いたあと） */
+    flow: 0,
+    drawFlow: function (ctx) {
+      if (this.flow < 0.02) return;
+      var chs = LD.channels, t = this.t;
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (var c = 0; c < chs.length; c++) {
+        var pts = chs[c].pts, w = chs[c].w;
+        for (var i = 0; i < pts.length - 1; i++) {
+          var k = this.flow * (1 - i / (pts.length - 1) * 0.7);
+          var ax = V.vx + pts[i][0], az = V.vz + pts[i][1], bx = V.vx + pts[i + 1][0], bz = V.vz + pts[i + 1][1];
+          if (az < 1 || bz < 1) continue;
+          var zm = (az + bz) / 2, lw = Math.max(1, V.f * w * 0.45 / zm);
+          var x0 = V.sx(ax, az), y0 = V.sy(0, az), x1 = V.sx(bx, bz), y1 = V.sy(0, bz);
+          /* ぬれて光る帯 */
+          ctx.strokeStyle = U.rgba(196, 214, 222, 0.22 * k); ctx.lineWidth = lw;
+          ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          /* 流れていくきらめき（ばらばらの小さな光が、またたきながら下流へ） */
+          var dx = bx - ax, dz = bz - az, dl = Math.sqrt(dx * dx + dz * dz) || 1, ux = dx / dl, uz = dz / dl;
+          var n = Math.ceil(dl * 2.4), gl = Math.max(0.8, lw * 0.15);
+          ctx.lineWidth = gl;
+          for (var j = 0; j < n; j++) {
+            var h1 = hash(c * 131 + i * 17 + j), h2 = hash(c * 71 + i * 29 + j * 3 + 5), h3 = hash(c * 13 + i * 7 + j * 11 + 9);
+            var s = (h1 + t * (0.9 + 0.5 * h2) / dl) % 1;
+            var tw = Math.sin(t * (2.5 + 3 * h3) + h1 * 40);
+            if (tw < 0.2) continue;
+            var o = (h2 - 0.5) * w * 0.6, len = 0.08 + 0.16 * h3;
+            var gx = ax + dx * s - uz * o, gz = az + dz * s + ux * o;
+            if (gz < 1.5) continue;
+            ctx.strokeStyle = U.rgba(250, 253, 254, 0.8 * k * (tw - 0.2) * U.sstep(0, 0.12, s) * U.sstep(1, 0.88, s));
+            ctx.beginPath(); ctx.moveTo(V.sx(gx, gz), V.sy(0, gz)); ctx.lineTo(V.sx(gx + ux * len, gz + uz * len), V.sy(0, gz + uz * len)); ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
     },
 
     /* 盛り上がった水（小さな盛り上がりと、噴く直前の青いドーム） */

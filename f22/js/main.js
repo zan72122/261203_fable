@@ -75,6 +75,7 @@
     ctx.translate(V.shx, V.shy);
     LD.drawBg(ctx);
     J.drawWet(ctx);
+    P.drawFlow(ctx);
     P.draw(ctx);
     J.drawReflection(ctx);
     J.drawShadow(ctx);

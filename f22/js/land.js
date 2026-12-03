@@ -266,7 +266,7 @@
       var dyv = py - cy, z = f * E / dyv;
       var fp = z / (f * gs) * Math.max(1, z / E);
       var oc = function (nu, mx) { var v = 1 + Math.log(0.5 / (nu * fp)) / Math.LN2; return v < 0 ? 0 : v > mx ? mx : v; };
-      var o04 = oc(0.4, 4), o3 = oc(3, 3), o11 = oc(1.1, 3), o15 = oc(1.6, 3), o08 = oc(0.8, 2);
+      var o04 = oc(0.4, 4), o3 = oc(3, 3), o11 = oc(1.1, 3), o15 = oc(1.6, 3), o08 = oc(0.8, 2), o8 = oc(8, 2);
       var hzk = 1 - Math.exp(-z / 420);
       var nearF = U.sstep(60, 20, z);
       for (var i3 = 0; i3 < w; i3++, o += 4) {
@@ -315,6 +315,8 @@
           var n1 = fbm(x * 0.4, z * 0.4, o04), n3 = o3 > 0 ? fbm(x * 3, z * 3, o3) : 0.5;
           U.mix3(sinG, sinL, U.sat((n1 - 0.5) * 0.4 + 0.55 + (L1 - 0.5) * 0.45 + (dd < 10 ? 0.12 : 0)), col);
           var grain = 0.88 + 0.24 * n3;
+          /* 近くだけ見える細かい砂粒 */
+          if (o8 > 0) grain *= 0.94 + 0.12 * fbm(x * 8 + 1.3, z * 8, o8);
           col[0] *= grain; col[1] *= grain; col[2] *= grain;
           /* 縁に近い所の細かい段々 */
           if (dd < 10) {
@@ -327,8 +329,8 @@
           /* 浅い水たまり（空を映す） */
           if (dd < 13) {
             var pu = fbm(x * 0.6 + 13, z * 0.6 + 2, 3) + (1 - dd / 13) * 0.05, near = U.sstep(13, 7, dd);
-            var pk = U.sstep(0.715, 0.735, pu) * near, pe = U.sstep(0.66, 0.715, pu) * (1 - pk) * near;
-            col[0] *= 1 - 0.16 * pe; col[1] *= 1 - 0.13 * pe; col[2] *= 1 - 0.08 * pe;
+            var pk = U.sstep(0.715, 0.735, pu) * near, pe = U.sstep(0.69, 0.715, pu) * (1 - pk) * near;
+            col[0] *= 1 - 0.1 * pe; col[1] *= 1 - 0.08 * pe; col[2] *= 1 - 0.05 * pe;
             if (pk > 0) {
               var sv = 0.9 + 0.15 * n3;
               U.mix3(col, [150 * sv, 166 * sv, 176 * sv], pk * 0.45, col);

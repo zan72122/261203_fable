@@ -67,6 +67,7 @@
             P.dome = 0; P.mound = 0; P.moundV = 0;
             this.shake = 1;
             A.erupt(pw, this.extra);
+            P.flow = 1;
             this.go('erupt');
           }
           break;
@@ -98,6 +99,7 @@
           if (this.pt >= 9) { P.lev = 0; this.p = 0; this.cycle++; this.go('rest'); }
           break;
       }
+      GY.pool.flow = Math.max(0, GY.pool.flow - dt / (this.phase === 'erupt' ? 30 : 9));
       /* 遠くの小さな湯だまりの湯気 */
       for (var i = 0; i < LD.smallPools.length; i++) {
         var sp = LD.smallPools[i];
