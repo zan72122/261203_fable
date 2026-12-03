@@ -92,9 +92,17 @@
     var f = t < 1 ? t * (0.55 + 0.45 * Math.abs(Math.sin(t * 23 + aa * 7))) : 1 - 0.25 * Math.sin((t - 1) * 12) * (1.6 - t);
     return U.clamp(f, 0, 1);
   }
+  var glints = [], gIdx = 0;
   function addBulb(x, y, z, size, lv, ci) {
     cam.proj(x, y, z, P);
-    bl.push(P.x, P.y, Math.max(2.2, size * P.s), lv, ci);
+    var sz = Math.max(2.2, size * P.s);
+    bl.push(P.x, P.y, sz, lv, ci);
+    /* にぎやかなときに、ときどき星のようにきらめく電球 */
+    gIdx++;
+    if (L.party > 0.05 && lv > 0.6) {
+      var h = Math.sin(gIdx * 12.9898 + Math.floor(L.t * 7) * 78.233) * 43758.5453; h -= Math.floor(h);
+      if (h < 0.06) glints.push(P.x, P.y, sz, ci, h / 0.06);
+    }
   }
   function flushBulbs(ctx, offOnly) {
     var i, n = bl.length;
@@ -122,13 +130,16 @@
   function chase(i, n, grp) {
     var p = L.party; if (p <= 0.001) return 1;
     var ph = (i - L.step * (grp === 1 ? 1 : -1)) % 4; if (ph < 0) ph += 4;
-    var on = ph < 2 ? 1 : 0.35;
-    return 1 + p * (on - 0.75) * 0.9;
+    var on = ph < 2 ? 1.25 : 0.3;
+    return 1 + p * (on - 0.78);
   }
+  /* 色：にぎやかなときは 赤・こはく・緑・青・もも が並んで流れる */
   function chaseCol(i, grp) {
-    if (L.party < 0.25) return 0;
+    if (L.party < 0.3) return 0;
     var cs = [0, 2, 1, 3, 4, 5];
-    return cs[(i + (grp === 3 ? Math.floor(L.step / 2) : 0)) % 6];
+    var k = i + (grp === 3 ? Math.floor(L.step / 2) : grp === 2 ? -L.step : L.step);
+    k %= 6; if (k < 0) k += 6;
+    return cs[k];
   }
 
   /* 面の明るさ：dusk（夕方の空の光）と、明かり lit（電球の光）をまぜる */
@@ -156,9 +167,10 @@
   C.draw = function (ctx, state) {
     L = state;
     var rot = state.rot;
-    drawCeiling(ctx, rot);
+    var pm = MG.profMark || function () {};
+    drawCeiling(ctx, rot); pm('ceiling');
     drawValance(ctx, rot, false);
-    drawPlatform(ctx, rot);
+    drawPlatform(ctx, rot); pm('platform');
     /* 奥から順に：木馬（と柱）と中心の柱 */
     items.length = 0;
     for (var i = 0; i < horses.length; i++) {
@@ -174,12 +186,50 @@
       drawHorse(ctx, items[i], rot);
     }
     if (!colDrawn) drawColumn(ctx, rot);
-    drawRoof(ctx, rot);
-    drawRounding(ctx, rot);
-    drawValance(ctx, rot, true);
-    drawCupola(ctx, rot, state.t);
-    drawBloom(ctx);
+    pm('horses');
+    drawRoof(ctx, rot); pm('roof');
+    drawRounding(ctx, rot); pm('rounding');
+    drawValance(ctx, rot, true); pm('valance');
+    drawCupola(ctx, rot, state.t); pm('cupola');
+    drawBloom(ctx); pm('bloom');
+    drawMotes(ctx, rot);
+    drawGlints(ctx); pm('glints');
   };
+  function drawGlints(ctx) {
+    if (!glints.length) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < glints.length; i += 5) {
+      var sz = glints[i + 2] * (1.6 + 1.2 * glints[i + 4]);
+      ctx.globalAlpha = U.clamp(L.party * (0.55 + 0.45 * Math.sin(glints[i + 4] * 9 + L.t * 20)), 0, 1);
+      ctx.drawImage(GL.star, glints[i] - sz, glints[i + 1] - sz, sz * 2, sz * 2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    glints.length = 0; gIdx = 0;
+  }
+  /* 舞う光のつぶ（にぎやかなとき、回転木馬のまわりをまわりながら昇る） */
+  var motes = [], mrnd = U.rng(9);
+  C.motes = motes;
+  function drawMotes(ctx, rot) {
+    var dt = L.dt || 0.016, i;
+    if (L.party > 0.2 && motes.length < 90) {
+      var n = Math.random() < L.party * 0.9 ? 2 : 0;
+      for (i = 0; i < n; i++) motes.push({ r: mrnd.range(3.5, 8.5), a: mrnd() * U.TAU, y: mrnd.range(0.4, 3.0), vy: mrnd.range(0.25, 0.7), t: 0, life: mrnd.range(3.5, 6.5), ci: 1 + Math.floor(mrnd() * 5), ph: mrnd() * 6 });
+    }
+    if (!motes.length) { gIdx = 0; return; }
+    ctx.globalCompositeOperation = 'lighter';
+    for (i = motes.length - 1; i >= 0; i--) {
+      var m = motes[i];
+      m.t += dt; m.y += m.vy * dt; m.a += (L.w || 0) * 0.6 * dt + 0.05 * dt;
+      if (m.t > m.life) { motes.splice(i, 1); continue; }
+      var x = Math.sin(m.a) * m.r, z = Math.cos(m.a) * m.r;
+      cam.proj(x, m.y, z, P);
+      var a = Math.sin(Math.PI * m.t / m.life) * (0.6 + 0.4 * Math.sin(m.t * 7 + m.ph));
+      var sz = Math.max(2.5, 0.13 * P.s);
+      ctx.globalAlpha = U.clamp(a, 0, 1);
+      ctx.drawImage(GL.bulbs[m.ci], P.x - sz, P.y - sz, sz * 2, sz * 2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
 
   /* 天井（下から見える）：梁のあいだの板と、梁に並ぶ電球 */
   var ceilOrder = [];
@@ -221,7 +271,7 @@
       ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y); ctx.stroke();
       for (k = 0; k < 6; k++) {
         var r = 2.0 + k * 0.78;
-        addBulb(Math.sin(a) * r, ceilY(r) - 0.05, Math.cos(a) * r, 0.24, level(2, a - rot) * L.lit * chase(k + i, 6, 2), 0);
+        addBulb(Math.sin(a) * r, ceilY(r) - 0.05, Math.cos(a) * r, 0.24, level(2, a - rot) * L.lit * chase(k + i, 6, 2), L.party > 0.5 && k % 2 ? chaseCol(k + i, 2) : 0);
       }
     }
     flushBulbs(ctx);
@@ -343,15 +393,7 @@
       /* 板 */
       if (i % 2 === 0) {
         /* 鏡：まわりの明かりが映る */
-        var gr = ctx.createLinearGradient(0, 0.1, 1, 0.8);
-        var m = COL.mirror, k = (0.3 - 0.18 * L.dusk) + 0.75 * L.lit;
-        var ph = U.wrap(am * 2.0) / Math.PI;
-        gr.addColorStop(0, U.css(U.scale3(m, k * 0.7)));
-        gr.addColorStop(U.clamp(0.45 + ph * 0.4, 0.05, 0.9), U.css(U.mix3(U.scale3(m, k * 1.25), [1, 0.9, 0.7], L.lit * 0.5)));
-        gr.addColorStop(1, U.css(U.scale3(m, k * 0.6)));
-        ctx.fillStyle = gr;
-        roundRect(ctx, 0.14, 0.12, 0.72, t0 - 0.2, 0.15);
-        ctx.fill();
+        mirror(ctx, 0.14, 0.12, 0.72, t0 - 0.2, am, 0);
       } else {
         ctx.fillStyle = shade(COL.teal, fk, 0.8);
         roundRect(ctx, 0.12, 0.1, 0.76, t0 - 0.16, 0.12); ctx.fill();
@@ -371,6 +413,37 @@
       addBulb(Math.sin(am) * (CR + 0.03), (CT + CIY) / 2, Math.cos(am) * (CR + 0.03), 0.22, lv * chase(i, 3, 1), 0);
     }
     flushBulbs(ctx);
+  }
+  /* 鏡：空や向こう側が暗く映り、明かりがつくと電球が点々と映る（回ると流れる） */
+  function mirror(ctx, x, y, w, h, am, oval) {
+    var m = COL.mirror, kd = 0.34 - 0.2 * L.dusk;
+    var gr = ctx.createLinearGradient(x, y, x + w, y + h);
+    var ph = U.clamp(0.5 + U.wrap(am * 3) / Math.PI * 0.45, 0.06, 0.94);
+    var dark = U.mix3(U.scale3(m, kd * 0.6), [0.22, 0.16, 0.2], L.lit);
+    var hi = U.mix3(U.scale3(m, kd * 1.35), [0.95, 0.8, 0.6], L.lit);
+    gr.addColorStop(0, U.css(dark)); gr.addColorStop(ph, U.css(hi)); gr.addColorStop(1, U.css(U.scale3(dark, 0.8)));
+    ctx.fillStyle = gr;
+    if (oval) { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, U.TAU); } else roundRect(ctx, x, y, w, h, 0.15);
+    ctx.fill();
+    if (L.lit > 0.05) {
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = 'rgba(255,226,170,' + (0.85 * L.lit).toFixed(3) + ')';
+      var off = (am * 2.2) % 1; if (off < 0) off += 1;
+      for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++) {
+        var px = x + w * (((c + off + r * 0.37) % 4) / 4 + 0.1), py = y + h * (0.2 + r * 0.3);
+        ctx.beginPath(); ctx.ellipse(px, py, 0.022, 0.022 * (oval ? 1.2 : 0.35), 0, 0, U.TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  var rbG = null;
+  function rbGrad(ctx) {
+    if (!rbG) {
+      rbG = ctx.createLinearGradient(0, 0, 0, 1);
+      rbG.addColorStop(0, 'rgba(60,20,10,0.22)'); rbG.addColorStop(0.55, 'rgba(60,20,10,0.0)');
+      rbG.addColorStop(0.78, 'rgba(60,20,10,0.06)'); rbG.addColorStop(0.84, 'rgba(60,20,10,0.4)');
+    }
+    return rbG;
   }
   function roundRect(ctx, x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
@@ -436,7 +509,12 @@
       for (var j = 0; j <= 3; j++) { pw(RB, b0 + (b1 - b0) * j / 3, RB1, P); if (j) ctx.lineTo(P.x, P.y); else ctx.moveTo(P.x, P.y); }
       for (j = 3; j >= 0; j--) { pw(RFR, b0 + (b1 - b0) * j / 3, RFY, P); ctx.lineTo(P.x, P.y); }
       ctx.closePath();
-      ctx.fillStyle = shade(i % 2 ? COL.roofB : COL.roofA, 0.3 + 0.7 * fk, 0.62);
+      var rc = i % 2 ? COL.roofB : COL.roofA, bm = (b0 + b1) / 2;
+      pw(RB, bm, RB1, R2); pw(RFR, bm, RFY, S2);
+      var rg = ctx.createLinearGradient(R2.x, R2.y, S2.x, S2.y);
+      rg.addColorStop(0, shade(rc, 0.3 + 0.7 * fk, 0.78)); rg.addColorStop(0.5, shade(rc, 0.3 + 0.7 * fk, 0.6));
+      rg.addColorStop(1, shade(rc, 0.3 + 0.7 * fk, 0.5));
+      ctx.fillStyle = rg;
       ctx.fill();
     }
     /* あばら（梁の上）と電球 */
@@ -476,6 +554,8 @@
       var p0 = cp(P), q0 = cp(Q), r0 = cp(R2), s0 = cp(S2);
       quad(ctx, p0, q0, s0, r0); ctx.fillStyle = shade(COL.cream, fk, 0.95); ctx.fill();
       panelXf(ctx, p0, q0, r0);
+      /* 下ほど少し暗く、上の縁のかげ */
+      ctx.fillStyle = rbGrad(ctx); ctx.fillRect(0, 0.16, 1, 0.68);
       /* 上下の金の縁取り */
       ctx.fillStyle = shade(COL.gold, fk, 1.0);
       ctx.fillRect(0, 0, 1, 0.16); ctx.fillRect(0, 0.84, 1, 0.16);
@@ -486,13 +566,7 @@
         /* 鏡 */
         ctx.fillStyle = shade(COL.gold, fk, 1.0);
         ctx.beginPath(); ctx.ellipse(0.5, 0.5, 0.36, 0.3, 0, 0, U.TAU); ctx.fill();
-        var gr = ctx.createLinearGradient(0.1, 0.8, 0.9, 0.2), m = COL.mirror;
-        var kk = (0.32 - 0.2 * L.dusk) + 0.8 * L.lit, ph = U.clamp(0.5 + U.wrap(am * 3) / Math.PI * 0.45, 0.05, 0.95);
-        gr.addColorStop(0, U.css(U.scale3(m, kk * 0.55)));
-        gr.addColorStop(ph, U.css(U.mix3(U.scale3(m, kk * 1.3), [1, 0.92, 0.75], 0.5 * L.lit)));
-        gr.addColorStop(1, U.css(U.scale3(m, kk * 0.5)));
-        ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.ellipse(0.5, 0.5, 0.3, 0.24, 0, 0, U.TAU); ctx.fill();
+        mirror(ctx, 0.2, 0.26, 0.6, 0.48, am, 1);
       } else {
         /* 赤い地に金の唐草 */
         ctx.fillStyle = shade(COL.red, fk, 0.9);
@@ -507,7 +581,7 @@
       var lv = level(4, am - rot) * L.lit;
       for (var j = 0; j < 3; j++) {
         var aa = b0 + (b1 - b0) * (j + 0.5) / 3;
-        addBulb(Math.sin(aa) * (RB + 0.03), RB1 - 0.07, Math.cos(aa) * (RB + 0.03), 0.28, lv * chase(i * 3 + j, 3, 1), chaseCol(i * 3 + j, 1) === 0 ? 0 : (L.party > 0.5 ? 1 : 0));
+        addBulb(Math.sin(aa) * (RB + 0.03), RB1 - 0.07, Math.cos(aa) * (RB + 0.03), 0.28, lv * chase(i * 3 + j, 3, 1), chaseCol(i * 3 + j, 1));
         addBulb(Math.sin(aa) * (RB + 0.03), RB0 + 0.07, Math.cos(aa) * (RB + 0.03), 0.28, lv * chase(i * 3 + j + 2, 3, 1), 0);
       }
       /* 冠（飾り板の上の金の飾り）と、そのてっぺんの電球 */
@@ -573,6 +647,16 @@
   function drawBloom(ctx) {
     var a = L.lit * (0.26 + 0.18 * L.party);
     if (a < 0.01) return;
+    /* にぎやかなときは拍に合わせて、もも色・むらさきの光がふくらむ */
+    if (L.party > 0.05) {
+      var bt = L.beat - Math.floor(L.beat), pulse = Math.exp(-bt * 4) * L.party;
+      pw(0, 4.2, 0, P);
+      var rr = 9.5 * P.s;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = U.clamp(0.10 + 0.16 * pulse, 0, 1) * L.party;
+      ctx.drawImage(GL.pinks[Math.floor(L.beat / 3) % GL.pinks.length], P.x - rr, P.y - rr * 0.6, rr * 2, rr * 1.2);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
     ctx.globalCompositeOperation = 'lighter';
     /* 飾り板のまわり */
     pw(0, 0, RB0 + 0.4, P);
@@ -583,9 +667,6 @@
     pw(0, 5.6, 1.5, P);
     ctx.globalAlpha = a * 0.6;
     ctx.drawImage(GL.warm, P.x - rx * 0.8, P.y - 2.2 * P.s, rx * 1.6, 4.4 * P.s);
-    pw(0, 1.4, RP * 0.6, P);
-    ctx.globalAlpha = a * 0.55;
-    ctx.drawImage(GL.warm, P.x - rx, P.y - 1.6 * P.s, rx * 2, 3.2 * P.s);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 

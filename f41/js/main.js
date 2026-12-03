@@ -6,11 +6,21 @@
   V.init(canvas);
   var ctx = V.ctx;
   var speed = parseFloat(MG.param('speed', '1')) || 1;
-  var autotap = MG.param('autotap', '');
+  var autotap = MG.param('autotap', ''), flush = MG.param('flush', '') === '1';
+  /* 確認用：?prof=1 で部分ごとの描画時間（毎回 GPU/CPU の描画を待って測る） */
+  if (MG.param('prof', '') === '1') {
+    var pt = 0; MG.prof = {};
+    MG.profMark = function (name) {
+      ctx.getImageData(0, 0, 1, 1);
+      var n = g.performance.now();
+      if (name) MG.prof[name] = (MG.prof[name] || 0) + (n - pt);
+      pt = n;
+    };
+  }
 
   GL.init();
   SC.init(); SC.resize();
-  var ppm = U.clamp(cam.F * V.dpr / 10.4, 90, 210);
+  var ppm = U.clamp(cam.F * V.dpr / 12.5, 80, 180);
   var tb = g.performance.now();
   HS.init(ppm);
   HS.bakeSome(HS.NA);
@@ -18,7 +28,7 @@
   C.init();
   G.init();
 
-  var state = { rot: 0, lit: 0, onT: -1, party: 0, dusk: 0, t: 0, step: 0 };
+  var state = { rot: 0, lit: 0, onT: -1, party: 0, dusk: 0, t: 0, step: 0, beat: 0, w: 0, dt: 0.016 }, lastDt = 0.016;
   function step(dt) { G.update(dt); }
   /* 確認用：?skip=秒 で、その時間まで先に進めておく。?tapat=秒 でその時にさわる */
   var skip = parseFloat(MG.param('skip', '0')) || 0, tapAt = parseFloat(MG.param('tapat', '-1'));
@@ -29,20 +39,22 @@
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     state.rot = G.rot; state.lit = G.lit; state.onT = G.onT; state.party = G.party; state.dusk = G.dusk; state.t = t;
-    state.step = MG.audio.playing ? Math.floor(MG.audio.beat) : Math.floor(t * 3);
+    state.beat = MG.audio.playing ? MG.audio.beat : t * 2.4;
+    state.step = Math.floor(state.beat); state.w = G.w; state.dt = lastDt;
     var parkLit = U.sstep(0.25, 0.6, G.dusk) * 0.6 + 0.4 * G.party + (G.rounds > 0 && G.phase !== 'climax' ? 0.25 * U.sat(G.onT / 3) : 0);
-    SC.drawSky(ctx, G.dusk, t);
-    SC.drawStars(ctx, G.dusk, t);
-    SC.drawClouds(ctx, G.dusk);
-    SC.drawFar(ctx, G.dusk, t, U.sat(parkLit), G.party);
-    SC.drawGround(ctx, G.dusk, G.lit);
+    var pm = MG.profMark || function () {};
+    pm(null);
+    SC.drawBackground(ctx, G.dusk);
+    SC.drawStars(ctx, G.dusk, t); pm('sky');
+    SC.drawBeams(ctx, G.party, t); pm('beams');
+    SC.drawFar(ctx, G.dusk, t, U.sat(parkLit), G.party); pm('far');
     SC.drawGroundGlow(ctx, G.lit, G.party, t);
     SC.drawLamps(ctx, G.dusk, 0.85 + 0.15 * G.lit);
-    SC.drawFence(ctx, false, G.dusk, G.lit);
+    SC.drawFence(ctx, false, G.dusk, G.lit); pm('ground');
     C.update(G.rot);
     C.draw(ctx, state);
-    SC.drawFence(ctx, true, G.dusk, G.lit);
-    drawUI();
+    SC.drawFence(ctx, true, G.dusk, G.lit); pm('fence');
+    drawUI(); pm('ui');
   }
 
   /* さわる場所の合図とさわった反応（文字は使わない） */
@@ -95,12 +107,12 @@
   /* ---------- 画面サイズ ---------- */
   var resizeT = 0;
   g.addEventListener('resize', function () { resizeT = 0.25; });
-  function doResize() { V.resize(); SC.resize(); }
+  function doResize() { V.resize(); SC.resize(); SC.invalidate(); }
   document.addEventListener('visibilitychange', function () { MG.audio.pause(document.hidden); last = 0; });
 
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
-  function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); SC.resize(); }
+  function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); SC.resize(); SC.invalidate(); }
   function adapt(ms, now) {
     if (document.hidden) return;
     ft.push(ms); if (ft.length > 120) ft.shift();
@@ -126,7 +138,7 @@
   function frame(now) {
     g.requestAnimationFrame(frame);
     if (!last) last = now;
-    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; lastDt = dt * (speed > 1 ? Math.round(speed) : 1);
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
     var t0 = g.performance.now();
     var steps = speed > 1 ? Math.round(speed) : 1;
@@ -135,6 +147,7 @@
     MG.audio.update(dt, G);
     var t1 = g.performance.now();
     render();
+    if (flush) ctx.getImageData(0, 0, 1, 1);
     var t2 = g.performance.now();
     var st = MG.stats; st.upd += t1 - t0; st.ren += t2 - t1; st.n++; if (st.n > 30) st.max = Math.max(st.max, t2 - t1);
     adapt(dt * 1000, now);

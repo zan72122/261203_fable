@@ -20,7 +20,7 @@
   SC.horizonY = function () { return cam.cy + cam.F * Math.tan(cam.pitch); };
   function elevY(deg) { return cam.cy - cam.F * Math.tan(deg * Math.PI / 180 - cam.pitch); }
 
-  var stars = [], clouds = [], trees = null, coaster = null, rnd = U.rng(41);
+  var stars = [], clouds = [], trees = null, coaster = null, coasterSup = null, rnd = U.rng(41);
   SC.init = function () {
     var r = U.rng(4141), i;
     stars.length = 0;
@@ -33,32 +33,41 @@
     ];
   };
   SC.resize = function () {
-    /* 木々のふち（遠くの林）：画面の横はばに合わせて作る */
-    var W = V.W, hy = SC.horizonY(), n = Math.ceil(W / 6) + 2, p = new Path2D(), nz = U.rng(77), h = 0, i;
+    /* 木々のふち（遠くの林）：丸い木と、ときどきとがった木 */
+    var W = V.W, hy = SC.horizonY(), p = new Path2D(), nz = U.rng(77), i;
     var k = cam.F / 70;
-    p.moveTo(-10, hy + 2);
-    for (i = 0; i <= n; i++) {
-      var x = -10 + i * 6;
-      if (i % 3 === 0) h = nz.range(4.5, 9.5) + 2.5 * Math.sin(i * 0.05);
-      var bump = Math.abs(Math.sin(i * 0.9 + nz() * 0.6)) * 1.6;
-      p.lineTo(x, hy - (h + bump) * k);
+    p.moveTo(-20, hy + 2);
+    var x = -20;
+    while (x < W + 20) {
+      var w = nz.range(3.5, 8) * k, h = nz.range(5, 10.5) * k * (0.85 + 0.3 * Math.sin(x * 0.004));
+      if (nz() < 0.22) {
+        /* とがった木 */
+        var cw = w * 0.6;
+        p.lineTo(x, hy - h * 0.25); p.lineTo(x + cw * 0.5, hy - h * 1.15); p.lineTo(x + cw, hy - h * 0.25);
+        x += cw * 0.8;
+      } else {
+        var r = w / 2, cy = hy - h + r;
+        p.lineTo(x, cy + r * 0.15);
+        p.arc(x + r, cy, r, Math.PI, 0, false);
+        x += w * nz.range(0.55, 0.8);
+      }
     }
-    p.lineTo(W + 10, hy + 2); p.closePath();
+    p.lineTo(W + 20, hy + 2); p.closePath();
     trees = p;
-    /* ジェットコースター（右の奥）：線路と支柱 */
-    var c = new Path2D(), pts = [], x0 = 16, x1 = 58, zc = -62, j;
-    for (j = 0; j <= 60; j++) {
-      var u = j / 60, X = U.lerp(x0, x1, u);
-      var Y = 3 + 13 * Math.pow(Math.max(0, Math.sin(u * Math.PI * 1.05)), 1.4) * (u < 0.55 ? 1 : 0.55) + 5 * Math.max(0, Math.sin(u * 9 - 1)) * U.sstep(0.45, 0.6, u);
+    /* ジェットコースター（右の奥）：線路と、たての支柱 */
+    var c = new Path2D(), pts = [], x0 = 17, x1 = 62, zc = -70, j;
+    for (j = 0; j <= 90; j++) {
+      var u = j / 90, X = U.lerp(x0, x1, u);
+      var Y = 2 + 17 * U.sstep(0.0, 0.2, u) * (1 - U.sstep(0.22, 0.36, u)) + 9 * Math.pow(Math.max(0, Math.sin((u - 0.36) / 0.64 * Math.PI * 2.5)), 1.3) * (1 - 0.5 * u);
       cam.proj(X, Y, zc, P); pts.push([P.x, P.y, X, Y]);
     }
     for (j = 0; j < pts.length; j++) { if (j === 0) c.moveTo(pts[j][0], pts[j][1]); else c.lineTo(pts[j][0], pts[j][1]); }
-    for (j = 0; j < pts.length; j += 2) {
+    var sup = new Path2D();
+    for (j = 0; j < pts.length; j += 3) {
       cam.proj(pts[j][2], 0, zc, P2);
-      c.moveTo(pts[j][0], pts[j][1]); c.lineTo(P2.x, P2.y);
-      if (j + 2 < pts.length) { cam.proj(pts[j + 2][2], 0, zc, P); c.moveTo(pts[j][0], pts[j][1]); c.lineTo(P.x, P.y); }
+      sup.moveTo(pts[j][0], pts[j][1]); sup.lineTo(P2.x, P2.y);
     }
-    coaster = c;
+    coaster = c; coasterSup = sup;
   };
 
   /* ---------- 空 ---------- */
@@ -122,6 +131,33 @@
     }
   };
 
+  /* ---------- サーチライト（にぎやかなとき、空をなでる光の帯） ---------- */
+  var BEAMS = [[-34, 0.0, [0.75, 0.85, 1.0]], [-14, 2.1, [1.0, 0.6, 0.85]], [14, 4.2, [0.75, 0.85, 1.0]], [34, 1.3, [1.0, 0.85, 0.55]]];
+  SC.drawBeams = function (ctx, k, t) {
+    if (k < 0.01) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < BEAMS.length; i++) {
+      var b = BEAMS[i], ang = Math.sin(t * 0.42 + b[1]) * 0.55 + (b[0] < 0 ? 0.15 : -0.15);
+      var ox = b[0], oz = -55, L = 260;
+      var dx = Math.sin(ang), dy = Math.cos(ang);
+      cam.proj(ox, 0, oz, P); var x0 = P.x, y0 = P.y;
+      cam.proj(ox + dx * L, dy * L, oz - 30, P2);
+      var w = 0.045 * Math.hypot(P2.x - x0, P2.y - y0), nx = -(P2.y - y0), ny = P2.x - x0, nl = Math.hypot(nx, ny) || 1;
+      nx = nx / nl * w; ny = ny / nl * w;
+      var gr = ctx.createLinearGradient(x0, y0, P2.x, P2.y), c = b[2];
+      gr.addColorStop(0, U.css(c, 0.2 * k)); gr.addColorStop(0.35, U.css(c, 0.075 * k)); gr.addColorStop(1, U.css(c, 0));
+      ctx.fillStyle = gr;
+      /* 外側のうすい光と、内側の芯 */
+      for (var q = 0; q < 2; q++) {
+        var kq = q ? 0.4 : 1;
+        ctx.beginPath(); ctx.moveTo(x0 - nx * 0.04 * kq, y0 - ny * 0.04 * kq); ctx.lineTo(P2.x - nx * kq, P2.y - ny * kq);
+        ctx.lineTo(P2.x + nx * kq, P2.y + ny * kq); ctx.lineTo(x0 + nx * 0.04 * kq, y0 + ny * 0.04 * kq);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
   /* ---------- 遠くの観覧車・コースター・木々 ---------- */
   var FW = { x: -27, z: -58, hub: 17, R: 14.5, n: 24 };
   SC.drawFar = function (ctx, dusk, t, parkLit, party) {
@@ -153,8 +189,9 @@
     }
     ctx.beginPath(); ctx.arc(hx, hyy, 0.9 * P.s, 0, U.TAU); ctx.fill();
     /* コースター */
-    ctx.strokeStyle = U.css(U.mix3(farCol, treeCol, 0.3)); ctx.lineWidth = Math.max(0.8, cam.F / 62 * 0.25);
-    if (coaster) ctx.stroke(coaster);
+    ctx.strokeStyle = U.css(U.mix3(farCol, treeCol, 0.3));
+    if (coasterSup) { ctx.lineWidth = Math.max(0.6, cam.F / 70 * 0.12); ctx.stroke(coasterSup); }
+    if (coaster) { ctx.lineWidth = Math.max(1, cam.F / 70 * 0.35); ctx.stroke(coaster); }
     /* 林 */
     ctx.fillStyle = U.css(treeCol);
     if (trees) ctx.fill(trees);
@@ -182,6 +219,22 @@
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
   };
+
+  /* ---------- 空と地面は、夕暮れの色が少し変わったときだけ描きなおす（重くならないように） ---------- */
+  var bgc = null, bgx = null, bgDusk = -1, bgW = 0, bgH = 0;
+  SC.drawBackground = function (ctx, dusk) {
+    var cw = V.canvas.width, ch = V.canvas.height;
+    if (!bgc || bgW !== cw || bgH !== ch) { bgc = U.canvas(cw, ch); bgx = bgc.getContext('2d', { alpha: false }); bgW = cw; bgH = ch; bgDusk = -1; }
+    if (Math.abs(dusk - bgDusk) > 0.004) {
+      bgx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+      SC.drawSky(bgx, dusk);
+      SC.drawClouds(bgx, dusk);
+      SC.drawGround(bgx, dusk);
+      bgDusk = dusk;
+    }
+    ctx.drawImage(bgc, 0, 0, V.W, V.H);
+  };
+  SC.invalidate = function () { bgDusk = -1; };
 
   /* ---------- 広場 ---------- */
   SC.drawGround = function (ctx, dusk, lit) {
@@ -260,8 +313,8 @@
     var post = U.mix3([0.16, 0.2, 0.18], [0.07, 0.08, 0.08], U.smooth(dusk));
     post = U.mix3(post, [0.35, 0.28, 0.2], lit * (front ? 0.5 : 0.35));
     var brass = U.mix3(U.mix3([0.55, 0.45, 0.35], [0.25, 0.22, 0.22], U.smooth(dusk)), [1.0, 0.78, 0.45], lit * (front ? 0.85 : 0.6));
-    var a0 = front ? -1.75 : 1.75, a1 = front ? 1.75 : U.TAU - 1.75, gate = 0.12;
-    var n = 56, i, a, segs = [[a0, -gate], [gate, a1]];
+    var a0 = front ? -1.75 : 1.75, a1 = front ? 1.75 : U.TAU - 1.75, gate = 0.09, gc = -0.62;
+    var n = 56, i, a, segs = [[a0, gc - gate], [gc + gate, a1]];
     if (!front) segs = [[a0, a1]];
     ctx.lineCap = 'round';
     for (var sI = 0; sI < segs.length; sI++) {
@@ -304,12 +357,12 @@
     /* 入口の門柱と金の玉 */
     if (front) {
       for (var sg = -1; sg <= 1; sg += 2) {
-        a = sg * gate;
-        cam.proj(Math.sin(a) * FR, 0, Math.cos(a) * FR, P); cam.proj(Math.sin(a) * FR, FH + 0.25, Math.cos(a) * FR, P2);
+        a = gc + sg * gate;
+        cam.proj(Math.sin(a) * FR, 0, Math.cos(a) * FR, P); cam.proj(Math.sin(a) * FR, FH + 0.12, Math.cos(a) * FR, P2);
         ctx.fillStyle = U.css(post);
-        var w = 0.12 * P.s; ctx.fillRect(P2.x - w / 2, P2.y, w, P.y - P2.y);
+        var w = 0.08 * P.s; ctx.fillRect(P2.x - w / 2, P2.y, w, P.y - P2.y);
         ctx.fillStyle = U.css(brass);
-        ctx.beginPath(); ctx.arc(P2.x, P2.y - 0.06 * P.s, 0.09 * P.s, 0, U.TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(P2.x, P2.y - 0.04 * P.s, 0.065 * P.s, 0, U.TAU); ctx.fill();
       }
     }
   };
