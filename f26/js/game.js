@@ -55,13 +55,13 @@
     switch (G.phase) {
       case 'build':
         F.S = U.lerp(0.22, 0.86, U.easeInOut(tc / T_BUILD));
-        Wt.chop = U.lerp(0.55, 1, U.sat(tc / T_BUILD)); Wt.foamTau = 8; Wt.calm = 0;
+        Wt.chop = U.lerp(0.55, 1, U.sat(tc / T_BUILD)); Wt.foamTau = U.approach(Wt.foamTau, 8, 0.3, dt); Wt.calm = U.approach(Wt.calm, 0, 0.35, dt);
         if (tc >= T_BUILD) setPhase('play');
         break;
       case 'play':
         F.S = U.approach(F.S, 1, 0.15, dt);
         var since = G.time - (G.cycleStart || 0);
-        if ((G.energy >= 9 && since > 16) || since >= GROW_FORCE) startGrow();
+        if ((G.energy >= 26 && since > 22) || since >= GROW_FORCE) startGrow();
         break;
       case 'grow':
         F.S = U.approach(F.S, 1, 0.3, dt);
@@ -69,6 +69,7 @@
         if (b) {
           var targ = G.bigTarget * sp;
           b.G = U.approach(b.G, targ, 0.32, dt);
+          if (Math.abs(b.G) > G.bigTarget * 1.25) b.G = G.bigTarget * 1.25 * sp;
           b.rc = U.approach(b.rc, G.bigRc, 0.3, dt);
         }
         if (tc >= GROW_LEN) { setPhase('climax'); G.climaxAt = G.time; }
@@ -79,6 +80,7 @@
           /* 合体で強くなりすぎたら少しずつもどる */
           var lim = G.bigTarget * (G.boost || 1);
           b.G = U.approach(b.G, lim * sp, 0.18, dt);
+          if (Math.abs(b.G) > G.bigTarget * 1.3) b.G = G.bigTarget * 1.3 * sp;
           G.boost = U.approach(G.boost || 1, 1, 0.1, dt);
           b.rc = U.approach(b.rc, G.bigRc, 0.3, dt);
           b.ax += F.dir * 0.12 * dt;
@@ -156,7 +158,7 @@
     if (UZ.floaters && UZ.floaters.poke(sx, sy)) return;
     ripple(w.x, w.z, 0.9);
     Wt.addFoam(w.x, w.z, 0.9, 0.35);
-    if (UZ.audio) UZ.audio.play('tap', { z: w.z });
+    if (UZ.audio) UZ.audio.play('tap', { x: sx / V.W * 2 - 1 });
   };
   G.move = function (id, sx, sy) {
     var st = G.strokes[id]; if (!st) return;
@@ -192,15 +194,15 @@
     var sp = F.spin(), k = 0.6 + 0.4 * F.S;
     var o = F.spawn(x, z, sp * (8 + 8 * spd) * (G.phase === 'slack' || G.phase === 'ebb' ? 0.7 : 1) * Math.max(0.65, k), 1.25 + 0.5 * spd, { user: true });
     G.energy += 1;
-    ripple(x, z, 1.3);
+    if (Math.random() < 0.5) ripple(x, z, 1.1);
     if (UZ.tracers) UZ.tracers.burst(x, z, 1.5 + spd);
-    if (UZ.audio) UZ.audio.play('eddy', { z: z, s: spd });
+    if (UZ.audio) UZ.audio.play('eddy', { x: cam.sx(x, 0, z) / V.W * 2 - 1, s: spd });
     log('eddy');
     return o;
   }
   G.makeEddy = makeEddy;
 
-  G.splash = function (x, z) { ripple(x, z, 0.8); Wt.addFoam(x, z, 0.8, 0.4); if (UZ.audio) UZ.audio.play('plop', { z: z }); };
+  G.splash = function (x, z) { ripple(x, z, 0.8); Wt.addFoam(x, z, 0.8, 0.4); if (UZ.audio) UZ.audio.play('plop', { x: cam.sx(x, 0, z) / V.W * 2 - 1 }); };
   function ripple(x, z, size) { G.rings.push({ x: x, z: z, t: 0, L: 1.6 + size * 0.4, s: size }); if (G.rings.length > 30) G.rings.shift(); }
 
   /* ---------- ゆびの光の合図 ---------- */

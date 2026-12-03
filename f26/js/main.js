@@ -51,7 +51,7 @@
       var sc = cam.scaleAt(r.x, r.z), sq = cam.squashAt(r.x, r.z);
       for (var k = 0; k < 2; k++) {
         var uu = u - k * 0.18; if (uu <= 0) continue;
-        var rad = (0.4 + r.s * 2.6 * Math.sqrt(uu)) * sc, a = (1 - uu) * 0.45;
+        var rad = (0.4 + r.s * 2.6 * Math.sqrt(uu)) * sc, a = (1 - uu) * (k ? 0.16 : 0.32);
         if (a <= 0) continue;
         ctx.strokeStyle = 'rgba(235,248,250,' + a.toFixed(3) + ')';
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rad, rad * sq, 0, 0, Math.PI * 2); ctx.stroke();

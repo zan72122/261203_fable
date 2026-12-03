@@ -48,6 +48,7 @@
       var o = v[i], rc2 = o.rc * o.rc, cut = o.rc * (o.big ? 9 : 6);
       F.ax[i] = o.x; F.az[i] = o.z; F.aG[i] = o.G / TAU; F.arc2[i] = rc2; F.acut2[i] = cut * cut;
       var D = DEPTH_K * o.G * o.G / (8 * Math.PI * Math.PI * GRAV * rc2);
+      if (D > 3.1) D = 3.1;
       o.D = D; F.aD[i] = D; F.aDc[i] = (o.rc * 4.5) * (o.rc * 4.5);
     }
     F.n = n;

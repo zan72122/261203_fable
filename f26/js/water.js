@@ -378,7 +378,7 @@
     var dR = DEEP[0], dG = DEEP[1], dB = DEEP[2], mR = MID[0] - dR, mG = MID[1] - dG, mBc = MID[2] - dB;
     var aR = AER[0], aG = AER[1], aB = AER[2];
     var hR = HZ[0], hG = HZ[1], hB = HZ[2];
-    var turb = 0.22 * F.S * chop;
+    var turb = 0.22 * F.S * chop, calmK = 1 - 0.55 * Wt.calm;
 
     /* 水平線より上の行は鏡像（空・陸の映り込み）で埋める */
     for (j = 0; j < jStart; j++) for (i = 0; i < Wb; i++) { k = j * Wb + i; var m4 = k * 4; out[k] = 0xff000000 | (mir[m4 + 2] << 16) | (mir[m4 + 1] << 8) | mir[m4]; }
@@ -435,7 +435,7 @@
         /* あらさ：本流ほど波立つ、潮目のむら */
         var rv = rough[(((x * invR) | 0) & 63) + ((((z * invR) | 0) & 63) << 6)];
         var pc_ = pch[k];
-        var rgh = (rv * (0.5 + 0.8 * pc_ * chop) + 0.2) * pnf[k];
+        var rgh = (rv * (0.5 + 0.8 * pc_ * chop) + 0.2) * pnf[k] * calmK;
         nx = nx * rgh - hgx; nz = nz * rgh - hgz;
         var s2 = nx * nx + nz * nz, il = s2 < 0.2 ? 1 - s2 * (0.5 - 0.375 * s2) : 1 / Math.sqrt(1 + s2);
         var Nx = nx * il, Ny = il, Nz = nz * il;
