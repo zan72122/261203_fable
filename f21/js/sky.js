@@ -17,12 +17,12 @@
       mSnowLit: [252, 190, 170], mSnowShade: [168, 168, 210], mRockLit: [150, 112, 120], mRockShade: [88, 90, 132], mHaze: [196, 180, 206],
       hill: [58, 62, 92], hillSnow: [170, 164, 200], hillHaze: [170, 160, 196],
       tree: [32, 40, 58], treeSnow: [160, 158, 196], treeSnowLit: [236, 190, 176], ground: [200, 196, 226], groundLit: [246, 206, 196], haze2: [160, 150, 186] },
-    { sky: [[0, [74, 128, 200]], [0.42, [134, 180, 228]], [0.72, [194, 220, 240]], [0.9, [230, 238, 244]], [1, [255, 242, 222]]],
-      glow: [255, 236, 200, 0.4], star: 0, moon: 0.25,
-      cloudLo: [255, 250, 244, 0.55], cloudHi: [206, 216, 236, 0.35],
-      mSnowLit: [250, 252, 255], mSnowShade: [176, 196, 226], mRockLit: [120, 128, 150], mRockShade: [84, 96, 128], mHaze: [196, 214, 236],
-      hill: [44, 64, 72], hillSnow: [206, 220, 238], hillHaze: [176, 196, 222],
-      tree: [30, 50, 48], treeSnow: [178, 198, 226], treeSnowLit: [255, 250, 240], ground: [214, 228, 244], groundLit: [255, 252, 246], haze2: [170, 192, 220] }
+    { sky: [[0, [70, 122, 196]], [0.42, [128, 172, 222]], [0.72, [196, 216, 236]], [0.9, [240, 232, 222]], [1, [255, 230, 196]]],
+      glow: [255, 214, 160, 0.5], star: 0, moon: 0.25,
+      cloudLo: [255, 238, 214, 0.6], cloudHi: [206, 214, 234, 0.35],
+      mSnowLit: [255, 244, 226], mSnowShade: [170, 188, 222], mRockLit: [128, 122, 136], mRockShade: [80, 92, 126], mHaze: [200, 210, 230],
+      hill: [44, 62, 72], hillSnow: [214, 220, 236], hillHaze: [184, 196, 222],
+      tree: [30, 48, 48], treeSnow: [176, 194, 226], treeSnowLit: [255, 240, 218], ground: [212, 224, 242], groundLit: [255, 246, 232], haze2: [176, 192, 218] }
   ];
   KO.PAL = PAL;
 
@@ -286,7 +286,11 @@
       gr.addColorStop(0.4, 'rgba(255,214,170,' + (0.1 * a).toFixed(3) + ')');
       gr.addColorStop(1, 'rgba(255,214,170,0)');
       ctx.fillStyle = gr; ctx.fillRect(sun.x - R, sun.y - R, R * 2, R * 2);
-      ctx.fillStyle = 'rgba(255,250,236,' + a.toFixed(3) + ')';
+      var R2 = sun.r * 3;
+      var g2 = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.6, sun.x, sun.y, R2);
+      g2.addColorStop(0, 'rgba(255,250,232,' + (0.9 * a).toFixed(3) + ')'); g2.addColorStop(0.3, 'rgba(255,236,196,' + (0.35 * a).toFixed(3) + ')'); g2.addColorStop(1, 'rgba(255,230,190,0)');
+      ctx.fillStyle = g2; ctx.fillRect(sun.x - R2, sun.y - R2, R2 * 2, R2 * 2);
+      ctx.fillStyle = 'rgba(255,253,244,' + a.toFixed(3) + ')';
       ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r, 0, U.TAU); ctx.fill();
     },
     draw: function (ctx, tod) {

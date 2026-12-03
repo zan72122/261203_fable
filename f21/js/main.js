@@ -33,7 +33,7 @@
     sky.blend(tod); shore.blend(tod); lake.blend(tod);
     sky.draw(ctx, tod);
     /* 水面：凍った所は静かな映りこみ、開いた所はさざ波 */
-    var settled = G.full && G.T - G.tFull > 34 && tod >= 2;
+    var settled = G.settled();
     if (settled) {
       if (ice.bakeDirty || !ice.bakeC) ice.rebake(drawUnderIce);
       ice.drawBaked(ctx);
@@ -149,7 +149,7 @@
       if (dt > 0.05) { step(dt * 0.5); step(dt * 0.5); } else step(dt);
     }
     ice.paint(G.T, false);
-    ice.updateTint(G.T, false);
+    if (!G.settled()) ice.updateTint(G.T, false);
     KO.audio.update(dt, { open: 1 - ice.coverage(), rough: lake.rough, scrape: skate.speed, day: G.sunUp });
     var t1 = g.performance.now();
     render();

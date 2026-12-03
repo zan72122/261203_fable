@@ -108,6 +108,7 @@
       }
       this.updateHint(dt);
     },
+    settled: function () { return this.full && this.T - this.tFull > 34 && this.tod >= 2; },
     onFull: function () {
       if (this.full) return;
       this.full = true; this.tFull = this.T; this.F = Math.max(1.0, this.F); ice.F = Math.max(ice.F, 1.02);
@@ -140,15 +141,17 @@
       var mode = this.full ? 'skate' : 'wind';
       if (h.mode !== mode) { h.mode = mode; h.t = 0; h.trail.length = 0; }
       var cyc = mode === 'wind' ? 3.2 : 4.2, u = (h.t % cyc) / cyc, x, y;
+      var cy = Math.floor(h.t / cyc);
+      if (cy !== h.cy) { h.cy = cy; h.ox = (Math.random() - 0.5) * 0.3; h.oy = (Math.random() - 0.5) * 0.16; h.trail.length = 0; }
       if (u < 0.05) h.trail.length = 0;
       if (mode === 'wind') {
         /* 下から湖の奥へ、さっとなでる */
         var k = U.easeInOut(U.sat(u / 0.7));
-        x = V.W * (0.38 + 0.26 * k); y = V.H * 0.86 - (V.H - V.hY) * 0.5 * k;
+        x = V.W * (0.38 + h.ox * 0.6 + 0.26 * k); y = V.H * 0.86 - (V.H - V.hY) * 0.5 * k;
       } else {
         /* 氷の上に S 字を描く */
         var k2 = U.sat(u / 0.8);
-        x = V.W * (0.3 + 0.4 * k2); y = V.hY + (V.H - V.hY) * (0.62 + 0.12 * Math.sin(k2 * U.TAU));
+        x = V.W * (0.3 + h.ox + 0.4 * k2); y = V.hY + (V.H - V.hY) * (0.62 + h.oy + 0.12 * Math.sin(k2 * U.TAU + h.ox * 6));
         if (u < 0.8 && want && h.a > 0.6) {
           if (!KO.skate.strokes.hint) KO.skate.begin('hint', x, y, this.T, true);
           KO.skate.move('hint', x, y, this.T);

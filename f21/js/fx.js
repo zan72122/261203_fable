@@ -162,14 +162,23 @@
         ctx.drawImage(this.glow, a.x - a.r, a.y - a.r * 0.6, a.r * 2, a.r * 1.2);
       }
       ctx.globalAlpha = 1;
-      /* 雪けむり */
+      /* 雪けむり（濃さ5段・太さ2段にまとめて描く） */
       if (this.dust.length) {
-        ctx.strokeStyle = 'rgba(240,246,255,0.7)'; ctx.lineCap = 'round';
+        var bk = this._db || (this._db = []), k;
+        for (k = 0; k < 10; k++) { bk[k] = bk[k] || []; bk[k].length = 0; }
         for (i = 0; i < this.dust.length; i++) {
           a = this.dust[i]; var e = Math.sin(Math.PI * a.age / a.life);
           var x1 = V.sx(a.X, a.Z), y1 = V.syh(a.Z, a.h), x0 = V.sx(a.X - a.vx * 0.06, a.Z - a.vz * 0.06), y0 = V.syh(a.Z - a.vz * 0.06, a.h - a.vh * 0.06);
-          ctx.globalAlpha = e * 0.6; ctx.lineWidth = a.r * Math.min(1.5, 6 / Math.sqrt(a.Z));
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          var lw = a.r * Math.min(1.5, 6 / Math.sqrt(a.Z));
+          bk[Math.min(4, (e * 5) | 0) + (lw > 1.2 ? 5 : 0)].push(x0, y0, x1, y1);
+        }
+        ctx.strokeStyle = 'rgb(240,246,255)'; ctx.lineCap = 'round';
+        for (k = 0; k < 10; k++) {
+          var q = bk[k]; if (!q.length) continue;
+          ctx.globalAlpha = ((k % 5) + 0.5) / 5 * 0.6; ctx.lineWidth = k >= 5 ? 1.8 : 0.9;
+          ctx.beginPath();
+          for (var j = 0; j < q.length; j += 4) { ctx.moveTo(q[j], q[j + 1]); ctx.lineTo(q[j + 2], q[j + 3]); }
+          ctx.stroke();
         }
         ctx.globalAlpha = 1;
       }
