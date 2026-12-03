@@ -33,8 +33,10 @@
       if (!this.started) { this.started = true; }
       this.gustAct = Math.min(2.2, this.gustAct + 0.45 * str);
       ice.boost(x, yy, V.W * 0.2, 0.32 * str);
-      /* 風が運んだ氷のつぶ → 星形の結晶 */
-      var n = 1 + (Math.random() * 2.5 * str) | 0;
+      fx.mist(x, Math.max(V.hY + 8, y), dx || (x - V.cx) * 0.2, dy || -60);
+      /* 風が運んだ氷のつぶ → 星形の結晶（少しずつ） */
+      var n = this.T - (this.lastStar || -9) > 0.5 ? 1 + (Math.random() * 2 * str) | 0 : 0;
+      if (n) this.lastStar = this.T;
       for (var i = 0; i < n; i++) {
         var r = (0.3 + Math.random() * 1.2) * U.clamp(p.Z / 6, 0.6, 5);
         var X = p.X + (Math.random() - 0.5) * r * 2, Z = p.Z + (Math.random() - 0.3) * r * 1.5;

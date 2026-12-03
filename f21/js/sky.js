@@ -49,7 +49,7 @@
       this.stars = [];
       for (i = 0; i < 110; i++) this.stars.push({ x: rnd() * w, y: Math.pow(rnd(), 1.6) * hY * 0.8, r: 0.4 + rnd() * rnd() * 1.1, a: 0.25 + rnd() * 0.75 });
       /* 山の稜線（画面の幅に対する割合で決める＝向きが変わっても同じ形）。いくつかの峰と、ぎざぎざの尾根 */
-      var n = Math.ceil(w) + 2;
+      var n = Math.ceil(w) + 2, mh = Math.min(h, w * 0.75);
       this.ridgeFar = new Float32Array(n); this.ridgeMid = new Float32Array(n); this.domU = new Float32Array(n);
       var prnd = U.rng(5150), peaks = [];
       var pu = [0.06, 0.2, 0.31, 0.47, 0.6, 0.74, 0.88, 1.0];
@@ -66,12 +66,12 @@
         for (var o = 0; o < 4; o++) { var nn = U.noise1(u * fr + o * 17.3, 11 + o); rd += (1 - Math.abs(nn * 2 - 1)) * amp; tot += amp; amp *= 0.5; fr *= 2.2; }
         rd /= tot;
         best = best * (0.9 + 0.22 * rd) + 0.012 * U.noise1(u * 6, 2);
-        this.ridgeFar[i] = hY - h * (0.02 + best);
+        this.ridgeFar[i] = hY - mh * (0.02 + best);
         this.domU[i] = bu * w;
         var m2 = 0; amp = 1; fr = 3.5; tot = 0;
         for (o = 0; o < 4; o++) { m2 += U.noise1(u * fr + o * 5.1, 31 + o) * amp; tot += amp; amp *= 0.5; fr *= 2.3; }
         m2 /= tot;
-        this.ridgeMid[i] = hY - h * (0.01 + 0.04 * m2 * m2 * 1.6);
+        this.ridgeMid[i] = hY - mh * (0.01 + 0.04 * m2 * m2 * 1.6);
       }
       /* 向こう岸の森（3列：奥ほどかすむ） */
       this.trees = [];

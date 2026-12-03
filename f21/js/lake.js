@@ -223,7 +223,7 @@
       for (i = 0; i < gs.length; i++) {
         var q = gs[i], e2 = Math.sin(Math.PI * q.age / q.life) * q.str;
         var rx = q.r * V.ppm(q.Z), ry = rx * Math.min(0.6, V.hc / q.Z * 2.2);
-        x.globalAlpha = Math.min(0.5, 0.32 * e2);
+        x.globalAlpha = Math.min(0.6, 0.45 * e2);
         x.drawImage(this.patchSpr, V.sx(q.X, q.Z) - rx, V.sy(q.Z) - ry, rx * 2, ry * 2);
       }
       x.globalAlpha = 1;

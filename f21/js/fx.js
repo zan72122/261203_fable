@@ -4,7 +4,7 @@
   var KO = g.KO, U = KO.U, V = KO.view, W = KO.world;
 
   var FX = KO.fx = {
-    dust: [], shav: [], spark: [], dd: [], waves: [], spr: null, glow: null, glare: null,
+    dust: [], shav: [], spark: [], dd: [], waves: [], mists: [], spr: null, glow: null, glare: null,
     init: function () {
       /* きらめき（4本の光の筋） */
       var c = this.spr = U.makeCanvas(64, 64), x = c.getContext('2d');
@@ -44,6 +44,14 @@
           vx: (dX * c - dZ * s) * sp, vz: (dX * s + dZ * c) * sp, vh: Math.random() * 0.15, age: 0, life: 0.8 + Math.random() * 1.2, r: 0.5 + Math.random() * 1.3 });
       }
     },
+    /* さわった所から白い冷気がふわっと流れる */
+    mist: function (x, y, dx, dy) {
+      var l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
+      for (var i = 0; i < 4 && this.mists.length < 40; i++) {
+        var sp = 60 + Math.random() * 90;
+        this.mists.push({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 14, vx: dx * sp + (Math.random() - 0.5) * 30, vy: dy * sp * 0.6 - 8, age: 0, life: 0.9 + Math.random() * 0.7, r: 26 + Math.random() * 30 });
+      }
+    },
     shavings: function (x, y, tx, tz, k) {
       var n = 2 + (k * 5) | 0;
       for (var i = 0; i < n && this.shav.length < 200; i++) {
@@ -66,6 +74,10 @@
         a = this.dust[i]; a.age += dt; a.px = a.X; a.pz = a.Z; a.ph = a.h;
         a.X += a.vx * dt; a.Z += a.vz * dt; a.h += a.vh * dt; a.vx *= Math.exp(-0.6 * dt); a.vz *= Math.exp(-0.6 * dt);
         if (a.age > a.life || a.Z < 3.2) this.dust.splice(i, 1);
+      }
+      for (i = this.mists.length - 1; i >= 0; i--) {
+        a = this.mists[i]; a.age += dt; a.x += a.vx * dt; a.y += a.vy * dt; a.vx *= Math.exp(-1.2 * dt); a.vy *= Math.exp(-1.2 * dt); a.r += 40 * dt;
+        if (a.age > a.life) this.mists.splice(i, 1);
       }
       for (i = this.shav.length - 1; i >= 0; i--) {
         a = this.shav[i]; a.age += dt; a.x += a.vx * dt; a.y += a.vy * dt; a.vy += 260 * dt;
@@ -122,8 +134,8 @@
         ctx.globalAlpha = 0.55 * sunUp * iceF;
         ctx.drawImage(this.glow, sun.x - r * 2.2, my - r * 1.2, r * 4.4, r * 2.4);
       }
-      ctx.globalAlpha = 0.16 * sunUp;
-      var gw = V.W * 0.13, gh = (V.H - yw) * 0.95;
+      ctx.globalAlpha = 0.26 * sunUp;
+      var gw = V.W * 0.16, gh = (V.H - yw) * 0.95;
       ctx.drawImage(this.glare, sun.x - gw * 0.5, yw, gw, gh);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
@@ -143,6 +155,13 @@
     },
     drawAir: function (ctx, sunUp, T) {
       var i, a;
+      /* 冷気 */
+      for (i = 0; i < this.mists.length; i++) {
+        a = this.mists[i]; var u = a.age / a.life;
+        ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, u * 1.6)) * (1 - u) * 0.35;
+        ctx.drawImage(this.glow, a.x - a.r, a.y - a.r * 0.6, a.r * 2, a.r * 1.2);
+      }
+      ctx.globalAlpha = 1;
       /* 雪けむり */
       if (this.dust.length) {
         ctx.strokeStyle = 'rgba(240,246,255,0.7)'; ctx.lineCap = 'round';

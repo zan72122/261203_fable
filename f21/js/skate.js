@@ -43,12 +43,13 @@
     end: function (id) { var st = this.strokes[id]; delete this.strokes[id]; return st; },
     /* 2本の刃の跡：ゆるくふくらんだりすぼまったり */
     addPair: function (X0, Z0, X1, Z1, s0, s1, tx, tz, T, ghost) {
-      var nx = -tz, nz = tx, lam = 1.3, a = 0.075;
+      /* 左右の足の跡が、ゆるい弧をえがいて交差する */
+      var nx = -tz, nz = tx, lam = 1.5, a = 0.1;
       if (!W.isLake(X1, Z1) || !W.isLake(X0, Z0)) return;
       for (var b = 0; b < 2; b++) {
-        var ph = b ? Math.PI : 0, sg = b ? -1 : 1;
-        var o0 = sg * a * (0.55 + 0.45 * Math.sin(U.TAU * s0 / lam + ph)), o1 = sg * a * (0.55 + 0.45 * Math.sin(U.TAU * s1 / lam + ph));
-        this.pend.push({ x0: X0 + nx * o0, z0: Z0 + nz * o0, x1: X1 + nx * o1, z1: Z1 + nz * o1, T: T, a: ghost ? 0.35 : 1 });
+        var ph = b ? 2.3 : 0, k = b ? 0.75 : 1;
+        var o0 = a * Math.sin(U.TAU * s0 / lam + ph), o1 = a * Math.sin(U.TAU * s1 / lam + ph);
+        this.pend.push({ x0: X0 + nx * o0, z0: Z0 + nz * o0, x1: X1 + nx * o1, z1: Z1 + nz * o1, T: T, a: (ghost ? 0.35 : 1) * k });
       }
     },
     paint: function (T, all) {
