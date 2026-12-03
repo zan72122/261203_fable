@@ -16,9 +16,9 @@
     l.vx = l.vy = l.vz = 0; l.rest = 1;
   }
   F.init = function () {
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 64; i++) {
       var l = { c: LEAF[(r() * LEAF.length) | 0], s: 0.035 + r() * 0.03, a: r() * U.TAU, sp: 0, ph: r() * 10, flip: r() };
-      restSpot(l, -12, 34);
+      restSpot(l, -14, 40);
       F.leaves.push(l);
     }
   };
@@ -31,7 +31,7 @@
     var side = tr.x + 1.69, rr = Math.max(0, x - side), v = tr.v / 79;
     if (v < 0.05) return W;
     var zN = tr.z, zT = tr.z + SK.train.LEN;
-    var fall = Math.exp(-rr / 2.8);
+    var fall = Math.exp(-rr / 4.6);
     /* 鼻の前：押しのける風 */
     var dn = (z - zN) / 7;
     var push = 7 * v * fall * Math.exp(-dn * dn);
@@ -41,7 +41,7 @@
     /* 最後尾のうしろ：強い巻きこみ */
     if (z < zT + 2) {
       var dt2 = (zT - z);
-      var wk = Math.exp(-Math.max(0, dt2) / 40) * Math.exp(-rr / 3.6);
+      var wk = Math.exp(-Math.max(0, dt2) / 45) * Math.exp(-rr / 5.5);
       W[2] -= 0.32 * tr.v * wk;
       W[0] -= 1.6 * v * wk;
       /* うず */

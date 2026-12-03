@@ -42,9 +42,9 @@
   }
 
   /* ---------- 鼻（先頭の流線形）の形 ---------- */
-  var KTOP = [[0, 0.82], [0.1, 1.12], [0.2, 1.35], [0.3, 1.53], [0.4, 1.72], [0.5, 1.98], [0.6, 2.4], [0.7, 2.9], [0.8, 3.3], [0.9, 3.56], [1, 3.67]];
-  var KBOT = [[0, 0.64], [0.08, 0.5], [0.2, 0.45], [1, 0.45]];
-  var KW = [[0, 0.3], [0.03, 0.78], [0.08, 1.06], [0.15, 1.3], [0.25, 1.48], [0.4, 1.6], [0.6, 1.67], [1, 1.69]];
+  var KTOP = [[0, 0.98], [0.04, 1.12], [0.1, 1.27], [0.2, 1.45], [0.3, 1.6], [0.4, 1.78], [0.5, 2.02], [0.6, 2.42], [0.7, 2.9], [0.8, 3.3], [0.9, 3.56], [1, 3.67]];
+  var KBOT = [[0, 0.6], [0.06, 0.5], [0.2, 0.45], [1, 0.45]];
+  var KW = [[0, 0.22], [0.02, 0.62], [0.06, 0.95], [0.12, 1.22], [0.22, 1.44], [0.4, 1.6], [0.6, 1.67], [1, 1.69]];
   function kf(keys, s) {
     if (s <= keys[0][0]) return keys[0][1];
     for (var i = 1; i < keys.length; i++) {
@@ -71,7 +71,7 @@
         var x = w * (xs + (xb - xs) * bl);
         ring.push([x, y]);
       }
-      NOSEPTS.push({ d: s * NOSE, s: s, r: ring });
+      NOSEPTS.push({ d: s * NOSE, s: s, r: ring, cy: bot + (top - bot) * 0.45 });
     }
   })();
   /* 遠いときは鼻の網目をあらく */
@@ -86,7 +86,7 @@
   /* 鼻の面の種類：5 運転席の窓・6 前照灯・1/2 帯・0 白 */
   function noseType(s, h, side) {
     if (s > 0.55 && s < 0.8 && h > 0.6 + 0.25 * U.sat((0.62 - s) / 0.07) + 0.18 * U.sat((s - 0.74) / 0.06)) return 5;
-    if (s > 0.17 && s < 0.33 && h > 0.44 && h < 0.62) return 6;
+    if (s > 0.19 && s < 0.31 && h > 0.46 && h < 0.6) return 6;
     if (s > 0.2) { if (h > 0.317 && h < 0.335) return 1; if (h > 0.363 && h < 0.432) return 2; }
     if (h < 0.053) return 4;
     return 0;
@@ -162,7 +162,7 @@
         nx /= nl; ny /= nl; nz /= nl;
         /* 右半分と左半分で向きをそろえる（外向き） */
         var mx = (a[0] + c[0]) * 0.5, my = (a[1] + c[1]) * 0.5, mz = (a[2] + c[2]) * 0.5;
-        var ox = mx - cx, oy = my - (yb + 1.9);
+        var ox = mx - cx, oy = my - (yb + (NOSEPTS[k].cy + NOSEPTS[k2].cy) * 0.5);
         if (nx * ox + ny * oy < 0 && Math.abs(ox) + Math.abs(oy) > 0.05) { nx = -nx; ny = -ny; nz = -nz; }
         if (nx * (cam.x - mx) + ny * (cam.y - my) + nz * (cam.z - mz) <= 0) continue;
         var hm = (HS[j < NH ? j : 2 * NH - 2 - j] + HS[j2 < NH ? j2 : 2 * NH - 2 - j2]) * 0.5;
@@ -174,7 +174,7 @@
         var colr;
         if (ty === 6) {
           var on = rear ? 0 : lampOn;
-          colr = U.mix(shade([60, 64, 70], nx, ny, nz, mx, my, mz, 1.4, dist), rear ? [200, 30, 24] : LAMP, rear ? 0.75 * tr.light : on);
+          colr = U.mix(shade([60, 64, 70], nx, ny, nz, mx, my, mz, 1.4, dist), rear ? [170, 30, 26] : LAMP, rear ? 0.55 * tr.light : on);
           if (!rear || tr.light > 0) lamps.push([mx, my, mz]);
         } else colr = shade(alb, nx, ny, nz, mx, my, mz, gl, dist);
         ctx.beginPath();
@@ -261,7 +261,7 @@
     var glassC = shade(GLASS, 1, 0.05, 0, xw, (y0 + y1) / 2, wz(tr, (d0 + d1) / 2), 1.4, dist);
     var litC = [255, 236, 196];
     var c = U.mix(glassC, litC, lit * 0.85);
-    var a0 = d0 + (i === 0 ? NOSE + 1.6 : 2.4), a1 = d1 - (i === NCAR - 1 ? NOSE + 1.6 : 2.4);
+    var a0 = d0 + (i === 0 ? 2.2 : 2.4), a1 = d1 - (i === NCAR - 1 ? 2.2 : 2.4);
     if (lod === 2) {
       ctx.beginPath();
       if (cam.path(ctx, quadPts(xw, y0, wz(tr, a0), xw, y1, wz(tr, a0), xw, y1, wz(tr, a1), xw, y0, wz(tr, a1)), 4)) {
@@ -307,19 +307,25 @@
       }
       ctx.fillStyle = U.rgb([90, 70, 60], 0.5 * lit * al); ctx.fill();
     }
-    /* 乗り口のドア（車両の端）：細い線とドアの小窓 */
+    /* 乗り口のドア（車両の端）：細い線とドアの小窓（速いとほとんど見えない） */
     if (lod === 0) {
-      ctx.beginPath();
       var doors = [];
       if (i !== 0) doors.push(d0 + 1.1);
       if (i !== NCAR - 1) doors.push(d1 - 1.1 - 1.0);
-      for (var q = 0; q < doors.length; q++) {
+      var dc = U.mix([60, 64, 70], litC, lit * 0.6), xd = cx + 1.693, q;
+      ctx.beginPath();
+      for (q = 0; q < doors.length; q++) {
         var da = doors[q], db = da + 1.0;
-        cam.path(ctx, quadPts(cx + 1.693, YR + 1.3, wz(tr, da), cx + 1.693, YR + 3.2, wz(tr, da), cx + 1.693, YR + 3.2, wz(tr, da + 0.03 + bl), cx + 1.693, YR + 1.3, wz(tr, da + 0.03 + bl)), 4);
-        cam.path(ctx, quadPts(cx + 1.693, YR + 1.3, wz(tr, db), cx + 1.693, YR + 3.2, wz(tr, db), cx + 1.693, YR + 3.2, wz(tr, db + 0.03 + bl), cx + 1.693, YR + 1.3, wz(tr, db + 0.03 + bl)), 4);
-        cam.path(ctx, quadPts(cx + 1.694, YR + 2.25, wz(tr, da + 0.3), cx + 1.694, YR + 2.85, wz(tr, da + 0.3), cx + 1.694, YR + 2.85, wz(tr, db - 0.3 + bl), cx + 1.694, YR + 2.25, wz(tr, db - 0.3 + bl)), 4);
+        cam.path(ctx, quadPts(xd, YR + 1.3, wz(tr, da), xd, YR + 3.2, wz(tr, da), xd, YR + 3.2, wz(tr, da + 0.03 + bl), xd, YR + 1.3, wz(tr, da + 0.03 + bl)), 4);
+        cam.path(ctx, quadPts(xd, YR + 1.3, wz(tr, db), xd, YR + 3.2, wz(tr, db), xd, YR + 3.2, wz(tr, db + 0.03 + bl), xd, YR + 1.3, wz(tr, db + 0.03 + bl)), 4);
       }
-      ctx.fillStyle = U.rgb(U.mix([60, 64, 70], litC, lit * 0.6), 0.55 * Math.min(1, 0.4 / (0.4 + bl))); ctx.fill();
+      ctx.fillStyle = U.rgb(dc, 0.5 * 0.03 / (0.03 + bl)); ctx.fill();
+      ctx.beginPath();
+      for (q = 0; q < doors.length; q++) {
+        var dw = doors[q];
+        cam.path(ctx, quadPts(xd + 0.001, YR + 2.25, wz(tr, dw + 0.3), xd + 0.001, YR + 2.85, wz(tr, dw + 0.3), xd + 0.001, YR + 2.85, wz(tr, dw + 0.7 + bl), xd + 0.001, YR + 2.25, wz(tr, dw + 0.7 + bl)), 4);
+      }
+      ctx.fillStyle = U.rgb(U.mix(c, glassC, 0.3), 0.85 * 0.4 / (0.4 + bl)); ctx.fill();
     }
   }
 
@@ -427,14 +433,14 @@
       /* 光の向き：先頭は -z、最後尾は +z */
       var dx = cam.x - x, dy = cam.y - y, dz = cam.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       var face = (rear ? dz : -dz) / d; face = face < 0 ? 0 : face;
-      var I = Math.pow(face, 3) * tr.light * (rear ? 0.35 : 1);
+      var I = Math.pow(face, rear ? 2 : 3) * tr.light * (rear ? 0.6 : 1);
       if (I < 0.01) continue;
       var q2 = cam.proj(x, y, z); if (!q2) continue;
       var day = 1 - 0.55 * p.lights;
       /* 遠くでは陽炎でちらちら */
       var shim = d > 300 ? 0.8 + 0.2 * Math.sin(t * 23 + d) * Math.sin(t * 7.3) : 1;
-      var R = cam.f * (0.03 + 0.06 * Math.pow(Math.min(1, 60 / d), 0.7)) * (0.7 + 0.6 * I) * (1.25 - 0.25 * day);
-      var a = Math.min(1, I * (0.55 + 0.45 * Math.min(1, 300 / d))) * shim;
+      var R = cam.f * (0.03 + 0.035 * Math.pow(Math.min(1, 80 / d), 0.5)) * (0.7 + 0.6 * I) * (1.25 - 0.25 * day);
+      var a = Math.min(1, I * (0.55 + 0.45 * Math.min(1, 300 / d))) * shim * (0.62 + 0.38 * p.lights);
       var cc = rear ? [255, 60, 40] : [255, 246, 226];
       var gr = ctx.createRadialGradient(q2.x, q2.y, 0, q2.x, q2.y, R);
       gr.addColorStop(0, U.rgb(cc, a));
@@ -484,7 +490,11 @@
     if (!tr || !tr.vis) return;
     var o = ST.shOff(YT + 0.15), x0 = tr.x - 1.69, x1 = tr.x + 1.69;
     var za = wz(tr, 2), zb = wz(tr, TN.LEN - 2), y = ST.YR - 0.16;
-    var P2 = [[x0, za], [x1, za], [x1, zb], [x0, zb], [x0 + o[0], za + o[1]], [x1 + o[0], za + o[1]], [x1 + o[0], zb + o[1]], [x0 + o[0], zb + o[1]]];
+    /* 鼻は低いので、影の前のほうは短い */
+    var ol = ST.shOff(1.5), zr = wz(tr, NOSE * 0.75), zr2 = wz(tr, TN.LEN - NOSE * 0.75);
+    var P2 = [[x0, za], [x1, za], [x1, zb], [x0, zb],
+      [x0 + ol[0], za + ol[1]], [x1 + ol[0], za + ol[1]], [x0 + ol[0], zb + ol[1]], [x1 + ol[0], zb + ol[1]],
+      [x0 + o[0], zr + o[1]], [x1 + o[0], zr + o[1]], [x1 + o[0], zr2 + o[1]], [x0 + o[0], zr2 + o[1]]];
     var H = hull(P2), pts = [];
     for (var i = 0; i < H.length; i++) pts.push(H[i][0], y, H[i][1]);
     ctx.beginPath();

@@ -10,6 +10,9 @@
   var autotap = SK.param('autotap', '');
 
   G.init();
+  /* 確かめ用：?tz=鼻先の位置 で止まった列車、?yaw=向き（度） */
+  if (SK.param('tz', '') !== '') { G.train = TN.make({ z: parseFloat(SK.param('tz', '0')), v: 0 }); G.train.vT = 0; G.phase = 'debug'; }
+  if (SK.param('yaw', '') !== '') { G.base = G.yaw = parseFloat(SK.param('yaw', '-22')) * U.DEG; }
   var t0 = U.now();
   S.bakePanorama();
   S.bakeClouds();
@@ -138,4 +141,6 @@
   }
   g.requestAnimationFrame(frame);
   SK.render = render;
+  /* 確かめ用：時間を進めて描く */
+  SK.advance = function (sec) { for (var i = 0; i < Math.round(sec * 60); i++) step(1 / 60); S.recolor(true); if (G.train) G.train.shutter = 1 / 60; render(); };
 })(window);

@@ -79,15 +79,14 @@
         if (tr.z < cam.z + 1.5) { G.phase = 'pass'; G.phaseT = 0; G.passT = G.t; G.shake = 1; emit('nose'); }
         break;
       case 'pass':
-        yawT = -80 * D;
-        if (tailZ - cam.z < 45) yawT = U.clamp(angTo(tr.x, tailZ), -162 * D, -80 * D);
-        rate = 2.6;
+        yawT = -80 * D; rate = 2.6;
+        if (tailZ - cam.z < 30) { yawT = U.clamp(angTo(tr.x, tailZ), -156 * D, -80 * D); rate = 3.8; }
         G.rumble = 1;
         if (tailZ < cam.z - 1) { G.phase = 'after'; G.phaseT = 0; emit('tail'); G.passes++; G.todT = TODS[Math.min(TODS.length - 1, G.passes - 1)]; }
         break;
       case 'after':
         G.rumble = Math.max(0, 1 - G.phaseT / 2.5);
-        if (G.phaseT < 3.2) { yawT = U.clamp(angTo(tr.x, tailZ), -162 * D, -80 * D); rate = 2.4; }
+        if (G.phaseT < 3.2) { yawT = U.clamp(angTo(tr.x, tailZ), -156 * D, -80 * D); rate = 3.4; }
         else { yawT = G.base; rate = 0.75; }
         if (G.phaseT > 4) ST.warn = 0;
         if (tr && tailZ < cam.z - 2500) { G.train = null; tr = null; }
