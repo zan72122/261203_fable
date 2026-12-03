@@ -16,7 +16,7 @@
     core: [0.42, 0.42, 0.43], gear: [0.55, 0.56, 0.58], tire: [0.07, 0.07, 0.075], glass: [0.06, 0.08, 0.11]
   };
   PL.liveries = [
-    { tail: [0.10, 0.19, 0.42], band: [0.30, 0.62, 0.86], eng: [0.10, 0.19, 0.42] },
+    { tail: [0.10, 0.19, 0.42], band: [0.26, 0.50, 0.80], eng: [0.10, 0.19, 0.42] },
     { tail: [0.55, 0.10, 0.16], band: [0.95, 0.62, 0.25], eng: [0.92, 0.92, 0.91] },
     { tail: [0.08, 0.36, 0.34], band: [0.55, 0.85, 0.55], eng: [0.08, 0.36, 0.34] }
   ];
@@ -34,7 +34,8 @@
     }
     cx /= idx.length; cy /= idx.length; cz /= idx.length;
     n = U.norm(n);
-    if (inside && (n[0] * (cx - inside[0]) + n[1] * (cy - inside[1]) + n[2] * (cz - inside[2])) < 0) n = [-n[0], -n[1], -n[2]];
+    if (inside && inside.o) { if (n[0] * inside.o[0] + n[1] * inside.o[1] + n[2] * inside.o[2] < 0) n = [-n[0], -n[1], -n[2]]; }
+    else if (inside && (n[0] * (cx - inside[0]) + n[1] * (cy - inside[1]) + n[2] * (cz - inside[2])) < 0) n = [-n[0], -n[1], -n[2]];
     this.F.push({ i: idx, part: part, col: col, gloss: gloss, n: n, c: [cx, cy, cz], tag: tag || 0 });
   };
 
@@ -54,6 +55,7 @@
   }
   PL.fus = fus;
 
+  var OUP = { o: [0, 1, 0] }, ODN = { o: [0, -1, 0] };
   function build(lod, liv) {
     var M = new Mesh(), i, j;
     var NS = lod ? 20 : 10;
@@ -112,13 +114,13 @@
       for (j = 0; j < WS.length - 1; j++) {
         var inside = [(WS[j][1] + WS[j][2]) / 2 - 1, wingV((WS[j][0] + WS[j + 1][0]) / 2) + 0.02, side * (WS[j][0] + WS[j + 1][0]) / 2];
         for (k = 0; k < AF.length - 1; k++) {
-          M.f([top[j][k], top[j][k + 1], top[j + 1][k + 1], top[j + 1][k]], part, k === 2 ? C.wing : C.wingTop, 0.35, inside, 2);
-          M.f([bot[j][k], bot[j][k + 1], bot[j + 1][k + 1], bot[j + 1][k]], part, C.belly, 0.3, inside, 3);
+          M.f([top[j][k], top[j][k + 1], top[j + 1][k + 1], top[j + 1][k]], part, k === 2 ? C.wing : C.wingTop, 0.35, OUP, 2);
+          M.f([bot[j][k], bot[j][k + 1], bot[j + 1][k + 1], bot[j + 1][k]], part, C.belly, 0.3, ODN, 3);
         }
       }
       /* 翼の先のふた */
       var e = WS.length - 1;
-      M.f([top[e][0], top[e][1], top[e][2], top[e][3], bot[e][3], bot[e][2], bot[e][1]], part, C.wing, 0.3, [WS[e][1] - 1, wingV(WS[e][0]), side * (WS[e][0] - 1)]);
+      M.f([top[e][0], top[e][1], top[e][2], top[e][3], bot[e][3], bot[e][2], bot[e][1]], part, C.wing, 0.3, { o: [0, 0, side] });
 
       /* エンジン（大きなファンのカバー）と、つなぐ柱 */
       var ep = side > 0 ? 'engR' : 'engL', ew = 9.7 * side, ev = 2.75;
@@ -139,9 +141,9 @@
       var pv0 = ev + 1.6, pv1 = wingV(9.7) - 0.15, pw = 0.32;
       var p1 = M.v(10.8, pv0, ew - pw), p2 = M.v(4.0, pv0 - 0.6, ew - pw), p3 = M.v(1.5, pv1, ew - pw), p4 = M.v(8.8, pv1 + 0.2, ew - pw);
       var q1 = M.v(10.8, pv0, ew + pw), q2 = M.v(4.0, pv0 - 0.6, ew + pw), q3 = M.v(1.5, pv1, ew + pw), q4 = M.v(8.8, pv1 + 0.2, ew + pw);
-      M.f([p1, p2, p3, p4], ep, C.white, 0.4, [6, pv0 + 0.5, ew + 1]);
-      M.f([q1, q2, q3, q4], ep, C.white, 0.4, [6, pv0 + 0.5, ew - 1]);
-      M.f([p1, q1, q2, p2], ep, C.white, 0.3, [6, pv0 + 1, ew]);
+      M.f([p1, p2, p3, p4], ep, C.white, 0.4, { o: [0, 0, -1] });
+      M.f([q1, q2, q3, q4], ep, C.white, 0.4, { o: [0, 0, 1] });
+      M.f([p1, q1, q2, p2], ep, C.white, 0.3, { o: [0.5, -1, 0] });
 
       /* 水平尾翼 */
       var hp = side > 0 ? 'hstR' : 'hstL';
@@ -153,10 +155,10 @@
         ht.push([a3, b3, c3]); hb.push([a3, d3, c3]);
       }
       var hin = [-26, hv0 + 0.3, side * 5];
-      M.f([ht[0][0], ht[0][1], ht[1][1], ht[1][0]], hp, C.white, 0.4, hin);
-      M.f([ht[0][1], ht[0][2], ht[1][2], ht[1][1]], hp, C.white, 0.4, hin);
-      M.f([hb[0][0], hb[0][1], hb[1][1], hb[1][0]], hp, C.belly, 0.3, hin);
-      M.f([hb[0][1], hb[0][2], hb[1][2], hb[1][1]], hp, C.belly, 0.3, hin);
+      M.f([ht[0][0], ht[0][1], ht[1][1], ht[1][0]], hp, C.white, 0.4, OUP);
+      M.f([ht[0][1], ht[0][2], ht[1][2], ht[1][1]], hp, C.white, 0.4, OUP);
+      M.f([hb[0][0], hb[0][1], hb[1][1], hb[1][0]], hp, C.belly, 0.3, ODN);
+      M.f([hb[0][1], hb[0][2], hb[1][2], hb[1][1]], hp, C.belly, 0.3, ODN);
     }
 
     /* 垂直尾翼（色つき） */
@@ -170,15 +172,15 @@
       var t0 = M.v(FS[1][0], ftop, ws * FS[1][2]), t1 = M.v(FS[1][1], ftop - 0.3, ws * 0.05);
       var m0 = M.v(-21.2, fvRoot(-17.6) + 3.2, ws * 0.3);
       fin[sd] = [r0, r1, t1, t0, m0];
-      M.f([r0, r1, t1, t0], 'fin', liv.tail, 0.5, [-24, 12, -ws * 1], 4);
+      M.f([r0, r1, t1, t0], 'fin', liv.tail, 0.5, { o: [0, 0, ws] }, 4);
     }
     /* 前縁（ふくらみ）と上のふた */
-    M.f([fin[0][0], fin[0][3], fin[1][3], fin[1][0]], 'fin', liv.tail, 0.5, [-24, 12, 0], 4);
-    M.f([fin[0][3], fin[0][2], fin[1][2], fin[1][3]], 'fin', liv.tail, 0.4, [-24, 12, 0], 4);
+    M.f([fin[0][0], fin[0][3], fin[1][3], fin[1][0]], 'fin', liv.tail, 0.5, { o: [1, 0.6, 0] }, 4);
+    M.f([fin[0][3], fin[0][2], fin[1][2], fin[1][3]], 'fin', liv.tail, 0.4, OUP, 4);
     /* 背びれ（胴体と尾翼のつなぎ目） */
     var df0 = M.v(-12.5, fvRoot(-12.5) + 0.05, 0), df1 = M.v(-17.8, fvRoot(-17.8) + 0.9, 0.25), df2 = M.v(-17.8, fvRoot(-17.8) + 0.9, -0.25), df3 = M.v(-17.6, fvRoot(-17.6) - 0.05, 0.36), df4 = M.v(-17.6, fvRoot(-17.6) - 0.05, -0.36);
-    M.f([df0, df1, df3], 'fin', C.white, 0.5, [-16, FC, -1]);
-    M.f([df0, df2, df4], 'fin', C.white, 0.5, [-16, FC, 1]);
+    M.f([df0, df1, df3], 'fin', C.white, 0.5, { o: [0, 0.3, 1] });
+    M.f([df0, df2, df4], 'fin', C.white, 0.5, { o: [0, 0.3, -1] });
     return M;
   }
 
@@ -354,7 +356,7 @@
     if (size < 70) return;
     /* 操縦席の窓 */
     var cwin = [];
-    var cw = [[29.3, 0.62], [30.25, 0.35], [30.75, 0.37], [30.35, 0.7], [29.85, 1.12], [29.15, 1.08]];
+    var cw = [[28.55, 1.1], [30.95, 1.02], [31.45, 0.62], [30.8, 0.36], [29.3, 0.47], [28.6, 0.76]];
     for (var i = 0; i < cw.length; i++) { fusPt(cw[i][0], s * cw[i][1], tp, 0.04); cam.proj(tp[0], tp[1], tp[2], pr); cwin.push(pr.x, pr.y); }
     fusN(30, s * 0.7, nw); fusPt(30, s * 0.7, tp);
     var ex = tp[0] - cam.x, ey = tp[1] - cam.y, ez = tp[2] - cam.z, l = Math.sqrt(ex * ex + ey * ey + ez * ez);
@@ -362,6 +364,15 @@
     if (nw[0] * vd[0] + nw[1] * vd[1] + nw[2] * vd[2] < 0.1) {
       ctx.fillStyle = U.css(shade(nw, C.glass, 1, vd, [0.02 + 0.06 * night, 0.03 + 0.05 * night, 0.04]));
       V.path(ctx, cwin); ctx.fill();
+      /* 窓わく */
+      ctx.strokeStyle = U.css(shade(nw, C.white, 0.5, vd), 0.8); ctx.lineWidth = Math.max(0.6, 0.06 * size / 62 * 6);
+      ctx.beginPath();
+      var fr2 = [[29.6, 1.08, 29.9, 0.42], [30.55, 1.04, 30.95, 0.42]];
+      for (var q2 = 0; q2 < fr2.length; q2++) {
+        fusPt(fr2[q2][0], s * fr2[q2][1], tp, 0.05); cam.proj(tp[0], tp[1], tp[2], pr); ctx.moveTo(pr.x, pr.y);
+        fusPt(fr2[q2][2], s * fr2[q2][3], tp, 0.05); cam.proj(tp[0], tp[1], tp[2], pr); ctx.lineTo(pr.x, pr.y);
+      }
+      ctx.stroke();
     }
     /* 客室の窓：夕方は暗いガラス、暗くなると中の明かり */
     var wph = s * (PI / 2 - 0.2);
@@ -568,8 +579,8 @@
     var Lg = PL.lights, P = SK.pal, night = P.night;
     var k = 0.55 + 0.45 * night;
     var dist = Math.sqrt((PL.x - cam.x) * (PL.x - cam.x) + (PL.y - cam.y) * (PL.y - cam.y) + (PL.z - cam.z) * (PL.z - cam.z));
-    var base = Math.max(2.2, Math.min(9, cam.f / dist * 1.2));
-    var big = Math.max(3, base * 1.6);
+    var base = Math.max(3.2, Math.min(9, cam.f / dist * 1.2));
+    var big = Math.max(4.6, base * 1.6);
     ctx.globalCompositeOperation = 'lighter';
     var fx = 30.1 + PL.flex * 0.5;
     /* 翼の先の赤（左）と緑（右）、尾の白 */

@@ -21,7 +21,7 @@
     if (AP.audio) AP.audio.record(G.t, PL.x, PL.y, PL.z, G.n1);
   }
   if (skip > 0) {
-    for (var s = 0; s < skip * 30; s++) step(1 / 30);
+    for (var s = 0; s < skip * 30; s++) { step(1 / 30); CL.update(1 / 30, 0); }
     CL.bakeAll();
   }
 
