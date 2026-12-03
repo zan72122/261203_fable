@@ -512,19 +512,30 @@
   }
 
   /* ---------- ループ ---------- */
-  var last = 0, slow = 0, frames = 0, acc = 0;
+  var last = 0, slow = 0, frames = 0, acc = 0, gov = { lock: false, check: 0, before: 0 };
   function frame(now) {
     requestAnimationFrame(frame);
     var dt = (now - last) / 1000; last = now;
     if (!(dt > 0)) dt = 0.016;
     if (dt > 0.25) dt = 0.016;     /* タブ復帰など */
-    /* 重いときは解像度を一段さげる */
+    /* 重いときは描画解像度を一段さげる。下げても速くならない場合 (省電力モードで 30fps 固定など) は元にもどす */
     acc += dt; frames++;
     if (frames >= 90) {
       var avg = acc / frames; acc = 0; frames = 0;
-      if (G.state !== 'load' && G.t > 4 && avg > 0.0215) { slow++; if (slow >= 2 && G.quality > 0.7) { G.quality = G.quality > 0.9 ? 0.82 : 0.68; applyCanvasSize(); slow = 0; } }
-      else slow = 0;
       G.avgMs = avg * 1000;
+      if (!gov.lock && G.state !== 'load' && G.t > 4) {
+        if (gov.check > 0) {
+          if (--gov.check === 0) {
+            if (avg > gov.before * 0.88) { G.quality = 1; gov.lock = true; applyCanvasSize(); }
+            else gov.before = avg;
+          }
+        } else if (avg > 0.0215) {
+          if (++slow >= 2 && G.quality > 0.7) {
+            gov.before = avg; gov.check = 2; slow = 0;
+            G.quality = G.quality > 0.9 ? 0.82 : 0.68; applyCanvasSize();
+          }
+        } else slow = 0;
+      }
     }
     if (dt > 0.034) dt = 0.034;
     update(dt);
