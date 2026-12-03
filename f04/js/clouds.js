@@ -179,7 +179,7 @@
   function buildEnvelope(st) {
     var c = st.cover;
     var grow = sstep(0.0, 0.62, c), spread = sstep(0.42, 1.0, c);
-    var mx = W * 0.47;
+    var mx = W * 0.47 + (st.shiftX || 0), mk = st.mainK === undefined ? 1 : st.mainK;
     var mby = HH * G.lerp(0.455, 0.505, grow) + HH * 0.24 * spread;        // 雲底
     var ma = W * (0.060 + 0.235 * grow) + W * 1.10 * spread * spread;       // 横の広がり
     var mb = HH * (0.052 + 0.44 * grow) + HH * 0.80 * spread;               // 背の高さ
@@ -205,6 +205,7 @@
           else { tt = -dy / (mb * 0.08 + 12); e = 2.4 * (q - tt * tt); l = -0.5 * dx - 0.5 - tt * 0.3; }
           if (e > best) { best = e; bl = l * flat; }
         }
+        if (mk < 1) best = best * mk - (1 - mk) * 3.5;
         if (fairK > 0) {
           for (i = 0; i < fair.length; i++) {
             var b = fair[i], pulse = 1 + 0.07 * Math.sin(t * 0.21 + b.ph);
