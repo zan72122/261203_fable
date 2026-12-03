@@ -340,6 +340,7 @@
     var anv = [];
     for (i = 0; i < n; i++) if (P[i].kind === 'anvil' && !P[i].under && P[i].g > 0.2) anv.push(P[i]);
     var M = C.main, lx = L[0], ly = L[1], lz = L[2];
+    var baseDk = C.baseDk = 0.18 + 0.3 * U.sstep(3, 9.5, M.y);
     var cnt = Math.ceil(n * frac);
     for (var c = 0; c < cnt; c++) {
       i = (lcur + c) % n;
@@ -360,7 +361,7 @@
       var ro = q.kind === 'anvil' ? q.ry : q.r * 0.8, sum = 0;
       O[0] = q.x + lx * ro; O[1] = q.y + ly * ro; O[2] = q.z + lz * ro;
       for (j = 0; j < cyl.length; j++) if (cyl[j].T !== q.T || q.kind === 'anvil') sum += rayCyl(O, L, cyl[j]) * (q.kind === 'anvil' ? 0.3 : 1);
-      var anvK = q.kind === 'anvil' ? 0 : 0.28;
+      var anvK = q.kind === 'anvil' ? 0 : 0.22;
       for (j = 0; j < anv.length; j++) {
         var a = anv[j]; if (a === q) continue;
         var k = a.rx / Math.max(0.2, a.ry * 0.9), dx = a.x - O[0], dy = (a.y - O[1]) * k, dz = a.z - O[2];
@@ -370,7 +371,8 @@
         if (d2 < rj * rj) sum += 2 * Math.sqrt(rj * rj - d2) / Math.sqrt(k) * anvK;
       }
       var lit = shape * (0.04 + 0.96 * Math.exp(-sum * 0.55));
-      lit *= 0.82 + 0.18 * U.sstep(C.base, C.base + 2.5, q.y);
+      /* 雲の底のほう：育って厚くなるほど上の雲の影に入り、灰色にくもる */
+      lit *= 1 - baseDk * (1 - U.sstep(C.base, C.base + 2.7, q.y - (q.kind === 'anvil' ? 0 : q.r * 0.3)));
       if (shadowH > -5) lit *= U.sstep(shadowH - 0.6, shadowH + 0.9, q.y + (q.kind === 'anvil' ? q.ry : q.r * 0.5));
       q.litT = lit;
     }
@@ -475,7 +477,7 @@
       ctx.closePath();
     }
     if (yBot - yTop < 0.8) return;
-    var a = pal.amb, dk = [a[0] * 0.62 + flashI * 0.3, a[1] * 0.62 + flashI * 0.28, a[2] * 0.66 + flashI * 0.4];
+    var a = pal.amb, m = 0.74 - 0.3 * (C.baseDk || 0), dk = [a[0] * m + flashI * 0.3, a[1] * m + flashI * 0.28, a[2] * (m + 0.04) + flashI * 0.4];
     var far = U.mix3(dk, pal.hor, 0.35);
     var gr = ctx.createLinearGradient(0, yTop, 0, yBot);
     gr.addColorStop(0, U.css(dk)); gr.addColorStop(0.7, U.css(U.mix3(dk, far, 0.6))); gr.addColorStop(1, U.css(far, 0.85));
