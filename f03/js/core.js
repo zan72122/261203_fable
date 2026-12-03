@@ -60,6 +60,8 @@
   G.proj = function (X, Y, Z) {
     return { x: (G.F * X) / Z, y: G.HZ + (G.F * (G.EYE - Y)) / Z, s: G.F / Z };
   };
+  // 視点（カメラ）: 位置 (x, z)、目の高さ h、向き yaw（0 = 奥 +Z）、焦点距離 f
+  G.camA = { x: 0, z: 0, h: 4.5, yaw: 0 };
   // 画面上の地面の点 → ワールド
   G.groundAt = function (x, y) {
     const Z = (G.F * G.EYE) / Math.max(1, y - G.HZ);

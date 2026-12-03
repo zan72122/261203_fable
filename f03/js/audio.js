@@ -159,6 +159,46 @@
       for (let k = 0; k < n; k++) noise(0.15 + Math.random() * (type === 2 ? 1.6 : 0.9), 0.022, 'highpass', 3600, 0, 0.7, 0.012 + Math.random() * 0.016, 0.001);
       if (type === 3 || type === 4) { bell(freqOf(10), 0.05, 0.05); bell(freqOf(12), 0.05, 0.16); bell(freqOf(14), 0.05, 0.27); }
     },
+    // 光の粒が走り出す（小さな鈴が2つ）
+    runner: function () {
+      const b = 9 + ((Math.random() * 4) | 0);
+      bell(freqOf(b), 0.035, 0, 0.8, 2); bell(freqOf(b + 2), 0.03, 0.08, 0.8, 2);
+    },
+    // 並木の木を光が通りすぎる
+    pass: function (i) { bell(freqOf(10 + (i % 6)), 0.026, 0, 0.9, 2); },
+    // 奥に光が届いた
+    arrive: function (n) {
+      const b = 7 + n * 2;
+      bell(freqOf(b), 0.07, 0, 1.4); bell(freqOf(b + 2), 0.05, 0.12, 1.4); bell(freqOf(b + 4), 0.045, 0.24, 1.6);
+      noise(0, 1.0, 'highpass', 5000, 8000, 0.5, 0.008, 0.3, 0.8);
+    },
+    // 奥から呼ばれる（光がふくらむ）
+    call: function () {
+      tone(0, 'sine', 130, 262, 1.5, 0.05, 1.1);
+      for (let i = 0; i < 8; i++) bell(freqOf(5 + i), 0.03 + i * 0.004, 0.1 + i * 0.16, 1.2, 2);
+    },
+    // 視点がすべるように進む
+    whoosh: function (dur) {
+      noise(0, dur, 'bandpass', 260, 900, 1.2, 0.035, dur * 0.45, 0.4);
+      noise(0, dur, 'highpass', 4000, 7000, 0.6, 0.008, dur * 0.5, 0.9);
+    },
+    // 隠れていた舞台が現れる
+    reveal: function () {
+      bell(freqOf(3), 0.08, 0, 2.2); bell(freqOf(5), 0.07, 0.02, 2.2); bell(freqOf(7), 0.06, 0.04, 2.2);
+      for (let i = 0; i < 12; i++) bell(freqOf(8 + i), 0.035, 0.12 + i * 0.09, 1.4, 2);
+      noise(0, 2.4, 'highpass', 6000, 9000, 0.5, 0.012, 0.6, 0.9);
+    },
+    // 舞台をさわって光がたまる
+    fill: function (n) { bell(freqOf(8 + n * 2), 0.06, 0, 1.2); bell(freqOf(10 + n * 2), 0.04, 0.1, 1.2); },
+    // 奥から手前へ、大きな光の波
+    grand: function () {
+      tone(0, 'sine', 66, 98, 2.4, 0.09, 0.8);
+      bell(freqOf(0), 0.12, 0, 2.4); bell(freqOf(2), 0.1, 0.02, 2.4); bell(freqOf(4), 0.09, 0.04, 2.4); bell(freqOf(7), 0.08, 0.06, 2.4);
+      for (let i = 0; i < 16; i++) bell(freqOf(20 - i), 0.032, 0.2 + i * 0.12, 1.2, 2);
+      noise(0, 3.2, 'highpass', 5000, 9000, 0.5, 0.016, 1.0, 0.9);
+    },
+    // 消灯のあと、街灯と窓あかりだけが残る
+    afterglow: function () { bell(freqOf(2), 0.05, 0.5, 2.6); bell(freqOf(4), 0.04, 0.7, 2.6); },
     // 点灯中、ぽつりぽつりと鳴るオルゴール
     tick: function (dt) {
       if (!ac || !lit) return;
