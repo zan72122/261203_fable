@@ -9,6 +9,7 @@
   function qp(name) { var m = new RegExp('[?&]' + name + '=([\\d.]+)').exec(qs); return m ? parseFloat(m[1]) : null; }
   var SPEED = qp('speed') || 1;
 
+  var vig = null, glow = null, sl = null;
   /* ---------- 洞窟を作る ---------- */
   function buildAll() {
     C.build(CV.forms.drawStatic, function () { CV.forms.placeStatic(G.sites); });
@@ -21,7 +22,6 @@
   G.refreshForms(99);
 
   /* ---------- 光の輪・ランタンの絵 ---------- */
-  var glow = null;
   function makeGlow() {
     var n = 128; glow = U.makeCanvas(n, n);
     var c = glow.getContext('2d'), gr = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
@@ -30,7 +30,6 @@
     c.fillStyle = gr; c.fillRect(0, 0, n, n);
   }
   makeGlow();
-  var vig = null;
   function makeVignette() {
     var W = V.W, H = V.H;
     vig = ctx.createRadialGradient(W * 0.5, H * 0.46, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
@@ -200,7 +199,6 @@
     if (G.fade < 1) { ctx.fillStyle = 'rgba(0,0,0,' + (1 - U.smooth(G.fade)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
     tm.total = U.now() - t0;
   }
-  var sl = null;
   function sheenList() {
     if (!sl) {
       sl = CV.forms.statics.filter(function (f) { return f.R * V.f / f.Z > 2.2; });

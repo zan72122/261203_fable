@@ -11,13 +11,13 @@
     { x: -2.7, y: -1.25, z: 12.3, I: 2.4, col: [1.0, 0.84, 0.64], soft: 0.6 },
     { x: 2.75, y: -1.25, z: 12.7, I: 2.4, col: [1.0, 0.80, 0.58], soft: 0.6 },
     { x: -0.25, y: -1.3, z: 13.4, I: 1.7, col: [1.0, 0.88, 0.72], soft: 0.5 },
-    { x: 0.3, y: 1.2, z: 8.5, I: 0.32, col: [0.95, 0.88, 0.80], soft: 5.0 }
+    { x: 0.3, y: 1.2, z: 8.5, I: 0.22, col: [0.95, 0.88, 0.80], soft: 5.0 }
   ];
 
   var Lg = CV.light = {
     FIXED: FIXED,
     w: [0, 0, 0, 0, 0, 0],
-    lantern: { x: -0.9, y: -0.35, z: 3.0, I: 0.5, col: [1.0, 0.70, 0.42], r0: 1.0, r1: 3.6, flick: 1 },
+    lantern: { x: -0.9, y: -0.35, z: 3.0, I: 0.5, col: [1.0, 0.70, 0.42], r0: 1.0, r1: 3.4, flick: 1 },
     amb: 0,
     exposure: 1,
     lm: null, lctx: null, img: null,
@@ -44,12 +44,24 @@
 
   function staticOne(k, i) {
     var G = C.G, Lf = FIXED[k];
-    var dx = Lf.x - G.PX[i], dy = Lf.y - G.PY[i], dz = Lf.z - G.PZ[i];
-    var d2 = dx * dx + dy * dy + dz * dz, inv = 1 / Math.sqrt(d2);
+    var px = G.PX[i], py = G.PY[i], pz = G.PZ[i];
+    var dx = Lf.x - px, dy = Lf.y - py, dz = Lf.z - pz;
+    var d2 = dx * dx + dy * dy + dz * dz, dist = Math.sqrt(d2), inv = 1 / dist;
     var ndl = (G.NX[i] * dx + G.NY[i] * dy + G.NZ[i] * dz) * inv;
-    ndl = (ndl + 0.2) / 1.2;
+    ndl = (ndl + 0.12) / 1.12;
     if (ndl <= 0) return 0;
-    return ndl * Lf.I / (d2 + Lf.soft);
+    /* 影：照明までの間に岩があるか（やわらかいふち） */
+    var sh = 1, ox = px + G.NX[i] * 0.05, oy = py + G.NY[i] * 0.05, oz = pz + G.NZ[i] * 0.05;
+    var n = Math.max(6, Math.min(34, (dist / 0.16) | 0)), gapAt = C.gapAt;
+    for (var s = 1; s < n; s++) {
+      var t = s / n, qx = ox + dx * t, qy = oy + dy * t, qz = oz + dz * t;
+      var gp = gapAt(qx, qy, qz);
+      if (gp <= 0) { sh = 0; break; }
+      var pen = gp / (0.06 + 0.12 * t * dist);
+      if (pen < sh) sh = pen;
+    }
+    if (sh <= 0) return 0;
+    return ndl * sh * Lf.I / (d2 + Lf.soft);
   }
   /* 照明の光を格子に（全体／一部） */
   Lg.buildStatic = function () {
@@ -250,7 +262,8 @@
       var f = forms[fi];
       var Z = f.Z, k = V.f / Z, ax = V.sx(f.X, Z);
       var wpx = f.R * k;
-      if (wpx < 4.5 && !f.dynamic) continue;
+      if (!f.dynamic && (wpx < 4.5 || f.kind === 1)) continue;
+      var sheenK = f.kind === 1 ? 0.45 : 1;
       var n = Math.max(4, Math.min(14, Math.round(f.L * k / 18)));
       for (var li = -1; li < FIXED.length; li++) {
         var lx, ly, lz, I, cut = false;
@@ -275,7 +288,7 @@
           var sp = Math.pow((c - 0.6) / 0.4, 6);
           var att = I / (d2 + (li < 0 ? 0.12 : FIXED[li].soft));
           if (li < 0) { var r0 = la.r0 * la.r0, r1 = la.r1 * la.r1; if (d2 > r1) att = 0; else if (d2 > r0) { var fo = 1 - (d2 - r0) / (r1 - r0); att *= fo * fo * (3 - 2 * fo); } }
-          var a = sp * att * 0.4;
+          var a = sp * att * 0.4 * sheenK;
           if (a > 0.75) a = 0.75;
           smp.push({ x: ax + nhx * r * k, y: V.sy(Y, Z), a: a, w: r * k });
           if (a > any) any = a;

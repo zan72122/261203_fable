@@ -7,7 +7,6 @@
   /* asin の表（-1..1 → 0..1） */
   var AS = new Float32Array(513);
   for (var i = 0; i <= 512; i++) AS[i] = Math.asin(i / 256 - 1) / Math.PI + 0.5;
-  var TC = 40;
 
   var IVORY = [0.92, 0.88, 0.80], CREAM = [0.86, 0.78, 0.65], ORANGE = [0.79, 0.57, 0.37], TAN = [0.68, 0.53, 0.39], BROWN = [0.48, 0.35, 0.25];
 
@@ -21,6 +20,7 @@
     this.seed = o.seed || 1;
     this.tipR = o.tipR || 0.006;
     this.gam = o.gam || 1.5;
+    this.taper = o.taper || 0.3;
     this.tone = o.tone === undefined ? 0.5 : o.tone;
     this.dynamic = !!o.dynamic;
     this.joinY = 0; this.join = 0; this.joinR = 0;
@@ -29,6 +29,11 @@
     this.makeTex();
   }
 
+  /* 左右で少しちがう太さ（ろくろで作ったようにならないように） */
+  Form.prototype.side = function (s, right) {
+    var sd = this.seed + (right ? 57 : 0);
+    return 1 + 0.22 * (n2(s * 5.5 + sd * 1.7, sd * 0.37 + 11) - 0.5) + 0.08 * (n2(s * 17 + sd, sd + 3) - 0.5);
+  };
   Form.prototype.yAt = function (s) { return this.kind === 0 ? this.Ya - s : this.Ya + s; };
   Form.prototype.tipY = function () { return this.yAt(this.L); };
 
@@ -44,8 +49,8 @@
     } else {
       var Rd = Math.min(R * 1.1, L * 0.5);
       var hb = L - Rd;
-      var rb = R * (1 - 0.3 * Math.min(1, s / (L > 0.01 ? L : 0.01)));
-      rb *= 1 + 0.035 * Math.sin(s * 31 + sd) + 0.2 * (n2(s * 5 + sd, sd) - 0.5) + 0.06 * (n2(s * 17 + sd, sd + 2) - 0.5);
+      var rb = R * (1 - this.taper * Math.min(1, s / (L > 0.01 ? L : 0.01)));
+      rb *= 1 + 0.02 * Math.sin(s * 31 + sd) + 0.12 * (n2(s * 5 + sd, sd) - 0.5) + 0.05 * (n2(s * 17 + sd, sd + 2) - 0.5);
       if (s > hb) { var k = (s - hb) / Rd; r = rb * Math.pow(k < 1 ? 1 - k * k : 0, 0.42); } else r = rb;
       r += R * 0.5 * Math.exp(-s / (0.03 + R * 0.35));
     }
@@ -67,7 +72,9 @@
     var Zs = Math.max(2, this.Z);
     var pxLen = Lm * V.f / Zs * Math.min(V.dpr, 2);
     var TR = Math.max(24, Math.min(1000, Math.ceil(pxLen)));
-    this.TR = TR; this.ds = Lm / TR;
+    /* 横の細かさは、画面での太さに合わせる */
+    var TC = Math.max(12, Math.min(128, Math.ceil(this.Rmax * V.f / Zs * Math.min(V.dpr, 2) * 2.4)));
+    this.TR = TR; this.TC = TC; this.ds = Lm / TR;
     var tex = this.tex = new Uint8Array(TR * TC * 3);
     var sd = this.seed, tone = this.tone, Rm = this.Rmax, kind = this.kind;
     var p = 0;
@@ -85,7 +92,8 @@
           cr += (TAN[0] * 0.9 - cr) * t; cg += (TAN[1] * 0.9 - cg) * t; cb += (TAN[2] * 0.9 - cb) * t;
           var kb = 0.8 + 0.2 * sstep(0, 0.25, s);
           var ring = Math.sin(s * 120 + 3 * n2(a * 2.0, s * 5 + sd));
-          var k = kb * (1 + 0.035 * ring) * (0.92 + 0.12 * n2(a * 70 + sd, s * 70));
+          var flute = n2(a * 16 + sd * 2, s * 0.7 + sd);
+          var k = kb * (1 + 0.025 * ring) * (0.86 + 0.24 * flute) * (0.92 + 0.12 * n2(a * 70 + sd, s * 70));
           cr *= k; cg *= k; cb *= k;
         } else {
           var pq = fbm(a * 2.5 + sd, s * 3 + sd, 3);
@@ -93,9 +101,10 @@
           cr = IVORY[0] + (CREAM[0] - IVORY[0]) * t; cg = IVORY[1] + (CREAM[1] - IVORY[1]) * t; cb = IVORY[2] + (CREAM[2] - IVORY[2]) * t;
           t = (0.25 + 0.6 * sstep(0.45, 0.8, pq)) * (0.45 + 0.55 * tone);
           cr += (ORANGE[0] - cr) * t; cg += (ORANGE[1] - cg) * t; cb += (ORANGE[2] - cb) * t;
-          var band = n2(s * 18 + sd, 0.3 + a * 0.4);
-          var ring2 = Math.sin(s * 70 + 2 * n2(a * 1.5, s * 4));
-          var k2 = (0.9 + 0.16 * band) * (1 + 0.03 * ring2) * (0.92 + 0.12 * n2(a * 60 + sd, s * 60));
+          var band = n2(s * 9 + sd, 0.3 + a * 0.6);
+          var ring2 = Math.sin(s * 70 + 3 * n2(a * 1.5, s * 4));
+          var flow = n2(a * 12 + sd * 2, s * 1.1 + sd);
+          var k2 = (0.93 + 0.08 * band) * (1 + 0.012 * ring2) * (0.85 + 0.25 * flow) * (0.9 + 0.14 * n2(a * 60 + sd, s * 60));
           cr *= k2; cg *= k2; cb *= k2;
           t = sstep(0.09, 0.0, s) * 0.6;
           cr += (BROWN[0] - cr) * t; cg += (BROWN[1] - cg) * t; cb += (BROWN[2] - cb) * t;
@@ -112,7 +121,7 @@
     var rmax = 0, n = 24;
     for (var i = 0; i <= n; i++) { var r = this.radius(this.L * i / n); if (r > rmax) rmax = r; }
     if (this.join > 0) rmax = Math.max(rmax, this.join * this.joinR);
-    var hw = rmax * k + 2;
+    var hw = rmax * k * 1.2 + 2;
     return { x0: ax - hw, x1: ax + hw, y0: V.sy(y0, Z) - 2, y1: V.sy(y1, Z) + 2, ax: ax, k: k };
   };
 
@@ -127,7 +136,7 @@
     var ctx = cv.getContext('2d');
     var img = ctx.createImageData(w, h), d = img.data;
     var Z = this.Z, k = b.k, axp = (b.ax - b.x0) * sp, kind = this.kind;
-    var tex = this.tex, TR = this.TR, ds = this.ds, L = this.L, X = this.X;
+    var tex = this.tex, TR = this.TR, TC = this.TC, ds = this.ds, L = this.L, X = this.X;
     var shTT = C.G.shTT, cs = C.G.cs;
     for (var y = 0; y < h; y++) {
       var syc = b.y0 + (y + 0.5) / sp;
@@ -136,6 +145,7 @@
       if (s < -0.02 || s > L + (this.join > 0 ? 0.6 : 0.002)) continue;
       var r = this.radius(s), hw = r * k * sp;
       if (hw < 0.3) continue;
+      var hwL = hw * this.side(s, false), hwR = hw * this.side(s, true);
       var fade = this.fadeAt(s);
       if (fade <= 0) continue;
       var tr = (s / ds) | 0; if (tr < 0) tr = 0; else if (tr >= TR) tr = TR - 1;
@@ -145,12 +155,12 @@
       if (kind === 0) { var dt = L - s; tipW = Math.exp(-dt / 0.06) * 0.75; if (dt < 0.03 && this.join <= 0) tipA = 0.82; }
       else { tipW = Math.exp(-(L - s) / 0.05) * 0.4; }
       var Dax = Math.sqrt(X * X + Y * Y + Z * Z);
-      var x0 = Math.max(0, Math.floor(axp - hw - 1)), x1 = Math.min(w - 1, Math.ceil(axp + hw + 1));
-      var jj = Math.floor(syc / cs - 0.5);
+      var x0 = Math.max(0, Math.floor(axp - hwL - 1)), x1 = Math.min(w - 1, Math.ceil(axp + hwR + 1));
       for (var x = x0; x <= x1; x++) {
-        var u = (x + 0.5 - axp) / hw, au = u < 0 ? -u : u;
-        if (au >= 1 + 1 / hw) continue;
-        var al = (1 - au) * hw + 0.5; al = al > 1 ? 1 : al < 0 ? 0 : al;
+        var dxp = x + 0.5 - axp, hwS = dxp < 0 ? hwL : hwR;
+        var u = dxp / hwS, au = u < 0 ? -u : u;
+        if (au >= 1 + 1 / hwS) continue;
+        var al = (1 - au) * hwS + 0.5; al = al > 1 ? 1 : al < 0 ? 0 : al;
         al *= fade * tipA;
         if (al <= 0.01) continue;
         /* 手前の岩にかくれる所 */
@@ -158,11 +168,12 @@
         var st = C.tAt(sxc, syc);
         if (st < Dax - r - 0.06) continue;
         var uu = u > 1 ? 1 : u < -1 ? -1 : u;
-        var tc = (AS[((uu + 1) * 256) | 0] * TC) | 0; if (tc >= TC) tc = TC - 1;
+        var tcf = AS[((uu + 1) * 256) | 0] * TC - 0.5; if (tcf < 0) tcf = 0; else if (tcf > TC - 1.001) tcf = TC - 1.001;
+        var tc = tcf | 0, fr = tcf - tc;
         var ti = rowBase + tc * 3;
         var cz = Math.sqrt(1 - uu * uu);
         var limb = 0.68 + 0.32 * cz;
-        var cr = tex[ti], cg = tex[ti + 1], cb = tex[ti + 2];
+        var cr = tex[ti] + (tex[ti + 3] - tex[ti]) * fr, cg = tex[ti + 1] + (tex[ti + 4] - tex[ti + 1]) * fr, cb = tex[ti + 2] + (tex[ti + 5] - tex[ti + 2]) * fr;
         if (tipW > 0) { cr += (242 - cr) * tipW; cg += (236 - cg) * tipW; cb += (222 - cb) * tipW; }
         var p = (y * w + x) * 4;
         d[p] = cr * limb; d[p + 1] = cg * limb; d[p + 2] = cb * limb; d[p + 3] = al * 255;
@@ -195,9 +206,11 @@
       if (hw < cs * 0.35) continue;
       var dr = (this.radius(s + e) - this.radius(s - e)) / (2 * e);
       var ny = kind === 0 ? dr : -dr;
-      var i0 = Math.max(0, Math.floor((ax - hw) / cs)), i1 = Math.min(LW - 1, Math.ceil((ax + hw) / cs));
+      var hwL = hw * this.side(s, false), hwR = hw * this.side(s, true);
+      var i0 = Math.max(0, Math.floor((ax - hwL) / cs)), i1 = Math.min(LW - 1, Math.ceil((ax + hwR) / cs));
       for (var i = i0; i <= i1; i++) {
-        var u = ((i + 0.5) * cs - ax) / hw;
+        var dxc = (i + 0.5) * cs - ax;
+        var u = dxc / (dxc < 0 ? hwL : hwR);
         if (u <= -1 || u >= 1) continue;
         var cz = Math.sqrt(1 - u * u);
         var px = X + u * r, pz = Z - cz * r, py = Y;
@@ -336,8 +349,8 @@
     }
     /* 床の石筍（奥の岸・棚の上） */
     tries = 0; cnt = 0;
-    while (tries++ < 1500 && cnt < 16) {
-      var X2 = -3.2 + rnd() * 6.8, Z2 = 3.5 + rnd() * 11;
+    while (tries++ < 1500 && cnt < 11) {
+      var X2 = -3.2 + rnd() * 6.8, Z2 = 6 + rnd() * 9;
       var fl2 = C.floorY(X2, Z2);
       if (fl2 < C.Yw + 0.015) continue;
       if (C.poolSD(X2, Z2) < 0.25) continue;
@@ -351,7 +364,7 @@
       if (near(X2, Z2, 0.35)) continue;
       var H2 = 0.14 + 0.6 * Math.pow(rnd(), 1.3) * Math.min(1, (c2 - fl2) / 2.2);
       var R2 = 0.035 + 0.045 * rnd() + H2 * 0.09;
-      var f2 = new Form({ kind: 1, X: X2, Z: Z2, Ya: fl2 - 0.02, L: H2, R: R2, seed: (rnd() * 900) | 0, tone: 0.5 + 0.5 * rnd() });
+      var f2 = new Form({ kind: 1, X: X2, Z: Z2, Ya: fl2 - 0.02, L: H2, R: R2, seed: (rnd() * 900) | 0, tone: 0.5 + 0.5 * rnd(), taper: 0.4 + 0.3 * rnd() });
       var bx2 = f2.screenBox();
       if (blocked(bx2, Z2)) continue;
       placed.push({ X: X2, Z: Z2 }); statics.push(f2); cnt++;

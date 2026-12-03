@@ -38,15 +38,28 @@
   }
 
   /* ---------- 天井と床の高さ（表にしておく） ---------- */
+  function smin(a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
   function ceilA(X, Z) {
     var k = X < 0 ? 0.36 : 0.30;
     var c = 2.75 - k * X * X;
+    /* 天井の中ほどは地層にそった平らな面（ところどころ段がある） */
+    var flat = 2.25 + (fbm(X * 0.3 + 7, Z * 0.3 + 2, 3) - 0.5) * 0.8 + 0.12 * sstep(0.55, 0.62, n2(X * 0.5 + 3, Z * 0.5 + 9));
+    c = smin(c, flat, 0.6);
     if (Z > 10.2) c -= 0.2 * (Z - 10.2) * (Z - 10.2);
     if (Z < 2.5) c -= 0.3 * (2.5 - Z) * (2.5 - Z);
-    c += (fbm(X * 0.42 + 3.1, Z * 0.42 + 1.7, 3) - 0.5) * 0.9;
-    c += (fbm(X * 1.5 + 9.2, Z * 1.5 + 4.4, 2) - 0.5) * 0.26;
+    c += (fbm(X * 0.42 + 3.1, Z * 0.42 + 1.7, 3) - 0.5) * 1.6;
+    c += (fbm(X * 1.5 + 9.2, Z * 1.5 + 4.4, 2) - 0.5) * 0.5;
     c += (n2(X * 4.1 + 2, Z * 4.1 + 8) - 0.5) * 0.06;
+    /* しずくの落ちる所の天井は見える高さに（手前左・右は低い天井） */
+    c = toward(c, X, Z, -1.3, 3.75, 1.0, 0.85);
+    c = toward(c, X, Z, 2.15, 5.2, 1.3, 0.8);
     return c;
+  }
+  function toward(v, X, Z, cx, cz, target, r) {
+    var d2 = ((X - cx) * (X - cx) + (Z - cz) * (Z - cz)) / (r * r);
+    if (d2 > 6) return v;
+    var w = Math.exp(-d2);
+    return v + (target + (v - target) * 0.15 - v) * w;
   }
   /* 床の上の丸い岩（落ちてきた岩） */
   function rock(X, Z, cx, cz, r, h) {
@@ -56,14 +69,19 @@
   }
   function floorA(X, Z, sd) {
     var f = -1.42 - 0.004 * Z;
-    f += rock(X, Z, -1.6, 2.95, 0.6, 0.36) + rock(X, Z, 2.05, 3.3, 0.62, 0.3) + rock(X, Z, -2.3, 3.15, 0.32, 0.24) + rock(X, Z, 2.6, 4.0, 0.3, 0.22);
+    f += rock(X, Z, -2.3, 3.0, 0.32, 0.22) + rock(X, Z, 2.65, 4.0, 0.3, 0.2);
+    /* 最初のしずくの台（低い岩の段） */
+    var pd = Math.sqrt((X + 1.35) * (X + 1.35) + (Z - 3.8) * (Z - 3.8) * 1.2);
+    f += 0.2 * sstep(0.75, 0.35, pd) * (0.9 + 0.2 * n2(X * 3, Z * 3));
     var eL = (n2(Z * 1.3 + 2, 4.1) - 0.5) * 0.5, eR = (n2(Z * 1.3 + 9, 1.7) - 0.5) * 0.5;
-    var sl = sstep(-0.9 + eL, -1.75 + eL, X) * sstep(1.4, 2.8, Z) * (1 - sstep(7.2, 9.8, Z));
+    var sl = sstep(-0.7 + eL, -1.5 + eL, X) * sstep(1.4, 2.8, Z) * (1 - sstep(7.2, 9.8, Z));
     var sr = sstep(1.45 + eR, 2.2 + eR, X) * sstep(2.4, 3.8, Z) * (1 - sstep(7.8, 10.2, Z));
     f += sl * (0.5 + 0.12 * (n2(X * 1.1, Z * 1.1 + 3) - 0.5) + 0.09 * sstep(0.6, 0.78, n2(X * 2.4 + 5, Z * 2.4))) + sr * (0.55 + 0.12 * (n2(X * 1.1 + 7, Z * 1.1) - 0.5) + 0.09 * sstep(0.6, 0.78, n2(X * 2.4 + 1, Z * 2.4 + 6)));
     f += 0.24 * sstep(12.8, 15.5, Z);
     f += (fbm(X * 0.9 + 5, Z * 0.9 + 2, 3) - 0.5) * 0.10;
-    f += (n2(X * 3.3 + 1, Z * 3.3 + 6) - 0.5) * 0.025;
+    f += (n2(X * 3.3 + 1, Z * 3.3 + 6) - 0.5) * 0.035;
+    /* 棚の上はごつごつした岩 */
+    f += (sl + sr) * (fbm(X * 2.6 + 3, Z * 2.6 + 1, 2) - 0.5) * 0.16;
     if (sd > 0.08) { if (f < Yw + 0.02) f = Yw + 0.02 + (f - Yw - 0.02) * 0.1; }
     if (sd < 0.3) {
       var depth = 0.05 + 0.8 * sstep(0, -2.3, sd) + 0.04 * (n2(X * 2.2, Z * 2.2) - 0.5);
@@ -140,6 +158,7 @@
 
   /* 岩の凹凸（光の向きで見える中くらいの起伏。色の暗いくぼみと同じもの） */
   function relief(u, v) { return fbm(u * 3.1 + 0.7, v * 3.1 + 2.9, 2); }
+  function micro(u, v) { return n2(u * 9 + 3.3, v * 9 + 1.1) * 0.6 + n2(u * 23 + 8.8, v * 23 + 4.4) * 0.4; }
   /* 壁の模様の座標：部屋の中心のまわりの角度（向きでとばない） */
   function uWall(X, Z) { return Math.atan2(X, Z - 8.5) * 6.0; }
 
@@ -237,7 +256,7 @@
   }
 
   /* ---------- 岩の色 ---------- */
-  var LIME = [0.50, 0.465, 0.41], LIMEL = [0.63, 0.60, 0.545], CLAY = [0.36, 0.285, 0.215], MUD = [0.27, 0.215, 0.17];
+  var LIME = [0.44, 0.41, 0.365], LIMEL = [0.56, 0.535, 0.49], CLAY = [0.33, 0.26, 0.2], MUD = [0.24, 0.19, 0.15];
   var FLOW1 = [0.87, 0.78, 0.63], FLOW2 = [0.77, 0.57, 0.37], RIM = [0.80, 0.735, 0.61], CEILC = [0.40, 0.355, 0.30];
   var BOT = [0.66, 0.62, 0.54];
   var col = [0, 0, 0];
@@ -253,12 +272,12 @@
     var fa = sstep(0.56, 0.7, fl);
     /* 地層のすじ */
     var bv = (v + 0.25 * n2(u * 0.35 + 2, 5.5)) / 0.38, fb = Math.floor(bv), fr = bv - fb;
-    var line = 1 - sstep(0.0, 0.07, fr < 1 - fr ? fr : 1 - fr);
+    var line = (1 - sstep(0.0, 0.07, fr < 1 - fr ? fr : 1 - fr)) * sstep(0.32, 0.6, n2(u * 0.9 + 1.3, fb * 1.7));
     var bed = 0.9 + 0.2 * n2(fb * 3.7, 1.3);
-    var kb = bed * (1 - 0.32 * line * (1 - fa) * (isCeil ? 0.3 : 1));
+    var kb = bed * (1 - 0.22 * line * (1 - fa) * (isCeil ? 0.2 : 1));
     r *= kb; gg *= kb; b *= kb;
     if (fa > 0) {
-      var streak = n2(u * 7.5 + 3, v * 0.45);
+      var streak = n2(u * 7.5 + 3, v * 0.9);
       var oc = sstep(0.3, 0.85, n2(u * 1.6 + 8, v * 0.5 + 1));
       var fr0 = FLOW1[0] + (FLOW2[0] - FLOW1[0]) * oc, fg0 = FLOW1[1] + (FLOW2[1] - FLOW1[1]) * oc, fb0 = FLOW1[2] + (FLOW2[2] - FLOW1[2]) * oc;
       var sk = 0.84 + 0.26 * streak;
@@ -267,12 +286,18 @@
       r += (fr0 * sk * rim - r) * fa; gg += (fg0 * sk * rim - gg) * fa; b += (fb0 * sk * rim - b) * fa;
     }
     /* 水の流れたすじ（ぬれて暗い） */
-    var ws = isCeil ? n2(u * 1.7 + 11, v * 1.7 + 3) : n2(u * 4.0 + 11, v * 0.3 + 3);
-    var dk = 1 - (isCeil ? 0.25 : 0.34) * sstep(0.62, 0.82, ws) * (1 - fa * 0.5);
+    var ws = isCeil ? n2(u * 1.7 + 11, v * 1.7 + 3) : n2(u * 4.0 + 11, v * 0.8 + 3);
+    var dk = 1 - (isCeil ? 0.2 : 0.24) * sstep(0.62, 0.82, ws) * (1 - fa * 0.5);
     /* 凹凸・細かいざらつき */
     var h = relief(u, v);
     var c2 = n2(u * 13 + 5, v * 13 + 1) * 0.6 + n2(u * 29 + 2, v * 29 + 9) * 0.4;
-    var k2 = dk * (0.66 + 0.5 * h) * (0.84 + 0.26 * c2);
+    /* 細かな凹凸に当たる光（前から少し上の光で焼きこむ）と、細い割れ目 */
+    var e = 0.012, hx = micro(u + e, v) - micro(u - e, v), hv = micro(u, v + e) - micro(u, v - e);
+    var sh = 1 + (hx * -0.35 + hv * 0.75) * 1.6;
+    sh = sh < 0.8 ? 0.8 : sh > 1.15 ? 1.15 : sh;
+    var cr = Math.abs(n2(u * 2.3 + 7, v * 2.3 + 1) - 0.5);
+    var crack = 1 - 0.3 * (1 - sstep(0.0, 0.012, cr)) * sstep(0.5, 0.62, n2(u * 0.7 + 2, v * 0.7 + 8));
+    var k2 = dk * (0.66 + 0.5 * h) * (0.84 + 0.26 * c2) * sh * crack;
     if (isCeil) {
       /* 天井のぽつぽつ（小さなこぶ・ストローの根もと） */
       var pp = n2(u * 21 + 3, v * 21 + 7);
@@ -288,8 +313,8 @@
     var shelf = sstep(-1.3, -1.05, Y);
     if (shelf > 0) {
       var fl = fbm(X * 0.9 + 9, Z * 0.9 + 3, 3);
-      var rr = LIME[0], rg = LIME[1], rb = LIME[2];
-      var fa = sstep(0.45, 0.62, fl);
+      var rr = LIME[0] * 0.9, rg = LIME[1] * 0.9, rb = LIME[2] * 0.9;
+      var fa = sstep(0.55, 0.7, fl) * 0.85;
       rr += (FLOW1[0] * 0.95 - rr) * fa; rg += (FLOW1[1] * 0.95 - rg) * fa; rb += (FLOW1[2] * 0.95 - rb) * fa;
       r += (rr - r) * shelf; gg += (rg - gg) * shelf; b += (rb - b) * shelf;
     }
@@ -304,7 +329,11 @@
       r += (RIM[0] * kk - r) * rz; gg += (RIM[1] * kk - gg) * rz; b += (RIM[2] * kk - b) * rz;
     }
     var gv = n2(X * 24 + 1, Z * 24 + 3), gv2 = n2(X * 9, Z * 9);
-    var k = (0.8 + 0.3 * gv) * (0.85 + 0.25 * gv2);
+    var e = 0.012, hx = micro(X + e, Z) - micro(X - e, Z), hz = micro(X, Z + e) - micro(X, Z - e);
+    var sh = 1 + (hx * -0.3 - hz * 0.8) * 1.6; sh = sh < 0.8 ? 0.8 : sh > 1.15 ? 1.15 : sh;
+    /* 水たまり（ぬれて暗い） */
+    var pud = sstep(0.6, 0.7, n2(X * 1.3 + 4, Z * 1.3 + 2)) * (1 - shelf);
+    var k = (0.8 + 0.3 * gv) * (0.85 + 0.25 * gv2) * sh * (1 - 0.35 * pud);
     col[0] = r * k; col[1] = gg * k; col[2] = b * k;
   }
   function bottomCol(X, Z, sd) {
@@ -319,7 +348,7 @@
   var alb = null, albScale = 1;
   function buildAlbedo() {
     var W = V.W, H = V.H;
-    var gs = Math.min(1, Math.sqrt(620000 / (W * H)));
+    var gs = Math.min(1, Math.sqrt(900000 / (W * H)));
     var AW = Math.ceil(W * gs), AH = Math.ceil(H * gs);
     albScale = gs;
     if (!alb) alb = U.makeCanvas(AW, AH); else { alb.width = AW; alb.height = AH; }
@@ -423,7 +452,7 @@
     c.drawImage(alb, 0, 0, alb.width, alb.height, 0, 0, V.W * V.dpr * (alb.width / (V.W * albScale)), V.H * V.dpr * (alb.height / (V.H * albScale)));
     if (!grain) buildGrain();
     c.globalCompositeOperation = 'soft-light';
-    c.globalAlpha = 0.55;
+    c.globalAlpha = 0.34;
     var pat = c.createPattern(grain, 'repeat');
     c.fillStyle = pat; c.fillRect(0, 0, cw, ch);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
@@ -436,6 +465,7 @@
     Yw: Yw, M: M, G: G, POOL: POOL,
     ceilY: ceilY, floorY: floorY, poolSD: poolSD, rayDir: rayDir, march: march,
     hitCeil: function () { return hitCeil; },
+    gapAt: gap,
     cellAt: cellAt, tAt: tAt, restoreRect: restoreRect,
     get bg() { return bg; },
     tablesBuilt: false,

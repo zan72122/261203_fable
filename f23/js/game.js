@@ -9,7 +9,7 @@
 
   /* しずくの落ちる場所（育つ鍾乳石と石筍の組） */
   var SITES = [
-    { id: 'A', X: -1.9, Z: 4.3, rw: 0.36, k: 1 / 30, note: 8, stalR: 0.105, migR: 0.17, drip: 2.3, tone: 0.55, seed: 11 },
+    { id: 'A', X: -1.3, Z: 3.75, rw: 0.36, k: 1 / 30, note: 8, stalR: 0.105, migR: 0.17, drip: 2.3, tone: 0.55, seed: 11 },
     { id: 'B', X: 2.15, Z: 5.2, rw: 0.34, k: 1 / 40, note: 6, stalR: 0.095, migR: 0.15, drip: 3.0, tone: 0.8, seed: 23 },
     { id: 'C', X: 0.55, Z: 13.1, rw: 0.3, k: 1 / 46, note: 5, stalR: 0.12, migR: 0.16, drip: 2.7, tone: 0.35, seed: 37 },
     { id: 'D', X: -0.35, Z: 8.2, rw: 0.2, k: 1 / 70, note: 2, stalR: 0.085, drip: 1.9, tone: 0.6, seed: 41, pool: true }
@@ -23,7 +23,7 @@
     phase: 'dark', revealT: -1, meets: 0, finaleT: -1,
     sites: SITES, dyn: [], drippers: [], sparks: [], motes: [],
     touchX: 0, touchY: 0, holdVis: 0,
-    lanternT: { x: -0.95, y: -0.55, z: 2.9 },
+    lanternT: { x: -0.85, y: 0.05, z: 3.1 },
     hint: { a: 0, x: 0, y: 0, r: 30 },
     lit: [false, false, false, false, false, false],
     fade: 0
@@ -185,7 +185,7 @@
     var la = Lg.lantern;
     if (this.revealT >= 0) {
       var tr = t - this.revealT, e = U.easeInOut(tr / 5.5);
-      la.r0 = U.lerp(1.0, 4, e); la.r1 = U.lerp(3.6, 24, e);
+      la.r0 = U.lerp(1.0, 4, e); la.r1 = U.lerp(3.4, 24, e);
       la.I = U.lerp(0.5, 0.62, e);
       for (var k = 0; k < LIGHT_ORDER.length; k++) {
         var li = LIGHT_ORDER[k], st0 = 0.9 + k * 0.75;
