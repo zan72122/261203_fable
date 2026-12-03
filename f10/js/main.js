@@ -293,7 +293,7 @@
       girl.setMood('wow'); moodT = 1.3;
       floatGone = false; floatLast = [r.x, r.y];
       mark('release');
-      if (phase === 'medium') setPhase('float');
+      if (phase === 'medium') { setPhase('float'); floatWalk = 0; }
     } else if (ev === 'bubble') {
       Au.bubble(big);
       if (big) {
@@ -350,6 +350,7 @@
     }
     return false;
   }
+  var FLOAT_WALK = [[-735, 926], [-500, 926], [-335, 880]], floatWalk = 0;
   var ENTER = [
     { x: -335, y: 880 },                    // トレーのふちまで
     { pause: 1.1 },                         // 足もとに 巨大な輪があるのに気づく
@@ -491,9 +492,13 @@
       girl.tLean = 0; girl.tCrouch = 0;
       girl.pointAt(phaseT > 0.5 && phaseT < 3.3 && floater.active(), fx, fy);
       if (moodT <= 0) girl.setMood(floater.active() ? 'watch' : 'idle');
-      var arrived = true;
-      if (phaseT > 2.2) arrived = walkTo(-335, 880, 210, dt, false);
-      else { girl.setWalk(0); arrived = false; }
+      // たらいの手前を回って、巨大な輪のトレーのふちまで
+      var arrived = false;
+      if (phaseT > 2.2 && floatWalk < FLOAT_WALK.length) {
+        var wp = FLOAT_WALK[floatWalk];
+        if (walkTo(wp[0], wp[1], 220, dt, false)) floatWalk++;
+      } else girl.setWalk(0);
+      arrived = floatWalk >= FLOAT_WALK.length;
       Crowd.lookAt(fx, fy);
       if (phaseT > 0.8 && phaseT < 0.9) Crowd.list[2].setMood('point');
       var cx = (hp[0] + fx) / 2, cy = Math.min(560, (hp[1] + fy) / 2 + 40);
@@ -615,7 +620,7 @@
     var t = Inside.t - 3;
     if (t < 0 || t > 5) return;
     var a = BB.smooth(0, 0.5, t) * (1 - BB.smooth(4.3, 5, t));
-    var cx = Inside.vw * 0.18, cy = 520, ang = t * 2.6;
+    var cx = 0, cy = 330, ang = t * 2.6;            // 人の顔にかからない 空のあたり
     var x = cx + Math.cos(ang) * 70, y = cy + Math.sin(ang) * 46;
     ctx.fillStyle = '#ffffff';
     for (var i = 1; i <= 8; i++) {

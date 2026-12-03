@@ -446,8 +446,10 @@
         var cr = filmLUT[li] * env[s3] * g, cg = filmLUT[li + 1] * env[s3 + 1] * g, cb = filmLUT[li + 2] * env[s3 + 2] * g;
         if (hole) {
           var hdx = x + 0.5 - hx, hdy = y + 0.5 - hy, dd = Math.sqrt(hdx * hdx + hdy * hdy) - hr;
-          if (dd < 0) { d32[k] = 0xff000000; continue; }
-          if (dd < hrim) { var rb = (1 - dd / hrim); rb = rb * rb * 230; cr += rb; cg += rb; cb += rb; }
+          if (dd < -1.2) { d32[k] = 0xff000000; continue; }
+          if (dd < hrim) { var rb = (1 - Math.max(0, dd) / hrim); rb = rb * rb * 230; cr += rb; cg += rb; cb += rb; }
+          // ふちを 1テクセルほど ぼかして ギザギザを消す
+          if (dd < 0.6) { var cv = (dd + 1.2) / 1.8; cv *= cv; cr *= cv; cg *= cv; cb *= cv; }
         }
         // 足し算で重ねるので 表示値のまま（トーンカーブなし）
         var ri = cr | 0, gi = cg | 0, bi = cb | 0;

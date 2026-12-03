@@ -294,7 +294,9 @@
     } else {
       // 輪っかは上へ（割れたら下へ戻る）
       var tgt = st === 'return' ? 0 : c.parkH;
-      if (st === 'return') {
+      if (st === 'return' && this.holdUp > 0) {
+        this.holdUp -= dt;                     // 飛び立った玉が はなれるまで 輪は上で待つ
+      } else if (st === 'return') {
         this.h -= c.parkH * dt / 1.25;
         if (this.h <= 0) {
           this.h = 0; this.v = 0; this.target = 0; this.state = 'ready'; this.holdT = 99; this.flat = 0;
@@ -325,7 +327,7 @@
           var g = this.geo;
           this.release = { x: this.cxAt(0.5), y: this.ly - g.zcC, r: this.Rf, vx: this.swayV * 0.3, vy: -40 };
           this.state = 'return'; this.filmA = 0; this.cl = 0; this.detached = false;
-          this.wob = 0; this.wobV = 0;
+          this.wob = 0; this.wobV = 0; this.holdUp = 1.6;
           this.on('release', this);
         }
       } else if (st === 'close') {
