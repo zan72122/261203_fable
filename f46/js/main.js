@@ -120,11 +120,12 @@
     g.requestAnimationFrame(frame);
     if (!last) last = now;
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    /* 大きさを変えるとキャンバスが消えるので、変えるのは必ず描く前（黒い1コマを出さない） */
+    adapt(dt * 1000, now);
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
     var steps = speed > 1 ? Math.round(speed) : 1;
     for (var s = 0; s < steps; s++) G.update(dt);
     render();
-    adapt(dt * 1000, now);
   }
   g.requestAnimationFrame(frame);
   FE.render = render;

@@ -183,7 +183,7 @@
       }
       case 'depart': case 'after': case 'fadeout': {
         var tt = G.phase === 'depart' ? p : 40 + p;
-        vt = U.lerp(1.0, 9.5, U.smooth(0, 70, G.simDepart || 0));
+        vt = U.lerp(1.2, 9.5, U.smooth(0, 50, G.simDepart || 0));
         G.simDepart = (G.simDepart || 0) + dt;
         G.engine = Math.max(G.engine, G.phase === 'depart' ? 0.9 - 0.3 * U.smooth(20, 40, p) : 0.5 - 0.3 * U.smooth(0, 30, p));
         G.churn = U.damp(G.churn, G.phase === 'depart' ? 1 : 0.6, 0.6, dt);
