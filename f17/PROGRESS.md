@@ -1,8 +1,8 @@
 # f17 アサガオ — PROGRESS
 
-- updated: 2026-12-03 02:07 UTC
+- updated: 2026-12-03 02:31 UTC
 - branch: claude/awesome-cannon-70ofbi
-- status: Phase 0 完了 → 実装開始
+- status: 実装中（描画部品を作成中）
 
 ## done
 - Phase 0: リポジトリ確認OK。作業ブランチ claude/awesome-cannon-70ofbi（HEAD = c580d3f）。
@@ -18,8 +18,15 @@
 - 開始60秒以内につるが大きく伸び始める仕掛け
 - 描画は素の Canvas 2D のみ、外部素材なし、音は WebAudio で穏やかに合成
 
+- WIP: js/util.js（数値・色）, view.js（カメラ・投影：少し上から見下ろす正射影）, sky.js（空・太陽・雲・遠景のぼけ・夜）,
+  pot.js（板の床・透明な鉢・土の断面・しみこむ水・受け皿）, leafspr.js（3裂のハート形の本葉と子葉の絵を起動時に生成）,
+  flower.js（ろうと形の花を小さな3D面で組み立て：ねじれたつぼみ → 開く → しぼむ、5本の曜、白いのど、がく）,
+  support.js（まっすぐ1本／あんどん／おうぎ。右巻き＝上から見て反時計回りのらせん）, plant.js（発芽〜つる〜花〜実の状態）
+
 ## next
-- 出典ページの確認、基本構成（index.html / js）作成、種まき〜発芽の実装
+- 植物の描画（つる・葉・花の奥行き順）、道具（じょうろ・種袋・支柱えらび）、進行、音、index.html
 
 ## blocked
-- なし
+- 出典ページ www.kyoiku-shuppan.co.jp はこの環境から名前解決できず読めない（ENOTFOUND）。
+  外部素材は不要なので、教科書で一般的なアサガオの育ち方（種まき→発芽→子葉→本葉→つる→つぼみ→朝に開花→昼にしぼむ→実→種）で実装を続行。
+- ローカルの http サーバー起動は権限で拒否されたため、確認は file:// で Playwright を使う。
