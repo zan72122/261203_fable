@@ -46,19 +46,25 @@
     var A = new Float32Array(w * h), B = new Float32Array(w * h);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
-        var best = -9, nx = 0, ny = 0;
+        /* かたまりの法線を、近いものほど重くまぜる（境目が割れ目に見えないように）。
+           2つのかたまりの境目は、少し影になる */
+        var best = -9, sec = -9, nx = 0, ny = 0, ws = 0;
         for (i = 0; i < cl.length; i++) {
           var q = cl[i], dx = (x - q.x) / q.r, dy = (y - q.y) / q.r, d = 1 - (dx * dx + dy * dy);
-          if (d > best) { best = d; nx = dx; ny = dy; }
+          if (d > best) { sec = best; best = d; } else if (d > sec) sec = d;
+          if (d > -0.6) { var wgt = Math.exp(d * 9); nx += dx * wgt; ny += dy * wgt; ws += wgt; }
         }
+        if (ws > 0) { nx /= ws; ny /= ws; }
+        var crease = 0.78 + 0.22 * U.sstep(0, 0.22, best - sec);
         /* 葉のかたまり（数画素より大きく：縮めて描いてもざらつかない）と、ごく細かい葉 */
-        var fine = n(x * 0.15 * NF * 1.53, y * 0.15 * NF * 1.53) * 0.75 + n(x * 0.4 * NF, y * 0.4 * NF) * 0.25;
+        var rx = x * 0.857 - y * 0.515, ry = x * 0.515 + y * 0.857;   /* 格子の向きが見えないよう回す */
+        var fine = n(rx * 0.15 * NF * 1.53, ry * 0.15 * NF * 1.53) * 0.75 + n(ry * 0.4 * NF + 50, -rx * 0.4 * NF) * 0.25;
         var mid = n.fbm(x * 0.09 * NF, y * 0.09 * NF, 3);
         var dens = U.sstep(0.0, 0.16, best + mid * 0.35 + fine * 0.2 - 0.04);
         /* 球の法線の向きで明るさ（左上が明るい）＋ 葉のかたまりの陰 */
         var lit = U.sat(0.5 - nx * 0.38 - ny * 0.5 + fine * 0.5 + mid * 0.2);
         var outer = U.sstep(0.15, 0.9, 1 - best);
-        lit = lit * (0.55 + 0.45 * outer) * U.sstep(h * 0.95, h * 0.35, y);
+        lit = lit * (0.55 + 0.45 * outer) * U.sstep(h * 0.95, h * 0.35, y) * crease;
         A[y * w + x] = dens; B[y * w + x] = dens * U.sat(lit * 1.15);
       }
     }

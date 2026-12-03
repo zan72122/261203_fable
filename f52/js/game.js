@@ -21,7 +21,7 @@
 
   /* カメラの切り抜き（像面の長方形）。はじめは車をアップで。はしごが上がると、
      はしごの先（バスケット）が入るように引いていく。放水の前に、水の落ちる広場も入れる。 */
-  var FR_IDLE = { u0: -0.86, u1: -0.17, v0: -0.21, v1: 0.24, ay: 0.42 };
+  var FR_IDLE = { u0: -0.90, u1: -0.13, v0: -0.16, v1: 0.36, ay: 0.42 };
   var cur = null;
   function targetRect(ph, td) {
     var r = { u0: FR_IDLE.u0, u1: FR_IDLE.u1, v0: FR_IDLE.v0, v1: FR_IDLE.v1, ay: FR_IDLE.ay };

@@ -225,10 +225,7 @@
     ctx.fillStyle = F(SILVER);
     ctx.fillRect(7.15, 0.62, 2.05, 0.12);
     ctx.fillRect(9.3, 0.55, 0.9, 0.1);
-    /* 送水口（ホースがつながる） */
-    ctx.fillStyle = F([0.80, 0.64, 0.30]);
-    ctx.beginPath(); ctx.arc(9.62, 1.25, 0.09, 0, U.TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(9.86, 1.25, 0.09, 0, U.TAU); ctx.fill();
+    /* 送水口は T.drawHoses で（ホースといっしょに） */
     /* 後ろの赤色灯・反射板 */
     ctx.fillStyle = F([0.9, 0.2, 0.1]);
     ctx.fillRect(LEN - 0.06, 0.95, 0.06, 0.32);
@@ -519,26 +516,43 @@
 
   /* ---- 地面に寝ているホース（ポンプ車から送水口へ）。ふくらむと丸くなる ---- */
   var hoses = [];
+  /* 送水口：車体の後ろの側面、高さ 0.95m に 2 口。ホースは口からこちらへ出て、たれ下がって地面へ */
+  var INLET_Y = 0.95;
   T.initHoses = function () {
     hoses.length = 0;
     var r = U.rng(9);
     for (var h = 0; h < 2; h++) {
-      var pts = [], x0 = -46, z0 = 14 + h * 2.6, x1 = X(9.62 + h * 0.24), z1 = ZT - 0.05;
+      var pts = [], x0 = -46, z0 = 14 + h * 2.6, xi = X(9.82 + h * 0.2), zi = ZT - 0.02;
+      var xg = xi - 0.35 - h * 0.1, zg = zi - 0.95 - h * 0.2;   /* 地面に着くところ */
       for (var i = 0; i <= 40; i++) {
         var t = i / 40;
-        var x = U.lerp(x0, x1 - 1.6, t), z = U.lerp(z0, z1 - 1.2 - h * 0.4, U.smooth(t));
+        var x = U.lerp(x0, xg - 0.9, t), z = U.lerp(z0, zg - 0.25, U.smooth(t));
         z += Math.sin(t * 7 + h * 2) * 0.6 * (1 - t) + r.range(-0.05, 0.05);
         pts.push([x, z]);
       }
-      pts.push([x1 - 0.7, z1 - 0.5 - h * 0.2]);
-      pts.push([x1 - 0.1, z1 - 0.12]);
-      hoses.push({ pts: pts, end: [x1, 1.25, z1 - 0.04] });
+      pts.push([xg - 0.4, zg - 0.08]);
+      pts.push([xg, zg]);
+      /* 口から地面までの、ゆるい S 字（3次ベジェ） */
+      var P0 = [xi, INLET_Y, zi - 0.08], P1 = [xi, INLET_Y, zi - 0.5], P2 = [xg + 0.15, 0.02, zg + 0.25], P3 = [xg, 0, zg];
+      var rise = [];
+      for (i = 0; i <= 14; i++) {
+        var u = i / 14, m = 1 - u, c0 = m * m * m, c1 = 3 * m * m * u, c2 = 3 * m * u * u, c3 = u * u * u;
+        rise.push([c0 * P0[0] + c1 * P1[0] + c2 * P2[0] + c3 * P3[0], c0 * P0[1] + c1 * P1[1] + c2 * P2[1] + c3 * P3[1], c0 * P0[2] + c1 * P1[2] + c2 * P2[2] + c3 * P3[2], 1 - u]);
+      }
+      hoses.push({ pts: pts, rise: rise, inlet: [xi, INLET_Y, zi] });
     }
   };
   T.drawHoses = function (ctx) {
+    var fill = U.smooth(T.hose), lift = T.lift(), h, i;
+    /* 送水口のパネル（車体の側面の、少しくぼんだ銀の板） */
+    var xa = X(9.71), xb = X(10.13);
+    cam.plane(ctx, ZT - 0.01);
+    ctx.fillStyle = F([0.62, 0.63, 0.65], 0.9);
+    ctx.fillRect(xb, INLET_Y - 0.2 + lift, xa - xb, 0.4);
+    ctx.fillStyle = F([0.40, 0.41, 0.43], 0.8);
+    ctx.fillRect(xb, INLET_Y - 0.2 + lift, xa - xb, 0.035);
     cam.screen(ctx);
-    var fill = U.smooth(T.hose);
-    for (var h = 0; h < hoses.length; h++) {
+    for (h = 0; h < hoses.length; h++) {
       var H = hoses[h], pts = H.pts, rad = U.lerp(0.012, 0.034, fill), width = U.lerp(0.105, 0.075, fill);
       /* 影 */
       ctx.strokeStyle = 'rgba(30,28,30,' + (0.35 * (0.4 + 0.6 * fill)).toFixed(3) + ')';
@@ -549,16 +563,35 @@
         ctx.strokeStyle = SK.litCss([0.98, 0.98, 0.95], -0.3, 0.9, -0.3, 1, 0.8 * fill);
         strokeGround(ctx, pts, width * 0.35, rad * 1.7);
       }
-      /* 送水口へ上がる部分 */
-      var last = pts[pts.length - 1], e = H.end;
-      cam.P(last[0], rad, last[1], o); cam.P(e[0], e[1] + T.lift(), e[2], o2);
-      ctx.lineWidth = width * o.s; ctx.lineCap = 'round';
-      ctx.strokeStyle = SK.litCss([0.86, 0.85, 0.80], 0, 0, -1);
-      ctx.beginPath(); ctx.moveTo(o.x, o.y);
-      ctx.quadraticCurveTo(o2.x - 0.4 * o2.s, o.y, o2.x, o2.y); ctx.stroke();
-      /* 金具 */
-      ctx.fillStyle = F([0.82, 0.66, 0.32]);
-      ctx.beginPath(); ctx.arc(o2.x, o2.y, 0.07 * o2.s, 0, U.TAU); ctx.fill();
+      /* 金具（まちの式の結合金具：銀の輪と、つかむための突起） */
+      var e = H.inlet;
+      cam.P(e[0], e[1] + lift, e[2] - 0.05, o2);
+      var rr = 0.07 * o2.s;
+      ctx.fillStyle = F([0.30, 0.30, 0.32]);
+      ctx.beginPath(); ctx.arc(o2.x, o2.y, rr * 1.18, 0, U.TAU); ctx.fill();
+      ctx.fillStyle = SK.litCss([0.80, 0.81, 0.83], -0.2, 0.5, -0.8);
+      ctx.beginPath(); ctx.arc(o2.x, o2.y, rr, 0, U.TAU); ctx.fill();
+      ctx.fillStyle = F([0.55, 0.56, 0.58]);
+      for (i = 0; i < 3; i++) {
+        var an = i * U.TAU / 3 + 0.5;
+        ctx.beginPath(); ctx.arc(o2.x + Math.cos(an) * rr * 1.05, o2.y + Math.sin(an) * rr * 1.05, rr * 0.22, 0, U.TAU); ctx.fill();
+      }
+      /* 口から地面へたれるホース（太さは近いほど太い） */
+      var R = H.rise;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (var pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? SK.litCss([0.86, 0.85, 0.80], 0, 0, -1) : SK.litCss([0.97, 0.97, 0.94], -0.4, 0.8, -0.4, 1, 0.55);
+        for (i = 0; i < R.length - 1; i++) {
+          var q0 = R[i], q1 = R[i + 1], ly0 = lift * q0[3], ly1 = lift * q1[3];
+          cam.P(q0[0], q0[1] + ly0 + rad * (1 - q0[3]), q0[2], o);
+          cam.P(q1[0], q1[1] + ly1 + rad * (1 - q1[3]), q1[2], o3);
+          ctx.lineWidth = (pass === 0 ? width : width * 0.3) * (o.s + o3.s) * 0.5;
+          ctx.beginPath();
+          if (pass === 0) ctx.moveTo(o.x, o.y); else ctx.moveTo(o.x - width * 0.22 * o.s, o.y);
+          if (pass === 0) ctx.lineTo(o3.x, o3.y); else ctx.lineTo(o3.x - width * 0.22 * o3.s, o3.y);
+          ctx.stroke();
+        }
+      }
     }
   };
   function strokeGround(ctx, pts, w, y) {
