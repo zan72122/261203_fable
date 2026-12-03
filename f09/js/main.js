@@ -14,12 +14,12 @@
   var S_W = SQ3 * P.VIEW_C;        // side of the mirror triangle in wheel units
   var H_STEP = 1 / 120;
   var LIM = 0.314, RUB = 0.1, PUSH = 0.62, W0 = 14, VMAX = 2.6, ADV_DUR = 3.0;
-  var SWAY = 0.2, FIRST_AUTO = 26, AUTO_GAP = 30, AUTO_IDLE = 8;
+  var SWAY = 0.2, FIRST_AUTO = 26, AUTO_GAP = 30, AUTO_IDLE = 8, IRIS = 1.6;
 
   var world = K.buildWorld(20261203);
   var cells = world.cells, kinds = world.kinds, rnd = world.rnd;
 
-  var L = null, src, sctx, mip, mctx, bg, overlay, tiles, glint, glintHalf;
+  var L = null, src, sctx, mip, mctx, bg, overlay, tiles, glintHi, glintSpark;
   var renderScale = 0, pinned = false, force = 3;
 
   function pickScale() {
@@ -40,7 +40,7 @@
     src = K.mk(Math.ceil(s) + pad * 2, Math.ceil(h) + pad * 2); sctx = src.getContext('2d');
     mip = K.mk(Math.ceil(src.width / 2), Math.ceil(src.height / 2)); mctx = mip.getContext('2d');
     bg = K.buildBacklight(src.width, src.height);
-    var sp = K.buildSprites(kinds, L.k); glint = sp.glint; glintHalf = sp.glintHalf;
+    var sp = K.buildSprites(kinds, L.k); glintHi = sp.hi; glintSpark = sp.spark;
     tiles = K.buildTiles(L);
     overlay = K.buildOverlay(L, tiles);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(overlay, 0, 0);
@@ -195,7 +195,7 @@
     }
     // glints
     g.globalCompositeOperation = 'lighter';
-    var gk = 0.8 / (0.05 * k), gs, gx, gy;
+    var gs, gx, gy, gi;
     for (ci = 0; ci < cells.length; ci++) {
       c = cells[ci]; if (c.layer !== 'A') continue;
       for (i = 0, n = c.n; i < n; i++) {
@@ -203,13 +203,14 @@
         hf = kd.half; X = ox + c.x[i] * k; Y = oy + c.y[i] * k;
         if (X < -hf || Y < -hf || X > W + hf || Y > H + hf) continue;
         a = c.a[i];
-        if (kd.glint === 1) { al = 0.5 + 0.12 * Math.sin(a * 3); gx = X - 0.34 * kd.drawR; gy = Y - 0.38 * kd.drawR; }
-        else {
-          al = Math.cos(2 * (a - 0.7)); if (al <= 0) continue; al = al * al; al = al * al * al * 0.85; if (al < 0.04) continue;
-          cs = Math.cos(a); sn = Math.sin(a); gx = X + (0.25 * cs + 0.2 * sn) * kd.drawR; gy = Y + (0.25 * sn - 0.2 * cs) * kd.drawR;
+        if (kd.glint === 1) {                                  // round: the highlight stays where the light is
+          al = 0.62 + 0.14 * Math.sin(a * 3); gx = X - 0.36 * kd.drawR; gy = Y - 0.4 * kd.drawR; gs = 0.24 * kd.drawR; gi = glintHi;
+        } else {                                               // cut: a facet flashes as it turns through the light
+          al = Math.cos(2 * (a - 0.7)); if (al <= 0) continue; al = al * al; al = al * al * al; if (al < 0.05) continue;
+          cs = Math.cos(a); sn = Math.sin(a); gx = X + (0.22 * cs + 0.18 * sn) * kd.drawR; gy = Y + (0.22 * sn - 0.18 * cs) * kd.drawR;
+          gs = (0.2 + 0.3 * al) * kd.drawR; al *= 0.9; gi = glintSpark;
         }
-        gs = glintHalf * kd.drawR * gk;
-        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = al; g.drawImage(glint, gx - gs, gy - gs, gs * 2, gs * 2);
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = al; g.drawImage(gi, gx - gs, gy - gs, gs * 2, gs * 2);
       }
     }
     // what the three mirrors leave open: one triangle
@@ -259,6 +260,12 @@
     g.restore(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.drawImage(overlay, L.bx, L.by, L.bw, L.bh, L.bx, L.by, L.bw, L.bh);
     if (hint.alpha > 0.01) drawHint();
+    if (wheel.t < IRIS) {                                      // the eye arrives at the eyepiece
+      var u = wheel.t / IRIS, e = 1 - Math.pow(1 - u, 3), r = L.Rf * (0.04 + 1.25 * e);
+      var ig = g.createRadialGradient(L.cx, L.cy, r * 0.72, L.cx, L.cy, r);
+      ig.addColorStop(0, 'rgba(3,2,2,0)'); ig.addColorStop(1, 'rgba(3,2,2,1)');
+      g.fillStyle = ig; g.fillRect(L.bx, L.by, L.bw, L.bh);
+    }
   }
 
   /* ---------------- keeping it smooth ---------------- */
@@ -304,7 +311,7 @@
     var ha = hint.alpha + Math.max(-dt * 4, Math.min(dt * 1.6, wantHint - hint.alpha));
     var hintMoving = Math.abs(ha - hint.alpha) > 1e-4; hint.alpha = ha;
 
-    var active = awake || wheel.omega !== 0 || hintMoving || force > 0;
+    var active = awake || wheel.omega !== 0 || hintMoving || force > 0 || wheel.t < IRIS + 0.1;
     if (active) {
       render(); if (force > 0) force--;
       if (wasActive) govern(dtMs);

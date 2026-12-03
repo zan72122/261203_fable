@@ -12,13 +12,17 @@
   K.buildTiles = function (L) {
     var s = L.s, h = L.h, pad = L.pad, cx = L.cx, cy = L.cy;
     var A = [pad + s / 2, pad], B = [pad, pad + h], C = [pad + s, pad + h];
-    var tiles = [], seen = {}, limit = L.Rf + L.c * 0.98;
+    var tiles = [], seen = {}, limit = L.Rf * 0.975;
+    function segDist(p, q) {
+      var vx = q[0] - p[0], vy = q[1] - p[1], t = ((cx - p[0]) * vx + (cy - p[1]) * vy) / (vx * vx + vy * vy);
+      t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(p[0] + vx * t - cx, p[1] + vy * t - cy);
+    }
     function ap(m, p) { return [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]]; }
     function add(m, depth) {
       var a = ap(m, A), b = ap(m, B), c = ap(m, C), gx = (a[0] + b[0] + c[0]) / 3, gy = (a[1] + b[1] + c[1]) / 3;
       var key = Math.round(gx) + ',' + Math.round(gy);
       if (seen[key]) return null;
-      if (Math.hypot(gx - cx, gy - cy) > limit) return null;
+      if (depth > 0 && Math.min(segDist(a, b), segDist(b, c), segDist(c, a)) > limit) return null;
       seen[key] = 1;
       var t = { m: m, depth: depth, v: [a, b, c], alpha: Math.pow(REFLECTANCE, depth) };
       tiles.push(t); return t;
@@ -59,7 +63,7 @@
     // where each mirror meets the cell (and every reflection of that line)
     Object.keys(edges).forEach(function (k) {
       var e = edges[k];
-      g.strokeStyle = 'rgba(10,6,4,' + (0.3 + 0.04 * Math.min(4, e[2])) + ')'; g.lineWidth = (1.1 + 0.25 * Math.min(4, e[2])) * u;
+      g.strokeStyle = 'rgba(10,6,4,' + (0.22 + 0.04 * Math.min(4, e[2])) + ')'; g.lineWidth = (1.0 + 0.25 * Math.min(4, e[2])) * u;
       g.beginPath(); g.moveTo(e[0][0], e[0][1]); g.lineTo(e[1][0], e[1][1]); g.stroke();
       g.strokeStyle = 'rgba(255,250,240,0.07)'; g.lineWidth = 0.6 * u;
       g.beginPath(); g.moveTo(e[0][0] + 0.9 * u, e[0][1] + 0.9 * u); g.lineTo(e[1][0] + 0.9 * u, e[1][1] + 0.9 * u); g.stroke();
@@ -70,7 +74,7 @@
       var p = verts[k], dx = p[0] - cx, dy = p[1] - cy, d = Math.hypot(dx, dy);
       if (d < 1 || d > Rf) return;
       var len = Math.min(Rf * 1.02 - d, L.c * 1.7); if (len <= 0) return;
-      var ux = dx / d, uy = dy / d, a0 = d < L.c * 1.1 ? 0.32 : 0.17;
+      var ux = dx / d, uy = dy / d, a0 = d < L.c * 1.1 ? 0.24 : 0.12;
       var gr = g.createLinearGradient(p[0], p[1], p[0] + ux * len, p[1] + uy * len);
       gr.addColorStop(0, 'rgba(10,6,4,' + a0 + ')'); gr.addColorStop(1, 'rgba(10,6,4,0)');
       g.strokeStyle = gr; g.lineWidth = 1.3 * u;

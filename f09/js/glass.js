@@ -85,14 +85,15 @@
     gr.addColorStop(0, rgb(C, 0.4)); gr.addColorStop(0.6, rgb(C, 1)); gr.addColorStop(0.88, rgb(C, 2.4)); gr.addColorStop(1, rgb(C, 5, 0.85));
     circ(g, 0, 0, 1); g.fillStyle = gr; g.fill();
     g.save(); circ(g, 0, 0, 0.93); g.clip();
-    for (var k = 0; k < 3; k++) {
-      g.save(); g.rotate(k * TAU / 3 + 0.4);
-      g.beginPath(); g.moveTo(0.02, 0.02);
-      g.bezierCurveTo(0.42, -0.16, 0.86, 0.18, 0.6, 0.72); g.bezierCurveTo(0.56, 0.4, 0.3, 0.2, 0.02, 0.02); g.closePath();
-      var lg = g.createLinearGradient(0, 0, 0.7, 0.6); lg.addColorStop(0, rgba(T, 0.9, 0.95)); lg.addColorStop(1, rgba(T, 1.5, 0.9));
-      g.fillStyle = lg; g.fill(); g.restore();
-    }
-    circ(g, 0, 0, 0.13); g.fillStyle = rgba(T, 1.3, 0.9); g.fill();
+    g.rotate(o.rnd() * TAU);
+    var rib = function (w, a, d, x0, y0, x1, y1, x2, y2, x3, y3) {
+      g.lineCap = 'round'; g.lineWidth = w; g.strokeStyle = rgba(T, d, a);
+      g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x1, y1, x2, y2, x3, y3); g.stroke();
+    };
+    rib(0.3, 0.55, 0.9, -0.62, -0.3, -0.1, -0.75, 0.15, 0.7, 0.62, 0.22);
+    rib(0.17, 0.9, 1.3, -0.62, -0.3, -0.1, -0.75, 0.15, 0.7, 0.62, 0.22);
+    rib(0.12, 0.8, 1.1, -0.5, 0.42, -0.2, 0.2, -0.05, 0.5, 0.2, 0.7);
+    rib(0.08, 0.7, 0.8, 0.1, -0.62, 0.4, -0.5, 0.55, -0.3, 0.6, -0.1);
     g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 0.1; g.beginPath(); g.arc(0, 0, 0.74, 0.5, 1.3); g.stroke();
     bubbles(g, C, o.rnd, 2, 0.6);
     g.restore();
@@ -302,11 +303,22 @@
       PAINT[kd.shape](g, { T: tints[0], T2: tints[1], T3: tints[2], rnd: K.rng(kd.seed) });
       kd.sprite = c; kd.half = S / 2; kd.glint = sh[1]; kd.drawR = R; kd.reach = kd.r * sh[0];
     });
-    // a specular glint (front light catching the glass), composited with 'lighter'
-    var G = Math.max(8, Math.ceil(0.05 * pxPerUnit)), gc = mk(G * 2, G * 2), gg = gc.getContext('2d');
-    var gr = gg.createRadialGradient(G, G, 0, G, G, G);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    gg.fillStyle = gr; gg.fillRect(0, 0, G * 2, G * 2);
-    return { glint: gc, glintHalf: G };
+    // light from the front catching the glass, composited with 'lighter':
+    // a small crisp window highlight for round things, a sparkle for cut facets
+    var G = 48, hi = mk(G * 2, G * 2), g1 = hi.getContext('2d');
+    g1.translate(G, G); g1.rotate(-0.7); g1.scale(1, 0.58);
+    var gr = g1.createRadialGradient(0, 0, 0, 0, 0, G);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.42, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g1.fillStyle = gr; g1.beginPath(); g1.arc(0, 0, G, 0, TAU); g1.fill();
+    var sp = mk(G * 2, G * 2), g2 = sp.getContext('2d');
+    g2.translate(G, G);
+    var cg = g2.createRadialGradient(0, 0, 0, 0, 0, G * 0.5);
+    cg.addColorStop(0, 'rgba(255,255,255,1)'); cg.addColorStop(0.3, 'rgba(255,255,255,0.6)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    g2.fillStyle = cg; g2.beginPath(); g2.arc(0, 0, G * 0.5, 0, TAU); g2.fill();
+    g2.fillStyle = 'rgba(255,255,255,0.9)';
+    for (var q = 0; q < 4; q++) {
+      g2.rotate(Math.PI / 2); g2.beginPath(); g2.moveTo(0, -G * 0.07); g2.quadraticCurveTo(G * 0.3, 0, G * 0.98, 0); g2.quadraticCurveTo(G * 0.3, 0, 0, G * 0.07); g2.closePath(); g2.fill();
+    }
+    return { hi: hi, spark: sp, glintHalf: G };
   };
 })();

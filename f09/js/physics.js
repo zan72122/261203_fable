@@ -17,11 +17,10 @@
     G: 5.0
   };
 
-  var LIN_DAMP = 0.45, ANG_DAMP = 1.4;
-  var MARGIN = 0.006, SLOP = 0.0012, BETA = 0.55;
-  var MU_BB = 0.32, MU_W = 0.6, E_BB = 0.16, E_W = 0.1, V_REST = 0.25;
-  var ITER = 8, PITER = 3, NW = 4;
-  var SLEEP_V2 = 0.03 * 0.03, SLEEP_STEPS = 45;
+  var T = K.TUNE = { LIN_DAMP: 0.45, ANG_DAMP: 1.4, MARGIN: 0.006, SLOP: 0.0012, BETA: 0.55,
+                     MU_BB: 0.32, MU_W: 0.6, E_BB: 0.16, E_W: 0.1, V_REST: 0.25, ITER: 8, PITER: 3,
+                     WS: 0.95, SLEEP_V: 0.03, SLEEP_STEPS: 45 };
+  var NW = 4;
 
   function Cell(chamber, layer, radii, kinds) {
     var n = radii.length;
@@ -67,15 +66,15 @@
     for (i = 0; i < n; i++) {
       px = x[i]; py = y[i]; ri = r[i];
       d = Math.sqrt(px * px + py * py) || 1e-9;
-      if (d + ri - P.R_RIM > -MARGIN && m < maxC) { ci[m] = i; cj[m] = -1; cnx[m] = -px / d; cny[m] = -py / d; m++; }
-      if (P.R_HUB + ri - d > -MARGIN && m < maxC) { ci[m] = i; cj[m] = -2; cnx[m] = px / d; cny[m] = py / d; m++; }
-      if (ri + P.WALL_HALF - (px * n0x + py * n0y) > -MARGIN && m < maxC) { ci[m] = i; cj[m] = -3; cnx[m] = n0x; cny[m] = n0y; m++; }
-      if (ri + P.WALL_HALF - (px * n1x + py * n1y) > -MARGIN && m < maxC) { ci[m] = i; cj[m] = -4; cnx[m] = n1x; cny[m] = n1y; m++; }
+      if (d + ri - P.R_RIM > -T.MARGIN && m < maxC) { ci[m] = i; cj[m] = -1; cnx[m] = -px / d; cny[m] = -py / d; m++; }
+      if (P.R_HUB + ri - d > -T.MARGIN && m < maxC) { ci[m] = i; cj[m] = -2; cnx[m] = px / d; cny[m] = py / d; m++; }
+      if (ri + P.WALL_HALF - (px * n0x + py * n0y) > -T.MARGIN && m < maxC) { ci[m] = i; cj[m] = -3; cnx[m] = n0x; cny[m] = n0y; m++; }
+      if (ri + P.WALL_HALF - (px * n1x + py * n1y) > -T.MARGIN && m < maxC) { ci[m] = i; cj[m] = -4; cnx[m] = n1x; cny[m] = n1y; m++; }
     }
     for (i = 0; i < n; i++) {
       px = x[i]; py = y[i]; ri = r[i];
       for (j = i + 1; j < n; j++) {
-        dx = px - x[j]; dy = py - y[j]; rr = ri + r[j] + MARGIN; d2 = dx * dx + dy * dy;
+        dx = px - x[j]; dy = py - y[j]; rr = ri + r[j] + T.MARGIN; d2 = dx * dx + dy * dy;
         if (d2 < rr * rr && m < maxC) {
           d = Math.sqrt(d2) || 1e-9;
           ci[m] = i; cj[m] = j; cnx[m] = dx / d; cny[m] = dy / d; m++;
@@ -103,8 +102,8 @@
     for (var it = 0; it < iters; it++) {
       for (var k = 0; k < m; k++) {
         var pen = this.penOf(k);
-        if (pen <= SLOP) continue;
-        var c = (pen - SLOP) * beta, i = ci[k], j = cj[k], nx = cnx[k], ny = cny[k];
+        if (pen <= T.SLOP) continue;
+        var c = (pen - T.SLOP) * beta, i = ci[k], j = cj[k], nx = cnx[k], ny = cny[k];
         if (j >= 0) {
           var s = im[i] + im[j], a = c * im[i] / s, b = c * im[j] / s;
           x[i] += nx * a; y[i] += ny * a; x[j] -= nx * b; y[j] -= ny * b;
@@ -128,46 +127,50 @@
     var stamp = ++this.stamp, prevStamp = stamp - 1, nk = n + NW;
 
     this.walls(theta);
-    var ld = Math.max(0, 1 - LIN_DAMP * dt), ad = Math.max(0, 1 - ANG_DAMP * dt), g = P.G * dt;
+    var ld = Math.max(0, 1 - T.LIN_DAMP * dt), ad = Math.max(0, 1 - T.ANG_DAMP * dt), g = P.G * dt;
     for (i = 0; i < n; i++) { vy[i] += g; vx[i] *= ld; vy[i] *= ld; w[i] *= ad; }
 
     this.collect();
     var m = this.m, hitV = 0, hitR = 0;
 
-    // prepare: restitution / speculative targets, warm start
+    // prepare: restitution / speculative targets (measured before any warm start touches the velocities)
     for (k = 0; k < m; k++) {
-      i = ci[k]; j = cj[k]; nx = cnx[k]; ny = cny[k]; tx = -ny; ty = nx; ri = r[i];
-      var pen = this.penOf(k); nx = cnx[k]; ny = cny[k]; tx = -ny; ty = nx;
+      i = ci[k]; j = cj[k]; ri = r[i];
+      var pen = this.penOf(k); nx = cnx[k]; ny = cny[k];
       if (j >= 0) vn = (vx[i] - vx[j]) * nx + (vy[i] - vy[j]) * ny;
       else { pcx = x[i] - nx * ri; pcy = y[i] - ny * ri; vn = (vx[i] + omega * pcy) * nx + (vy[i] - omega * pcx) * ny; }
       if (pen >= 0) {
-        if (vn < -V_REST) {
-          ctg[k] = -(j >= 0 ? E_BB : E_W) * vn;
+        if (vn < -T.V_REST) {
+          ctg[k] = -(j >= 0 ? T.E_BB : T.E_W) * vn;
           if (-vn > hitV) { hitV = -vn; hitR = j >= 0 ? Math.min(ri, r[j]) : ri; }
         } else ctg[k] = 0;
       } else ctg[k] = pen / dt;
+    }
+    // warm start with last step's impulses
+    for (k = 0; k < m; k++) {
+      i = ci[k]; j = cj[k]; nx = cnx[k]; ny = cny[k]; tx = -ny; ty = nx; ri = r[i];
       var key = i * nk + (j + NW); ckey[k] = key;
       if (wsStamp[key] === prevStamp) {
-        dj = wsJn[key] * 0.85; djt = wsJt[key] * 0.85; cjn[k] = dj; cjt[k] = djt;
+        dj = wsJn[key] * T.WS; djt = wsJt[key] * T.WS; cjn[k] = dj; cjt[k] = djt;
         Px = nx * dj + tx * djt; Py = ny * dj + ty * djt;
         vx[i] += Px * im[i]; vy[i] += Py * im[i]; w[i] -= ri * djt * ii[i];
         if (j >= 0) { rj = r[j]; vx[j] -= Px * im[j]; vy[j] -= Py * im[j]; w[j] -= rj * djt * ii[j]; }
       } else { cjn[k] = 0; cjt[k] = 0; }
     }
 
-    for (it = 0; it < ITER; it++) {
+    for (it = 0; it < T.ITER; it++) {
       for (k = 0; k < m; k++) {
         i = ci[k]; j = cj[k]; nx = cnx[k]; ny = cny[k]; tx = -ny; ty = nx; ri = r[i];
         if (j >= 0) {
           rj = r[j];
           vn = (vx[i] - vx[j]) * nx + (vy[i] - vy[j]) * ny;
           vt = (vx[i] - vx[j]) * tx + (vy[i] - vy[j]) * ty - w[i] * ri - w[j] * rj;
-          kn = im[i] + im[j]; kt = kn + ri * ri * ii[i] + rj * rj * ii[j]; mx = MU_BB;
+          kn = im[i] + im[j]; kt = kn + ri * ri * ii[i] + rj * rj * ii[j]; mx = T.MU_BB;
         } else {
           pcx = x[i] - nx * ri; pcy = y[i] - ny * ri; wvx = -omega * pcy; wvy = omega * pcx;
           vn = (vx[i] - wvx) * nx + (vy[i] - wvy) * ny;
           vt = (vx[i] - wvx) * tx + (vy[i] - wvy) * ty - w[i] * ri;
-          kn = im[i]; kt = kn + ri * ri * ii[i]; mx = MU_W;
+          kn = im[i]; kt = kn + ri * ri * ii[i]; mx = T.MU_W;
         }
         dj = (ctg[k] - vn) / kn; old = cjn[k]; nw = old + dj; if (nw < 0) nw = 0; dj = nw - old; cjn[k] = nw;
         mx *= nw;
@@ -185,11 +188,11 @@
       v2 = vx[i] * vx[i] + vy[i] * vy[i] + w[i] * w[i] * r[i] * r[i];
       e += v2; if (v2 > maxV2) maxV2 = v2;
     }
-    this.solvePositions(PITER, BETA);
+    this.solvePositions(T.PITER, T.BETA);
 
     this.hitV = hitV; this.hitR = hitR; this.energy = e / (n || 1);
-    if (omega === 0 && maxV2 < SLEEP_V2) {
-      if (++this.still > SLEEP_STEPS) {
+    if (omega === 0 && maxV2 < T.SLEEP_V * T.SLEEP_V) {
+      if (++this.still > T.SLEEP_STEPS) {
         this.awake = false; this.energy = 0;
         for (i = 0; i < n; i++) { vx[i] = 0; vy[i] = 0; w[i] = 0; }
       }
