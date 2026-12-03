@@ -26,7 +26,7 @@
   Pp.reset = function (edgeM) {
     Pp.edge = edgeM; Pp.list.length = 0; Pp.open = true; Pp.spawnT = 2;
     /* はじめから何人か歩いている */
-    [['couple', -1, -9], ['balloon', 1, 6], ['adult', -1, -30], ['dog', 1, 30], ['child', 1, 15]].forEach(q => {
+    [['couple', -1, -17], ['balloon', 1, 13], ['adult', -1, -30], ['dog', 1, 30], ['child', 1, 19]].forEach(q => {
       const p = make(q[0], q[1]); p.X = q[2]; Pp.list.push(p);
     });
   };
@@ -66,7 +66,7 @@
         if (ax < wX || p.state === 'flee') {
           /* 可動部の上: 近い岸へ早足で。岸に着いたら待ち位置まで進み、ふり返って橋のほうを向く */
           p.state = 'flee'; p.dir = side;
-          v = side * Math.min(3.2, p.sp * (ax < wX ? 2.7 : 1.1));
+          v = side * Math.min(3.4, p.sp * (ax < wX ? 3.0 : 1.1));
           if (d >= 0) { p.state = 'wait'; p.dir = -side; v = 0; moving = false; }
         } else if (d > 0.06) { p.state = 'walk'; p.dir = -side; v = -side * p.sp; }          // 列のうしろまで歩く
         else if (d < -0.06) { v = side * 0.7; }                                              // 前の人のために一歩さがる

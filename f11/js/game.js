@@ -49,8 +49,10 @@
   const pointers = new Map();
   const clouds = HB.CLOUD_DEF.map(d => ({ x: d.x }));
 
-  function lane(z) {
-    if (z >= 70) return -2.6 + (z - 70) * 0.012;
+  /* 航路: 橋の近くは真ん中の開口部を通り、離れたら右側通行（海へ出る船は右＝+X、帰る船は左＝-X）。
+     行き違っても重ならない */
+  function lane(z, dir) {
+    if (z >= 70) return dir > 0 ? -2.6 + 5.5 * HB.sstep(76, 150, z) : -2.6 - 4.6 * HB.sstep(80, 165, z);
     if (z >= 44) return -2.6 - 0.4 * (70 - z) / 26;
     return -3.0 - Math.pow(44 - z, 1.5) * 0.0615;
   }
@@ -58,9 +60,9 @@
     const v = VOY[G.voyage], out = v.dir > 0;
     if (shipSprites[v.ship]) HB.free(shipSprites[v.ship].c);
     const sp = shipSprites[v.ship] = HB.buildShip((setB || setA).P, v.ship);
-    const s = { sp: sp, idx: v.ship, dir: v.dir, z: out ? (first ? 30 : 12.4) : 172, v: out ? (first ? 3.2 : 2.5) : 12, waitZ: out ? 44 : 93,
-      mode: 'approach', t: 0, ph: Math.random() * 6, X: 0, roll: 0, heave: 0, alpha: 1, wake: { pts: [] }, lastWZ: 0, puffT: 0, tooted: false, passed: false, dec: out ? 1.1 : 3.0 };
-    s.X = lane(s.z); s.lastWZ = s.z;
+    const s = { sp: sp, idx: v.ship, dir: v.dir, z: out ? (first ? 30 : 12.4) : 180, v: out ? (first ? 3.2 : 2.6) : 7.5, waitZ: out ? 44 : 93,
+      mode: 'approach', t: 0, ph: Math.random() * 6, X: 0, roll: 0, heave: 0, alpha: 1, wake: { pts: [] }, lastWZ: 0, puffT: 0, tooted: false, passed: false, dec: out ? 0.8 : 0.85 };
+    s.X = lane(s.z, s.dir); s.lastWZ = s.z;
     ships.push(s); ship = s;
   }
   function shipScreen(s) { const sc = cam.f / s.z; return { sc: sc, cx: s.X * sc, wy: cam.h * sc }; }
@@ -75,15 +77,15 @@
     let vT, aUp = 1.0;
     if (s.mode === 'approach') {
       const dist = (s.waitZ - s.z) * s.dir;
-      vT = Math.min(s.dir > 0 ? 4.2 : 16, Math.sqrt(Math.max(0, 2 * s.dec * dist)) * 0.92);
+      vT = Math.min(s.dir > 0 ? 3.6 : 7.5, Math.sqrt(Math.max(0, 2 * s.dec * dist)) * 0.92);
       if (dist < 0.2) { s.mode = 'wait'; }
-    } else if (s.mode === 'wait') vT = 0; else { vT = 7; aUp = 1.4; }
+    } else if (s.mode === 'wait') vT = 0; else { vT = 4.5; aUp = 0.9; }   // 港の中なので 4.5m/s（約9ノット）まで
     const acc = clamp((vT - s.v) * 3, -s.dec * 1.3, aUp);
-    s.v = Math.max(0, s.v + acc * dt); s.z += s.v * s.dir * dt; s.X = lane(s.z);
+    s.v = Math.max(0, s.v + acc * dt); s.z += s.v * s.dir * dt; s.X = lane(s.z, s.dir);
     const calm = 1 + Math.min(1.5, s.v * 0.2);
     s.roll = (0.020 * Math.sin(t * 1.9 + s.ph) + 0.011 * Math.sin(t * 3.13 + s.ph * 2)) * calm;
     s.heave = 0.05 * Math.sin(t * 1.5 + s.ph * 1.7) - 0.03 * acc * s.dir * 0.3;
-    s.alpha = s.dir > 0 ? 1 - HB.sstep(190, 320, s.z) : HB.sstep(172, 150, s.z);
+    s.alpha = s.dir > 0 ? 1 - HB.sstep(190, 320, s.z) : HB.sstep(180, 164, s.z);
     /* 航跡 */
     const pts = s.wake.pts;
     for (let i = pts.length - 1; i >= 0; i--) { pts[i].age += dt; if (pts[i].age > 7) pts.splice(i, 1); }
@@ -148,11 +150,12 @@
     if (st === 'ARRIVE') {
       Pp.open = true;
       const dist = ship ? (ship.waitZ - ship.z) * ship.dir : 99;
-      if (ship && dist < 9) { setState('CLEAR'); G.bellN = 5; G.bellT = 0; toot(ship, 1); }
+      if (ship && dist < 9 + ship.v * 3 && G.T > 4.5) {   // はじめの数秒は、人が橋を渡るふつうの様子を見せる   // 船が近づいてきたら（止まりきる前から）人を退避させる
+        setState('CLEAR'); G.bellN = 5; G.bellT = 0; toot(ship, 1); }
     } else if (st === 'CLEAR') {
       G.bellT -= dt; if (G.bellN > 0 && G.bellT <= 0) { A.bell(); G.bellN--; G.bellT = 0.62; }
       if (Pp.cleared()) G.gate = Math.min(1, G.gate + dt / 1.2);
-      if (G.gate >= 1 && ship.mode === 'wait') {
+      if (G.gate >= 1) {
         setState('LIFT'); A.chime(1); G.readyFx = 1;
         pointers.forEach(p => { if (p.machine) { G.fresh = true; G.latch = 0.3; } });   // 押したまま待っていたら、そのまま上がりはじめる
       }
@@ -178,7 +181,7 @@
       if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('SHIFT'); }
     } else if (st === 'SHIFT') {
       /* 時間がすすむ（空の色が変わる）あいだは人が橋を渡るだけ。変わりおえてから次の船が来る */
-      if ((G.stT > 1 && !build && (!setB || fadeK > 0.8)) || G.stT > 14) { spawnShip(false); setState('ARRIVE'); }
+      if ((G.stT > 1 && !build && (!setB || fadeK > 0.55)) || G.stT > 14) { spawnShip(false); setState('ARRIVE'); }
     }
     /* 浮き輪へ飛んでいくごほうび */
     if (G.stick) {
@@ -261,6 +264,7 @@
   }
   function draw(t) {
     const P = Pc, v = HB.view;
+    if (ships.length > 1) ships.sort((a, b) => b.z - a.z);   // 遠い船から描く
     /* --- 水に映る景色を先に組み立てる（上下反転）--- */
     const r = W.reflBegin();
     W.reflFlip(HB.FAR_WL); drawFar(r); FX.drawFireworks(r);
