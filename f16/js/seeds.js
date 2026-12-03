@@ -97,7 +97,14 @@
 
     // o: {X,Y,z,vx,vy,size,white,ang}
     spawn: function (o) {
-      if (this.list.length >= this.max) return null;
+      if (this.list.length >= this.max) {
+        // いっぱいのときは、遠くの種をひとつゆずってもらう（手前の種を優先）
+        if (o.z > 2.5) return null;
+        var L = this.list, idx = -1;
+        for (var j = 0; j < L.length; j++) if (L[j].z > 3.5 && !L[j].caught) { idx = j; break; }
+        if (idx < 0) return null;
+        L[idx] = L[L.length - 1]; L.length--;
+      }
       var s = {
         X: o.X, Y: o.Y, z: o.z, vx: o.vx || 0, vy: o.vy || 0,
         size: o.size, white: !!o.white, ang: o.ang || 0, angV: 0,
@@ -156,6 +163,9 @@
         }
         var sc = s.size / s.z;
         if (sx < -sc * 1.5 - 60 || sx > W + sc * 1.5 + 60 || sy > H + sc * 1.6 + 40 || sy < -H * 0.9) continue;
+        // 遠くへ行きすぎた種・空の上にいつづける種はおしまい
+        if (s.z > 10.5 || s.t > 45) continue;
+        if (sy < -40) { s.up = (s.up || 0) + dt; if (s.up > 6) continue; } else s.up = 0;
         L[n++] = s;
       }
       L.length = n;
@@ -185,6 +195,8 @@
       var lenDev = len * d;
       var set = this.spr;
       var spr, a = alpha;
+      if (s.z > 9) a *= TP.clamp((10.5 - s.z) / 1.5, 0, 1);
+      if (s.t > 42) a *= TP.clamp((45 - s.t) / 3, 0, 1);
       if (s.z < 0.75) { spr = set.soft[s.view]; a *= TP.clamp((s.z - 0.36) / 0.3, 0.25, 0.85); }
       else if (lenDev > 72) spr = set.big[s.view];
       else if (lenDev > 26) spr = set.med[s.view];

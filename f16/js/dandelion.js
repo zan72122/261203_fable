@@ -86,7 +86,7 @@
     var lod = rDev > 80 ? 2 : (rDev > 26 ? 1 : 0);
     if (lod !== this.lod) {
       this.lod = lod;
-      this.spr = null; this.sprKey = ''; this.leafSpr = null; this.leafKey = '';
+      this.dispose();
       this.makeShape();
     }
   };
@@ -142,7 +142,6 @@
       });
     }
     this.leaves = leaves;
-    if (this.seeds) this.remapSeeds();
   };
 
   // 種（綿毛）を球面に並べる（下側は花茎なので空ける）
@@ -168,7 +167,12 @@
     this.nSeeds = seeds.length;
     this.nOn = seeds.length;
   };
-  Plant.prototype.remapSeeds = function () { };
+  // Safari はキャンバスのメモリをすぐに返さないので、幅0にして手ばなす
+  Plant.prototype.dispose = function () {
+    if (this.spr) { this.spr.cv.width = 0; this.spr.cv.height = 0; }
+    if (this.leafSpr) { this.leafSpr.back.width = 0; this.leafSpr.front.width = 0; }
+    this.spr = null; this.sprKey = ''; this.leafSpr = null; this.leafKey = '';
+  };
 
   // ---- 状態の更新 ----
   Plant.prototype.update = function (dt, game) {
@@ -587,18 +591,18 @@
         var elc = outer ? (p.white ? 1.25 : -0.9) : 1.70;
         var elr = outer ? (p.white ? -0.6 : -1.25) : -1.15;
         var elv = lerp(elc, elr, outer && !p.white ? 1 : Eb);
-        var len = (outer ? 0.26 : lerp(0.56, 0.50, Eb)) * b.len;
+        var len = (outer ? 0.22 : lerp(0.56, 0.36, Eb)) * b.len;
         var r1 = lerp(0.16, 0.09, Eb);
         var b0x = r1 * ca, b0y = -0.16, b0z = r1 * sa;
         var ce = Math.cos(elv), se = Math.sin(elv);
         var ddx = ce * ca, ddy = se, ddz = ce * sa;
-        var hw = b.wid * 0.5 * (outer ? 0.55 : lerp(0.95, 0.36, Eb));
+        var hw = b.wid * 0.5 * (outer ? 0.45 : lerp(0.95, 0.24, Eb));
         var wx = -sa * hw, wz = ca * hw;
         var mx = b0x + ddx * len * 0.5 + ca * 0.05 * Eb, my = b0y + ddy * len * 0.5 + 0.04 * Eb, mz = b0z + ddz * len * 0.5;
         var tx = b0x + ddx * len, ty = b0y + ddy * len - 0.04 * Eb, tz = b0z + ddz * len;
         var lit = (ca * se) * LX + (-ce) * LY + (sa * se) * LZ;
         var c = outer ? BRACT_OUT : BRACT;
-        c = TP.mix(c, [116, 120, 66], 0.3 + 0.4 * Eb);
+        c = TP.mix(c, [150, 150, 96], 0.25 + 0.5 * Eb);
         if (p.brown) c = TP.mix(c, BROWN, p.brown);
         c = shade(c, Math.max(0, -lit) * 0.6 + 0.25, false);
         ctx.beginPath();
@@ -620,8 +624,8 @@
     ctx.globalAlpha = 1;
     bracts(false);
     // 痩果（茶色の実）と花床
-    ctx.strokeStyle = 'rgba(120,98,60,0.75)';
-    ctx.lineWidth = Math.max(0.7, S * 0.013);
+    ctx.strokeStyle = 'rgba(150,126,84,0.6)';
+    ctx.lineWidth = Math.max(0.6, S * 0.010);
     ctx.beginPath();
     for (i = 0; i < ach.length; i += 3) {
       if (ach[i + 2] < -0.35) continue;
@@ -655,7 +659,7 @@
         var ca = Math.cos(b.a), sa = Math.sin(b.a);
         if ((sa >= 0) !== front) continue;
         var elv = outer ? (p.white ? -0.6 : -1.25) : -1.2 - 0.15 * b.cj;
-        var len = (outer ? 0.24 : 0.42) * b.len;
+        var len = (outer ? 0.20 : 0.34) * b.len;
         var b0x = 0.09 * ca, b0y = -0.16;
         var ce = Math.cos(elv), se = Math.sin(elv);
         var tx = b0x + ce * ca * len, ty = b0y + se * len;
@@ -756,6 +760,7 @@
     var Sb = this.Rb * dpr / this.z;
     var size = Math.ceil(Sb * 2.9);
     if (!this.spr || this.spr.cv.width !== size) {
+      if (this.spr) { this.spr.cv.width = 0; }
       var cv = TP.makeCanvas(size, size);
       this.spr = { cv: cv, ctx: cv.getContext('2d'), ox: size / 2, oy: size / 2, ax: 0, ay: 0 };
     }
@@ -806,7 +811,6 @@
   };
 
   // ---- 葉（ロゼット）：奥の葉と手前の葉を別々に ----
-  function leafPath(ctx, lf, u0, sideSign) { }
 
   Plant.prototype.renderLeaves = function () {
     var dpr = V.dpr, z = this.z;
@@ -818,6 +822,7 @@
     var Lmax = this.Lb * 0.52;
     var w = Math.ceil(Lmax * 2.3 * sc), h = Math.ceil(Lmax * 1.05 * sc + Lmax * 0.9 * sc * 0.42 / z + 6);
     if (!this.leafSpr || this.leafSpr.back.width !== w || this.leafSpr.back.height !== h) {
+      if (this.leafSpr) { this.leafSpr.back.width = 0; this.leafSpr.front.width = 0; }
       this.leafSpr = { back: TP.makeCanvas(w, h), front: TP.makeCanvas(w, h), ox: w / 2, oy: Math.ceil(Lmax * 0.95 * sc) };
     }
     var LS = this.leafSpr;
@@ -1036,7 +1041,7 @@
         // ふわっとした光のにじみ
         var fr = this.nOn / this.nSeeds;
         var R = this.Rb / this.z * (0.4 + 0.6 * this.e) * (0.6 + 0.4 * fr);
-        ctx.globalAlpha = this.alpha * 0.55 * Math.min(1, (this.e - 0.3) / 0.4) * fr;
+        ctx.globalAlpha = this.alpha * 0.4 * Math.min(1, (this.e - 0.3) / 0.4) * fr;
         ctx.drawImage(glowSpr, -S.ax / d - R * 1.45, -S.ay / d - R * 1.45, R * 2.9, R * 2.9);
         ctx.globalAlpha = this.alpha;
       }

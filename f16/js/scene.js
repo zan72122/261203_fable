@@ -30,12 +30,13 @@
       // 太陽のまわりのかすみ
       var sx = this.sun.x, sy = this.sun.y;
       g = c.createRadialGradient(sx, sy, 0, sx, sy, H * 0.75);
-      g.addColorStop(0, 'rgba(255,253,240,0.95)');
-      g.addColorStop(0.04, 'rgba(255,251,232,0.8)');
-      g.addColorStop(0.12, 'rgba(255,248,226,0.45)');
-      g.addColorStop(0.3, 'rgba(255,246,222,0.17)');
-      g.addColorStop(0.6, 'rgba(255,246,222,0.05)');
-      g.addColorStop(1, 'rgba(255,246,222,0)');
+      g.addColorStop(0, 'rgba(255,255,252,1)');
+      g.addColorStop(0.035, 'rgba(255,255,250,0.95)');
+      g.addColorStop(0.06, 'rgba(255,255,248,0.6)');
+      g.addColorStop(0.15, 'rgba(250,252,252,0.32)');
+      g.addColorStop(0.35, 'rgba(240,248,252,0.12)');
+      g.addColorStop(0.7, 'rgba(240,248,252,0.03)');
+      g.addColorStop(1, 'rgba(240,248,252,0)');
       c.fillStyle = g; c.fillRect(0, 0, W, hz + 4);
       c = cv.getContext('2d');
       c.scale(d, d);
@@ -68,8 +69,8 @@
         for (var x = -40; x < W + 40;) {
           var big = r() < 0.22;
           var rad = (big ? 20 + r() * 26 : 9 + r() * 14) * V.k * row.sz;
-          var cone = r() < row.cone;
-          trees.push({ x: x, y: row.y - rad * (0.2 + r() * 0.5), r: rad, c: r(), cone: cone, h: rad * (cone ? 1.5 + r() * 0.6 : 1) });
+          var cone = !big && r() < row.cone;
+          trees.push({ x: x, y: row.y - rad * (0.2 + r() * 0.5), r: rad, c: r(), cone: cone, h: rad * (cone ? 1.6 + r() * 0.5 : 1) });
           x += rad * (0.9 + r() * 0.9);
         }
         for (var i = 0; i < trees.length; i++) {
@@ -77,10 +78,19 @@
           var base = TP.mix(row.col, row.sh, t.c * 0.4);
           if (t.cone) {
             // 針葉樹
-            fc.fillStyle = TP.rgb(TP.mix(base, row.sh, 0.3));
-            fc.beginPath(); fc.moveTo(t.x - t.r * 0.8, row.y + 2); fc.lineTo(t.x, row.y - t.h); fc.lineTo(t.x + t.r * 0.8, row.y + 2); fc.fill();
-            fc.fillStyle = TP.rgb(TP.mix(base, row.hl, 0.25));
-            fc.beginPath(); fc.moveTo(t.x, row.y - t.h); fc.lineTo(t.x + t.r * 0.8, row.y + 2); fc.lineTo(t.x + t.r * 0.15, row.y + 2); fc.fill();
+            // 針葉樹：枝の段がある細い形
+            var steps = 5, tw = t.r * 0.7;
+            for (var side = 0; side < 2; side++) {
+              fc.fillStyle = side ? TP.rgb(TP.mix(base, row.hl, 0.22)) : TP.rgb(TP.mix(base, row.sh, 0.35));
+              fc.beginPath(); fc.moveTo(t.x, row.y - t.h);
+              for (var q2 = 1; q2 <= steps; q2++) {
+                var yy2 = row.y - t.h + t.h * q2 / steps, ww2 = tw * q2 / steps;
+                var sgn = side ? 1 : -1;
+                fc.lineTo(t.x + sgn * ww2, yy2 - t.h * 0.04);
+                fc.lineTo(t.x + sgn * ww2 * 0.72, yy2 - t.h * 0.02);
+              }
+              fc.lineTo(t.x, row.y + 2); fc.closePath(); fc.fill();
+            }
             continue;
           }
           var nb = 6 + ((r() * 6) | 0), blobs = [];
@@ -212,9 +222,9 @@
       var sc2 = this.sunGlow.getContext('2d');
       var ssx = vw * sx / W, ssy = vh * sy / H;
       g = sc2.createRadialGradient(ssx, ssy, 0, ssx, ssy, vw * 0.55);
-      g.addColorStop(0, 'rgba(255,240,200,0.30)');
-      g.addColorStop(0.35, 'rgba(255,236,190,0.10)');
-      g.addColorStop(1, 'rgba(255,236,190,0)');
+      g.addColorStop(0, 'rgba(255,250,236,0.26)');
+      g.addColorStop(0.35, 'rgba(255,248,232,0.08)');
+      g.addColorStop(1, 'rgba(255,248,232,0)');
       sc2.fillStyle = g; sc2.fillRect(0, 0, vw, vh);
     },
 

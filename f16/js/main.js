@@ -51,6 +51,7 @@
     p.computeLod();
     if (o.state === 'flower') { p.o = 1; p.L = p.Lb; }
     p.budWait = o.budWait !== undefined ? o.budWait : 0.3 + Math.random() * 2.2;
+    p.computeStalk(); p.computeHead();
     G.plants.push(p);
     return p;
   }
@@ -237,6 +238,23 @@
     q.caught = [];
   }
 
+  // 指のあと（指が風をつくっているのが見えるように）
+  function drawTrails(c) {
+    for (var id in pointers) {
+      var tr = pointers[id].trail;
+      if (!tr || tr.length < 3) continue;
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (var i = 1; i < tr.length; i++) {
+        var a = 1 - (G.t - tr[i].t) / 0.35;
+        var sp = Math.min(1, tr[i].s / 900);
+        if (sp < 0.15) continue;
+        c.strokeStyle = 'rgba(255,255,255,' + (0.28 * a * sp).toFixed(3) + ')';
+        c.lineWidth = (4 + 10 * a) * V.k;
+        c.beginPath(); c.moveTo(tr[i - 1].x, tr[i - 1].y); c.lineTo(tr[i].x, tr[i].y); c.stroke();
+      }
+    }
+  }
+
   function drawCaught(c) {
     var d = V.dpr;
     for (var id in pointers) {
@@ -282,6 +300,19 @@
       var Y = V.C - (sy - V.horizon) * z;
       if (Y < 20) Y = 20 + Math.random() * 60;
       S.spawn({ X: V.XFromSx(sx, z), Y: Y, z: z, vx: dir * 160, vy: 10, size: 0.76 * 0.122 * V.H * (0.9 + Math.random() * 0.2), white: Math.random() < whites / Math.max(1, total), ang: dir * 0.4 });
+    }
+  }
+
+  // 野原の外から種がふわふわ飛んでくる
+  function spawnRain(n) {
+    var S = TP.Seeds;
+    for (var i = 0; i < n; i++) {
+      var z = 1.0 + Math.random() * 3.5;
+      var sx = -20 - Math.random() * 80;
+      var sy = V.H * (0.08 + Math.random() * 0.4);
+      var Y = Math.max(60, V.C - (sy - V.horizon) * z);
+      var s = S.spawn({ X: V.XFromSx(sx, z), Y: Y, z: z, vx: 60 + Math.random() * 40, vy: 0, size: 0.76 * 0.122 * V.H * (0.9 + Math.random() * 0.2), white: Math.random() < 0.15, ang: 0.3 });
+      if (s) s.dz = -0.05;
     }
   }
 
@@ -408,7 +439,7 @@
       if (p.state === 'ball') balls++;
       if (p.state === 'flower') flowers++;
     }
-    for (i = P.length - 1; i >= 0; i--) if (P[i].dead) P.splice(i, 1);
+    for (i = P.length - 1; i >= 0; i--) if (P[i].dead) { P[i].dispose(); P.splice(i, 1); }
     G.balls = balls; G.flowers = flowers;
     // はじめての大きな風（60秒以内に一面の綿毛）
     var pending = 0;
@@ -430,9 +461,21 @@
     G.rainT -= dt;
     var alive = 0;
     for (i = 0; i < P.length; i++) if (P[i].state !== 'wither') alive++;
-    if (alive < 6 && TP.Seeds.list.length < 30 && G.rainT < 0) {
-      G.rainT = 6;
-      spawnIncoming(26, 1);
+    if (alive < 6 && G.rainT < 0) {
+      G.rainT = 7;
+      spawnRain(28);
+    }
+    // それでも野原がからっぽなら、地面に残っていた種から芽が出る
+    if (alive < 3) { G.emptyT = (G.emptyT || 0) + dt; } else G.emptyT = 0;
+    if (G.emptyT > 9) {
+      G.emptyT = 0;
+      for (var e = 0; e < 4; e++) {
+        var ez = 1.15 + Math.random() * 2.5, ex = V.W * (0.12 + 0.76 * Math.random());
+        if (!spaceFree(ex, ez)) continue;
+        var np = addPlant({ X: V.XFromSx(ex, ez), z: ez, state: 'sprout', white: Math.random() < 0.15, autoT: 26 + Math.random() * 20, budWait: 0.5 + e * 0.8 });
+        np.grow = 0;
+        G.fx.push({ k: 'sprout', x: ex, y: V.groundY(ez), t: 0, life: 1.4, r: 40 * V.k / ez });
+      }
     }
     for (var pid in pointers) {
       var pq = pointers[pid];
@@ -448,6 +491,7 @@
     for (i = 0; i < F.length; i++) {
       var f = F[i];
       f.t += dt;
+      if (f.k === 'streak') { f.x += f.dir * f.sp * dt; }
       if (f.k === 'tuft') {
         f.vy += 260 * dt; f.vx += (TP.wind.base * 1.2 - f.vx) * dt; f.vy *= (1 - 1.2 * dt);
         f.x += f.vx * dt; f.y += f.vy * dt; f.rot += dt * 2;
@@ -455,6 +499,18 @@
       if (f.t < f.life) F[m++] = f;
     }
     F.length = m;
+    // 突風の通り道に見える風のすじ
+    var gg = TP.wind.gust;
+    if (gg && gg.env > 0.3 && Math.random() < dt * 9 * gg.env) {
+      var gx = gg.front - gg.dir * (80 + Math.random() * 500) * V.k;
+      if (gx > -100 && gx < V.W + 100) G.fx.push({ k: 'streak', x: gx, y: V.H * (0.08 + Math.random() * 0.75), t: 0, life: 1.1, dir: gg.dir, len: (160 + Math.random() * 220) * V.k, amp: (6 + Math.random() * 14) * V.k, sp: 700 * V.k });
+    }
+    for (var pid2 in pointers) {
+      var qq = pointers[pid2];
+      if (!qq.trail) qq.trail = [];
+      qq.trail.push({ x: qq.x, y: qq.y, t: G.t, s: qq.spd });
+      while (qq.trail.length && G.t - qq.trail[0].t > 0.35) qq.trail.shift();
+    }
     // ヒント
     updateHint(dt);
   }
@@ -577,6 +633,17 @@
         gr.addColorStop(1, 'rgba(' + col + ',0)');
         c.fillStyle = gr;
         c.beginPath(); c.arc(f.x, f.y, f.r * (1.2 + k * 0.8), 0, 6.2832); c.fill();
+      } else if (f.k === 'streak') {
+        a = Math.sin(k * Math.PI) * 0.35;
+        c.strokeStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+        c.lineWidth = 2.2 * V.k; c.lineCap = 'round';
+        c.beginPath();
+        for (j = 0; j <= 10; j++) {
+          var u = j / 10;
+          var xx = f.x - f.dir * u * f.len, yy = f.y + Math.sin(u * 5 + f.t * 6) * f.amp * Math.sin(u * Math.PI);
+          if (j === 0) c.moveTo(xx, yy); else c.lineTo(xx, yy);
+        }
+        c.stroke();
       } else if (f.k === 'tuft') {
         // 咲き終わった花びらのかたまりが落ちる
         a = 1 - TP.smooth((k - 0.6) / 0.4);
@@ -637,6 +704,7 @@
     si = S.drawRange(ctx, 99, 0, si);
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1;
     drawFx(ctx);
+    drawTrails(ctx);
     drawCaught(ctx);
     TP.scene.drawOverlay(ctx);
     drawHint(ctx);
