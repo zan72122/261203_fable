@@ -27,10 +27,18 @@
       if (Y.list.length >= Y.max) return;
       var px = x + U.rand(-spread, spread), pz = z + U.rand(-spread, spread) * 0.7;
       if (!W.inPool(px, pz)) continue;
-      Y.list.push({ x: px, z: pz, vx: 0, vz: 0, s: U.rand(0.012, 0.035) * (Math.random() < 0.15 ? 1.8 : 1), rot: Math.random() * 6, spr: (Math.random() * spr.length) | 0, a: 0, A: U.rand(0.45, 0.9), age: 0, life: U.rand(50, 90) });
+      Y.list.push({ x: px, z: pz, vx: 0, vz: 0, s: U.rand(0.008, 0.026) * (Math.random() < 0.12 ? 1.9 : 1), rot: Math.random() * 6, spr: (Math.random() * spr.length) | 0, a: 0, A: U.rand(0.22, 0.6), age: 0, life: U.rand(50, 90) });
     }
   };
 
+  /* ひとかたまり（よりあつまった湯の花） */
+  Y.patch = function (x, z) {
+    var n = 6 + ((Math.random() * 12) | 0), sp = U.rand(0.05, 0.16);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * U.TAU, d = Math.pow(Math.random(), 0.7) * sp;
+      Y.add(x + Math.cos(a) * d, z + Math.sin(a) * d * 0.8, 1, 0.005);
+    }
+  };
   var fl = { x: 0, z: 0 }, sl = { x: 0, z: 0 };
   Y.update = function (dt, touches) {
     var W = YK.water, list = Y.list;

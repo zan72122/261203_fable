@@ -37,7 +37,7 @@
     W.surge = U.approach(W.surge, tau < 22 ? 2.6 : 1.5, tau < 22 ? 0.8 : 0.15, dt);
     /* 湯けむりが育つ */
     St.grow = U.approach(St.grow, tau < 30 ? 1 : 0.75, tau < 30 ? 0.35 : 0.08, dt);
-    if (tau < 3.5) emitAcc += dt * 26;
+    if (tau < 4) emitAcc += dt * 10;
     /* 風が来て、湯けむりを流し形を変える */
     var gustT = tau < 5 ? 0 : tau < 28 ? 1 : 0.3;
     St.gust = U.approach(St.gust, gustT, tau < 28 ? 0.45 : 0.12, dt);
@@ -47,13 +47,13 @@
     if (tau > 13 && !G._dropped2) { G._dropped2 = true; G.treeDrop(); }
     /* 湯の花：湯口と底の湧き口からひろがる */
     if (tau > 1.5 && tau < 40) {
-      yunoAcc += dt * (tau < 20 ? 24 : 8);
+      yunoAcc += dt * (tau < 20 ? 2.2 : 0.8);
       while (yunoAcc > 1) {
         yunoAcc -= 1;
         var v = vents[(Math.random() * vents.length) | 0];
-        Yn.add(v.x, v.z, 1, v.r);
+        Yn.patch(v.x + U.rand(-v.r, v.r), v.z + U.rand(-v.r, v.r) * 0.6);
       }
-      for (var i = 0; i < vents.length; i++) W.turbAdd(vents[i].x + U.rand(-0.1, 0.1), vents[i].z + U.rand(-0.1, 0.1), dt * (tau < 20 ? 0.5 : 0.18), 0.35);
+      for (var i = 0; i < vents.length; i++) W.turbAdd(vents[i].x + U.rand(-0.1, 0.1), vents[i].z + U.rand(-0.1, 0.1), dt * (tau < 20 ? 0.25 : 0.08), 0.35);
     }
     if (tau > 2 && !G._col1) { G._col1 = true; var h = Sp.hit(); St.column(h.x + 0.1, h.z - 0.1, 1); A.play('column'); }
     if (tau > 35) { G.phase = 'after'; G.nextColumn = G.T + U.rand(6, 10); G.nextGust = G.T + U.rand(25, 40); }
@@ -73,8 +73,8 @@
       G.nextColumn = G.T + U.rand(12, 22); G.columns++;
     }
     /* 湯の花は少しずつ入れかわる */
-    if (Yn.list.length < Yn.max * 0.75) { yunoAcc += dt * 4; while (yunoAcc > 1) { yunoAcc -= 1; var v = vents[(Math.random() * vents.length) | 0]; Yn.add(v.x, v.z, 1, v.r); } }
-    for (var i = 0; i < vents.length; i++) W.turbAdd(vents[i].x, vents[i].z, dt * 0.05, 0.3);
+    if (Yn.list.length < Yn.max * 0.75) { yunoAcc += dt * 0.4; while (yunoAcc > 1) { yunoAcc -= 1; var v = vents[(Math.random() * vents.length) | 0]; Yn.patch(v.x, v.z); } }
+    for (var i = 0; i < vents.length; i++) W.turbAdd(vents[i].x, vents[i].z, dt * 0.03, 0.3);
     /* 雪の降り方がゆっくり変わる */
     Sn.rate = 0.85 + 0.35 * Math.sin(G.T * 0.03);
   }
@@ -95,7 +95,7 @@
     else afterStage(dt);
 
     /* ふだんの湯けむり（場所によってむらがある） */
-    emitAcc += dt * St.density * (5 + St.grow * 13);
+    emitAcc += dt * St.density * (5 + St.grow * 7);
     while (emitAcc > 1) {
       emitAcc -= 1;
       var p = G.randomSurface();

@@ -14,18 +14,21 @@
   var sx = new Float32Array(N), sz = new Float32Array(N);
   /* にごり（湯の花）用の粗い格子 */
   var TC = 0.1, TX = Math.round((X1 - X0) / TC), TZ = Math.round((Z1 - Z0) / TC), turb = new Float32Array(TX * TZ), turb2 = new Float32Array(TX * TZ);
-  /* 風のさざなみ（小さな繰り返し模様） */
-  var RT = 64, rsx = new Float32Array(RT * RT), rsz = new Float32Array(RT * RT);
+  /* 風のさざなみ（小さな繰り返し模様。1マス＝格子1マス、2.5cm） */
+  var RT = 128, rsx = new Float32Array(RT * RT), rsz = new Float32Array(RT * RT);
   (function () {
     var r = U.rng(9), waves = [];
-    for (var k = 0; k < 7; k++) waves.push({ kx: Math.round(r.range(-6, 6)) || 3, kz: Math.round(r.range(1, 7)), a: r.range(0.4, 1), p: r() * 6.28 });
+    for (var k = 0; k < 14; k++) {
+      var kz = Math.round(r.range(3, 26)), kx = Math.round(r.range(-14, 14));
+      waves.push({ kx: kx, kz: kz, a: r.range(0.4, 1) / Math.sqrt(kx * kx + kz * kz), p: r() * 6.28 });
+    }
     for (var j = 0; j < RT; j++) for (var i = 0; i < RT; i++) {
       var ax = 0, az = 0;
       for (var w = 0; w < waves.length; w++) {
         var q = waves[w], ph = (q.kx * i + q.kz * j) / RT * U.TAU + q.p, c = Math.cos(ph) * q.a;
         ax += c * q.kx; az += c * q.kz;
       }
-      rsx[j * RT + i] = ax / 30; rsz[j * RT + i] = az / 30;
+      rsx[j * RT + i] = ax / 14 * 0.25; rsz[j * RT + i] = az / 14 * 0.25;
     }
   })();
 
@@ -130,11 +133,11 @@
       var v = (a[k0] * (1 - fx) + a[k0 + 1] * fx) * (1 - fz) + (a[k0 + TX] * (1 - fx) + a[k0 + TX + 1] * fx) * fz;
       b[j * TX + i] = v;
     }
-    /* ひろがり */
-    var D = Math.min(0.2, dt * 1.2);
+    /* ひろがり（少しずつうすれる） */
+    var D = Math.min(0.2, dt * 1.2), keep = Math.exp(-dt * 0.02);
     for (j = 1; j < TZ - 1; j++) for (i = 1; i < TX - 1; i++) {
       var k = j * TX + i;
-      a[k] = b[k] + D * (b[k - 1] + b[k + 1] + b[k - TX] + b[k + TX] - 4 * b[k]);
+      a[k] = (b[k] + D * (b[k - 1] + b[k + 1] + b[k - TX] + b[k + TX] - 4 * b[k])) * keep;
     }
   }
   W.turbMean = 0;
@@ -169,8 +172,8 @@
       rowY[j] = y; rowZ[j] = z;
       var ct = h / Math.sqrt(h * h + z * z), F = 0.02 + 0.98 * Math.pow(1 - ct, 5);
       rowF[j] = F;
-      rowKR[j] = 2 * f * q * 0.55;                 /* 映り込みのずれ（バッファの画素） */
-      rowKT[j] = 0.35 * 0.6 * f / z * q * 4;        /* 底の透けのずれ */
+      rowKR[j] = 2 * f * q * 0.45;                 /* 映り込みのずれ（バッファの画素／傾き1あたり） */
+      rowKT[j] = 0.25 * 0.5 * f / z * q;            /* 底の透けのずれ */
       rowGz[j] = (z - Z0) / C;
       var x0 = V.xAt(0, z), x1 = V.xAt(Wd, z);
       rowGx0[j] = (x0 - X0) / C; rowDgx[j] = (x1 - x0) / C / bw;
@@ -178,8 +181,9 @@
       var dzRow = z * z / (f * h) * (rows[1] - rows[0] || 1);
       rowLvl[j] = dzRow / C > 1.6 ? 1 : 0;
       rowTz[j] = U.clamp(Math.floor((z - Z0) / TC), 0, TZ - 1);
-      /* 奥のふち近く（岩のかげ）はうすく消す */
-      rowA[j] = 1;
+      /* さざなみの模様が画素より細かい行は弱める（ちらつき防止） */
+      var texPerPx = Math.max((x1 - x0) / C / bw, dzRow / C);
+      rowA[j] = Math.min(1, 1 / Math.max(0.5, texPerPx * 1.2));
     }
     /* 映り込み */
     var rc = U.makeCanvas(bw, bh), rx = rc.getContext('2d');
@@ -201,7 +205,7 @@
   /* 底の石（湯を通して見える色）を作りおく */
   function buildBottom() {
     bot = new Uint8ClampedArray(bw * bh * 3);
-    var h = V.eyeH, L = S.lamp, waterC = [14, 34, 40];
+    var h = V.eyeH, L = S.lamp, waterC = [16, 36, 40];
     for (var j = 0; j < bh; j++) {
       var z = rowZ[j];
       for (var i = 0; i < bw; i++) {
@@ -217,16 +221,16 @@
           var px = cx + 0.15 + hx * 0.7 - gx, pz = cz + 0.15 + hz * 0.7 - gz, dd = Math.sqrt(px * px + pz * pz);
           if (dd < best) { sec = best; best = dd; bid = U.hash2(cx, cz, 5); } else if (dd < sec) sec = dd;
         }
-        var gap = U.smooth((sec - best) / 0.12);
-        var tone = 0.55 + bid * 0.5, nn = U.noise2(bx * 14, bz * 14, 7) * 0.25 + 0.85;
+        var gap = U.smooth((sec - best) / 0.06);
+        var tone = 0.75 + bid * 0.3, nn = U.noise2(bx * 14, bz * 14, 7) * 0.2 + 0.88 + (U.noise2(bx * 3, bz * 3, 8) - 0.5) * 0.3;
         var sr = 70 * tone * nn, sg = 66 * tone * nn, sb = 60 * tone * nn;
-        sr *= 0.35 + 0.65 * gap; sg *= 0.35 + 0.65 * gap; sb *= 0.35 + 0.65 * gap;
+        sr *= 0.7 + 0.3 * gap; sg *= 0.7 + 0.3 * gap; sb *= 0.7 + 0.3 * gap;
         /* 光：空のうす明かり＋灯籠 */
         var dx = bx - L.x, dz = bz - L.z, lp = 1 / (1 + (dx * dx + dz * dz + 1.4) * 0.6);
         var lr = 0.55 + lp * 1.6, lg = 0.6 + lp * 1.05, lb = 0.75 + lp * 0.45;
         sr *= lr; sg *= lg; sb *= lb;
         /* 湯の中を通る間に色がつく */
-        var path = D / ct, att = Math.exp(-path * 1.5);
+        var path = D / ct, att = Math.exp(-path * 2.2);
         var k = (j * bw + i) * 3;
         bot[k] = sr * att + waterC[0] * (1 - att);
         bot[k + 1] = sg * att + waterC[1] * (1 - att);
@@ -264,7 +268,7 @@
     if (!buf) return;
     blurSlopes();
     var R = refl, B = bot, out = px32, w = bw, hgt = bh;
-    var rip = ripple || 0, rOffX = (t * 1.3) % RT, rOffZ = (t * 0.7) % RT, wind = W.windX;
+    var rip = ripple || 0, rOffX = (t * 9 * (0.3 + W.windX * 3)) % RT + RT, rOffZ = (t * 2.5) % RT + RT, wind = W.windX;
     var milkR = W.milk[0], milkG = W.milk[1], milkB = W.milk[2];
     var Lx = S.lamp.x, Lz = S.lamp.z;
     for (var j = 0; j < hgt; j++) {
@@ -272,7 +276,7 @@
       var gx = rowGx0[j], dgx = rowDgx[j], useL1 = rowLvl[j], tzo = rowTz[j] * TX, o = j * w;
       var SX = useL1 ? sx1 : sx, SZ = useL1 ? sz1 : sz;
       var inZ = jz >= 1 && jz < NZ - 2;
-      var rzRow = (((gz * 0.35 + rOffZ) | 0) & 63) * RT;
+      var vz = gz + rOffZ, ivz = vz | 0, fvz = vz - ivz, rzRow = (ivz & 127) * RT, rzRow2 = ((ivz + 1) & 127) * RT, ripA = rip * rowA[j];
       var farE = 0;
       for (var i = 0; i < w; i++, gx += dgx) {
         var ix = gx | 0, nx = 0, nz = 0;
@@ -280,12 +284,13 @@
           var fx = gx - ix, k = jz * NX + ix;
           var a0 = SX[k] + (SX[k + 1] - SX[k]) * fx, a1 = SX[k + NX] + (SX[k + NX + 1] - SX[k + NX]) * fx;
           var b0 = SZ[k] + (SZ[k + 1] - SZ[k]) * fx, b1 = SZ[k + NX] + (SZ[k + NX + 1] - SZ[k + NX]) * fx;
-          nx = a0 + (a1 - a0) * fz; nz = b0 + (b1 - b0) * fz;
+          nx = (a0 + (a1 - a0) * fz) * 40; nz = (b0 + (b1 - b0) * fz) * 40;
         }
-        /* 風のさざなみ */
-        if (rip > 0) {
-          var rk = rzRow + (((gx * 0.35 + rOffX) | 0) & 63);
-          nx += rsx[rk] * rip; nz += rsz[rk] * rip;
+        /* 風のさざなみ（なめらかに補間） */
+        if (ripA > 0.002) {
+          var ux = gx + rOffX, iu = ux | 0, fu = ux - iu, i00 = rzRow + (iu & 127), i01 = rzRow + ((iu + 1) & 127), i10 = rzRow2 + (iu & 127), i11 = rzRow2 + ((iu + 1) & 127);
+          nx += ((rsx[i00] + (rsx[i01] - rsx[i00]) * fu) * (1 - fvz) + (rsx[i10] + (rsx[i11] - rsx[i10]) * fu) * fvz) * ripA;
+          nz += ((rsz[i00] + (rsz[i01] - rsz[i00]) * fu) * (1 - fvz) + (rsz[i10] + (rsz[i11] - rsz[i10]) * fu) * fvz) * ripA;
         }
         /* 映り込み（傾きでずれる） */
         var rx = (i + nx * KR) | 0, ry = (j + nz * KR * 0.8) | 0;
@@ -297,14 +302,14 @@
         if (tx < 0) tx = 0; else if (tx >= w) tx = w - 1;
         if (ty < 0) ty = 0; else if (ty >= hgt) ty = hgt - 1;
         var ti = (ty * w + tx) * 3;
-        var F = F0 - nz * 2.2;
+        var F = F0 - nz * 0.9 + (nx * nx + nz * nz) * 0.6;
         if (F < 0.02) F = 0.02; else if (F > 0.95) F = 0.95;
         var cr = B[ti], cg = B[ti + 1], cb = B[ti + 2];
         /* 湯の花のにごり */
         var tix = (gx * C / TC) | 0;
         if (tix >= 0 && tix < TX) {
           var m = turb[tzo + tix];
-          if (m > 0.004) { m = m * 0.9; cr += (milkR - cr) * m; cg += (milkG - cg) * m; cb += (milkB - cb) * m; }
+          if (m > 0.004) { m = m * 0.5; cr += (milkR - cr) * m; cg += (milkG - cg) * m; cb += (milkB - cb) * m; }
         }
         var r = cr + (R[ri] - cr) * F, gg = cg + (R[ri + 1] - cg) * F, bb = cb + (R[ri + 2] - cb) * F;
         if (r > 255) r = 255; if (gg > 255) gg = 255; if (bb > 255) bb = 255;
@@ -320,7 +325,7 @@
       ctx.drawImage(buf, 0, bd.r0, bw, bd.n, 0, bd.y0, V.W, bd.y1 - bd.y0);
     }
   };
-  W.milk = [150, 172, 168];
+  W.milk = [118, 136, 132];
 
   /* 平均のにごり（音や進行の目安） */
   W.turbLevel = function () {

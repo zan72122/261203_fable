@@ -29,6 +29,9 @@
   applyLevel(true);
   Sn.reset();
   G.init();
+  /* 確かめ用：最初の何秒かを先に進めておく（?skip=40） */
+  var skip = /skip=(\d+)/.exec(params);
+  if (skip) { for (var si = 0, sn = parseInt(skip[1], 10) * 30; si < sn; si++) step(1 / 30); }
 
   function render() {
     var dpr = V.dpr, Wd = V.W, H = V.H, t = G.T;

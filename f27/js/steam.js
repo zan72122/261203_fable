@@ -19,13 +19,18 @@
     for (var j = 0; j < TS; j++) for (var i = 0; i < TS; i++) {
       var u = (i + 0.5) / TS * 2 - 1, v = (j + 0.5) / TS * 2 - 1;
       var rr = kind === 1 ? Math.sqrt(u * u * 0.55 + v * v * 2.2) : Math.sqrt(u * u + v * v);
+      /* ふちもゆらぐ */
+      rr *= 0.85 + 0.3 * U.fbm(u * 1.5 + ox * 2, v * 1.5 + oy, 3, seed + 3);
       if (rr >= 1) continue;
-      var fall = Math.pow(1 - rr * rr, 1.6);
-      var nx = kind === 1 ? u * 1.6 : u * 2.2, ny = kind === 1 ? v * 5.5 : v * 2.2;
+      var fall = Math.pow(1 - rr * rr, 1.4);
+      var nx = kind === 1 ? u * 1.8 : u * 2.6, ny = kind === 1 ? v * 6 : v * 2.6;
       var n = U.fbm(nx + ox, ny + oy, 5, seed);
-      /* うすい膜とすじが重なったような見た目 */
-      var w = U.sstep(0.3, 0.78, n * 0.9 + fall * 0.35);
-      var a = fall * (0.25 + 0.75 * w);
+      /* すじ（うねった細い膜） */
+      var n2 = U.fbm(nx * 1.3 + oy, ny * 1.3 + ox, 4, seed + 7), rid = 1 - Math.abs(n2 * 2 - 1);
+      rid = rid * rid * rid;
+      var body = U.sstep(0.38, 0.75, n);
+      var a = fall * (0.12 + 0.5 * body + 0.55 * rid * (0.4 + 0.6 * n));
+      if (a > 1) a = 1;
       var k = (j * TS + i) * 4;
       d[k] = 255; d[k + 1] = 255; d[k + 2] = 255; d[k + 3] = Math.round(a * 255);
     }
@@ -71,10 +76,10 @@
       vx: (o.vx || 0) + U.rand(-0.03, 0.03), vy: (o.vy || U.rand(0.08, 0.2)) * (1 + gr * 0.4), vz: U.rand(-0.02, 0.02),
       lift: (o.lift || U.rand(0.1, 0.22)) * (1 + gr * 0.5),
       age: 0, life: (o.life || U.rand(4.5, 7.5)) * (1 + gr * 0.45),
-      s0: o.s0 || U.rand(0.18, 0.34), s1: (o.s1 || U.rand(0.8, 1.5)) * (1 + gr * 0.7 + big * 0.5),
+      s0: o.s0 || U.rand(0.16, 0.3), s1: (o.s1 || U.rand(0.7, 1.3)) * (1 + gr * 0.35 + big * 0.4),
       rot: Math.random() * U.TAU, vr: U.rand(-0.25, 0.25),
       tex: o.tex !== undefined ? o.tex : (Math.random() < 0.75 ? (Math.random() * 6) | 0 : 6 + ((Math.random() * 3) | 0)),
-      a: (o.a || U.rand(0.25, 0.42)) * (o.am || 1),
+      a: (o.a || U.rand(0.2, 0.34)) * (o.am || 1), big: big,
       flat: o.flat || 0
     };
     St.list.push(p);
@@ -136,6 +141,9 @@
       var sc = f / p.z, sx = V.px(p.x, p.z) * q, sy = V.py(p.y, p.z) * q, sp = size * sc * q;
       if (sx < -sp || sx > cv.width + sp || sy < -sp || sy > cv.height + sp) continue;
       var a = p.a * U.sstep(0, 0.12, u) * (1 - U.sstep(0.45, 1, u));
+      /* 上へ行くほど冷えて消えていく（柱は高くまで） */
+      var top = p.big ? 3.6 : 1.5 + St.grow * 0.9;
+      a *= 1 - U.sstep(top * 0.4, top, p.y);
       /* 手前のけむりはうすく見える */
       if (p.z < 2.2) a *= U.sat((p.z - 0.9) / 1.3);
       if (a < 0.01) continue;
