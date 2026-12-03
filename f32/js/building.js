@@ -298,6 +298,35 @@
     }
     void n; void alpha;
   };
+  /* 1つの面をまるごと（腰の帯とガラス）、明かりは区画ごと */
+  const FACE_A = [[X0, X1], [Z0, Z1], [X1, X0], [Z1, Z0]];
+  Building.prototype.faceStrip = function (ctx, s, f) {
+    const y = s * SH, ys0 = y - 0.25, ys1 = y + 0.75, yv1 = y + SH - 0.25;
+    const a0 = FACE_A[f][0], a1 = FACE_A[f][1];
+    const ni = f === 0 ? 5 : f === 1 ? 0 : f === 2 ? 4 : 1;
+    ctx.fillStyle = MAT.span.c[ni];
+    ctx.beginPath();
+    fpt(f, a0, ys0, fp1); fpt(f, a1, ys0, fp2); fpt(f, a1, ys1, fp); fpt(f, a0, ys1, fq);
+    BL.quad(ctx, fp1[0], fp1[1], fp1[2], fp2[0], fp2[1], fp2[2], fp[0], fp[1], fp[2], fq[0], fq[1], fq[2]);
+    ctx.fill();
+    ctx.fillStyle = glassGrad[f] || 'rgb(60,80,96)';
+    ctx.beginPath();
+    fpt(f, a0, ys1, fp1); fpt(f, a1, ys1, fp2); fpt(f, a1, yv1, fp); fpt(f, a0, yv1, fq);
+    BL.quad(ctx, fp1[0], fp1[1], fp1[2], fp2[0], fp2[1], fp2[2], fp[0], fp[1], fp[2], fq[0], fq[1], fq[2]);
+    ctx.fill();
+    for (let k = 0; k < NP; k++) {
+      const pe = PER[k];
+      if (pe.f !== f) continue;
+      const lit = this.lit[s * NP + k];
+      if (lit <= 0.01) continue;
+      const warm = U.hash(s * 31 + k * 7) < 0.35;
+      ctx.fillStyle = warm ? 'rgba(255,222,164,' + (lit * 0.95).toFixed(3) + ')' : 'rgba(236,242,255,' + (lit * 0.95).toFixed(3) + ')';
+      ctx.beginPath();
+      fpt(f, pe.a0, ys1, fp1); fpt(f, pe.a1, ys1, fp2); fpt(f, pe.a1, yv1, fp); fpt(f, pe.a0, yv1, fq);
+      BL.quad(ctx, fp1[0], fp1[1], fp1[2], fp2[0], fp2[1], fp2[2], fp[0], fp[1], fp[2], fq[0], fq[1], fq[2]);
+      ctx.fill();
+    }
+  };
   /* 縦の方立て（近いとき） */
   Building.prototype.mullions = function (ctx, s, f, k0, k1) {
     const y = s * SH;
@@ -350,9 +379,15 @@
     flushLines(ctx);
     /* 外壁 */
     const nw = this.wall[s];
-    if (nw > 0) {
+    if (nw >= NP) {
+      /* 全部ついた階は面ごとに1枚で描き、明かりのついた区画だけ重ねる */
+      for (let f = 0; f < 4; f++) if (faceVisible(f)) this.faceStrip(ctx, s, f);
+    } else if (nw > 0) {
       const kmax = Math.floor(nw);
       for (let k = 0; k < Math.min(NP, kmax); k++) if (faceVisible(PER[k].f)) this.panel(ctx, s, k, 1);
+    }
+    if (nw > 0) {
+      const kmax = Math.floor(nw);
       if (cam.k(cam.depth(X1, s * SH, Z0)) * 1.5 > 7) {
         ctx.strokeStyle = MAT.mull.c[2]; ctx.lineWidth = 1; ctx.beginPath();
         for (let f = 0; f < 4; f++) if (faceVisible(f)) this.mullions(ctx, s, f, 0, Math.min(NP, kmax));

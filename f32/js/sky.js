@@ -189,9 +189,16 @@
   }
 
   /* 背景をまとめて描く（world: tod, cloudT, t） */
-  sky.draw = function (ctx, w) {
+  let skyC = null;
+  const SKY_S = 0.6;
+  sky.draw = function (ctx0, w) {
     const W = cam.W, H = cam.H, f = cam.f;
     const hy = cam.horizonY();
+    /* 空・夕焼けの広がり・雲は、小さなキャンバスに描いて引きのばす（なめらかなので粗くてよい） */
+    const cw = Math.ceil(W * SKY_S), ch = Math.ceil(H * SKY_S);
+    if (!skyC || skyC.width !== cw || skyC.height !== ch) skyC = U.canvas(cw, ch);
+    const ctx = skyC.getContext('2d');
+    ctx.setTransform(SKY_S, 0, 0, SKY_S, 0, 0);
     /* 空のグラデーション */
     const zen = sky.zen, hor = sky.hor;
     const y0 = hy - f * Math.tan(60 * D), g1 = ctx.createLinearGradient(0, y0, 0, hy);
@@ -215,6 +222,29 @@
       ctx.fillStyle = gr; ctx.fillRect(0, 0, W, Math.min(H, hy + 2));
     }
 
+    /* 雲 */
+    if (cloudSpr) {
+      const ti = cloudTint(sky.tod);
+      for (const c of clouds) {
+        const az = c.az + w.cloudT * 0.6 * D * c.sp;
+        if (!pAzEl(az, c.el)) continue;
+        const cw = c.w * f, ch = cw * 200 / 420;
+        const x = cam.sx - cw / 2, y = cam.sy - ch * 0.75;
+        if (x > W || x + cw < 0 || y > hy || y + ch < 0) continue;
+        const row = cloudSpr[c.sh];
+        const a = 0.92 * (1 - sky.night * 0.35);
+        ctx.save();
+        if (c.flip) { ctx.translate(cam.sx * 2, 0); ctx.scale(-1, 1); }
+        ctx.globalAlpha = a;
+        ctx.drawImage(row[ti[0]], x, y, cw, ch);
+        if (ti[1] > 0 && ti[0] + 1 < row.length) { ctx.globalAlpha = a * ti[1]; ctx.drawImage(row[ti[0] + 1], x, y, cw, ch); }
+        ctx.restore();
+      }
+    }
+    const hb = Math.min(H, hy + 2);
+    if (hb > 0) ctx0.drawImage(skyC, 0, 0, cw, Math.min(ch, hb * SKY_S), 0, 0, W, Math.min(H, hb));
+    {
+      const ctx = ctx0;
     /* 星 */
     if (sky.night > 0.05) {
       ctx.fillStyle = '#fff';
@@ -250,26 +280,9 @@
       ctx.fillStyle = gr; ctx.fillRect(ssx - r * 5, ssy - r * 5, r * 10, r * 10);
     }
 
-    /* 雲 */
-    if (cloudSpr) {
-      const ti = cloudTint(sky.tod);
-      for (const c of clouds) {
-        const az = c.az + w.cloudT * 0.6 * D * c.sp;
-        if (!pAzEl(az, c.el)) continue;
-        const cw = c.w * f, ch = cw * 200 / 420;
-        const x = cam.sx - cw / 2, y = cam.sy - ch * 0.75;
-        if (x > W || x + cw < 0 || y > hy || y + ch < 0) continue;
-        const row = cloudSpr[c.sh];
-        const a = 0.92 * (1 - sky.night * 0.35);
-        ctx.save();
-        if (c.flip) { ctx.translate(cam.sx * 2, 0); ctx.scale(-1, 1); }
-        ctx.globalAlpha = a;
-        ctx.drawImage(row[ti[0]], x, y, cw, ch);
-        if (ti[1] > 0 && ti[0] + 1 < row.length) { ctx.globalAlpha = a * ti[1]; ctx.drawImage(row[ti[0] + 1], x, y, cw, ch); }
-        ctx.restore();
-      }
     }
-
+    {
+    const ctx = ctx0;
     /* 遠くの街並み：方位に沿って短冊で貼る（端のゆがみを抑える） */
     if (pano) {
       const strips = 10, camAz = cam.yaw, halfH = Math.atan((W * 0.5) / f) + 4 * D;
@@ -300,6 +313,7 @@
         ctx.fillStyle = U.css(gc);
         ctx.fillRect(0, yb - 0.5, W, H - yb + 1);
       }
+    }
     }
   };
 

@@ -85,7 +85,7 @@
   const FILL = [];
   (function () {
     const r = U.rng(808);
-    for (let i = 0; i < 190; i++) {
+    for (let i = 0; i < 130; i++) {
       const a = r.range(-1.3, 1.7), d = r.range(80, 300);
       const x = Math.sin(a) * d, z = Math.cos(a) * d + 10;
       if (z < 60 && Math.abs(x) < 95) continue;
@@ -283,7 +283,6 @@
       const vx = cx - cam.sx, vy = cy - cam.sy;
       const tex = fc[4], tw = tex.width, th = tex.height;
       ctx.save();
-      ctx.beginPath(); BL.quad(ctx, fc[0], 0, fc[1], fc[2], 0, fc[3], fc[2], b.h, fc[3], fc[0], b.h, fc[1]); ctx.clip();
       /* 面の中心から右・下への向きで貼る（ゆがみを端に分ける） */
       ctx.transform(2 * ax / tw, 2 * ay / tw, 2 * vx / th, 2 * vy / th, cx - ax - vx, cy - ay - vy);
       if (ny < 0.98) { ctx.globalAlpha = 1 - light.hazeK; ctx.drawImage(tex, 0, 0); }

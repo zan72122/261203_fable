@@ -7,7 +7,7 @@
   const params = (g.location && g.location.search) || '';
   let speed = /speed=(\d+(\.\d+)?)/.exec(params); speed = speed ? parseFloat(speed[1]) : 1;
 
-  const V = BL.view = { W: 1194, H: 834, dpr: 1, quality: 1, maxPix: 3.3e6 };
+  const V = BL.view = { W: 1194, H: 834, dpr: 1, quality: 1, maxPix: 2.9e6 };
   function resize() {
     const w = g.innerWidth || 1194, h = g.innerHeight || 834;
     let dpr = Math.min(g.devicePixelRatio || 1, 2);
@@ -27,14 +27,28 @@
   const list = [];
   const FOOT = { x0: B.X0 - 0.6, x1: B.X1 + 0.6, z0: B.Z0 - 0.6, z1: B.Z1 + 0.6 };
   function inFoot(x, z) { return x > FOOT.x0 && x < FOOT.x1 && z > FOOT.z0 && z < FOOT.z1; }
+  /* 計測用（BL.prof = {} のときだけ、段階ごとに描き切って時間をとる） */
+  let profT = 0;
+  function P(name, c) {
+    const pr = BL.prof; if (!pr) return;
+    c.getImageData(0, 0, 1, 1);
+    const t = g.performance.now();
+    if (name) pr[name] = (pr[name] || 0) + (t - profT);
+    profT = t;
+  }
   function renderWorld(c, w, rig) {
+    P(null, c);
     sky.setTod(w.tod);
     G.applyCam(rig);
     sky.draw(c, w);
+    P('sky', c);
     BL.city.drawGround(c, w);
+    P('ground', c);
     BL.city.drawFar(c);
+    P('far', c);
     const bld = w.bld, cr = w.crane;
     /* 影 */
+    P(null, c);
     if (light.shadowA > 0.01) {
       const sc = 'rgba(16,26,46,' + light.shadowA.toFixed(3) + ')';
       c.fillStyle = sc; c.beginPath();
@@ -45,6 +59,7 @@
       c.lineWidth = Math.max(0.6, cam.k(cam.depth(0, 0, 0)) * 0.08);
       c.beginPath(); cr.shadowLines(c); c.stroke();
     }
+    P('shadow', c);
     /* 立体物：ビルより奥のもの → ビル → ビルより手前のもの（それぞれ奥から） */
     list.length = 0;
     BL.city.items(list, w);
@@ -64,13 +79,17 @@
     }
     back.sort(byD); front.sort(byD);
     for (const it of back) it.f(c, it.o);
+    P('back', c);
     drawBuilding(c, { w, hookOut });
+    P('building', c);
     for (const it of front) it.f(c, it.o);
+    P('front', c);
     /* 明かり */
     BL.city.drawLights(c, w);
     bld.drawGlow(c);
     cr.drawLights(c, w.t);
     w.site.drawSparks(c);
+    P('lights', c);
   }
   const back = [], front = [], inner = [];
   const byD = (a, b) => b.d - a.d;
