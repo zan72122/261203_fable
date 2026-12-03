@@ -95,6 +95,7 @@
   AU.ready = ok;
 
   function noise(t, dur, type, f0, f1, q, peak, attack, send) {
+    if (!isFinite(t + dur + f0 + f1 + peak)) return;   /* 音は遊びの飾り。おかしな値なら鳴らさないだけ */
     var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
     var fl = ctx.createBiquadFilter(); fl.type = type; fl.Q.value = q;
     fl.frequency.setValueAtTime(f0, t);
@@ -108,6 +109,7 @@
     src.start(t, Math.random() * 2); src.stop(t + dur + 0.05);
   }
   function tone(t, dur, f0, f1, peak, attack, send, type) {
+    if (!isFinite(t + dur + f0 + f1 + peak)) return;
     var o = ctx.createOscillator(); o.type = type || 'sine';
     o.frequency.setValueAtTime(f0, t);
     o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
@@ -188,6 +190,92 @@
     src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
     var s = ctx.createGain(); s.gain.value = 0.3; g.connect(s); s.connect(revIn);
     src.start(t, Math.random() * 3); src.stop(t + dur + 0.05);
+  };
+
+  /* ---------------- 遊びの効果音（やさしい、ペンタトニックの音） ---------------- */
+  var PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1568, 1760];
+  function bellNote(t, f, peak, dur, send) {
+    tone(t, dur, f, f * 0.998, peak, 0.004, send || 0.5);
+    tone(t, dur * 0.6, f * 2.01, f * 2, peak * 0.3, 0.003, send || 0.5);
+    tone(t, dur * 0.35, f * 3.02, f * 3, peak * 0.12, 0.002, send || 0.5);
+  }
+  /* 小皿をさわった「ぽろん」（色ごとに音の高さがちがう） */
+  AU.plink = function (i, v) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.005, f = PENTA[(((i | 0) % PENTA.length) + PENTA.length) % PENTA.length];
+    bellNote(t, f, 0.06 * (v === undefined ? 1 : v), 0.5, 0.3);
+  };
+  /* 「ぴったり」の鈴 */
+  AU.bell = function () {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01;
+    bellNote(t, 1568, 0.09, 1.6, 0.7);
+    bellNote(t + 0.09, 2093, 0.06, 1.4, 0.7);
+    noise(t, 0.25, 'highpass', 6000, 6000, 0.7, 0.03, 0.002, 0.5);
+  };
+  /* 図鑑の点が灯る・三つ星 */
+  AU.chime = function (i) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.02, b = (((i | 0) % 5) + 5) % 5;
+    for (var k = 0; k < 3; k++) bellNote(t + k * 0.11, PENTA[b + k * 2], 0.05, 0.9, 0.6);
+  };
+  /* 金の星が星座に入る */
+  AU.star = function (i) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01;
+    bellNote(t, PENTA[5 + ((((i | 0) % 5) + 5) % 5)], 0.05, 1.0, 0.7);
+  };
+  /* 色の波「しゃらら」 */
+  AU.shimmer = function (i) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01, b = (((i | 0) % 4) + 4) % 4;
+    for (var k = 0; k < 5; k++) bellNote(t + k * 0.06, PENTA[b + k], 0.03, 0.6, 0.6);
+  };
+  /* 分かれる「ぴゅいっ」 */
+  AU.split = function (n) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01;
+    for (var k = 0; k < Math.min(n, 3); k++) tone(t + k * 0.05, 0.25, 900 + k * 220, 1500 + k * 260, 0.035, 0.01, 0.4);
+  };
+  /* 曲がる「すいっ」 */
+  AU.swish = function () {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01;
+    noise(t, 0.3, 'bandpass', 900, 2400, 2, 0.05, 0.03, 0.3);
+  };
+  /* 咲き直し「ぱちぱち」 */
+  AU.sparkle = function (n) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.02;
+    for (var k = 0; k < Math.min(n || 3, 6); k++) {
+      var tt = t + k * 0.045 + Math.random() * 0.02;
+      tone(tt, 0.16, 1400 + Math.random() * 900, 700, 0.03, 0.003, 0.5);
+      noise(tt, 0.06, 'highpass', 3000, 3000, 0.7, 0.03, 0.002, 0.4);
+    }
+  };
+  /* 新しい小皿・星座・流れ星 */
+  AU.fanfare = function () {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.02, seq = [0, 2, 4, 5, 7];
+    for (var k = 0; k < seq.length; k++) bellNote(t + k * 0.1, PENTA[seq[k]], 0.055, 1.2, 0.6);
+  };
+  /* おねがいがかなった：遠くの歓声と拍手 */
+  AU.cheer = function () {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.05;
+    noise(t, 1.6, 'bandpass', 1200, 900, 0.8, 0.05, 0.25, 0.6);
+    for (var k = 0; k < 14; k++) noise(t + Math.random() * 1.2, 0.05, 'bandpass', 2200, 2200, 1.2, 0.04, 0.002, 0.4);
+    AU.chime(2);
+  };
+  /* ほしのこの声（ことばではない、小さな鳴き声） */
+  AU.chirp = function (kind) {
+    if (!ok()) return;
+    var t = ctx.currentTime + 0.01;
+    if (kind === 'giggle') { for (var k = 0; k < 4; k++) tone(t + k * 0.08, 0.09, 1300 + k * 60, 1700, 0.03, 0.005, 0.3, 'triangle'); }
+    else if (kind === 'yawn') { tone(t, 1.1, 700, 380, 0.035, 0.2, 0.4, 'triangle'); }
+    else if (kind === 'hop') { tone(t, 0.14, 600, 1200, 0.03, 0.005, 0.3, 'triangle'); }
+    else if (kind === 'happy') { tone(t, 0.2, 880, 1320, 0.035, 0.005, 0.4, 'triangle'); tone(t + 0.16, 0.25, 1100, 1760, 0.035, 0.005, 0.4, 'triangle'); }
+    else if (kind === 'wake') { tone(t, 0.18, 800, 1300, 0.035, 0.01, 0.4, 'triangle'); tone(t + 0.22, 0.18, 900, 1500, 0.035, 0.01, 0.4, 'triangle'); }
   };
 
   /* 千輪の小さな花の「ぽ、ぽぽ、ぽ」 */
