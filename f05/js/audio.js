@@ -28,8 +28,20 @@
   function build() {
     master = ac.createGain();
     master.gain.value = 0.0001;
-    master.connect(ac.destination);
-    master.gain.linearRampToValueAtTime(0.6, ac.currentTime + 1.2);
+    // 念のためのやわらかいリミッター(複数の音が重なっても割れないように)
+    let out = ac.destination;
+    try {
+      const cp = ac.createDynamicsCompressor();
+      cp.threshold.value = -14;
+      cp.knee.value = 12;
+      cp.ratio.value = 4;
+      cp.attack.value = 0.01;
+      cp.release.value = 0.3;
+      cp.connect(ac.destination);
+      out = cp;
+    } catch (e) {}
+    master.connect(out);
+    master.gain.linearRampToValueAtTime(1.0, ac.currentTime + 1.2);
     // やわらかい残響(フィードバックつきディレイ)
     send = ac.createGain();
     send.gain.value = 0.5;

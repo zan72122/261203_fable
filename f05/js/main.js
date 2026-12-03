@@ -12,20 +12,29 @@
   const ctx = cv.getContext('2d', { alpha: false });
 
   // ---- 画面 ------------------------------------------------------------
-  const view = { sc: 1, ox: 0, oy: 0, cssX: 0, cssY: 0, cssK: 1, quality: 1 };
-  function measure() {
+  const view = { sc: 1, ox: 0, oy: 0, cssX: 0, cssY: 0, cssK: 1, quality: 1, keepW: 0 };
+  // keepW を渡すと、いまの絵(論理幅 keepW)を作り直さずに画面へ収める(縦持ちにした時など)
+  function measure(keepW) {
     const cw = Math.max(200, window.innerWidth),
       ch = Math.max(150, window.innerHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let contentW = cw,
       contentH = ch;
-    if (cw / ch > 2.0) contentW = ch * 2.0;
+    if (keepW) {
+      const a = keepW / 1000;
+      if (cw / ch > a) contentW = ch * a;
+      else contentH = cw / a;
+    } else if (cw / ch > 2.0) contentW = ch * 2.0;
     else if (cw / ch < 1.25) contentH = cw / 1.25;
     let px = dpr * view.quality;
     const maxPx = 4.3e6;
     if (cw * ch * px * px > maxPx) px = Math.sqrt(maxPx / (cw * ch));
-    cv.width = Math.round(cw * px);
-    cv.height = Math.round(ch * px);
+    const pw = Math.round(cw * px),
+      ph = Math.round(ch * px);
+    if (cv.width !== pw || cv.height !== ph) {
+      cv.width = pw;
+      cv.height = ph;
+    }
     view.sc = (contentH * px) / 1000;
     view.ox = ((cw - contentW) / 2) * px;
     view.oy = ((ch - contentH) / 2) * px;
@@ -180,6 +189,7 @@
       const tm = S.mk(tw, th);
       render(tm.ctx, tw / W, 0, 0, true);
       thumb = tm.c;
+      applyCarry();
       st.booted = true;
       window.__ready = true;
     });
@@ -363,7 +373,7 @@
     // 積もる: 指の下
     if (st.phase === 'snow') {
       for (const f of fingers) {
-        const amt = 1.05 * dt * f.life;
+        const amt = 0.85 * dt * f.life;
         if (f.y > S.skyline(f.x) - 10) G.addBump(f.x, f.y, amt, 112);
         else {
           // 空を触ったら、その真下の景色に
@@ -904,7 +914,7 @@
           if (view.flakeK > 0.6) view.flakeK -= 0.2;
           else if (view.quality > 0.62) {
             view.quality -= 0.14;
-            measure();
+            measure(view.keepW || 0);
           }
         }
         perfT = 0;
@@ -927,16 +937,49 @@
   }
 
   // 画面の向き・大きさが変わったら作り直す
-  let rsT = 0;
+  let rsT = 0,
+    carry = null;
+  function applyCarry() {
+    const c = carry;
+    carry = null;
+    if (!c || c.phase === 'intro') {
+      if (c) st.T = Math.min(c.T, 5);
+      return;
+    }
+    st.T = c.T;
+    st.touched = c.touched;
+    st.phase = 'snow';
+    st.snowT = Math.max(c.snowT, 3.2);
+    st.overcast = 1;
+    st.snowI = 0.3 + 0.7 * sstep(4, 130, st.snowT);
+    const b = Math.min(c.base, S.VMAX);
+    G.base = b;
+    // 見た目は積雪量より少し遅れて白くなるので、控えめに塗り直す
+    const aB = clamp(b / 4.6, 0, 1) * 0.88,
+      aC = clamp((b - 4.2) / 4.2, 0, 1);
+    for (const ly of layers) {
+      if (aB > 0.02) ly.settle('snowB', aB);
+      if (aC > 0.02 && ly.lv.snowC) ly.settle('snowC', aC);
+    }
+  }
   window.addEventListener('resize', () => {
     clearTimeout(rsT);
     rsT = setTimeout(() => {
       const oldW = S.W;
+      pointers.clear();
+      // 縦持ちにしただけなら作り直さない(積もった雪をそのまま保つ)。横に戻せば元どおり
+      if (st.booted && window.innerWidth < window.innerHeight) {
+        view.keepW = oldW;
+        measure(oldW);
+        return;
+      }
+      view.keepW = 0;
       const nw = measure();
       if (Math.abs(nw - oldW) > 3) {
+        // 画面の形が変わった: 絵を作り直し、降り積もった量(一様ぶん)は引き継ぐ
+        if (st.booted && st.phase !== 'reset') carry = { T: st.T, snowT: st.snowT, phase: st.phase, base: G.base, touched: st.touched };
         st.booted = false;
         window.__ready = false;
-        pointers.clear();
         planBoot();
       }
     }, 350);
