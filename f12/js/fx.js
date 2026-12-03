@@ -48,10 +48,10 @@
   /* 「あたり」：予兆の色をさわっていたら、その子たちの上にきらきら */
   Fx.stars = function (th, gi) {
     var r = this.rnd, i, rim = W.Rc * W.rFlat, c = PB.PAL[PB.colorOf(gi)];
-    for (i = 0; i < 9 && this.sr.length < MAXR; i++) {
-      var a = th + (r() - 0.5) * 0.7, rho = rim + (r() - 0.3) * 0.8;
-      this.sr.push({ x: Math.cos(a) * rho, y: Math.sin(a) * rho, z: 1.3 + r() * 0.9, vz: 0.5 + r() * 0.6,
-        life: -r() * 0.25, max: 1.0 + r() * 0.5, size: 0.10 + r() * 0.08, ph: r() * 6.28,
+    for (i = 0; i < 12 && this.sr.length < MAXR; i++) {
+      var a = th + (r() - 0.5) * 0.75, rho = rim + (r() - 0.4) * 1.0;
+      this.sr.push({ x: Math.cos(a) * rho, y: Math.sin(a) * rho, z: 1.1 + r() * 0.9, vz: 0.5 + r() * 0.6,
+        life: -r() * 0.3, max: 1.1 + r() * 0.5, size: 0.17 + r() * 0.13, ph: r() * 6.28,
         col: 'rgba(' + ((c[0] + 255) >> 1) + ',' + ((c[1] + 255) >> 1) + ',' + ((c[2] + 255) >> 1) + ',' });
     }
   };
