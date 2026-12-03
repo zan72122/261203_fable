@@ -347,10 +347,15 @@
   function drawCar(ctx, c, x) {
     const z = c.z, dir = Math.sign(c.v), L = c.kind ? 4.8 : 4.4, Wd = 1.75;
     const m = c.kind ? vanMat : c.mat;
+    /* 下（タイヤ）→ 車体 → 窓の順（上から見下ろすので下から描く） */
+    BL.aabb(ctx, x - L / 2 + 0.3, 0, z - Wd / 2 + 0.05, x + L / 2 - 0.3, 0.3, z + Wd / 2 - 0.05, tireMat);
     BL.aabb(ctx, x - L / 2, 0.25, z - Wd / 2, x + L / 2, 1.05, z + Wd / 2, m);
     if (c.kind) BL.aabb(ctx, x - L / 2 + 0.2 * dir, 1.05, z - Wd / 2 + 0.05, x + L / 2 - 1.0 * dir, 2.0, z + Wd / 2 - 0.05, m);
-    else BL.aabb(ctx, x - 1.3 - dir * 0.2, 1.05, z - Wd / 2 + 0.1, x + 1.0 - dir * 0.2, 1.55, z + Wd / 2 - 0.1, glassMat);
-    BL.aabb(ctx, x - L / 2 + 0.3, 0, z - Wd / 2 + 0.05, x + L / 2 - 0.3, 0.3, z + Wd / 2 - 0.05, tireMat);
+    else {
+      /* 窓まわりと屋根（屋根は車体の色） */
+      BL.aabb(ctx, x - 1.3 - dir * 0.2, 1.05, z - Wd / 2 + 0.1, x + 1.0 - dir * 0.2, 1.48, z + Wd / 2 - 0.1, glassMat);
+      BL.aabb(ctx, x - 1.2 - dir * 0.2, 1.48, z - Wd / 2 + 0.14, x + 0.9 - dir * 0.2, 1.56, z + Wd / 2 - 0.14, m);
+    }
   }
 
   /* 立体物を並べる（あとで奥から順に描く） */
