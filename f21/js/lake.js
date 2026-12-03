@@ -14,7 +14,7 @@
       for (var k = 0; k < 3; k++) list.push(this.renderKey(k, s));
       this.kf = U.KF(list);
       this.ws = Math.max(0.5, s * 0.5);
-      this.wfx = U.makeCanvas(V.W * this.ws, V.LH * this.ws);
+      this.wfx = U.makeCanvas(V.W * this.ws, V.LH * this.ws); this.half = null;
       if (!this.fogSpr) {
         this.fogSpr = U.makeCanvas(64, 64);
         var x = this.fogSpr.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -69,6 +69,9 @@
       /* 映りこみ */
       var R = U.makeCanvas(w * s, LH * s), rx = R.getContext('2d');
       var ym = KO.sky.yw(V.cx);
+      /* 画面より上の空（天頂へ向かって少し暗い）も映る */
+      var zen = PAL[k].sky[0][1];
+      rx.fillStyle = U.rgb(U.mix(zen, [0, 0, 0], 0.12)); rx.fillRect(0, 0, R.width, R.height);
       rx.setTransform(s, 0, 0, -s, 0, (2 * ym - y0) * s);
       var Hs = KO.sky.Hs;
       rx.drawImage(KO.sky.K[k], 0, 0, KO.sky.K[k].width, KO.sky.K[k].height, 0, 0, w, Hs);
@@ -91,7 +94,17 @@
       x.drawImage(R, 0, 0);
       return c;
     },
-    blend: function (tod) { return this.kf.blend(tod); },
+    blend: function (tod, force) {
+      var ch = this.kf.blend(tod, force);
+      if (ch || !this.half) {
+        if (!this.half) this.half = U.makeCanvas(V.W * this.ws, V.LH * this.ws);
+        var hx = this.half.getContext('2d');
+        hx.globalCompositeOperation = 'copy'; hx.imageSmoothingEnabled = true;
+        hx.drawImage(this.kf.now, 0, 0, this.half.width, this.half.height);
+        hx.globalCompositeOperation = 'source-over';
+      }
+      return ch;
+    },
     /* ---------- 風 ---------- */
     addGust: function (X, Z, dx, dz, str) {
       var l = Math.sqrt(dx * dx + dz * dz) || 1;
@@ -112,14 +125,15 @@
       wind.x = U.approach(wind.x, U.clamp(wx, -1.2, 1.2), 2, dt); wind.z = U.approach(wind.z, wz, 2, dt);
       this.rough = U.approach(this.rough, Math.min(1.5, gsum), 1.5, dt);
       /* さざ波のかけら */
-      var wl = this.wavelets, target = 420;
+      var wl = this.wavelets, target = 520;
       for (i = wl.length - 1; i >= 0; i--) {
         var a = wl[i]; a.age += dt;
         a.X += (wind.x * 0.6 + 0.05) * dt * a.Z * 0.05; a.Z -= (0.25 + wind.z * 0.2) * dt * (0.3 + a.Z * 0.03);
         if (a.age > a.life || a.Z < 3.5) { wl.splice(i, 1); }
       }
       var tries = 0, p = {};
-      while (wl.length < target && tries++ < 40) {
+      if (cold <= 0) target = 0;
+      while (wl.length < target && tries++ < 60) {
         var yy = V.hY + 1.5 + Math.pow(Math.random(), 1.25) * (V.H - V.hY - 1.5), xx = Math.random() * V.W;
         V.toPlan(xx, yy, p);
         if (!W.isLake(p.X, p.Z) || iceAt(p.X, p.Z) > 0.3) continue;
@@ -127,8 +141,9 @@
         var inG = 0;
         for (i = 0; i < gs.length; i++) { var gq = gs[i], dx = (p.X - gq.X) / gq.r, dz = (p.Z - gq.Z) / (gq.r * 1.4); var dd = dx * dx + dz * dz; if (dd < 1) inG = Math.max(inG, (1 - dd) * Math.sin(Math.PI * gq.age / gq.life)); }
         var near = U.sat((yy - V.hY) / (V.H - V.hY));
-        wl.push({ X: p.X, Z: p.Z, age: 0, life: 0.6 + Math.random() * 1.6, len: (8 + Math.random() * 26) * (0.5 + 0.8 * near) * (1 + inG * 0.4),
-          tone: Math.random() < 0.55 + inG * 0.3 ? -1 : 1, amp: 0.5 + Math.random() * 0.5 + inG * 0.6, curve: 0.5 + Math.random() });
+        var far = near < 0.12;
+        wl.push({ X: p.X, Z: p.Z, age: 0, life: 0.8 + Math.random() * 1.8, len: (far ? 18 + Math.random() * 70 : (10 + Math.random() * 30) * (0.6 + 0.9 * near)) * (1 + inG * 0.3),
+          tone: Math.random() < 0.5 + inG * 0.35 ? -1 : 1, amp: 0.45 + Math.random() * 0.55 + inG * 0.9, curve: 0.3 + Math.random() * 0.8 });
       }
       /* けあらし（冷たい空気が水の上を流れると湯気のように立つ） */
       var fog = this.fog;
@@ -140,17 +155,17 @@
       var rate = (0.8 + gsum * 6) * cold;
       if (Math.random() < rate * dt && fog.length < 34) {
         for (var tt = 0; tt < 6; tt++) {
-          yy = V.hY + 3 + Math.pow(Math.random(), 1.6) * (V.H - V.hY) * 0.7; xx = Math.random() * V.W;
+          yy = V.hY + 3 + Math.pow(Math.random(), 1.4) * (V.H - V.hY) * 0.45; xx = Math.random() * V.W;
           V.toPlan(xx, yy, p);
-          if (!W.isLake(p.X, p.Z) || iceAt(p.X, p.Z) > 0.2) continue;
-          fog.push({ X: p.X, Z: p.Z, y: 0, age: 0, life: 3 + Math.random() * 3, size: 0.8 + Math.random() * 1.6, rise: 0.25 + Math.random() * 0.4, dr: (Math.random() - 0.5) * 0.4, a: 0.5 + Math.random() * 0.5 });
+          if (p.Z < 9 || !W.isLake(p.X, p.Z) || iceAt(p.X, p.Z) > 0.2) continue;
+          fog.push({ X: p.X, Z: p.Z, y: 0, age: 0, life: 3 + Math.random() * 3, size: (1.2 + Math.random() * 2.2) * (0.6 + p.Z * 0.02), rise: (0.12 + Math.random() * 0.2) * (0.6 + p.Z * 0.02), dr: (Math.random() - 0.5) * 0.4, a: 0.5 + Math.random() * 0.5 });
           break;
         }
       }
     },
     /* さざ波の水面を wfx に描いて、凍った所を抜く */
     drawWater: function (ctx, t, tod, iceMask, waveAmp) {
-      var s = V.dpr, ws = this.ws, w = V.W, LH = V.LH, y0 = V.y0, src = this.kf.now;
+      var ws = this.ws, s = ws, w = V.W, LH = V.LH, y0 = V.y0, src = this.half;
       var x = this.wfx.getContext('2d');
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
@@ -159,14 +174,21 @@
       var y = Math.max(0, V.hY - y0 + 0.5), M = 6;
       /* 地平線の上の行はそのまま */
       x.drawImage(src, 0, 0, src.width, Math.max(1, Math.floor(y * s)), 0, 0, w * ws, Math.floor(y * s) / s * ws);
+      /* 波の位相は奥から手前へ積み上げる（遠くで細かくなりすぎてぎざぎざにならないよう、1行の変化に上限） */
+      var a1 = 0, a2 = 0, a3 = 0, prevZ = -1;
       while (y < LH) {
         var dyh = y - (V.hY - y0), near = U.sat(dyh / (V.H - V.hY));
-        var hh = Math.min(6, 1 + near * 7);
+        var hh = Math.min(8, 1.4 + near * 9);
         var Z = V.f * V.hc / Math.max(0.6, dyh + hh * 0.5);
-        var ph1 = Z * 2 * Math.PI / 0.9 - t * 2.1, ph2 = Z * 2 * Math.PI / 2.3 - t * 1.3, ph3 = Z * 2 * Math.PI / 0.37 - t * 3.3;
+        if (prevZ > 0) {
+          var dZ = Math.abs(prevZ - Z);
+          a1 += Math.min(dZ * 6.98, 0.7); a2 += Math.min(dZ * 2.73, 0.45); a3 += Math.min(dZ * 17, 1.1);
+        }
+        prevZ = Z;
+        var ph1 = a1 + t * 2.1, ph2 = a2 + t * 1.3, ph3 = a3 + t * 3.3;
         var sl = Math.sin(ph1) * 0.55 + Math.sin(ph2) * 0.35 + Math.sin(ph3) * 0.25;
-        var dy = sl * amp * (0.6 + dyh * 0.035);
-        var dx = (Math.sin(ph2 * 0.7 + 1.3) * 0.6 + Math.sin(ph1 * 1.3) * 0.4) * amp * (0.8 + near * 3) * (1 + this.rough);
+        var dy = sl * amp * (0.8 + dyh * 0.05);
+        var dx = (Math.sin(ph2 * 0.7 + 1.3) * 0.6 + Math.sin(ph1 * 1.3) * 0.4) * amp * (1.6 + near * 4) * (1 + this.rough);
         var sy0 = U.clamp((y + dy) * s, 0, src.height - hh * s - 1);
         x.drawImage(src, 0, sy0, src.width, hh * s, (dx - M) * ws, y * ws, (w + 2 * M) * ws, hh * ws + 0.6);
         y += hh;
@@ -174,22 +196,26 @@
       /* さざ波のかけら（明るい・暗い短い線） */
       x.setTransform(ws, 0, 0, ws, 0, -y0 * ws);
       var P = PAL[Math.min(2, Math.round(tod))];
-      var bright = U.mix(P.sky[4][1], [255, 255, 255], 0.2), dark = U.mix(DEEP[Math.min(2, Math.round(tod))], P.sky[0][1], 0.3);
-      x.lineCap = 'round';
-      var wl = this.wavelets, i;
-      for (var pass = 0; pass < 2; pass++) {
-        var tone = pass ? 1 : -1;
-        x.strokeStyle = U.rgb(tone > 0 ? bright : dark);
-        for (i = 0; i < wl.length; i++) {
-          var a = wl[i]; if (a.tone !== tone) continue;
-          var e = Math.sin(Math.PI * a.age / a.life) * a.amp * waveAmp * 1.8;
-          if (e < 0.02) continue;
-          var sx = V.sx(a.X, a.Z), syy = V.sy(a.Z), L = a.len;
-          var th = Math.max(0.5, Math.min(3.2, L * V.hc / a.Z * 0.9));
-          x.globalAlpha = Math.min(0.85, e * (tone > 0 ? 0.55 : 0.5)) * Math.min(1, th);
-          x.lineWidth = th;
-          x.beginPath(); x.moveTo(sx - L * 0.5, syy); x.quadraticCurveTo(sx, syy - th * a.curve * tone, sx + L * 0.5, syy); x.stroke();
-        }
+      var bright = U.mix(P.sky[3][1], [255, 255, 255], 0.15), dark = U.mix(DEEP[Math.min(2, Math.round(tod))], [0, 0, 0], 0.2);
+      x.lineCap = 'butt'; x.lineJoin = 'round';
+      /* 濃さを数段にまとめ、段ごとに1回で描く */
+      var wl = this.wavelets, i, NB = 6, paths = this._wp || (this._wp = []);
+      for (i = 0; i < NB * 4; i++) paths[i] = paths[i] || []; for (i = 0; i < NB * 4; i++) paths[i].length = 0;
+      for (i = 0; i < wl.length; i++) {
+        var a = wl[i], e = Math.sin(Math.PI * a.age / a.life) * a.amp * waveAmp;
+        if (e < 0.02) continue;
+        var L = a.len, th = Math.max(0.5, Math.min(2.4, L * V.hc / a.Z * 0.5));
+        var al = Math.min(0.5, e * (a.tone > 0 ? 0.2 : 0.26)) * Math.min(1, th * 1.2);
+        var bi = Math.min(NB - 1, (al / 0.5 * NB) | 0), wi = th > 1.2 ? 1 : 0;
+        paths[((a.tone > 0 ? 1 : 0) * 2 + wi) * NB + bi].push(V.sx(a.X, a.Z), V.sy(a.Z), L, th * a.curve * a.tone);
+      }
+      for (var pi = 0; pi < NB * 4; pi++) {
+        var q = paths[pi]; if (!q.length) continue;
+        var tn = (pi / (NB * 2)) | 0, wv = ((pi / NB) | 0) % 2, b2 = pi % NB;
+        x.strokeStyle = U.rgb(tn ? bright : dark); x.globalAlpha = (b2 + 0.5) / NB * 0.5; x.lineWidth = wv ? 1.7 : 0.8;
+        x.beginPath();
+        for (i = 0; i < q.length; i += 4) { var qx = q[i], qy = q[i + 1], qL = q[i + 2] * 0.5, qc = q[i + 3] * 0.5; x.moveTo(qx - qL, qy); x.lineTo(qx, qy - qc); x.lineTo(qx + qL, qy); }
+        x.stroke();
       }
       x.globalAlpha = 1;
       /* 風の跡（暗いさざ波のまとまり） */
@@ -220,7 +246,7 @@
       var P = PAL[Math.min(2, Math.round(tod))];
       for (var i = 0; i < fog.length; i++) {
         var f = fog[i], e = Math.sin(Math.PI * f.age / f.life);
-        var pp = V.ppm(f.Z), wv = f.size * pp * (0.6 + f.age / f.life * 0.8), hv = wv * (1.4 + f.age * 0.25);
+        var pp = V.ppm(f.Z), wv = f.size * pp * (0.6 + f.age / f.life * 0.8), hv = wv * (0.9 + f.age * 0.15);
         var sx = V.sx(f.X, f.Z), sy = V.sy(f.Z) - f.y * pp - hv * 0.5;
         ctx.globalAlpha = Math.min(0.5, 0.16 * e * f.a);
         ctx.drawImage(this.fogSpr, sx - wv * 0.5, sy - hv * 0.5, wv, hv);

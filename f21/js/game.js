@@ -29,7 +29,7 @@
       } else { dX = p.X; dZ = p.Z; }
       var l = Math.sqrt(dX * dX + dZ * dZ) || 1; dX /= l; dZ /= l;
       lake.addGust(p.X, p.Z, dX, dZ, str);
-      fx.snowDust(x, Math.min(y, V.H - 20), dx || (x - V.cx) * 0.3, dy || -Math.abs(y - V.H) * 0.4 - 30, str);
+      fx.snowDust(p.X - dX * 0.8 * (0.3 + p.Z * 0.06), p.Z - dZ * 0.8 * (0.3 + p.Z * 0.06), dX, dZ, str);
       if (!this.started) { this.started = true; }
       this.gustAct = Math.min(2.2, this.gustAct + 0.45 * str);
       ice.boost(x, yy, V.W * 0.2, 0.32 * str);
@@ -70,7 +70,7 @@
             this.idle = 5.01;
           }
         }
-        var rate = this.started ? 0.006 + 0.03 * Math.min(1.6, this.gustAct) : 0;
+        var rate = this.started ? 0.005 + 0.021 * Math.min(1.4, this.gustAct) : 0;
         this.F += rate * dt;
         var fmin = U.clamp((T - AUTO_WIND) / (FULL_BY - AUTO_WIND), 0, 1);
         this.F = Math.max(this.F, fmin * 1.002);

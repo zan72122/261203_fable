@@ -33,15 +33,15 @@
       x.fillStyle = vg; x.fillRect(0, 0, 32, 128);
       for (var i = 0; i < 70; i++) this.dd.push({ x: Math.random(), y: Math.random(), ph: Math.random() * 6, sp: 0.2 + Math.random() * 0.6, z: 0.3 + Math.random() * 0.7 });
     },
-    /* 風：雪けむり */
-    snowDust: function (x, y, dx, dy, str) {
-      var l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
-      var n = Math.round(26 * str);
+    /* 風：雪けむり（水面の少し上を、風の向きに流れる細かい雪） */
+    snowDust: function (X, Z, dX, dZ, str) {
+      var n = Math.round(30 * str);
       for (var i = 0; i < n && this.dust.length < 320; i++) {
-        var sp = (220 + Math.random() * 380) * (0.6 + 0.5 * str);
-        var a = (Math.random() - 0.5) * 0.7, c = Math.cos(a), s = Math.sin(a);
-        this.dust.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 30, vx: (dx * c - dy * s) * sp, vy: (dx * s + dy * c) * sp - 20 * Math.random(),
-          age: 0, life: 0.7 + Math.random() * 1.1, r: 0.6 + Math.random() * 1.6 });
+        var sp = (2.5 + Math.random() * 4) * (0.6 + 0.5 * str) * (0.4 + Z * 0.06);
+        var a = (Math.random() - 0.5) * 0.6, c = Math.cos(a), s = Math.sin(a);
+        var r = (0.3 + Z * 0.08);
+        this.dust.push({ X: X + (Math.random() - 0.5) * r * 2, Z: Z + (Math.random() - 0.5) * r, h: Math.random() * 0.25 * (0.5 + Z * 0.05),
+          vx: (dX * c - dZ * s) * sp, vz: (dX * s + dZ * c) * sp, vh: Math.random() * 0.15, age: 0, life: 0.8 + Math.random() * 1.2, r: 0.5 + Math.random() * 1.3 });
       }
     },
     shavings: function (x, y, tx, tz, k) {
@@ -63,8 +63,9 @@
     update: function (dt, T, wind, sunUp, ice, skate, sun) {
       var i, a;
       for (i = this.dust.length - 1; i >= 0; i--) {
-        a = this.dust[i]; a.age += dt; a.x += a.vx * dt; a.y += a.vy * dt; a.vx *= Math.exp(-0.8 * dt); a.vy += 10 * dt;
-        if (a.age > a.life) this.dust.splice(i, 1);
+        a = this.dust[i]; a.age += dt; a.px = a.X; a.pz = a.Z; a.ph = a.h;
+        a.X += a.vx * dt; a.Z += a.vz * dt; a.h += a.vh * dt; a.vx *= Math.exp(-0.6 * dt); a.vz *= Math.exp(-0.6 * dt);
+        if (a.age > a.life || a.Z < 3.2) this.dust.splice(i, 1);
       }
       for (i = this.shav.length - 1; i >= 0; i--) {
         a = this.shav[i]; a.age += dt; a.x += a.vx * dt; a.y += a.vy * dt; a.vy += 260 * dt;
@@ -147,8 +148,9 @@
         ctx.strokeStyle = 'rgba(240,246,255,0.7)'; ctx.lineCap = 'round';
         for (i = 0; i < this.dust.length; i++) {
           a = this.dust[i]; var e = Math.sin(Math.PI * a.age / a.life);
-          ctx.globalAlpha = e * 0.75; ctx.lineWidth = a.r;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x - a.vx * 0.035, a.y - a.vy * 0.035); ctx.stroke();
+          var x1 = V.sx(a.X, a.Z), y1 = V.syh(a.Z, a.h), x0 = V.sx(a.X - a.vx * 0.06, a.Z - a.vz * 0.06), y0 = V.syh(a.Z - a.vz * 0.06, a.h - a.vh * 0.06);
+          ctx.globalAlpha = e * 0.6; ctx.lineWidth = a.r * Math.min(1.5, 6 / Math.sqrt(a.Z));
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
         }
         ctx.globalAlpha = 1;
       }

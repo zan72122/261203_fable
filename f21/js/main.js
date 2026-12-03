@@ -9,11 +9,11 @@
   var params = (g.location && g.location.search) || '';
   var speed = /speed=(\d+(\.\d+)?)/.exec(params); speed = speed ? parseFloat(speed[1]) : 1;
   var skip = /skip=(\d+(\.\d+)?)/.exec(params); skip = skip ? parseFloat(skip[1]) : 0;
-  var shownFPS = /fps=1/.test(params);
+  var shownFPS = /fps=1/.test(params), noAdapt = /noadapt=1/.test(params);
 
   function buildAll() {
     sky.build(); shore.build(); lake.build(); ice.build(); skate.build();
-    sky.blend(G.tod); shore.blend(G.tod); lake.blend(G.tod, true);
+    sky.blend(G.tod); shore.blend(G.tod); lake.kf.tod = -1; lake.blend(G.tod, true);
     ice.updateTint(G.T, true);
   }
   fx.init();
@@ -22,7 +22,7 @@
 
   /* 早送り（確認用） */
   if (skip > 0) {
-    for (var s = 0; s < skip * 30; s++) { G.update(1 / 30); lake.update(1 / 30, G.T, ice.at.bind(ice), 1); }
+    for (var s = 0; s < skip * 30; s++) { G.update(1 / 30); lake.update(1 / 30, G.T, ice.at.bind(ice), 1); fx.update(1 / 30, G.T, lake.wind, G.sunUp, ice, skate, sky.sun); skate.update(1 / 30, G.T); }
     ice.paint(G.T, false); skate.paint(G.T, false);
   }
 
@@ -33,14 +33,18 @@
     sky.blend(tod); shore.blend(tod); lake.blend(tod);
     sky.draw(ctx, tod);
     /* 水面：凍った所は静かな映りこみ、開いた所はさざ波 */
-    if (ice.F > 0) lake.drawCalm(ctx);
-    lake.drawWater(ctx, G.T, tod, ice.F > 0 ? ice.maskC : null, 1);
-    /* ヨシの映りこみ */
-    ctx.save(); ctx.beginPath(); ctx.rect(0, V.hY, W, H - V.hY); ctx.clip();
-    shore.drawReeds(ctx, KO.PAL[Math.min(2, Math.round(tod))], true);
-    ctx.restore();
-    ice.drawTint(ctx);
-    ice.drawLayers(ctx);
+    var settled = G.full && G.T - G.tFull > 34 && tod >= 2;
+    if (settled) {
+      if (ice.bakeDirty || !ice.bakeC) ice.rebake(drawUnderIce);
+      ice.drawBaked(ctx);
+    } else {
+      if (ice.F > 0) lake.drawCalm(ctx);
+      if (ice.F < 1.03) lake.drawWater(ctx, G.T, tod, ice.F > 0 ? ice.maskC : null, 1);
+      drawReedRefl(ctx, tod);
+      ice.drawTint(ctx);
+      ice.drawEdge(ctx);
+      ice.drawLayers(ctx);
+    }
     skate.draw(ctx);
     fx.drawShimmer(ctx, ice);
     fx.drawGlare(ctx, sky.sun, G.sunUp, Math.min(1, ice.coverage() * 1.2));
@@ -53,6 +57,13 @@
     fx.drawHint(ctx, G.hint, G.T);
     if (shownFPS) { ctx.fillStyle = '#fff'; ctx.font = '14px sans-serif'; ctx.fillText(fpsTxt, 10, 20); }
   }
+
+  function drawReedRefl(c, tod) {
+    c.save(); c.beginPath(); c.rect(0, V.hY, V.W, V.H - V.hY); c.clip();
+    shore.drawReeds(c, KO.PAL[Math.min(2, Math.round(tod))], true);
+    c.restore();
+  }
+  function drawUnderIce(c) { lake.drawCalm(c); drawReedRefl(c, G.tod); }
 
   /* ---------- 入力 ---------- */
   var ptrs = {};
@@ -104,7 +115,7 @@
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
   function adapt(ms, now) {
-    if (document.hidden) return;
+    if (document.hidden || noAdapt) return;
     ft.push(ms); if (ft.length > 120) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 120) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
@@ -116,23 +127,34 @@
   }
 
   var last = 0, fpsTxt = '', fpsN = 0, fpsT = 0;
+  var perf = KO.perf = { upd: 0, ren: 0, n: 0, reset: function () { this.upd = 0; this.ren = 0; this.n = 0; } };
+  function step(dt) {
+    G.update(dt);
+    lake.update(dt, G.T, iceAt, G.full ? 0 : 1);
+    shore.updateReeds(dt, G.T, lake.wind, iceAt);
+    fx.update(dt, G.T, lake.wind, G.sunUp, ice, skate, sky.sun);
+    skate.update(dt, G.T);
+  }
+  var iceAt = ice.at.bind(ice);
   function frame(now) {
     g.requestAnimationFrame(frame);
     if (!last) last = now;
-    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    /* 10fps までは実時間どおりに進める（遅い端末でも60秒で凍るように） */
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
+    var t0 = g.performance.now();
     var steps = speed > 1 ? Math.round(speed) : 1;
+    if (KO.paused) steps = 0;
     for (var s = 0; s < steps; s++) {
-      G.update(dt);
-      lake.update(dt, G.T, ice.at.bind(ice), G.full ? 0 : 1);
-      shore.updateReeds(dt, G.T, lake.wind, ice.at.bind(ice));
-      fx.update(dt, G.T, lake.wind, G.sunUp, ice, skate, sky.sun);
-      skate.update(dt, G.T);
+      if (dt > 0.05) { step(dt * 0.5); step(dt * 0.5); } else step(dt);
     }
     ice.paint(G.T, false);
     ice.updateTint(G.T, false);
     KO.audio.update(dt, { open: 1 - ice.coverage(), rough: lake.rough, scrape: skate.speed, day: G.sunUp });
+    var t1 = g.performance.now();
     render();
+    var t2 = g.performance.now();
+    perf.upd += t1 - t0; perf.ren += t2 - t1; perf.n++;
     adapt(dt * 1000, now);
     fpsN++; fpsT += dt; if (fpsT > 1) { fpsTxt = (fpsN / fpsT).toFixed(1) + ' fps q' + V.quality.toFixed(2) + ' dpr' + V.dpr.toFixed(2); fpsN = 0; fpsT = 0; }
   }

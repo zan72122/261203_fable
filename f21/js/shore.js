@@ -39,21 +39,21 @@
       this.trees.sort(function (a, b) { return b.Z - a.Z; });
       /* 水ぎわの石 */
       this.rocks = [];
-      for (i = 0; i < 16; i++) {
-        Z = 4.4 * Math.pow(1.22, i) * (0.9 + rnd() * 0.2); if (Z > 90) break;
-        this.rocks.push({ X: W.Xls(Z) + (rnd() - 0.3) * 0.25, Z: Z, r: 0.12 + rnd() * 0.2 });
+      for (i = 0; i < 14; i++) {
+        Z = 6.5 * Math.pow(1.2, i) * (0.9 + rnd() * 0.2); if (Z > 70) break;
+        this.rocks.push({ X: W.Xls(Z) + (rnd() - 0.2) * 0.2, Z: Z, r: 0.07 + rnd() * 0.12, seed: (rnd() * 1e6) | 0 });
       }
       /* かれ草のかたまり（手前の岸） */
       this.tufts = [];
       for (i = 0; i < 9; i++) this.tufts.push({ u: rnd(), v: 0.15 + rnd() * 0.8, n: 6 + (rnd() * 8) | 0, hgt: 0.5 + rnd() * 0.7, seed: (rnd() * 1e6) | 0 });
       /* ヨシ（水の中） */
       this.reeds = [];
-      for (i = 0; i < 26; i++) {
-        var side = i < 16 ? 0 : 1;
-        if (side === 0) { Z = 4.0 + rnd() * 1.4; X = -2.1 + rnd() * 1.3; }
-        else { Z = 5 + rnd() * 8; X = W.Xls(Z) + 0.15 + rnd() * 0.5; }
+      for (i = 0; i < 24; i++) {
+        var side = i < 9 ? 0 : 1;
+        if (side === 0) { Z = 4.1 + rnd() * 0.9; X = -2.0 + rnd() * 0.9; }
+        else { Z = 5 + rnd() * rnd() * 14; X = W.Xls(Z) + 0.1 + rnd() * 0.45; }
         if (Z < W.Znb(X) + 0.08) Z = W.Znb(X) + 0.08 + rnd() * 0.2;
-        this.reeds.push({ X: X, Z: Z, hm: 0.9 + rnd() * 0.9, bend: (rnd() - 0.5) * 0.25, ph: rnd() * 6, plume: rnd() < 0.7, sw: 0, frozen: 0 });
+        this.reeds.push({ X: X, Z: Z, hm: 0.45 + rnd() * 0.7, bend: 0.05 + (rnd() - 0.3) * 0.25, ph: rnd() * 6, plume: rnd() < 0.75, sw: 0, frozen: 0, seed: (rnd() * 1e6) | 0 });
       }
       this.reeds.sort(function (a, b) { return b.Z - a.Z; });
       /* 絵の範囲 */
@@ -65,7 +65,7 @@
       ty = Math.max(0, Math.floor(ty - 4));
       this.lbox = { x: 0, y: ty, w: lx, h: h - ty };
       var by = h; for (i = 0; i < this.nb.length; i++) by = Math.min(by, this.nb[i].y);
-      by = Math.floor(by - V.ppm(W.Z0) * 1.5);
+      by = Math.floor(by - 30);
       this.bbox = { x: 0, y: by, w: w, h: h - by };
       var L = [], B = [];
       for (var k = 0; k < 3; k++) { L.push(this.renderLeft(k, s)); B.push(this.renderBottom(k, s)); }
@@ -109,7 +109,7 @@
       /* 木（奥から） */
       for (i = 0; i < this.trees.length; i++) {
         var t = this.trees[i];
-        this.drawSpruce(x, V.sx(t.X, t.Z), V.syh(t.Z, 0.4), V.ppm(t.Z) * t.hm, V.ppm(t.Z) * t.hm * t.wf, P, t.seed, false);
+        this.drawSpruce(x, V.sx(t.X, t.Z), V.syh(t.Z, 0.4), V.ppm(t.Z) * t.hm, V.ppm(t.Z) * t.hm * t.wf, P, t.seed);
       }
       return c;
     },
@@ -141,63 +141,75 @@
     drawRock: function (x, r, P, mirror) {
       var cx = V.sx(r.X, r.Z), cy = V.sy(r.Z), rr = V.ppm(r.Z) * r.r, m = mirror ? -1 : 1;
       if (rr < 0.8) return;
-      x.fillStyle = U.rgb(U.mix(P.mRockShade, P.tree, 0.5));
-      x.beginPath(); x.ellipse(cx, cy - rr * 0.35 * m, rr, rr * 0.55, 0, 0, U.TAU); x.fill();
+      var rnd = U.rng(r.seed), n = 7, pts = [];
+      for (var i = 0; i < n; i++) { var a = Math.PI + i / (n - 1) * Math.PI, k = 0.75 + rnd() * 0.35; pts.push([cx + Math.cos(a) * rr * k, cy + Math.sin(a) * rr * 0.7 * k * m]); }
+      x.fillStyle = U.rgb(U.mix(P.mRockShade, P.tree, 0.55));
+      x.beginPath(); x.moveTo(cx - rr, cy);
+      for (i = 0; i < n; i++) x.lineTo(pts[i][0], pts[i][1]);
+      x.lineTo(cx + rr, cy); x.closePath(); x.fill();
       if (!mirror) {
-        x.fillStyle = U.rgb(P.groundLit);
-        x.beginPath(); x.ellipse(cx + rr * 0.1, cy - rr * 0.62, rr * 0.82, rr * 0.3, 0, 0, U.TAU); x.fill();
+        x.fillStyle = U.rgb(P.groundLit, 0.95);
+        x.beginPath(); x.moveTo(pts[1][0], pts[1][1] + rr * 0.12);
+        for (i = 1; i < n - 1; i++) x.lineTo(pts[i][0], pts[i][1] - rr * 0.05);
+        x.quadraticCurveTo(cx, cy - rr * 0.25, pts[1][0], pts[1][1] + rr * 0.12); x.fill();
       }
     },
-    /* もみの木（段ごとに下がった枝と、上にのった雪） */
-    drawSpruce: function (x, cx, base, hp, wp, P, seed, mirror) {
-      var rnd = U.rng(seed), m = mirror ? -1 : 1;
-      var tiers = Math.max(4, Math.min(16, Math.round(hp / 22)));
-      var col = P.tree, colL = U.mix(P.tree, [80, 96, 90], 0.25);
+    /* もみの木：下がった枝の段（下の段から描いて上の枝先が重なる）と、枝の上にのった雪のかたまり */
+    drawSpruce: function (x, cx, base, hp, wp, P, seed) {
+      var rnd = U.rng(seed);
+      var n = Math.max(6, Math.min(26, Math.round(hp / 15)));
+      var top = base - hp;
+      var col = P.tree, colB = U.mix(P.tree, [0, 0, 0], 0.25);
       var snow = P.treeSnow, snowL = P.treeSnowLit;
-      /* 幹 */
-      x.fillStyle = U.rgb(U.mix(col, [40, 30, 30], 0.4));
-      x.fillRect(cx - wp * 0.03, mirror ? base : base - hp * 0.12, wp * 0.06, hp * 0.12);
-      var top = base - hp * m;
-      for (var i = 0; i < tiers; i++) {
-        var u0 = i / tiers, u1 = (i + 1) / tiers;
-        var yA = top + hp * m * (u0 * 0.92), yB = top + hp * m * (u1 * 0.92 + 0.05);
-        var ww = wp * 0.5 * (0.12 + 0.88 * Math.pow(u1, 0.9)) * (0.85 + rnd() * 0.3);
-        var droop = (yB - yA) * (0.55 + rnd() * 0.3);
-        x.fillStyle = U.rgb(i % 2 ? col : U.mix(col, colL, 0.5));
-        x.beginPath();
-        x.moveTo(cx, yA);
-        x.quadraticCurveTo(cx - ww * 0.55, yA + droop * 0.25, cx - ww, yB);
-        /* 下のふち：ぎざぎざ */
-        var nj = Math.max(3, Math.round(ww / 6));
-        for (var j = 1; j <= nj; j++) {
-          var u = j / nj, px = cx - ww + 2 * ww * u, py = yB - Math.sin(u * Math.PI) * droop * 0.35 * m;
-          x.lineTo(px - ww / nj * 0.5, py + (rnd() * 0.4 + 0.2) * (yB - yA) * 0.25);
-          x.lineTo(px, py);
-        }
-        x.quadraticCurveTo(cx + ww * 0.55, yA + droop * 0.25, cx, yA);
-        x.fill();
-        if (mirror) continue;
-        /* 雪：枝の上側に白い帯、日の出側（右）は明るく */
-        var sw = Math.max(0.8, (yB - yA) * 0.22);
-        x.lineCap = 'round';
-        for (var sd = -1; sd <= 1; sd += 2) {
-          x.strokeStyle = U.rgb(sd > 0 ? snowL : snow, 0.92);
-          x.lineWidth = sw;
-          x.beginPath();
-          var sx0 = cx + sd * ww * 0.08, sy0 = yA + (yB - yA) * 0.18;
-          var sx1 = cx + sd * ww * (0.7 + rnd() * 0.2), sy1 = yB - (yB - yA) * 0.28;
-          x.moveTo(sx0, sy0); x.quadraticCurveTo(cx + sd * ww * 0.4, yA + droop * 0.2, sx1, sy1);
-          x.stroke();
-          /* 雪のかたまり */
-          var nc = 1 + (rnd() * 3) | 0;
-          for (var q = 0; q < nc; q++) {
-            var uu = 0.25 + rnd() * 0.6;
-            x.fillStyle = U.rgb(sd > 0 ? snowL : snow, 0.9);
-            x.beginPath(); x.ellipse(cx + sd * ww * uu, yA + (yB - yA) * (0.2 + uu * 0.45), sw * (0.8 + rnd()), sw * 0.6, 0, 0, U.TAU); x.fill();
+      x.fillStyle = U.rgb(U.mix(col, [40, 28, 26], 0.45));
+      x.fillRect(cx - wp * 0.022, base - hp * 0.35, wp * 0.044, hp * 0.35);
+      for (var i = n - 1; i >= 0; i--) {
+        var u = (i + 0.6) / n, yb = top + hp * (0.03 + 0.93 * u), th = hp / n * 1.4;
+        var sides = rnd() < 0.5 ? [-1, 1] : [1, -1];
+        for (var si = 0; si < 2; si++) {
+          var sd = sides[si];
+          var L = wp * 0.5 * (0.1 + 0.9 * Math.pow(u, 0.9)) * (0.72 + rnd() * 0.45);
+          var droop = L * (0.22 + rnd() * 0.22);
+          var p0x = cx, p0y = yb - th * 0.35, p1x = cx + sd * L * 0.5, p1y = yb - th * 0.3 + droop * 0.05, p2x = cx + sd * L, p2y = yb + droop * 0.6;
+          x.fillStyle = U.rgb(si ? col : colB);
+          x.beginPath(); x.moveTo(p0x, p0y);
+          x.quadraticCurveTo(p1x, p1y, p2x, p2y);
+          x.lineTo(p2x - sd * L * 0.03, p2y + th * 0.35);
+          var m = Math.max(3, Math.round(L / 5));
+          for (var j = m - 1; j >= 0; j--) {
+            var tt = j / m, qx = (1 - tt) * (1 - tt) * p0x + 2 * (1 - tt) * tt * p1x + tt * tt * p2x, qy = (1 - tt) * (1 - tt) * p0y + 2 * (1 - tt) * tt * p1y + tt * tt * p2y;
+            var hang = th * (0.5 + 0.4 * rnd());
+            x.lineTo(qx + sd * L / m * 0.5, qy + hang * 0.6);
+            x.lineTo(qx, qy + hang);
+          }
+          x.closePath(); x.fill();
+          /* 枝の上につもった雪：枝にそった帯（でこぼこ）＋ところどころのかたまり */
+          var k = Math.max(3, Math.round(L / Math.max(2, th * 0.5))), t0 = 0.04 + rnd() * 0.08, t1 = 0.72 + rnd() * 0.22;
+          var thick = th * (0.28 + rnd() * 0.18), pts = [];
+          for (j = 0; j <= k; j++) {
+            tt = t0 + (t1 - t0) * j / k;
+            qx = (1 - tt) * (1 - tt) * p0x + 2 * (1 - tt) * tt * p1x + tt * tt * p2x; qy = (1 - tt) * (1 - tt) * p0y + 2 * (1 - tt) * tt * p1y + tt * tt * p2y;
+            pts.push([qx, qy, thick * Math.sin(Math.PI * (j / k) * 0.92 + 0.12) * (0.6 + rnd() * 0.6)]);
+          }
+          x.fillStyle = U.rgb(U.mix(snow, col, 0.3), 0.92);
+          x.beginPath(); x.moveTo(pts[0][0], pts[0][1]);
+          for (j = 0; j < pts.length; j++) x.lineTo(pts[j][0], pts[j][1] + pts[j][2] * 0.55);
+          for (j = pts.length - 1; j >= 0; j--) x.lineTo(pts[j][0], pts[j][1] - pts[j][2] * 0.5);
+          x.closePath(); x.fill();
+          x.fillStyle = U.rgb(sd > 0 ? snowL : snow, 0.96);
+          x.beginPath(); x.moveTo(pts[0][0], pts[0][1]);
+          for (j = 0; j < pts.length; j++) x.lineTo(pts[j][0], pts[j][1] + pts[j][2] * 0.1);
+          for (j = pts.length - 1; j >= 0; j--) x.lineTo(pts[j][0], pts[j][1] - pts[j][2] * 0.55);
+          x.closePath(); x.fill();
+          if (L > 30 && rnd() < 0.6) {
+            var pk = pts[(pts.length * (0.3 + rnd() * 0.5)) | 0];
+            x.beginPath(); x.ellipse(pk[0], pk[1] - pk[2] * 0.5, thick * 1.1, thick * 0.6, 0, 0, U.TAU); x.fill();
           }
         }
       }
-      x.lineCap = 'butt';
+      /* てっぺん */
+      x.strokeStyle = U.rgb(col); x.lineWidth = Math.max(0.6, wp * 0.02);
+      x.beginPath(); x.moveTo(cx, top + hp * 0.06); x.lineTo(cx, top - hp * 0.02); x.stroke();
     },
     /* ---------- 手前の岸 ---------- */
     renderBottom: function (k, s) {
@@ -227,13 +239,33 @@
       for (i = 0; i < nb.length; i++) { if (i) x.lineTo(nb[i].x, nb[i].y); else x.moveTo(nb[i].x, nb[i].y); }
       x.lineWidth = 2; x.strokeStyle = U.rgb(P.groundLit, 0.95); x.stroke();
       x.save(); x.translate(0, 3); x.lineWidth = 4; x.strokeStyle = U.rgb(shade, 0.35); x.stroke(); x.restore();
+      /* ウサギの足あと（手前の雪を横切る） */
+      var rr = U.rng(321), trk = 9;
+      for (i = 0; i < trk; i++) {
+        var u = (i + 0.3) / trk, tx = V.W * (0.12 + 0.8 * u), ly = this.lipY(tx), ty = ly + (V.H - ly) * (0.72 - 0.5 * u + 0.08 * Math.sin(u * 7));
+        var sc = (ty - V.hY) / (V.H - V.hY) * 9;
+        var ang = -0.35;
+        var prints = [[-1.6, -0.5, 1, 0.55], [-1.6, 0.5, 1, 0.55], [0.6, 0, 0.55, 0.45], [1.6, 0.15, 0.55, 0.45]];
+        for (var q = 0; q < 4; q++) {
+          var pr = prints[q], px = tx + (pr[0] * Math.cos(ang) - pr[1] * Math.sin(ang) * 2) * sc, py = ty + (pr[0] * Math.sin(ang) * 0.4 + pr[1]) * sc * 0.5;
+          x.fillStyle = U.rgb(U.mix(shade, P.hill, 0.2), 0.45);
+          x.beginPath(); x.ellipse(px, py, sc * pr[2] * 0.75, sc * pr[3] * 0.32, ang * 0.3, 0, U.TAU); x.fill();
+          x.fillStyle = U.rgb(P.groundLit, 0.5);
+          x.beginPath(); x.ellipse(px + sc * 0.1, py + sc * 0.12, sc * pr[2] * 0.6, sc * pr[3] * 0.18, ang * 0.3, 0, U.TAU); x.fill();
+        }
+      }
       /* かれ草 */
       for (i = 0; i < this.tufts.length; i++) this.drawTuft(x, this.tufts[i], P);
       return c;
     },
+    lipY: function (x) {
+      var nb = this.nb;
+      for (var i = 1; i < nb.length; i++) if (nb[i].x >= x) { var u = (x - nb[i - 1].x) / (nb[i].x - nb[i - 1].x); return U.lerp(nb[i - 1].y, nb[i].y, u); }
+      return nb[nb.length - 1].y;
+    },
     drawTuft: function (x, t, P) {
       var b = this.bbox, rnd = U.rng(t.seed);
-      var cx = t.u * V.W, cy = b.y + b.h * (0.3 + t.v * 0.7);
+      var cx = t.u * V.W, ly = this.lipY(cx), cy = ly + 10 + t.v * (V.H - ly - 10);
       var sc = (cy - V.hY) / (V.H - V.hY) * V.H * 0.06 * t.hgt;
       x.lineCap = 'round';
       for (var i = 0; i < t.n; i++) {
@@ -266,7 +298,7 @@
       for (i = 0; i < this.trees.length; i++) {
         var t = this.trees[i], yw = V.sy(t.Z);
         x.save(); x.translate(0, 2 * yw); x.scale(1, -1);
-        this.drawSpruce(x, V.sx(t.X, t.Z), V.syh(t.Z, 0.4), V.ppm(t.Z) * t.hm, V.ppm(t.Z) * t.hm * t.wf, Pd, t.seed, false);
+        this.drawSpruce(x, V.sx(t.X, t.Z), V.syh(t.Z, 0.4), V.ppm(t.Z) * t.hm, V.ppm(t.Z) * t.hm * t.wf, Pd, t.seed);
         x.restore();
       }
       this.drawBankFace(x, Pd, true);
@@ -289,17 +321,26 @@
     drawReeds: function (ctx, P, mirror) {
       ctx.lineCap = 'round';
       for (var i = 0; i < this.reeds.length; i++) {
-        var r = this.reeds[i], q = this.reedPath(r, mirror);
-        var col = mirror ? U.mix([120, 100, 80], P.tree, 0.45) : U.mix([176, 146, 104], P.groundLit, 0.2);
-        ctx.strokeStyle = U.rgb(col, mirror ? 0.5 : 0.95);
-        ctx.lineWidth = Math.max(0.7, q.hp * 0.012);
+        var r = this.reeds[i], q = this.reedPath(r, mirror), m = mirror ? -1 : 1;
+        var col = mirror ? U.mix([110, 92, 74], P.tree, 0.5) : U.mix([168, 140, 100], P.groundLit, 0.22);
+        ctx.strokeStyle = U.rgb(col, mirror ? 0.45 : 0.95);
+        ctx.lineWidth = Math.max(0.6, q.hp * 0.014);
         ctx.beginPath(); ctx.moveTo(q.bx, q.by); ctx.quadraticCurveTo(q.mx, q.my, q.tx, q.ty); ctx.stroke();
-        /* 葉 */
-        ctx.lineWidth = Math.max(0.6, q.hp * 0.008);
-        ctx.beginPath(); ctx.moveTo(q.mx, q.my); ctx.quadraticCurveTo(q.mx + q.hp * 0.12, q.my + q.hp * 0.02 * (mirror ? -1 : 1), q.mx + q.hp * (0.22 + r.sw), q.my + q.hp * 0.12 * (mirror ? -1 : 1)); ctx.stroke();
+        /* 細い葉 */
+        ctx.lineWidth = Math.max(0.5, q.hp * 0.009);
+        ctx.beginPath(); ctx.moveTo(q.mx, q.my); ctx.quadraticCurveTo(q.mx + q.hp * 0.1, q.my - q.hp * 0.04 * m, q.mx + q.hp * (0.2 + r.sw), q.my + q.hp * 0.1 * m); ctx.stroke();
         if (r.plume) {
-          ctx.fillStyle = U.rgb(mirror ? col : U.mix([196, 170, 140], P.groundLit, 0.35), mirror ? 0.4 : 0.9);
-          ctx.beginPath(); ctx.ellipse(q.tx + q.hp * 0.03, q.ty + q.hp * 0.06 * (mirror ? -1 : 1), q.hp * 0.035, q.hp * 0.1, -(r.bend + r.sw) - 0.2, 0, U.TAU); ctx.fill();
+          /* 穂：細い毛がたれ下がる */
+          var rnd = U.rng(r.seed), lean = r.bend + r.sw + 0.4;
+          ctx.strokeStyle = U.rgb(mirror ? col : U.mix([200, 178, 150], P.groundLit, 0.3), mirror ? 0.35 : 0.8);
+          ctx.lineWidth = Math.max(0.5, q.hp * 0.006);
+          ctx.beginPath();
+          for (var j = 0; j < 7; j++) {
+            var l = q.hp * (0.1 + rnd() * 0.1), a = lean + (rnd() - 0.5) * 0.6;
+            ctx.moveTo(q.tx, q.ty);
+            ctx.quadraticCurveTo(q.tx + Math.sin(a) * l * 0.6, q.ty - Math.cos(a) * l * 0.3 * m, q.tx + Math.sin(a) * l, q.ty + l * 0.35 * m);
+          }
+          ctx.stroke();
         }
       }
       ctx.lineCap = 'butt';
