@@ -194,7 +194,7 @@
     for (i = 0; i < G.ev.length; i++) {
       var ev = G.ev[i];
       if (ev.type === 'sparkle') { for (var k = 0; k < 7; k++) { var bp = blockPoint(ev.x + (rnd() - 0.5) * 120, ev.y + (rnd() - 0.5) * 90); addGlint(bp, k < 2); } }
-      if (ev.type === 'reveal') { for (k = 0; k < 10; k++) addGlint(blockPoint(), true); }
+      if (ev.type === 'reveal') { for (k = 0; k < 5; k++) addGlint(blockPoint(), k < 2); }
       if (ev.type === 'frozen') { for (k = 0; k < 6; k++) addGlint([B.x0 + rnd() * (B.x1 - B.x0), B.y1, (rnd() - 0.5) * 0.1], false); }
     }
     /* 余韻：ときどき光の当たるふちがきらっと光る */
@@ -312,7 +312,7 @@
       var gl = glints[i], u = gl.t / gl.life;
       var e = Math.sin(u * Math.PI);
       cam.p(gl.x, gl.y, gl.z, q);
-      var sz = gl.s * 26 * (0.5 + e) * cam.f / 700;
+      var sz = gl.s * 15 * (0.5 + e) * Math.min(1.25, cam.f / 750);
       c.globalAlpha = Math.min(1, e * 0.95);
       c.save(); c.translate(q[0], q[1]); c.rotate(gl.rot + u * 0.4);
       c.drawImage(star, -sz, -sz, sz * 2, sz * 2);

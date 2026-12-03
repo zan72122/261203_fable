@@ -81,18 +81,22 @@
     M.iceTex = cv;
   }
 
-  /* さざ波の模様（くりかえしタイル） */
+  /* さざ波の模様（くりかえしタイル）：高さの地図の傾きで明るい面と暗い面 */
   function makeRipple() {
     var n = 256, cv = U.canvas(n, n), c = cv.getContext('2d'), id = c.createImageData(n, n), d = id.data;
-    var nz = U.makeNoise(12);
-    for (var j = 0; j < n; j++) for (var i = 0; i < n; i++) {
+    var nz = U.makeNoise(12), H = new Float32Array(n * n), i, j;
+    for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
       /* くりかえすように、円周上でノイズをとる */
       var a = i / n * U.TAU, b = j / n * U.TAU;
-      var v = nz.fbm(Math.cos(a) * 1.6 + 5, Math.sin(a) * 1.6 + Math.cos(b) * 3.2, 3) + 0.5 * nz(Math.sin(b) * 3.2 + 9, Math.cos(a) * 1.6);
-      var s = Math.sin(v * 7);
+      H[j * n + i] = nz.fbm(Math.cos(a) * 1.3 + 5 + Math.cos(b) * 0.4, Math.sin(a) * 1.3 + Math.sin(b) * 2.6, 3) + 0.35 * nz(Math.cos(b) * 2.6 + 9, Math.sin(a) * 1.3 + Math.sin(b) * 2.6);
+    }
+    for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
+      var hx = H[j * n + ((i + 1) % n)] - H[j * n + ((i + n - 1) % n)];
+      var hy = H[((j + 1) % n) * n + i] - H[((j + n - 1) % n) * n + i];
+      var s = (hx * 0.6 - hy * 0.8) * 26;
       var k = (j * n + i) * 4;
-      if (s > 0) { d[k] = 225; d[k + 1] = 238; d[k + 2] = 248; d[k + 3] = Math.pow(s, 10) * 110; }
-      else { d[k] = 8; d[k + 1] = 16; d[k + 2] = 24; d[k + 3] = Math.pow(-s, 4) * 45; }
+      if (s > 0) { d[k] = 225; d[k + 1] = 238; d[k + 2] = 248; d[k + 3] = Math.min(1, Math.pow(s, 1.6)) * 120; }
+      else { d[k] = 6; d[k + 1] = 14; d[k + 2] = 22; d[k + 3] = Math.min(1, -s) * 60; }
     }
     c.putImageData(id, 0, 0);
     M.rippleTile = cv;
@@ -134,15 +138,16 @@
     var hx = HX - d, hz = Math.max(0, HZ - d);
     var k = U.sstep(0.78, 1.0, q);
     hx = hx * (1 - k) + 0.0 * k; hz = hz * (1 - k * 0.4);
-    var n = 2 + 12 * Math.pow(1 - q, 2.2);
+    var n = 2 + 30 * Math.pow(1 - q, 3);
     return { hx: Math.max(0, hx), hz: Math.max(0, hz), n: n, d: d };
   }
   M.openShape = openShape;
   function openPoint(sh, th, t, out) {
     var c = Math.cos(th), s = Math.sin(th), e = 2 / sh.n;
     var px = (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), e) * sh.hx, pz = (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), e) * sh.hz;
-    /* ふちのでこぼこ（ゆっくり動く） */
-    var w = 1 - 0.09 * (0.5 + 0.5 * noise(th * 2.3 + 3, t * 0.05)) - 0.05 * (0.5 + 0.5 * noiseB(th * 7.1, 2 + t * 0.08));
+    /* ふちのでこぼこ（ゆっくり動く）。凍りはじめるまでは、かべまでぴったり */
+    var amp = Math.min(1, sh.d / 0.03);
+    var w = 1 - amp * (0.09 * (0.5 + 0.5 * noise(th * 2.3 + 3, t * 0.05)) + 0.05 * (0.5 + 0.5 * noiseB(th * 7.1, 2 + t * 0.08)));
     px *= w; pz *= w;
     out[0] = px; out[1] = pz;
     return out;
@@ -207,7 +212,7 @@
     /* 水（開いているところ） */
     if (open) {
       c.save();
-      c.beginPath(); pathOpen(c, false); c.clip();
+      c.beginPath(); pathRect(c, B.x0, B.z0, B.x1, B.z1, WY); c.clip();
       var far = cam.p(0, WY, B.z1, [0, 0, 0]), near = cam.p(0, WY, B.z0, [0, 0, 0]);
       var gr = c.createLinearGradient(0, far[1], 0, near[1]);
       gr.addColorStop(0, '#4f6470'); gr.addColorStop(0.3, '#2f414c'); gr.addColorStop(1, '#16222a');

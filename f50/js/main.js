@@ -138,6 +138,8 @@
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; forceResize = true; doResize(); }
   function adapt(ms, now) {
     if (qFix || document.hidden) return;
+    /* 氷の絵を作っている間と、はじめの3秒は測らない */
+    if ((SEI.block && !SEI.block.ready) || G.t < 3) { ft.length = 0; return; }
     ft.push(ms); if (ft.length > 90) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 90) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;

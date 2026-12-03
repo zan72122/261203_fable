@@ -143,7 +143,7 @@
         var t1 = (B.y1 - py) / sy2, t2 = sx2 > 0 ? (B.x1 - px) / sx2 : 1e9, t3 = sz2 > 0 ? (B.z1 - pz) / sz2 : 1e9;
         var tm = Math.min(t1, t2, t3), ux = px + sx2 * tm, uy = py + sy2 * tm, uz = pz + sz2 * tm;
         var lit = Wd.sunAt(ux, uy, uz) * (tm === t1 ? 1 : 0.85);
-        var cs = 0.82 + 0.36 * causAt(ux * 1.7, uz * 1.7);
+        var cs = 0.86 + 0.28 * causAt(ux * 1.7, uz * 1.7);
         var ab0 = Math.exp(-ABS[0] * path), ab1 = Math.exp(-ABS[1] * path), ab2 = Math.exp(-ABS[2] * path);
         rA += w * eA[0] * 0.9 * ab0; gA += w * eA[1] * 0.9 * ab1; bA += w * eA[2] * 0.9 * ab2;
         rB += w * 0.3 * lit * cs * ab0; gB += w * 0.29 * lit * cs * ab1; bB += w * 0.26 * lit * cs * ab2;
@@ -222,6 +222,8 @@
       cA.beginPath(); cA.arc(q[0] * d, q[1] * d, (0.3 + r() * 0.8) * d, 0, U.TAU); cA.fill();
     }
     job.A = job.B = null;
+    /* 背景の読み出しはもう要らない（メモリを空ける） */
+    bgD = null; S.bgData = null;
     BK.imgA = job.cA; BK.imgB = job.cB; BK.at = [job.x0, job.y0];
     BK.ready = true;
   }
@@ -277,7 +279,7 @@
       var ox = Math.sin(t * 0.23) * 30 + t * 2.5, oz = Math.cos(t * 0.19) * 30;
       c.translate(ox, oz);
       c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = 0.16 * sun * rv;
+      c.globalAlpha = 0.1 * sun * rv;
       c.fillStyle = BK.cp; c.fillRect(-ox - 600, -oz - 600, 1600, 1600);
       c.restore();
     }
