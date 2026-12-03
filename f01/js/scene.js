@@ -232,8 +232,93 @@
       g.quadraticCurveTo(x + lean * 0.2, gy - gh * 0.6, x + lean, gy - gh);
       g.stroke();
     }
+    drawDecor(g, lit);
     return c;
   }
+
+  /* ---------------- 土手の花畑（打ち上げた花の色の花が、ひとつずつ咲いていく。保存） ---------------- */
+  var FLC = [[255, 120, 180], [255, 226, 96], [110, 220, 255], [255, 96, 80], [100, 230, 130], [190, 130, 255], [255, 200, 110]];
+  var FL_MAX = 400;
+  function flowerAt(i) {
+    var r = HB.rng(i * 2654435761 + 99), W = L.W, U = L.U;
+    var x = 8 * U + r() * (W - 16 * U), depth = r();
+    return { x: x, y: bankY(x) + (4 + depth * depth * 44) * U, s: (0.8 + depth * 0.7) * U, kind: (r() * 3) | 0, rot: r() * TAU, h: (5 + r() * 7) * U };
+  }
+  function drawFlower(g, i, fam, lit) {
+    var f = flowerAt(i), col = FLC[fam] || FLC[6], s = f.s, k;
+    var c = lit ? col : [col[0] * 0.42 + 6, col[1] * 0.42 + 8, col[2] * 0.42 + 14];
+    g.strokeStyle = lit ? 'rgb(70,120,70)' : 'rgb(8,14,14)';
+    g.lineWidth = 0.9 * s;
+    g.beginPath(); g.moveTo(f.x, f.y + f.h * 0.6); g.quadraticCurveTo(f.x + 1.5 * s, f.y + f.h * 0.3, f.x, f.y); g.stroke();
+    g.fillStyle = css(c);
+    if (f.kind === 0) {
+      for (k = 0; k < 5; k++) { var a = f.rot + k / 5 * TAU; g.beginPath(); g.arc(f.x + Math.cos(a) * 1.9 * s, f.y + Math.sin(a) * 1.9 * s, 1.55 * s, 0, TAU); g.fill(); }
+      g.fillStyle = lit ? 'rgb(255,240,170)' : 'rgb(30,30,24)';
+      g.beginPath(); g.arc(f.x, f.y, 1.1 * s, 0, TAU); g.fill();
+    } else if (f.kind === 1) {
+      g.beginPath(); g.moveTo(f.x - 2.4 * s, f.y - 2.6 * s); g.lineTo(f.x - 1.2 * s, f.y - 1.2 * s); g.lineTo(f.x, f.y - 2.8 * s);
+      g.lineTo(f.x + 1.2 * s, f.y - 1.2 * s); g.lineTo(f.x + 2.4 * s, f.y - 2.6 * s); g.quadraticCurveTo(f.x + 2.4 * s, f.y + 1.2 * s, f.x, f.y + 1.2 * s);
+      g.quadraticCurveTo(f.x - 2.4 * s, f.y + 1.2 * s, f.x - 2.4 * s, f.y - 2.6 * s); g.fill();
+    } else {
+      for (k = 0; k < 3; k++) { g.beginPath(); g.arc(f.x + (k - 1) * 1.7 * s, f.y - (k === 1 ? 1.3 : 0) * s, 1.5 * s, 0, TAU); g.fill(); }
+    }
+  }
+  function drawDecor(g, lit) {
+    var S0 = HB.save ? HB.save.S : null;
+    if (!S0) return;
+    var U = L.U, i, miles = S0.miles | 0;
+    if (miles >= 2) drawPath(g, lit);
+    if (miles >= 3) drawBench(g, lit);
+    var str = S0.flowers || '';
+    for (i = 0; i < str.length && i < FL_MAX; i++) drawFlower(g, i, +str.charAt(i), lit);
+  }
+  /* 花が100本をこえると、土手に小道ができる */
+  function drawPath(g, lit) {
+    var U = L.U, rnd = HB.rng(5150), x0 = L.tubes[0].x - L.tubes[0].w - 30 * U;
+    for (var i = 0; i < 22; i++) {
+      var u = i / 21, x = 10 * U + (x0 - 10 * U) * u, y = bankY(x) + (34 - 20 * Math.sin(u * Math.PI)) * U * 0.9 + rnd() * 3 * U;
+      g.fillStyle = lit ? 'rgb(' + ((120 + rnd() * 30) | 0) + ',' + ((112 + rnd() * 20) | 0) + ',96)' : 'rgb(14,15,20)';
+      g.beginPath(); g.ellipse(x, y, (5 + rnd() * 3) * U, (2 + rnd()) * U, 0, 0, TAU); g.fill();
+    }
+  }
+  /* 花が300本をこえると、ベンチに座って見上げる人影が来る */
+  function drawBench(g, lit) {
+    var U = L.U, x = Math.max(60 * U, L.W * 0.07), y = bankY(x) + 2 * U;
+    var dark = lit ? '#5a5560' : '#020308';
+    g.fillStyle = dark;
+    g.fillRect(x - 30 * U, y - 12 * U, 60 * U, 3 * U);
+    g.fillRect(x - 27 * U, y - 12 * U, 2.5 * U, 13 * U); g.fillRect(x + 25 * U, y - 12 * U, 2.5 * U, 13 * U);
+    g.fillRect(x - 30 * U, y - 22 * U, 60 * U, 2.4 * U);
+    /* 大きい人と小さい人（後ろ姿、空を指さしている） */
+    function person(px, sc, arm) {
+      g.beginPath(); g.arc(px, y - (34 * sc + 13) * U, 6.2 * sc * U, 0, TAU); g.fill();
+      g.beginPath(); g.moveTo(px - 8 * sc * U, y - 12 * U); g.quadraticCurveTo(px - 9 * sc * U, y - (28 * sc + 12) * U, px, y - (28 * sc + 13) * U);
+      g.quadraticCurveTo(px + 9 * sc * U, y - (28 * sc + 12) * U, px + 8 * sc * U, y - 12 * U); g.closePath(); g.fill();
+      if (arm) { g.lineWidth = 3 * sc * U; g.strokeStyle = dark; g.lineCap = 'round'; g.beginPath(); g.moveTo(px + 4 * sc * U, y - (24 * sc + 12) * U); g.lineTo(px + 14 * sc * U, y - (40 * sc + 14) * U); g.stroke(); }
+    }
+    person(x - 10 * U, 1, false);
+    person(x + 12 * U, 0.62, true);
+    /* ちょうちんの明かり */
+    var lx = x + 36 * U, ly = y - 26 * U;
+    var gl = g.createRadialGradient(lx, ly, 0, lx, ly, 22 * U);
+    gl.addColorStop(0, 'rgba(255,190,110,' + (lit ? 0.5 : 0.35) + ')'); gl.addColorStop(1, 'rgba(255,190,110,0)');
+    g.fillStyle = gl; g.fillRect(lx - 22 * U, ly - 22 * U, 44 * U, 44 * U);
+    g.fillStyle = '#ffb870'; g.beginPath(); g.ellipse(lx, ly, 4 * U, 5.5 * U, 0, 0, TAU); g.fill();
+    g.strokeStyle = dark; g.lineWidth = 1.2 * U; g.beginPath(); g.moveTo(lx, ly - 5.5 * U); g.lineTo(lx, y); g.stroke();
+  }
+  /* 新しく咲いた花を、手前の絵（暗い版・照らされた版）に描き足す */
+  SC.addFlower = function (i, fam) {
+    if (i >= FL_MAX || !fg) return;
+    var cs = [fg, fgLit];
+    for (var k = 0; k < 2; k++) {
+      var g = cs[k].getContext('2d');
+      g.setTransform(L.S, 0, 0, L.S, 0, -fgY0 * L.S);
+      g.globalCompositeOperation = 'source-over';
+      drawFlower(g, i, fam, k === 1);
+    }
+  };
+  SC.flowerPos = function (i) { return flowerAt(i); };
+  SC.rebuildFg = function () { HB.free(fg); HB.free(fgLit); fg = buildFg(false); fgLit = buildFg(true); };
 
   function buildSmokeSprite() {
     var n = 128;

@@ -133,6 +133,17 @@
       addPts(out, resample([[0, -0.32], [0, 0.42]], 4, false), 2);
       addPts(out, [[0.12, -0.6], [0.3, -0.84], [-0.12, -0.6], [-0.3, -0.84]], 2);
       return out;
+    },
+    rabbit: function (q) {
+      /* うさぎ：まるい顔と長い耳をひと続きの線に */
+      var out = [], D = Math.PI / 180, poly = [], t, cx = 0, cy = 0.28, rx = 0.62, ry = 0.56;
+      for (t = -60; t <= 240; t += 6) poly.push([cx + rx * Math.cos(t * D), cy + ry * Math.sin(t * D)]);
+      poly.push([-0.46, -0.62], [-0.44, -1.02], [-0.3, -1.0], [-0.14, -0.3]);
+      poly.push([0.14, -0.3], [0.3, -1.0], [0.44, -1.02], [0.46, -0.62]);
+      addPts(out, resample(poly, Math.round(52 * (q || 1)), true), 0);
+      addPts(out, [[-0.22, 0.16], [0.22, 0.16]], 1);
+      addPts(out, [[0, 0.36]], 2);
+      return out;
     }
   };
   /* 点をなめらかにつなぐ（Catmull-Rom） */
@@ -383,13 +394,24 @@
       var sc = 0.7, rr = Math.min(0.078, md * sc * 0.5);
       for (i = 0; i < pts.length; i++) {
         var sq = ly.gseq ? ly.gseq[pts[i].g] : ly.seq;
-        gr.push({ x: pts[i].x * sc, y: pts[i].y * sc, r: rr, cols: uniqColors(sq, null) });
+        gr.push({ x: pts[i].x * sc, y: pts[i].y * sc, r: rr, cols: uniqColors(sq, ly.gold ? ly.tail : null), hs: ly.heartStar, tw: ly.twinkle });
+      }
+      /* 形のまわりの金の輪（外の星）や、形の中の芯 */
+      for (k = 0; k < spheres.length; k++) {
+        var sp = spheres[k], outer = sp.spread >= 0.9, R0 = outer ? 0.82 : 0.17, g1 = outer ? 0.04 : 0.05;
+        var N0 = Math.floor(TAU * R0 / (g1 * 2.2));
+        for (i = 0; i < N0; i++) {
+          var a0 = (i + 0.5) / N0 * TAU;
+          gr.push({ x: Math.cos(a0) * R0, y: Math.sin(a0) * R0, r: g1, cols: uniqColors(sp.seq, sp.tail), tw: sp.twinkle });
+        }
       }
       return gr;
     }
-    var nL = spheres.length;
-    var radii = nL === 1 ? [0.72] : (nL === 2 ? [0.745, 0.4] : [0.76, 0.51, 0.27]);
-    var grs = nL === 1 ? [0.1] : (nL === 2 ? [0.088, 0.08] : [0.074, 0.068, 0.064]);
+    var nL = Math.min(4, spheres.length);
+    var RAD = [[0.72], [0.745, 0.4], [0.76, 0.51, 0.27], [0.79, 0.59, 0.41, 0.22]];
+    var GRS = [[0.1], [0.088, 0.08], [0.074, 0.068, 0.064], [0.064, 0.058, 0.055, 0.052]];
+    var DIV = [[], [0.575], [0.635, 0.39], [0.69, 0.5, 0.315]];
+    var radii = RAD[nL - 1] || [], grs = GRS[nL - 1] || [];
     for (k = 0; k < nL; k++) {
       var l2 = spheres[k], R = radii[k], g0 = grs[k];
       if (l2.n < 20) { g0 = 0.135; R = 0.68; }
@@ -397,10 +419,10 @@
       for (i = 0; i < N; i++) {
         var an = (i + 0.5) / N * TAU - Math.PI / 2;
         var sq2 = l2.gseq ? l2.gseq[Math.floor(i / N * l2.gseq.length)] : l2.seq;
-        gr.push({ x: Math.cos(an) * R, y: Math.sin(an) * R, r: g0, cols: uniqColors(sq2, l2.tail), ring: k });
+        gr.push({ x: Math.cos(an) * R, y: Math.sin(an) * R, r: g0, cols: uniqColors(sq2, l2.tail), ring: k, hs: l2.heartStar, tw: l2.twinkle });
       }
     }
-    gr.dividers = nL === 2 ? [spheres[0].n < 20 ? 0.51 : 0.575] : (nL === 3 ? [0.635, 0.39] : []);
+    gr.dividers = nL === 2 ? [spheres[0].n < 20 ? 0.51 : 0.575] : (DIV[nL - 1] || []);
     return gr;
   }
 
@@ -453,9 +475,71 @@
     g.restore();
     g.strokeStyle = 'rgba(30,18,8,0.55)'; g.lineWidth = r * 0.035;
     g.beginPath(); g.arc(0, 0, r * 0.985, 0, TAU); g.stroke();
+    if (def.deco) decorate(g, r, def.deco);
   }
 
-  function drawGrain(g, x, y, rad, cols) {
+  /* 特別な玉の見た目（きょうの玉のリボン、金・虹・月の玉の紙） */
+  function decorate(g, r, deco) {
+    var i;
+    g.save();
+    g.beginPath(); g.arc(0, 0, r * 0.97, 0, TAU); g.clip();
+    if (deco === 'golden') {
+      var gg = g.createLinearGradient(-r, -r, r, r);
+      gg.addColorStop(0, 'rgba(255,236,150,0.75)'); gg.addColorStop(0.5, 'rgba(230,170,40,0.6)'); gg.addColorStop(1, 'rgba(150,90,10,0.7)');
+      g.fillStyle = gg; g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.fillStyle = 'rgba(255,255,230,0.5)';
+      g.beginPath(); g.ellipse(-r * 0.35, -r * 0.4, r * 0.3, r * 0.14, -0.6, 0, TAU); g.fill();
+    } else if (deco === 'rainbow') {
+      var rb = [C.RED, C.ORANGE, C.YELLOW, C.GREEN, C.AQUA, C.PURPLE];
+      g.lineWidth = r * 0.12;
+      for (i = 0; i < rb.length; i++) {
+        g.strokeStyle = css(rb[i], 0.55);
+        g.beginPath(); g.arc(0, r * 0.9, r * (1.4 - i * 0.12), Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      }
+    } else if (deco === 'moon') {
+      g.fillStyle = 'rgba(210,220,245,0.5)'; g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.fillStyle = 'rgba(255,250,215,0.95)';
+      g.beginPath(); g.arc(-r * 0.3, -r * 0.25, r * 0.3, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(190,200,230,0.95)';
+      g.beginPath(); g.arc(-r * 0.18, -r * 0.33, r * 0.27, 0, TAU); g.fill();
+    } else if (deco === 'ribbon') {
+      g.fillStyle = 'rgba(255,120,170,0.85)';
+      g.save(); g.rotate(-0.5); g.fillRect(-r * 1.2, -r * 0.1, r * 2.4, r * 0.2); g.restore();
+    }
+    g.restore();
+    if (deco === 'ribbon') {
+      /* 結んだリボン */
+      g.save(); g.translate(-r * 0.62, -r * 0.6); g.rotate(-0.5);
+      g.fillStyle = '#ff7ab0'; g.strokeStyle = 'rgba(120,30,60,0.6)'; g.lineWidth = r * 0.02;
+      for (i = -1; i <= 1; i += 2) {
+        g.beginPath(); g.moveTo(0, 0);
+        g.bezierCurveTo(i * r * 0.35, -r * 0.3, i * r * 0.45, r * 0.18, 0, 0);
+        g.fill(); g.stroke();
+      }
+      g.beginPath(); g.arc(0, 0, r * 0.07, 0, TAU); g.fillStyle = '#ffa6cc'; g.fill();
+      g.restore();
+    }
+  }
+
+  function heartPath(g, x, y, s) {
+    g.beginPath();
+    g.moveTo(x, y + s * 0.9);
+    g.bezierCurveTo(x - s * 1.6, y - s * 0.1, x - s * 0.8, y - s * 1.3, x, y - s * 0.45);
+    g.bezierCurveTo(x + s * 0.8, y - s * 1.3, x + s * 1.6, y - s * 0.1, x, y + s * 0.9);
+    g.closePath();
+  }
+  SH.heartPath = heartPath;
+  function drawGrain(g, x, y, rad, cols, hs, tw) {
+    if (hs) {
+      /* ハートの星：つぶがハートの形 */
+      var c0 = cols[cols.length - 1], s = rad * 0.95;
+      var hg = g.createRadialGradient(x - s * 0.3, y - s * 0.4, s * 0.05, x, y, s * 1.3);
+      hg.addColorStop(0, css(mix(c0, [255, 255, 255], 0.55))); hg.addColorStop(1, css(mix(c0, [0, 0, 0], 0.3)));
+      heartPath(g, x, y + s * 0.15, s);
+      g.fillStyle = hg; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(0.5, rad * 0.08); g.stroke();
+      return;
+    }
     var n = cols.length, fr = n === 1 ? [1] : (n === 2 ? [1, 0.58] : [1, 0.68, 0.36]);
     for (var i = 0; i < n; i++) {
       var c = cols[i], rr = rad * fr[i];
@@ -470,6 +554,12 @@
     g.beginPath(); g.arc(x, y, rad, 0, TAU); g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.55)';
     g.beginPath(); g.arc(x - rad * 0.32, y - rad * 0.36, rad * 0.2, 0, TAU); g.fill();
+    if (tw) {
+      /* 銀のきらきら：つぶに小さな光の十字 */
+      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = Math.max(0.5, rad * 0.12);
+      g.beginPath(); g.moveTo(x + rad * 0.1, y - rad * 0.75); g.lineTo(x + rad * 0.1, y + rad * 0.55);
+      g.moveTo(x - rad * 0.5, y - rad * 0.1); g.lineTo(x + rad * 0.7, y - rad * 0.1); g.stroke();
+    }
   }
 
   function drawCut(g, r, def, grains) {
@@ -529,7 +619,7 @@
           drawGrain(g, (gr.x + Math.cos(ma) * gr.r * 0.5) * r, (gr.y + Math.sin(ma) * gr.r * 0.5) * r, gr.r * r * 0.22, gr.cols);
         }
       } else {
-        drawGrain(g, gr.x * r, gr.y * r, gr.r * r, gr.cols);
+        drawGrain(g, gr.x * r, gr.y * r, gr.r * r, gr.cols, gr.hs, gr.tw);
       }
     }
   }
@@ -575,4 +665,191 @@
     }
     return { r: r, half: half, closed: closed, cut: cut, glows: glows };
   };
+
+  /* ============ 案1：つめた星から玉をつくる／花の情報／特別な玉 ============ */
+  SH.LY = LY; SH.shapeLayer = shapeLayer; SH.SIZE = SIZE; SH.GOLDTAIL = GOLDTAIL;
+  /* 小皿の6色（色の系統）。0 ピンク 1 きいろ 2 みずいろ 3 あか 4 みどり 5 むらさき（6 は金） */
+  var FAMC = SH.FAMC = [C.PINK, C.YELLOW, C.AQUA, C.RED, C.GREEN, C.PURPLE];
+  SH.SHAPE_LIST = ['round', 'heart', 'star', 'cat', 'butterfly', 'smile', 'rabbit'];
+  function famOf(c) {
+    if (c === C.PINK) return 0;
+    if (c === C.YELLOW || c === C.LEMON) return 1;
+    if (c === C.AQUA || c === C.BLUE) return 2;
+    if (c === C.RED || c === C.ORANGE) return 3;
+    if (c === C.GREEN) return 4;
+    if (c === C.PURPLE) return 5;
+    return -1;
+  }
+  SH.famOf = famOf;
+  function contrast(c) { return c === C.AQUA ? C.PINK : C.AQUA; }
+  /* 形ごとの色の割りあて（0番が形の線、ほかは目・鼻など） */
+  function shapeColors(shape, seq, c1, c3) {
+    if (shape === 'smile') return { gseq: [seq, [[0, c3 || contrast(c1)]], [[0, c3 || C.PINK]]] };
+    if (shape === 'cat') return { gseq: [seq, [[0, c3 || C.GREEN]], [[0, C.PINK]], [[0, C.WHITE]]] };
+    if (shape === 'butterfly') return { gseq: [seq, [[0, c3 || contrast(c1)]], [[0, C.YELLOW]]] };
+    if (shape === 'rabbit') return { gseq: [seq, [[0, c3 || C.PINK]], [[0, C.PINK]]] };
+    return { seq: seq };
+  }
+  function shapeCore(c, n) {
+    return LY({ n: n, spread: 0.28, k1: 2.3, k2: 0, calibT: 2.2, life: 2.3, lifeVar: 0.02, grav: 0.8, size: 2.0, glow: 0.7, seq: [[0, c]] });
+  }
+  var SZN = ['M', 'L', 'XL'];
+  /* rc = { c:[開く色, 変わる色, 芯の色], sz:0〜2, gold:0〜2, silver, heart, shape }。mlv＝同じ玉を上げた回数（名人の玉） */
+  SH.fromRecipe = function (rc, mlv) {
+    mlv = mlv || 0;
+    var cs = rc.c && rc.c.length ? rc.c : [0];
+    var c1 = FAMC[cs[0]], c2 = cs.length > 1 ? FAMC[cs[1]] : null, c3 = cs.length > 2 ? FAMC[cs[2]] : null;
+    var sz = Math.max(0, Math.min(2, rc.sz | 0)), shape = rc.shape || 'round', gold = rc.gold || 0, layers = [];
+    var seq = c2 ? [[0, c1], [0.5, c2]] : [[0, c1]];
+    if (shape === 'round' || !SHAPES[shape]) {
+      var n = [190, 250, 310][sz], life = [2.6, 2.9, 3.2][sz], o;
+      if (gold >= 2) {
+        /* しだれ：金で長く垂れて、先が自分の色に */
+        o = LY({
+          n: Math.round(n * 0.8), life: life + 1.2, lifeVar: 0.16, fade: 1.0, k1: 0.72, k2: 1.6, grav: 1.3, calibT: 1.9, size: 1.6, bright: 0.9, glow: 0.45,
+          tail: { c: [255, 172, 84], a: 0.6, w: 1.25, tau: 1.0 }, sparks: 3.2, seq: c2 ? [[0, C.GOLD], [0.45, c1], [0.75, c2]] : [[0, C.GOLD], [0.5, c1]]
+        });
+      } else {
+        o = LY({ n: n, life: life, size: 2.2, glow: 0.6, seq: seq, tail: gold ? GOLDTAIL : null, sparks: gold ? 1.2 : 0 });
+      }
+      if (rc.silver) { o.twinkle = 1; o.lifeVar = 0.25; o.fade = 0.5; }
+      if (rc.heart) { o.heartStar = 1; o.size = 2.3; o.n = Math.round(o.n * 0.62); }
+      layers.push(o);
+      if (mlv >= 10) layers.push(LY({ n: Math.round(n * 0.36), spread: 0.66, life: life - 0.2, size: 2.0, seq: [[0, c2 || c1]] }));
+      if (c3) layers.push(LY({ n: [60, 76, 90][sz], spread: 0.4, life: life - 0.5, size: 2.0, seq: [[0, c3]] }));
+      if (mlv >= 5) layers.push(LY({ n: 44, spread: 0.22, life: life - 0.7, size: 1.9, seq: [[0, c3 ? C.WHITE : (c2 || C.WHITE)]] }));
+    } else {
+      var o2 = shapeLayer(shape, shapeColors(shape, seq, c1, c3));
+      if (gold >= 2) { o2.tail = { c: [255, 172, 84], a: 0.55, w: 1.2, tau: 1.0 }; o2.gold = 1; o2.life += 1.0; o2.fade = 0.9; o2.grav = 1.1; o2.sparks = 2.0; }
+      else if (gold) o2.sparks = 1.6;
+      if (rc.silver) o2.twinkle = 1;
+      if (rc.heart) o2.heartStar = 1;
+      if (mlv >= 10) o2.size *= 1.15;
+      layers.push(o2);
+      if (c3 && (shape === 'heart' || shape === 'star')) layers.push(shapeCore(c3, 40));
+      else if (mlv >= 5) layers.push(shapeCore(C.WHITE, 30));
+    }
+    var def = { rise: { tail: gold ? 0 : 1, whistle: sz === 2 }, boom: [0.6, 0.8, 1.0][sz], crackle: gold >= 2 ? 0.9 : (rc.silver ? 0.3 : 0), layers: layers };
+    def.id = 'craft'; def.sizeName = SZN[sz]; def.size = SIZE[def.sizeName]; def.recipe = rc; def.mlv = mlv;
+    return def;
+  };
+
+  /* 花の情報：どの色の系統を含むか、いちばんの色、形、金・銀・ハート・大玉か */
+  SH.info = function (def) {
+    var fams = 0, main = null, shape = 'round', gold = false, silver = false, heart = false, i, j;
+    function scan(seq) { for (var k = 0; k < seq.length; k++) { var f = famOf(seq[k][1]); if (f >= 0) fams |= 1 << f; } }
+    function lastCol(seq) { for (var k = seq.length - 1; k > 0; k--) if (seq[k][1] !== C.WHITE) return seq[k][1]; return seq[0][1]; }
+    var ls = def.layers || [];
+    for (i = 0; i < ls.length; i++) {
+      var ly = ls[i];
+      if (ly.kind === 'shape' && shape === 'round') shape = ly.shape;
+      if (ly.gseq) { for (j = 0; j < ly.gseq.length; j++) scan(ly.gseq[j]); } else scan(ly.seq);
+      if (!main) main = ly.gseq ? lastCol(ly.gseq[0]) : lastCol(ly.seq);
+      if (ly.tail) gold = true;
+      if (ly.twinkle) silver = true;
+      if (ly.heartStar) heart = true;
+    }
+    if (def.senrin) {
+      for (i = 0; i < def.senrin.colors.length; i++) { var f0 = famOf(def.senrin.colors[i]); if (f0 >= 0) fams |= 1 << f0; }
+      main = def.senrin.colors[0];
+    }
+    var mf = main ? famOf(main) : -1;
+    if (mf < 0 && main !== C.GOLD) { for (i = 0; i < 6; i++) if (fams & (1 << i)) { mf = i; break; } }
+    if (mf < 0) mf = 6;
+    return {
+      fams: fams, mainFam: mf, mainCol: mf < 6 ? FAMC[mf] : C.GOLD, shape: shape, shapeIdx: Math.max(0, SH.SHAPE_LIST.indexOf(shape)),
+      gold: gold, silver: silver, heart: heart, big: def.sizeName === 'XL', id: def.id
+    };
+  };
+
+  /* 特別な玉：きょうの玉・にじの玉・月見の玉・金の玉 */
+  SH.special = function (name, seed) {
+    var def, i;
+    if (name === 'today') {
+      var rnd = HB.rng((seed | 0) * 7919 + 17), a = (rnd() * 6) | 0, b = (a + 1 + ((rnd() * 5) | 0)) % 6, c = (b + 1 + ((rnd() * 4) | 0)) % 6;
+      if (c === a) c = (c + 1) % 6;
+      def = SH.fromRecipe({ c: [a, b, c], sz: 2, gold: 1, silver: 0, heart: 0, shape: 'round' }, 0);
+      def.deco = 'ribbon';
+    } else if (name === 'rainbow') {
+      var RB = [C.RED, C.ORANGE, C.YELLOW, C.GREEN, C.AQUA, C.BLUE, C.PURPLE, C.PINK], gs = [];
+      for (i = 0; i < 8; i++) gs.push([[0, RB[i]]]);
+      def = {
+        rise: { tail: 1, whistle: true }, boom: 0.9, crackle: 0.3,
+        layers: [LY({ kind: 'sector', n: 280, groups: 8, life: 3.0, size: 2.4, glow: 0.75, gseq: gs }), LY({ n: 70, spread: 0.38, life: 2.4, twinkle: 1, seq: [[0, C.WHITE]] })]
+      };
+      def.sizeName = 'XL'; def.deco = 'rainbow';
+    } else if (name === 'moon') {
+      var rab = shapeLayer('rabbit', { gseq: [[[0, C.WHITE], [0.6, C.SILVER]], [[0, C.PINK]], [[0, C.PINK]]] });
+      def = {
+        rise: { tail: 0, whistle: true }, boom: 0.95, crackle: 0.7,
+        layers: [rab, LY({
+          n: 170, spread: 1.15, life: 4.0, lifeVar: 0.15, fade: 1.0, k1: 0.72, k2: 1.6, grav: 1.25, calibT: 1.9, size: 1.5, bright: 0.85, glow: 0.4,
+          tail: { c: [255, 196, 120], a: 0.5, w: 1.2, tau: 1.0 }, sparks: 2.5, seq: [[0, C.GOLD]]
+        })]
+      };
+      def.sizeName = 'XL'; def.deco = 'moon';
+    } else {
+      def = {
+        rise: { tail: 0, whistle: true }, boom: 1, crackle: 1,
+        layers: [
+          LY({ n: 260, life: 4.6, lifeVar: 0.16, fade: 1.0, k1: 0.72, k2: 1.6, grav: 1.3, calibT: 1.9, size: 1.6, bright: 0.9, glow: 0.45, tail: { c: [255, 180, 90], a: 0.65, w: 1.3, tau: 1.0 }, sparks: 4.5, seq: [[0, C.GOLD]] }),
+          LY({ n: 120, spread: 0.7, life: 3.6, lifeVar: 0.3, fade: 0.5, k1: 1.0, k2: 2.0, grav: 0.8, size: 2.4, glow: 0.5, twinkle: 1, seq: [[0, C.GOLD], [0.2, C.SILVER]] }),
+          LY({ n: 60, spread: 0.32, life: 2.6, size: 2.2, seq: [[0, C.WHITE], [0.4, C.GOLD]] })
+        ]
+      };
+      def.sizeName = 'XL'; def.deco = 'golden'; name = 'golden';
+    }
+    def.id = name; def.special = name; def.size = SIZE[def.sizeName];
+    return def;
+  };
+
+  /* しめのスターマインの1発 */
+  SH.finalePiece = function (o) {
+    var layers, sz = 'M';
+    if (o.big) {
+      layers = [
+        LY({ n: 300, life: 3.3, tail: GOLDTAIL, sparks: 1.3, seq: [[0, C.GOLD], [0.5, o.c1], [0.8, o.c2]] }),
+        LY({ n: 100, spread: 0.55, life: 2.7, seq: [[0, o.c2]] }),
+        LY({ n: 50, spread: 0.3, life: 2.4, seq: [[0, o.c3 || C.WHITE]] })
+      ];
+      sz = 'XL';
+    } else if (o.shape) {
+      layers = [shapeLayer(o.shape, shapeColors(o.shape, [[0, o.c1]], o.c1, o.c2))];
+    } else {
+      layers = [LY({
+        n: 120, life: 2.4, size: 2.1, glow: 0.7, tail: o.gold ? { c: C.GOLDT, a: 0.4, w: 1.1 } : null, sparks: o.gold ? 0.8 : 0,
+        seq: o.c2 ? [[0, o.c1], [0.55, o.c2]] : [[0, o.c1]]
+      })];
+    }
+    var def = { rise: { tail: o.gold ? 0 : 1 }, boom: o.big ? 1 : 0.5, layers: layers, id: 'finale' };
+    def.sizeName = sz; def.size = SIZE[sz];
+    return def;
+  };
+  /* 三つ星のおまけの花 */
+  SH.bonus = function (col) {
+    var def = {
+      rise: { tail: 1 }, boom: 0.5,
+      layers: [LY({ n: 140, life: 2.5, size: 2.1, glow: 0.7, seq: [[0, col], [0.85, C.WHITE]] }), LY({ n: 36, spread: 0.3, life: 2.2, twinkle: 1, seq: [[0, C.WHITE]] })]
+    };
+    def.id = 'bonus'; def.sizeName = 'M'; def.size = SIZE.M;
+    return def;
+  };
+
+  /* もとの15種 */
+  SH.typeIds = TYPES.map(function (t) { return t.id; });
+  SH.make = function (id, v) {
+    for (var i = 0; i < TYPES.length; i++) if (TYPES[i].id === id) {
+      var t = TYPES[i], def = t.make(v || 0);
+      def.id = t.id; def.size = SIZE[t.size]; def.sizeName = t.size;
+      return def;
+    }
+    return null;
+  };
+  var tcol = {};
+  SH.typeColor = function (id) {
+    if (!tcol[id]) { var d = SH.make(id, 0); tcol[id] = d ? SH.info(d).mainCol : C.GOLD; }
+    return tcol[id];
+  };
+  SH.getSeq = function () { return seqI; };
+  SH.setSeq = function (n) { seqI = Math.max(0, n | 0); };
 })();
