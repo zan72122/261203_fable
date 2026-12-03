@@ -46,7 +46,7 @@
     try {
       var AC = g.AudioContext || g.webkitAudioContext; if (!AC) return;
       ac = new AC();
-      master = ac.createGain(); master.gain.value = 0.8;
+      master = ac.createGain(); master.gain.value = 2.6;
       var comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.25;
       master.connect(comp); comp.connect(ac.destination);
       dry = ac.createGain(); dry.gain.value = 0.55; dry.connect(master);

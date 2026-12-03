@@ -48,8 +48,10 @@
     if (Z > 10.2) c -= 0.2 * (Z - 10.2) * (Z - 10.2);
     if (Z < 2.5) c -= 0.3 * (2.5 - Z) * (2.5 - Z);
     c += (fbm(X * 0.42 + 3.1, Z * 0.42 + 1.7, 3) - 0.5) * 1.6;
-    c += (fbm(X * 1.5 + 9.2, Z * 1.5 + 4.4, 2) - 0.5) * 0.5;
-    c += (n2(X * 4.1 + 2, Z * 4.1 + 8) - 0.5) * 0.06;
+    /* 細かい凹凸は、急な壁では弱める（高さの表だと縦に引きのばされて筋になるため） */
+    var gx = 2 * k * X, gz = Z > 10.2 ? 0.4 * (Z - 10.2) : 0, steep = 1 / (1 + 0.9 * (gx * gx + gz * gz));
+    c += (fbm(X * 1.5 + 9.2, Z * 1.5 + 4.4, 2) - 0.5) * 0.5 * (0.3 + 0.7 * steep);
+    c += (n2(X * 4.1 + 2, Z * 4.1 + 8) - 0.5) * 0.06 * steep;
     /* しずくの落ちる所の天井は見える高さに（手前左・右は低い天井） */
     c = toward(c, X, Z, -1.3, 3.75, 1.0, 0.85);
     c = toward(c, X, Z, 2.15, 5.2, 1.3, 0.8);
@@ -174,7 +176,7 @@
     var cs = Math.max(3, Math.sqrt(W * H / 46000));
     var LW = Math.ceil(W / cs) + 1, LH = Math.ceil(H / cs) + 1, N = LW * LH;
     G.cs = cs; G.LW = LW; G.LH = LH; G.N = N;
-    ['PX', 'PY', 'PZ', 'NX', 'NY', 'NZ', 'TT', 'WD', 'WET', 'BNY'].forEach(function (k) { G[k] = new Float32Array(N); });
+    ['PX', 'PY', 'PZ', 'NX', 'NY', 'NZ', 'TT', 'WD', 'WET', 'BNX', 'BNY', 'BNZ'].forEach(function (k) { G[k] = new Float32Array(N); });
     G.MAT = new Uint8Array(N);
     var e = 0.06;
     for (var j = 0; j < LH; j++) {
@@ -195,7 +197,7 @@
           nx = -(tab(FT, x + e, z) - tab(FT, x - e, z)) / (2 * e); ny = 1; nz = -(tab(FT, x, z + e) - tab(FT, x, z - e)) / (2 * e);
         }
         var l = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= l; ny /= l; nz /= l;
-        G.BNY[idx] = ny;
+        G.BNX[idx] = nx; G.BNY[idx] = ny; G.BNZ[idx] = nz;
         /* 岩の起伏で法線をゆらす */
         var ay = ny < 0 ? -ny : ny, u, v, tux, tuz, tvx, tvy, tvz;
         if (ay > 0.65) { u = x; v = z; tux = 1; tuz = 0; tvx = 0; tvy = 0; tvz = 1; }
@@ -277,7 +279,7 @@
     var kb = bed * (1 - 0.22 * line * (1 - fa) * (isCeil ? 0.2 : 1));
     r *= kb; gg *= kb; b *= kb;
     if (fa > 0) {
-      var streak = n2(u * 7.5 + 3, v * 0.9);
+      var streak = n2(u * 4.5 + 3, v * 1.5);
       var oc = sstep(0.3, 0.85, n2(u * 1.6 + 8, v * 0.5 + 1));
       var fr0 = FLOW1[0] + (FLOW2[0] - FLOW1[0]) * oc, fg0 = FLOW1[1] + (FLOW2[1] - FLOW1[1]) * oc, fb0 = FLOW1[2] + (FLOW2[2] - FLOW1[2]) * oc;
       var sk = 0.84 + 0.26 * streak;
@@ -286,7 +288,7 @@
       r += (fr0 * sk * rim - r) * fa; gg += (fg0 * sk * rim - gg) * fa; b += (fb0 * sk * rim - b) * fa;
     }
     /* 水の流れたすじ（ぬれて暗い） */
-    var ws = isCeil ? n2(u * 1.7 + 11, v * 1.7 + 3) : n2(u * 4.0 + 11, v * 0.8 + 3);
+    var ws = isCeil ? n2(u * 1.7 + 11, v * 1.7 + 3) : n2(u * 2.6 + 11, v * 1.0 + 3);
     var dk = 1 - (isCeil ? 0.2 : 0.24) * sstep(0.62, 0.82, ws) * (1 - fa * 0.5);
     /* 凹凸・細かいざらつき */
     var h = relief(u, v);
@@ -344,6 +346,19 @@
     col[0] = BOT[0] * k; col[1] = BOT[1] * k; col[2] = BOT[2] * k;
   }
 
+  /* 壁は、向きに合わせて横から2方向の投影をまぜる（どの向きでも引きのばされない） */
+  function wallTri(nx, nz, X, Y, Z) {
+    var ax = nx < 0 ? -nx : nx, az = nz < 0 ? -nz : nz;
+    var wx = ax * ax * ax * ax, wz = az * az * az * az, sw = wx + wz + 1e-6;
+    wx /= sw; wz /= sw;
+    if (wx > 0.03) {
+      wallCol(Z * 1.1 + 17.3, Y, X, Y, Z, false);
+      if (wz <= 0.03) return;
+      var r = col[0], g = col[1], b = col[2];
+      wallCol(X * 1.1 + 3.1, Y, X, Y, Z, false);
+      col[0] = r * wx + col[0] * wz; col[1] = g * wx + col[1] * wz; col[2] = b * wx + col[2] * wz;
+    } else wallCol(X * 1.1 + 3.1, Y, X, Y, Z, false);
+  }
   /* 岩の色の画像（CSS px × gs の解像度） */
   var alb = null, albScale = 1;
   function buildAlbedo() {
@@ -355,7 +370,7 @@
     var c = alb.getContext('2d');
     var img = c.createImageData(AW, AH), d = img.data;
     var cs = G.cs, LW = G.LW, LH = G.LH;
-    var TT = G.TT, BNY = G.BNY;
+    var TT = G.TT, BNX = G.BNX, BNY = G.BNY, BNZ = G.BNZ;
     var p = 0;
     for (var y = 0; y < AH; y++) {
       var sy = (y + 0.5) / gs;
@@ -369,7 +384,7 @@
         var tmin = Math.min(t00, t10, t01, t11), tmax = Math.max(t00, t10, t01, t11);
         var dx = (sx - V.cx) / V.f, dy = -(sy - V.cy) / V.f, l = Math.sqrt(dx * dx + dy * dy + 1);
         dx /= l; dy /= l; var dz = 1 / l;
-        var t, bny;
+        var t, bny, bnx, bnz;
         if (tmax > tmin * 1.06 + 0.05) {
           /* ふち（奥行きがとぶ所）は、その画素だけ視線を調べなおす */
           t = march(dx, dy, dz, Math.max(0.3, tmin * 0.9));
@@ -377,10 +392,12 @@
           if (t < 0) t = 60;
           var best = k, bd = 1e9, cand = [k, k + 1, k + LW, k + LW + 1];
           for (var ci = 0; ci < 4; ci++) { var dd = Math.abs(TT[cand[ci]] - t); if (dd < bd) { bd = dd; best = cand[ci]; } }
-          bny = BNY[best];
+          bny = BNY[best]; bnx = BNX[best]; bnz = BNZ[best];
         } else {
           t = (t00 + (t10 - t00) * ax) * (1 - ay) + (t01 + (t11 - t01) * ax) * ay;
           bny = (BNY[k] + (BNY[k + 1] - BNY[k]) * ax) * (1 - ay) + (BNY[k + LW] + (BNY[k + LW + 1] - BNY[k + LW]) * ax) * ay;
+          bnx = (BNX[k] + (BNX[k + 1] - BNX[k]) * ax) * (1 - ay) + (BNX[k + LW] + (BNX[k + LW + 1] - BNX[k + LW]) * ax) * ay;
+          bnz = (BNZ[k] + (BNZ[k + 1] - BNZ[k]) * ax) * (1 - ay) + (BNZ[k + LW] + (BNZ[k + LW + 1] - BNZ[k + LW]) * ax) * ay;
         }
         if (t > 50) { d[p] = d[p + 1] = d[p + 2] = 0; d[p + 3] = 255; continue; }
         var X = dx * t, Y = dy * t, Z = dz * t;
@@ -398,17 +415,16 @@
         } else {
           var ayN = bny < 0 ? -bny : bny;
           var wh = sstep(0.5, 0.8, ayN);   /* 1 = 水平な面 */
-          var uw = uWall(X, Z);
           if (isCeilSide) {
-            var wc = sstep(0.18, 0.42, ayN);
-            if (wc < 1) wallCol(uw, Y, X, Y, Z, false);
+            var wc = sstep(0.55, 0.8, ayN);
+            if (wc < 1) wallTri(bnx, bnz, X, Y, Z);
             if (wc > 0) {
               var r0 = col[0], g0 = col[1], b0 = col[2];
-              wallCol(X + Y * 0.45, Z - Y * 0.45, X, Y, Z, true);
+              wallCol(X + 0.37, Z + 0.71, X, Y, Z, true);
               if (wc < 1) { col[0] = r0 + (col[0] - r0) * wc; col[1] = g0 + (col[1] - g0) * wc; col[2] = b0 + (col[2] - b0) * wc; }
             }
           } else {
-            if (wh < 1) wallCol(uw, Y, X, Y, Z, false);
+            if (wh < 1) wallTri(bnx, bnz, X, Y, Z);
             if (wh > 0) {
               var r1 = col[0], g1 = col[1], b1 = col[2];
               floorCol(X, Y, Z, sd);
