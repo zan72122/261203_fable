@@ -80,7 +80,6 @@
     rX[i] = x; rZ[i] = z; rAge[i] = 0; rLife[i] = life; rS[i] = s;
   };
 
-  var DBG = Wt.dbg = { mist: true, glow: true, parts: true };
   Wt.wind = 0; Wt.flow = 0; Wt.lum = 0; Wt.rgb = [120, 180, 255]; Wt.land = 0; Wt.count = 0; Wt.kz = 1;
   var landAcc = 0;
 
@@ -239,7 +238,7 @@
     c.globalCompositeOperation = 'lighter';
 
     // 霧
-    for (i = 0; i < (DBG.mist ? mN : 0); i++) {
+    for (i = 0; i < mN; i++) {
       var lf = mAge[i] / mLife[i];
       var al = mA[i] * Math.min(1, lf * 5) * (1 - lf) * 1.3;
       if (al < 0.004) continue;
@@ -253,7 +252,7 @@
     }
 
     // 水柱のにじみ（下からのライトが水と霧を照らす）
-    for (ji = 0; ji < (DBG.glow ? jets.length : 0); ji++) {
+    for (ji = 0; ji < jets.length; ji++) {
       J = jets[ji];
       if (J.n < 3 || J.ss <= 0) continue;
       P = FS.PAL[J.pal];
@@ -289,7 +288,7 @@
     // 水の粒（残像つきの線分。上昇=芯のある柱 / 下降=ほどけた飛沫）
     c.lineCap = 'butt';
     var x1, y1, x2, y2;
-    for (ji = 0; ji < (DBG.parts ? jets.length : 0); ji++) {
+    for (ji = 0; ji < jets.length; ji++) {
       J = jets[ji];
       var n = J.n;
       if (!n || J.ss <= 0) continue;

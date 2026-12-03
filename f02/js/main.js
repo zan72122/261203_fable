@@ -135,7 +135,9 @@
     S.update(dt, L, rdt);           // 進行とカメラの姿勢
     var Cam = FS.cam;
     // デッキと機械: カメラが上がると下へ消える（池の縁より手前にあるので、縁より早く動く）
-    L.deckDy = Cam.atRest ? 0 : (Cam.proj(0, 0, L.zNear - 6) > 0 ? Math.max(0, Cam.Y - L.yDeck0) : L.H);
+    // （上空で回っている間も、カメラ側の縁で測る）
+    var dn = 6 - L.zNear;
+    L.deckDy = Cam.atRest ? 0 : (Cam.proj(-Cam.sp * dn, 0, -Cam.cp * dn) > 0 ? Math.max(0, Cam.Y - L.yDeck0) * 1.25 : L.H);
     Wt.update(dt, L, t);
     FS.machine.update(dt, L);
     FS.audio.update(dt, Wt, S);
