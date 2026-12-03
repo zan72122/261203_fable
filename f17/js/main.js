@@ -68,6 +68,7 @@
       ctx.fillStyle = gr; ctx.fillRect(0, 0, W * 0.5, H);
       AG.drawHint(ctx, gx + W * 0.04, gy - H * 0.06, H * 0.09, t);
     }
+    if (G.tapHint && G.phase === 'grow') { var th = G.tapHint; AG.drawHint(ctx, th.cx, th.cy, Math.max(22, th.scr * 1.1), t); }
     AG.cards.draw(ctx);
     /* 植える種 */
     if (G.seedFly && G.phase === 'planting') {

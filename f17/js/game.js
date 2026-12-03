@@ -454,6 +454,15 @@
       this.darkT += dt; if (this.darkT > 2) this.sunHint = 0.5;
       if (this.darkT > 12 && this.idle > 8) { sky.blowCloud(sky.blockerActive(), 0); AG.audio.play('cloud'); this.darkT = 0; }
     }
+    /* 乾いた実・しぼんだ花：しばらくさわらないと、そっと合図 */
+    this.tapHint = null;
+    if (this.idle > 5) {
+      for (var hi = 0; hi < p.flowers.length; hi++) {
+        var hf = p.flowers[hi];
+        if (!hf.scr || hf.cx < 0 || hf.cx > V.W || hf.cy < 0 || hf.cy > V.H) continue;
+        if ((hf.state === 'pod' && hf.dry >= 0.98) || hf.state === 'wilted') { this.tapHint = hf; break; }
+      }
+    }
     /* つぼみがそろったら夕方へ */
     var ready = p.countState('bud', function (f) { return f.b > 0.9; }), half = p.countState('bud', function (f) { return f.b > 0.55; });
     var busy = p.countState('opening') + p.countState('open') + p.countState('wilting');
