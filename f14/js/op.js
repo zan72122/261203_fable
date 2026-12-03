@@ -31,6 +31,11 @@
   }
   // 掘るのにちょうどよい場所 (まだ浅いところ、まん中寄り)
   Op.suggest = function () {
+    var its = G.Items.list;                       // 顔を出している宝物があれば、まずそれをすくう
+    for (var k = 0; k < its.length; k++) {
+      var it = its[k];
+      if (it.state === 'surface' && it.x * Op.digSide > 3.2 && it.x * Op.digSide < 8.4) return it.x;
+    }
     var h = T.holeInfo(Op.digSide), c = h ? G.clamp(h.c, 4.2 * Op.digSide, 7.2 * Op.digSide) : 5.4 * Op.digSide;
     if (Op.digSide < 0) c = h ? G.clamp(h.c, -7.2, -4.2) : -5.4;
     var best = c, bs = 1e9;

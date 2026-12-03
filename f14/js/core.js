@@ -79,7 +79,9 @@
     V.S = S; V.P = S * V.dpr;
     V.WD = Math.round(W * V.dpr); V.HD = Math.round(H * V.dpr);
     V.cxD = Math.round(V.WD / 2);
-    V.gyD = Math.round(V.HD - G.UNDER * V.P);
+    var sky = V.HD / V.P - G.UNDER;                                    // 縦長の画面では、あまった高さを空と地下へ半分ずつ
+    if (sky > 9.2) sky = 9.2 + (sky - 9.2) * 0.5;
+    V.gyD = Math.round(sky * V.P);
     V.cx = V.cxD / V.dpr; V.gy = V.gyD / V.dpr;
     V.halfW = V.WD / 2 / V.P;          // 見えている半幅 [m]
     V.skyH = V.gyD / V.P;              // 地面より上に見える高さ [m]

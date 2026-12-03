@@ -215,6 +215,13 @@
         else if (-e > mL + 0.003 && loose[j] > 1e-5) move(j, i, Math.min(loose[j], (-e - mL) * 0.3));
       }
     }
+    // 掘り跡のあいだに残った細い土の壁 (幅 ~0.7m 未満で両側がもっと深い) は、少しずつ崩れて底がなめらかになる
+    var K = 7;
+    for (var j = K; j < N - K; j++) {
+      if (T.lock[j] || loose[j] > 0.04) continue;
+      var lo = Math.min(base[j - K] - loose[j - K], base[j + K] - loose[j + K]);
+      if (lo > base[j] + 0.1) collapse(j, (lo - base[j] - 0.1) * 0.06 + 0.003);
+    }
     return T.moving;
   };
 
