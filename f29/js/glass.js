@@ -9,7 +9,7 @@
 
   /* ガラスの色（1cm あたりの吸収 r,g,b）と、皿の色 */
   GB.COLORS = [
-    { k: 'gold', sig: [0.03, 0.30, 1.45], dish: [236, 176, 52] },
+    { k: 'gold', sig: [0.02, 0.2, 1.05], dish: [236, 176, 52] },
     { k: 'blue', sig: [1.35, 0.72, 0.05], dish: [40, 92, 214] },
     { k: 'green', sig: [0.95, 0.07, 0.80], dish: [44, 170, 86] },
     { k: 'purple', sig: [0.30, 1.15, 0.22], dish: [150, 70, 190] },
@@ -30,16 +30,17 @@
     ];
   }
 
-  function sampleKey(k, R, Ri) {
+  function sampleKey(k, R, Ri, Rb, Ka) {
     U.sampleCurve(k.out, N, R);
     var span = k.L - U0, xc = 1 - k.cap / span;
     for (var i = 0; i < N; i++) {
       var x = i / (N - 1);
+      Rb[i] = R[i];
       if (x > xc) { var q = (x - xc) / (1 - xc); R[i] *= Math.sqrt(Math.max(0, 1 - q * q)); }
       /* 竿に近いほど壁が厚い */
       var bias = 0.55 + 0.45 * U.sstep(0, 0.42, x);
-      var K = k.K * bias;
-      Ri[i] = K >= 90 ? 0 : Math.sqrt(Math.max(0, R[i] * R[i] - K));
+      var K = Ka[i] = Math.min(60, k.K * bias);
+      Ri[i] = k.K >= 90 ? 0 : Math.sqrt(Math.max(0, R[i] * R[i] - K));
     }
   }
 
@@ -53,8 +54,9 @@
     this.setStyle(0.5, r);
     this.N = N; this.u0 = U0; this.u1 = 7;
     this.R = new Float32Array(N); this.Ri = new Float32Array(N); this.C = new Float32Array(N);
-    this._kR = []; this._kRi = [];
-    for (var i = 0; i < 4; i++) { this._kR.push(new Float32Array(N)); this._kRi.push(new Float32Array(N)); }
+    this._kR = []; this._kRi = []; this._kRb = []; this._kK = [];
+    for (var i = 0; i < 4; i++) { this._kR.push(new Float32Array(N)); this._kRi.push(new Float32Array(N)); this._kRb.push(new Float32Array(N)); this._kK.push(new Float32Array(N)); }
+    this.Rb = new Float32Array(N); this.Ka = new Float32Array(N);
     this.keysDirty = true;
     this.b = 0;            /* ふくらみ */
     this.bShow = 0;        /* 見た目のふくらみ（息のたびに少し先に） */
@@ -63,7 +65,8 @@
     this.omega = 0;
     this.Sp = -0.15; this.Sz = 0.1;  /* たるみ（先端のずれ cm、上下・手前奥） */
     this.ecc = 0.55; this.eccA = r() * 6; /* かたより */
-    this.heat = 1;         /* 光る強さ */
+    this.heat = 1;         /* やわらかさ（1=よく流れる） */
+    this.glow = 0.8;       /* 光の温度（0.8 = 真っ赤〜オレンジ） */
     this.tc = 0;           /* 冷め（0=真っ赤 → 1=透明な色ガラス） */
     this.flare = 0;        /* 口を開いた形への変化（棚へ運ぶとき） */
     this.seeds = [];
@@ -85,7 +88,7 @@
 
   Glass.prototype.buildKeys = function () {
     this.keys = keyframes(this.v);
-    for (var i = 0; i < 4; i++) sampleKey(this.keys[i], this._kR[i], this._kRi[i]);
+    for (var i = 0; i < 4; i++) sampleKey(this.keys[i], this._kR[i], this._kRi[i], this._kRb[i], this._kK[i]);
     this.keysDirty = false;
   };
 
@@ -102,9 +105,11 @@
     this.u0 = U0; this.u1 = L;
     var span = L - U0, R = this.R, Ri = this.Ri, C = this.C;
     var bubbleStarted = false;
+    var Ab = this._kRb[k], Bb = this._kRb[k + 1], AK = this._kK[k], BK = this._kK[k + 1];
     for (var i = 0; i < N; i++) {
       var x = i / (N - 1), u = U0 + span * x;
       var r = U.lerp(A[i], B[i], t), ri = U.lerp(Ai[i], Bi[i], t);
+      this.Rb[i] = U.lerp(Ab[i], Bb[i], t) * pf; this.Ka[i] = U.lerp(AK[i], BK[i], t);
       if (u > 0.3) { r *= pf; ri *= pf; }
       /* 竿の中は空気の通り道 */
       if (u < 0) ri = Math.max(ri, BORE);
@@ -125,36 +130,34 @@
     if (this.flare > 0) this.applyFinish(this.flare);
   };
 
-  /* 棚に置く形：竿から外して口を開き、底を平らにする（a=0 竿の上の形 → 1 棚の形） */
+  /* 棚に置く形：竿から外して口を開き、底を平らにする（f=0 竿の上の形 → 1 棚の形） */
   Glass.prototype.applyFinish = function (f) {
     var R = this.R, Ri = this.Ri, C = this.C, n = N, L = this.u1;
     var span0 = L - U0, a = U.smooth(f);
-    var R2 = this._fR || (this._fR = new Float32Array(N)), Ri2 = this._fRi || (this._fRi = new Float32Array(N));
+    var Rb2 = this._fRb || (this._fRb = new Float32Array(N)), Ri2 = this._fRi || (this._fRi = new Float32Array(N)), K2 = this._fK || (this._fK = new Float32Array(N));
+    /* 口（u=0）から先だけを取り出す */
     for (var i = 0; i < n; i++) {
       var u = L * i / (n - 1), fi = (u - U0) / span0 * (n - 1), i0 = Math.min(n - 2, fi | 0), t = fi - i0;
-      R2[i] = R[i0] + (R[i0 + 1] - R[i0]) * t;
+      Rb2[i] = this.Rb[i0] + (this.Rb[i0 + 1] - this.Rb[i0]) * t;
       Ri2[i] = Ri[i0] + (Ri[i0 + 1] - Ri[i0]) * t;
+      K2[i] = this.Ka[i0] + (this.Ka[i0 + 1] - this.Ka[i0]) * t;
     }
     var neckR = 0, bodyMax = 0;
-    for (i = 0; i < n * 0.2; i++) neckR = Math.max(neckR, R2[i]);
-    for (i = 0; i < n; i++) bodyMax = Math.max(bodyMax, R2[i]);
-    var rBase = R2[Math.round((n - 1) * (L - 3.1) / L)], base = rBase * 0.9, innerBase = Math.max(0, base - 0.4);
+    for (i = 0; i < n * 0.2; i++) neckR = Math.max(neckR, Rb2[i]);
+    for (i = 0; i < n; i++) bodyMax = Math.max(bodyMax, Rb2[i]);
+    var capF = 1.1, base = 0.75;
     for (i = 0; i < n; i++) {
-      var uu = L * i / (n - 1), r = R2[i], ri = Ri2[i];
+      var uu = L * i / (n - 1), d = L - uu;
+      /* 底：角を少し丸めた平らな底 */
+      var env = d >= capF ? 1 : Math.pow(Math.max(0, 1 - Math.pow(1 - d / capF, 3)), 1 / 3);
+      var r = Rb2[i] * env;
+      /* 中：底は厚く、内側の角も丸く */
+      var di = d - base, envI = di <= 0 ? 0 : di >= 1.3 ? 1 : Math.sqrt(1 - Math.pow(1 - di / 1.3, 2));
+      var ri = Math.sqrt(Math.max(0, Rb2[i] * Rb2[i] - K2[i])) * envI;
       /* 口：少し広げて、中を開ける */
       var lip = 1 - U.sstep(0, 1.5, uu);
-      r += lip * neckR * 0.24;
-      ri = U.lerp(r - 0.3, ri, U.sstep(0, 1.5, uu));
-      /* 底：丸みを短くして平らに、底は厚く */
-      var bott = L - uu;
-      if (bott < 3.1) {
-        var q = U.sstep(3.1, 1.8, bott);
-        var corner = bott < 0.55 ? Math.sqrt(Math.max(0, 1 - Math.pow(1 - bott / 0.55, 2))) : 1;
-        r = U.lerp(r, base, q) * corner;
-        var d = Math.max(0, (1.5 - bott) / 0.8);
-        var riFlat = bott > 0.7 ? innerBase * Math.sqrt(Math.max(0, 1 - d * d)) : 0;
-        ri = U.lerp(ri, riFlat, q);
-      }
+      r += lip * neckR * 0.22;
+      ri = U.lerp(r - 0.28, Math.min(ri, Ri2[i] > 0 ? Math.max(Ri2[i], ri * 0.95) : ri), U.sstep(0, 1.5, uu));
       R[i] = U.lerp(R[i], r, a);
       Ri[i] = U.lerp(Ri[i], Math.min(ri, r - 0.14), a);
       if (Ri[i] < 0) Ri[i] = 0;

@@ -42,11 +42,12 @@
     S.build(); SH.build(); P.layoutDishes();
   }
   SH.seed();
+  SH.layout(); SH.assignSeeds();
   build();
   G.init();
 
   function studioLook(gl) {
-    return { phi: gl.phi, heat: 1, emit: gl.emit, tc: gl.tc, sigma: gl.color.sig, dens: 1, lights: STUDIO_L, amb: STUDIO_AMB, spec: 0.9, gq: V.gq };
+    return { phi: gl.phi, heat: gl.glow, emit: gl.emit, tc: gl.tc, sigma: gl.color.sig, dens: 1, lights: STUDIO_L, amb: STUDIO_AMB, spec: 0.9, gq: V.gq };
   }
 
   /* ---------- 描画 ---------- */
@@ -88,7 +89,7 @@
       ctx.restore();
     }
     /* 竿 */
-    var st = { x: tx, y: ty, ax: L.ax, ay: L.ay, phi: gl.phi, glow: onPipe ? 0.35 + 0.65 * gl.emit : 0.2 };
+    var st = { x: tx, y: ty, ax: L.ax, ay: L.ay, phi: gl.phi, glow: onPipe ? 0.12 + 0.88 * gl.emit : 0.1 };
     P.drawRollers(ctx, st, ox);
     P.draw(ctx, st);
     /* ガラス */

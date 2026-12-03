@@ -80,23 +80,23 @@
     c.beginPath(); c.moveTo(tx - px * r, ty - py * r); c.lineTo(ex - px * r, ey - py * r); c.stroke();
   };
 
-  /* 竿受けのローラー（竿と逆に回る） */
+  /* 竿受けのローラー（竿と逆に回る）：竿が受けにのっているときだけ */
   P.drawRollers = function (c, st, ox) {
-    var s = V.s, L = V.L, r = GB.PIPE_R * s, ax = st.ax, ay = st.ay;
-    var d = (L.yokeX + ox - st.x) / -ax;
-    var cx = st.x - ax * d, cy = st.y - ay * d;
-    var rr = s * 0.75;
+    var s = V.s, Y = GB.studio.yoke;
+    if (!Y) return;
+    var x = Y.x + ox, w = s * 1.25, rr = Y.rr;
+    var lift = st.y - V.L.tipY;     /* 竿が持ち上がっているとき */
     for (var k = -1; k <= 1; k += 2) {
-      var wx = cx + k * (r * 0.75 + rr * 0.55), wy = cy + r * 0.62 + rr * 0.55;
-      c.fillStyle = '#2b2624'; c.beginPath(); c.arc(wx, wy, rr, 0, 6.283); c.fill();
-      c.strokeStyle = '#4c4440'; c.lineWidth = 2; c.beginPath(); c.arc(wx, wy, rr - 1, 0, 6.283); c.stroke();
-      var a0 = -st.phi * (r / rr);
-      c.strokeStyle = 'rgba(160,150,140,0.55)'; c.lineWidth = 1.5;
+      var wx = x + k * w * 0.62, wy = Y.armY - rr * 0.1 - rr * 0.35;
+      c.fillStyle = '#1f1b19'; c.beginPath(); c.arc(wx, wy, rr, 0, 6.283); c.fill();
+      c.strokeStyle = '#5a514c'; c.lineWidth = 2; c.beginPath(); c.arc(wx, wy, rr - 1.5, 0, 6.283); c.stroke();
+      var a0 = -st.phi * (GB.PIPE_R * s / rr);
+      c.strokeStyle = 'rgba(170,160,150,0.6)'; c.lineWidth = 2;
       for (var j = 0; j < 3; j++) {
         var a = a0 + j * 2.094;
-        c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + Math.cos(a) * rr * 0.85, wy + Math.sin(a) * rr * 0.85); c.stroke();
+        c.beginPath(); c.moveTo(wx + Math.cos(a) * rr * 0.25, wy + Math.sin(a) * rr * 0.25); c.lineTo(wx + Math.cos(a) * rr * 0.8, wy + Math.sin(a) * rr * 0.8); c.stroke();
       }
-      c.fillStyle = '#6a605a'; c.beginPath(); c.arc(wx, wy, rr * 0.22, 0, 6.283); c.fill();
+      c.fillStyle = '#7a706a'; c.beginPath(); c.arc(wx, wy, rr * 0.2, 0, 6.283); c.fill();
     }
   };
 

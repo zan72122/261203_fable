@@ -8,12 +8,12 @@
 
   /* 窓から入る光の向き（ガラスの映りこみ用） */
   SH.lights = [
-    { x: 0.62, y: -0.18, wx: 0.12, wy: 0.9, r: 255, g: 252, b: 245, i: 1.0 },
-    { x: -0.55, y: -0.3, wx: 0.1, wy: 0.9, r: 255, g: 236, b: 210, i: 0.45 }
+    { x: 0.62, y: -0.18, wx: 0.07, wy: 0.9, r: 255, g: 252, b: 245, i: 0.9 },
+    { x: -0.55, y: -0.3, wx: 0.06, wy: 0.9, r: 255, g: 236, b: 210, i: 0.35 }
   ];
-  SH.amb = [150, 160, 175];
+  SH.amb = [120, 130, 140];
 
-  SH.scale = function () { return V.s * (V.portrait ? 0.36 : 0.4); };
+  SH.scale = function () { return V.s * (V.portrait ? 0.4 : 0.45); };
 
   SH.layout = function () {
     var W = V.W, H = V.H, rows, cols;
@@ -23,25 +23,28 @@
     var ys = [];
     for (var r = 0; r < rows; r++) ys.push(V.portrait ? H * (0.34 + r * 0.25) : H * (0.47 + r * 0.38));
     SH.shelfY = ys;
-    var old = SH.slots;
     SH.slots = [];
     var x0 = SH.win.x0 + W * 0.06, x1 = SH.win.x1 - W * 0.06;
     for (r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
       SH.slots.push({ r: r, c: c, x: x0 + (x1 - x0) * (c + 0.5) / cols, y: ys[r], vase: null });
     }
-    /* すでに置いた花瓶は順番どおりに戻す */
-    for (var i = 0; i < SH.vases.length && i < SH.slots.length; i++) { SH.vases[i].slot = SH.slots[SH.order(i)]; SH.slots[SH.order(i)].vase = SH.vases[i]; }
-  };
-  /* 置く順：下の段のまんなかから */
-  SH.order = function (n) {
-    var list = [];
-    for (var r = SH.rows - 1; r >= 0; r--) {
-      var mids = [];
-      for (var c = 0; c < SH.cols; c++) mids.push(c);
-      mids.sort(function (a, b) { return Math.abs(a - (SH.cols - 1) / 2) - Math.abs(b - (SH.cols - 1) / 2); });
-      for (c = 0; c < mids.length; c++) list.push(r * SH.cols + mids[c]);
+    /* 置く順：下の段のまんなか → 上の段のまんなか → 外がわ */
+    var groups = [], mid = (cols - 1) / 2, cs = [];
+    for (c = 0; c < cols; c++) cs.push(c);
+    cs.sort(function (a, b) { return Math.abs(a - mid) - Math.abs(b - mid) || a - b; });
+    for (var i = 0; i < cs.length;) {
+      var d = Math.abs(cs[i] - mid), grp = [];
+      while (i < cs.length && Math.abs(cs[i] - mid) === d) grp.push(cs[i++]);
+      grp.sort(function (a, b) { return a - b; });
+      groups.push(grp);
     }
-    return list[n % list.length];
+    SH.pref = [];
+    for (var gi = 0; gi < groups.length; gi++) for (r = rows - 1; r >= 0; r--) for (var k = 0; k < groups[gi].length; k++) SH.pref.push(r * cols + groups[gi][k]);
+    for (i = 0; i < SH.vases.length; i++) {
+      var v = SH.vases[i];
+      if (v.si === undefined || v.si < 0 || v.si >= SH.slots.length) { v.slot = null; continue; }
+      v.slot = SH.slots[v.si]; v.slot.vase = v;
+    }
   };
 
   /* はじめから棚にある花瓶（前に作ったもの） */
@@ -54,8 +57,12 @@
       gl.setStyle(presets[i][1]);
       gl.b = 1; gl.bShow = 1; gl.tc = 1; gl.Sp = 0; gl.Sz = 0; gl.ecc = 0; gl.flare = 1;
       gl.shape();
-      SH.vases.push({ gl: gl, slot: null, spr: null, pre: true });
+      SH.vases.push({ gl: gl, slot: null, spr: null, pre: true, si: -1 });
     }
+  };
+  SH.assignSeeds = function () {
+    for (var i = 0; i < SH.vases.length; i++) if (SH.vases[i].pre && SH.vases[i].si < 0) SH.vases[i].si = SH.pref[SH.pref.length - 1 - i];
+    SH.layout();
   };
 
   /* 窓の外（空・遠くの木）と、壁・窓わく・棚板 */
@@ -78,19 +85,30 @@
     gr = c.createRadialGradient(w.x0 + (w.x1 - w.x0) * 0.18, w.y0 + H * 0.06, 0, w.x0 + (w.x1 - w.x0) * 0.18, w.y0 + H * 0.06, H * 0.55);
     gr.addColorStop(0, 'rgba(255,253,240,1)'); gr.addColorStop(0.25, 'rgba(255,248,225,0.6)'); gr.addColorStop(1, 'rgba(255,248,225,0)');
     c.fillStyle = gr; c.fillRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
-    /* 遠くの木（ぼけたかたまり） */
-    var hz = w.y0 + (w.y1 - w.y0) * 0.62;
+    /* 遠くの木（ピントの合っていない葉：やわらかい光の玉を重ねる） */
+    var hz = w.y0 + (w.y1 - w.y0) * 0.6;
     for (var k = 0; k < 3; k++) {
-      var col = k === 0 ? [150, 180, 160] : k === 1 ? [120, 160, 120] : [95, 140, 95];
-      c.fillStyle = U.rgb(col, 0.55 + k * 0.15);
-      for (i = 0; i < 26; i++) {
-        var x = w.x0 + rnd() * (w.x1 - w.x0), y = hz + k * H * 0.04 + rnd() * H * 0.03, r = H * (0.04 + rnd() * 0.05) * (1 + k * 0.3);
-        c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
+      var base = k === 0 ? [176, 200, 182] : k === 1 ? [130, 172, 128] : [96, 142, 94];
+      var yk = hz + k * H * 0.055;
+      c.fillStyle = U.rgb(base);
+      c.fillRect(w.x0, yk + H * 0.03, w.x1 - w.x0, H);
+      for (i = 0; i < 70 + k * 20; i++) {
+        var x = w.x0 + rnd() * (w.x1 - w.x0), y = yk + H * 0.03 - Math.pow(rnd(), 1.5) * H * (0.07 + k * 0.01) * (1 + 0.6 * Math.sin(x * 0.01 + k));
+        var r = H * (0.025 + rnd() * 0.035) * (1 + k * 0.3), sh = 0.88 + rnd() * 0.28;
+        var gr2 = c.createRadialGradient(x, y, 0, x, y, r);
+        gr2.addColorStop(0, U.rgb(U.mul(base, sh), 0.9)); gr2.addColorStop(0.6, U.rgb(U.mul(base, sh), 0.55)); gr2.addColorStop(1, U.rgb(U.mul(base, sh), 0));
+        c.fillStyle = gr2; c.fillRect(x - r, y - r, r * 2, r * 2);
       }
-      c.fillRect(w.x0, hz + k * H * 0.04 + H * 0.02, w.x1 - w.x0, H);
+    }
+    /* 木もれ日のきらめき（ぼけた光の粒） */
+    for (i = 0; i < 26; i++) {
+      var bx = w.x0 + rnd() * (w.x1 - w.x0), by = hz - H * 0.02 + rnd() * H * 0.1, br = H * (0.008 + rnd() * 0.012);
+      var gr3 = c.createRadialGradient(bx, by, 0, bx, by, br);
+      gr3.addColorStop(0, 'rgba(255,255,235,0.55)'); gr3.addColorStop(1, 'rgba(255,255,235,0)');
+      c.fillStyle = gr3; c.fillRect(bx - br, by - br, br * 2, br * 2);
     }
     /* ぼかしたように見せる：うすく白をかける */
-    c.fillStyle = 'rgba(245,245,240,0.32)'; c.fillRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
+    c.fillStyle = 'rgba(245,245,240,0.22)'; c.fillRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
     c.restore();
     /* 窓わく（木） */
     var fw = Math.max(10, W * 0.012);
@@ -152,7 +170,7 @@
     return { ox: sl.x, oy: sl.y - gl.u1 * s - V.H * 0.004, ax: 0, ay: 1, s: s };
   }
   SH.look = function (gl, phi) {
-    return { phi: phi || 0.7, heat: 0, emit: 0, tc: 1, sigma: gl.color.sig, dens: 1, lights: SH.lights, amb: SH.amb, spec: 1.0, gq: Math.min(1.6, 1.2 * V.dpr), cords: 1 };
+    return { phi: phi || 0.7, heat: 0, emit: 0, tc: 1, sigma: gl.color.sig, dens: 0.8, lights: SH.lights, amb: SH.amb, spec: 0.8, gq: Math.min(1.6, 1.2 * V.dpr), maxPix: 4e5, cords: 1, bg: SH.bgData, refr: 0.12 };
   };
   SH.bakeVase = function (v) {
     v.spr = GB.glassDraw.bake(v.gl, vaseFrame(v), SH.look(v.gl));
@@ -165,15 +183,16 @@
     var tr = [Math.exp(-col[0] * 0.9), Math.exp(-col[1] * 0.9), Math.exp(-col[2] * 0.9)];
     var cx = sl.x + R * 0.25;
     c.save();
-    c.translate(cx, y); c.scale(1, 0.16);
+    c.translate(cx, y); c.scale(1, 0.2);
     c.globalCompositeOperation = 'multiply';
     var gr = c.createRadialGradient(0, 0, 0, 0, 0, R * 1.5);
-    gr.addColorStop(0, U.rgb([255 * (0.55 + 0.45 * tr[0]), 255 * (0.55 + 0.45 * tr[1]), 255 * (0.55 + 0.45 * tr[2])]));
+    gr.addColorStop(0, U.rgb([255 * (0.35 + 0.6 * tr[0]), 255 * (0.35 + 0.6 * tr[1]), 255 * (0.35 + 0.6 * tr[2])]));
+    gr.addColorStop(0.6, U.rgb([255 * (0.6 + 0.4 * tr[0]), 255 * (0.6 + 0.4 * tr[1]), 255 * (0.6 + 0.4 * tr[2])]));
     gr.addColorStop(1, 'rgb(255,255,255)');
     c.fillStyle = gr; c.beginPath(); c.arc(0, 0, R * 1.5, 0, 6.283); c.fill();
     c.globalCompositeOperation = 'lighter';
     gr = c.createRadialGradient(R * 0.1, 0, 0, R * 0.1, 0, R * 0.7);
-    gr.addColorStop(0, U.rgb([255 * tr[0], 255 * tr[1], 255 * tr[2]], 0.75)); gr.addColorStop(0.5, U.rgb([255 * tr[0], 255 * tr[1], 255 * tr[2]], 0.25)); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    gr.addColorStop(0, U.rgb([255 * tr[0], 255 * tr[1], 255 * tr[2]], 1)); gr.addColorStop(0.35, U.rgb([255 * tr[0], 255 * tr[1], 255 * tr[2]], 0.5)); gr.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = gr; c.beginPath(); c.arc(R * 0.1, 0, R * 0.7, 0, 6.283); c.fill();
     c.restore();
     c.globalCompositeOperation = 'source-over';
@@ -193,6 +212,8 @@
   SH.build = function () {
     SH.layout();
     SH.buildBase();
+    var bc = SH.base.getContext('2d');
+    SH.bgData = { data: bc.getImageData(0, 0, SH.base.width, SH.base.height).data, w: SH.base.width, h: SH.base.height, k: V.dpr };
     var W = V.W, H = V.H, dpr = V.dpr;
     var cv = SH.bg && SH.bg.width === Math.round(W * dpr) && SH.bg.height === Math.round(H * dpr) ? SH.bg : U.makeCanvas(W * dpr, H * dpr);
     var c = cv.getContext('2d');
@@ -204,7 +225,7 @@
       caustic(c, v);
       if (!v.spr) SH.bakeVase(v);
       if (v.spr) {
-        c.globalCompositeOperation = 'multiply'; c.drawImage(v.spr.t, v.spr.x, v.spr.y, v.spr.w, v.spr.h);
+        c.globalCompositeOperation = v.spr.opaque ? 'source-over' : 'multiply'; c.drawImage(v.spr.t, v.spr.x, v.spr.y, v.spr.w, v.spr.h);
         c.globalCompositeOperation = 'lighter'; c.drawImage(v.spr.e, v.spr.x, v.spr.y, v.spr.w, v.spr.h);
         c.globalCompositeOperation = 'source-over';
       }
@@ -216,15 +237,17 @@
 
   /* 次に置く場所 */
   SH.nextSlot = function () {
-    var n = SH.vases.length, idx = SH.order(n);
-    if (n >= SH.slots.length) {
-      /* いっぱいなら、いちばん古い花瓶の場所を使う */
-      var old = SH.vases.shift(); idx = SH.slots.indexOf(old.slot);
-    }
-    return SH.slots[idx];
+    for (var i = 0; i < SH.pref.length; i++) { var sl = SH.slots[SH.pref[i]]; if (!sl.vase) return sl; }
+    /* いっぱいなら、はじめからあった花瓶 → いちばん古い花瓶の場所を使う */
+    var idx = -1;
+    for (i = 0; i < SH.vases.length; i++) if (SH.vases[i].pre) { idx = i; break; }
+    if (idx < 0) idx = 0;
+    var old = SH.vases.splice(idx, 1)[0];
+    old.slot.vase = null;
+    return old.slot;
   };
   SH.place = function (gl, slot) {
-    var v = { gl: gl, slot: slot, spr: null, pre: false, born: SH.t };
+    var v = { gl: gl, slot: slot, si: SH.slots.indexOf(slot), spr: null, pre: false, born: SH.t };
     slot.vase = v; SH.vases.push(v);
     SH.build();
     SH.last = v;

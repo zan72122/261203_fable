@@ -16,8 +16,8 @@
 
   /* 炉の光がとどく強さ（0..1） */
   function lightAt(x, y) {
-    var L = V.L, dx = (x - L.holeX) / (V.W * 0.55), dy = (y - L.holeY) / (V.H * 0.6);
-    return Math.exp(-(dx * dx + dy * dy) * 1.6);
+    var L = V.L, dx = (x - L.holeX - V.W * 0.12) / (V.W * 0.62), dy = (y - L.holeY - V.H * 0.1) / (V.H * 0.62);
+    return Math.exp(-(dx * dx + dy * dy) * 1.5);
   }
 
   /* レンガの壁 */
@@ -27,7 +27,7 @@
       var off = (row % 2) * bw * 0.5;
       for (var x = x0 - off; x < x1; x += bw) {
         var cx = x + bw / 2, cy = y + bh / 2, l = lit(cx, cy);
-        var v = 0.75 + rnd() * 0.4, k = (0.16 + 0.95 * l) * v;
+        var v = 0.7 + rnd() * 0.45, k = (0.07 + 0.85 * l * l) * v;
         if (sootY) k *= U.lerp(0.35, 1, U.sstep(sootY[0], sootY[1], cy));
         c.fillStyle = U.rgb([base[0] * k, base[1] * k, base[2] * k]);
         c.fillRect(x + 1.2, y + 1.2, bw - 2.4, bh - 2.4);
@@ -36,6 +36,8 @@
         c.fillRect(x + 1.2, y + 1.2, bw - 2.4, Math.max(1, bh * 0.12));
         c.fillStyle = 'rgba(0,0,0,0.22)';
         c.fillRect(x + 1.2, y + bh - 1.2 - bh * 0.14, bw - 2.4, bh * 0.14);
+        /* ざらつき */
+        for (var q = 0; q < 5; q++) { c.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,210,170,' + (0.03 + 0.05 * l).toFixed(3) + ')'; c.fillRect(x + 2 + rnd() * (bw - 6), y + 2 + rnd() * (bh - 5), 1 + rnd() * 3, 1 + rnd() * 2); }
         /* しみ・欠け */
         if (rnd() < 0.3) { c.fillStyle = 'rgba(0,0,0,' + (rnd() * 0.18).toFixed(3) + ')'; c.fillRect(x + rnd() * bw * 0.6, y + rnd() * bh * 0.5, bw * 0.3, bh * 0.35); }
       }
@@ -125,7 +127,7 @@
   /* 徐冷炉（ゆっくり冷ます箱） */
   function drawAnnealer(c) {
     var W = V.W, H = V.H, L = V.L;
-    var x = V.portrait ? W * 0.58 : W * 0.7, w = V.portrait ? W * 0.4 : W * 0.27, y = H * 0.44, h = L.floorY - y;
+    var x = V.portrait ? W * 0.62 : W * 0.9, w = V.portrait ? W * 0.45 : W * 0.2, y = H * 0.4, h = L.floorY - y;
     var gr = c.createLinearGradient(x, 0, x + w, 0);
     gr.addColorStop(0, '#2a2624'); gr.addColorStop(0.5, '#34302d'); gr.addColorStop(1, '#1d1a19');
     c.fillStyle = gr; rr(c, x, y, w, h, 6); c.fill();
@@ -172,117 +174,140 @@
     c.globalCompositeOperation = 'source-over';
   }
 
-  /* 炉（耐火レンガと鉄の枠、丸い口） */
+  /* 炉（グローリーホール）：鉄の箱に、耐火材の丸い口 */
   function drawFurnace(c, rnd) {
     var W = V.W, H = V.H, L = V.L, hx = L.holeX, hy = L.holeY, hr = L.holeR;
-    var x0 = -W * 0.02, x1 = L.furnR, y0 = L.furnT, y1 = L.floorY + H * 0.02;
+    var x0 = -W * 0.03, x1 = L.furnR, y0 = L.furnT, y1 = L.floorY - H * 0.04;
     /* フード（煙を吸う） */
-    var hw0 = x1 + W * 0.04, hb = y0 - H * 0.005;
-    c.beginPath(); c.moveTo(-W * 0.04, hb); c.lineTo(hw0, hb); c.lineTo(hw0 - W * 0.06, -2); c.lineTo(-W * 0.04, -2); c.closePath();
+    var hw0 = x1 + W * 0.04, hb = y0 - H * 0.01;
+    c.beginPath(); c.moveTo(-W * 0.04, hb); c.lineTo(hw0, hb); c.lineTo(hw0 - W * 0.07, -2); c.lineTo(-W * 0.04, -2); c.closePath();
     var gr = c.createLinearGradient(0, 0, hw0, 0);
-    gr.addColorStop(0, '#2a2725'); gr.addColorStop(0.45, '#4a4440'); gr.addColorStop(0.7, '#36312e'); gr.addColorStop(1, '#1e1b1a');
+    gr.addColorStop(0, '#1d1b1a'); gr.addColorStop(0.45, '#3a3532'); gr.addColorStop(0.62, '#2a2624'); gr.addColorStop(1, '#151312');
     c.fillStyle = gr; c.fill();
     gr = c.createLinearGradient(0, 0, 0, hb);
-    gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(255,140,70,0.25)');
+    gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(1, 'rgba(255,130,60,0.22)');
     c.fillStyle = gr; c.fill();
-    c.fillStyle = '#151211'; c.fillRect(-W * 0.04, hb - 5, hw0 + W * 0.04, 6);
-    /* 本体：耐火レンガ */
-    c.save();
-    rr(c, x0, y0, x1 - x0, y1 - y0, 10); c.clip();
-    var lit = function (x, y) {
-      var d = U.dist(x, y, hx, hy) / (hr * 3.2);
-      return 0.25 + 0.75 * Math.exp(-d * d);
-    };
-    bricks(c, x0, y0, x1, y1, H * 0.042, [196, 160, 118], lit, rnd, null);
-    /* 口のまわりのすす */
-    gr = c.createRadialGradient(hx, hy - hr * 0.6, hr * 0.9, hx, hy - hr * 0.6, hr * 2.8);
-    gr.addColorStop(0, 'rgba(12,8,6,0.85)'); gr.addColorStop(0.6, 'rgba(12,8,6,0.35)'); gr.addColorStop(1, 'rgba(12,8,6,0)');
+    c.fillStyle = '#100e0d'; c.fillRect(-W * 0.04, hb - 5, hw0 + W * 0.04, 6);
+    c.fillStyle = 'rgba(255,150,80,0.3)'; c.fillRect(-W * 0.04, hb, hw0 + W * 0.04, 1.2);
+    /* 脚と台 */
+    c.fillStyle = '#141110';
+    c.fillRect(x0 + W * 0.05, y1, W * 0.025, L.floorY + H * 0.03 - y1);
+    c.fillRect(x1 - W * 0.06, y1, W * 0.025, L.floorY + H * 0.03 - y1);
+    c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.ellipse((x0 + x1) / 2, L.floorY + H * 0.03, (x1 - x0) * 0.55, H * 0.02, 0, 0, 6.283); c.fill();
+    /* 本体：鉄の箱（口のまわりだけ明るい） */
+    gr = c.createLinearGradient(x0, 0, x1, 0);
+    gr.addColorStop(0, '#171413'); gr.addColorStop(0.55, '#2b2523'); gr.addColorStop(0.9, '#211c1a'); gr.addColorStop(1, '#0f0d0c');
+    c.fillStyle = gr; rr(c, x0, y0, x1 - x0, y1 - y0, 14); c.fill();
+    c.save(); rr(c, x0, y0, x1 - x0, y1 - y0, 14); c.clip();
+    /* 熱で焼けた鉄の色（口のまわり：わら色 → 紫 → 青 → 黒） */
+    gr = c.createRadialGradient(hx, hy, hr * 1.2, hx, hy, hr * 3.4);
+    gr.addColorStop(0, 'rgba(150,110,60,0.55)'); gr.addColorStop(0.25, 'rgba(110,70,90,0.35)'); gr.addColorStop(0.5, 'rgba(50,60,100,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = gr; c.fillRect(x0, y0, x1 - x0, y1 - y0);
-    /* 下の方は暗い */
-    gr = c.createLinearGradient(0, y0, 0, y1);
-    gr.addColorStop(0, 'rgba(0,0,0,0.45)'); gr.addColorStop(0.35, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.6)');
+    /* 口の上のすす */
+    gr = c.createRadialGradient(hx, hy - hr * 1.6, hr * 0.3, hx, hy - hr * 1.4, hr * 2.2);
+    gr.addColorStop(0, 'rgba(5,3,2,0.7)'); gr.addColorStop(1, 'rgba(5,3,2,0)');
     c.fillStyle = gr; c.fillRect(x0, y0, x1 - x0, y1 - y0);
-    c.restore();
-    /* 鉄の枠 */
-    c.lineWidth = Math.max(6, W * 0.008); c.strokeStyle = '#2b2522';
-    rr(c, x0, y0, x1 - x0, y1 - y0, 10); c.stroke();
-    c.lineWidth = 2; c.strokeStyle = 'rgba(255,170,110,0.18)';
-    c.beginPath(); c.moveTo(x1 - 3, y0 + 10); c.lineTo(x1 - 3, y1 - 10); c.stroke();
-    /* 横の帯とボルト */
-    var bandY = [y0 + (y1 - y0) * 0.66];
-    for (var b = 0; b < bandY.length; b++) {
-      c.fillStyle = '#2a2421'; c.fillRect(x0, bandY[b] - 6, x1 - x0, 12);
-      c.fillStyle = 'rgba(255,160,100,0.15)'; c.fillRect(x0, bandY[b] - 6, x1 - x0, 2);
-      for (var bx = x0 + 20; bx < x1; bx += 46) { c.fillStyle = '#403632'; c.beginPath(); c.arc(bx, bandY[b], 3, 0, 6.283); c.fill(); }
+    /* 板のざらつき・しみ */
+    for (var i = 0; i < 260; i++) {
+      var sx = x0 + rnd() * (x1 - x0), sy = y0 + rnd() * (y1 - y0);
+      c.fillStyle = rnd() < 0.6 ? 'rgba(0,0,0,' + (0.1 + rnd() * 0.2).toFixed(3) + ')' : 'rgba(255,190,140,' + (0.02 + rnd() * 0.04).toFixed(3) + ')';
+      c.beginPath(); c.ellipse(sx, sy, 2 + rnd() * 10, 1 + rnd() * 5, rnd() * 3, 0, 6.283); c.fill();
     }
-    /* 下の扉（すき間が光る） */
-    var dx0 = hx - hr * 1.15, dy0 = y0 + (y1 - y0) * 0.72, dw = hr * 2.3, dh = (y1 - y0) * 0.17;
-    c.fillStyle = '#2c2522'; rr(c, dx0, dy0, dw, dh, 5); c.fill();
-    c.fillStyle = 'rgba(255,170,110,0.12)'; c.fillRect(dx0 + 4, dy0 + 3, dw - 8, 2);
-    c.fillStyle = '#ff7a2a'; c.fillRect(dx0 + 6, dy0 + dh - 4, dw - 12, 2);
-    gr = c.createLinearGradient(0, dy0 + dh - 8, 0, dy0 + dh + 14);
-    gr.addColorStop(0, 'rgba(255,110,30,0)'); gr.addColorStop(0.4, 'rgba(255,110,30,0.35)'); gr.addColorStop(1, 'rgba(255,110,30,0)');
-    c.fillStyle = gr; c.fillRect(dx0, dy0 + dh - 8, dw, 22);
-    c.fillStyle = '#4a403b'; rr(c, dx0 + dw * 0.42, dy0 + dh * 0.4, dw * 0.16, dh * 0.15, 3); c.fill();
-    /* ガスの管 */
-    c.strokeStyle = '#3c3431'; c.lineWidth = 7; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(x0 + 6, hy + hr * 1.6); c.lineTo(x0 + 6, y0 + 20); c.stroke();
-    c.strokeStyle = 'rgba(255,160,100,0.2)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(x0 + 8, hy + hr * 1.6); c.lineTo(x0 + 8, y0 + 20); c.stroke();
-    /* 口の鉄のリング */
-    var ring = hr * 1.42;
-    gr = c.createRadialGradient(hx, hy, hr, hx, hy, ring);
-    gr.addColorStop(0, '#5a4a40'); gr.addColorStop(0.35, '#3a302b'); gr.addColorStop(1, '#1d1816');
-    c.fillStyle = gr; c.beginPath(); c.arc(hx, hy, ring, 0, 6.283); c.fill();
-    /* 熱で色の変わった鉄（青・紫・わら色） */
+    /* 炉の光が板の右がわを照らす */
     c.globalCompositeOperation = 'lighter';
-    gr = c.createRadialGradient(hx, hy, hr, hx, hy, ring);
-    gr.addColorStop(0, 'rgba(255,150,60,0.5)'); gr.addColorStop(0.3, 'rgba(160,110,40,0.18)'); gr.addColorStop(0.55, 'rgba(60,40,110,0.18)'); gr.addColorStop(0.8, 'rgba(30,60,110,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = gr; c.beginPath(); c.arc(hx, hy, ring, 0, 6.283); c.fill();
+    gr = c.createRadialGradient(hx, hy, hr, hx, hy, hr * 2.6);
+    gr.addColorStop(0, 'rgba(255,120,40,0.35)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+    c.fillStyle = gr; c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.globalCompositeOperation = 'source-over';
-    for (var k = 0; k < 8; k++) {
-      var a = k / 8 * 6.283 + 0.2, bxx = hx + Math.cos(a) * ring * 0.86, byy = hy + Math.sin(a) * ring * 0.86;
-      c.fillStyle = '#211b18'; c.beginPath(); c.arc(bxx, byy, 3.6, 0, 6.283); c.fill();
-      c.fillStyle = 'rgba(255,180,120,0.35)'; c.beginPath(); c.arc(bxx - 1, byy - 1, 1.3, 0, 6.283); c.fill();
-    }
-    /* 口の中（奥行き：右から少しのぞく → 左の内壁が見える） */
-    c.save(); c.beginPath(); c.arc(hx, hy, hr, 0, 6.283); c.clip();
-    c.fillStyle = '#ff9a32'; c.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
-    gr = c.createRadialGradient(hx + hr * 0.22, hy + hr * 0.05, hr * 0.1, hx + hr * 0.1, hy, hr * 1.05);
-    gr.addColorStop(0, '#fffbe6'); gr.addColorStop(0.35, '#ffe9a6'); gr.addColorStop(0.65, '#ffc15a'); gr.addColorStop(0.9, '#ff8a2a'); gr.addColorStop(1, '#e0601c');
-    c.fillStyle = gr; c.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
-    /* 内側の筒（左側に見える内壁） */
-    c.beginPath(); c.arc(hx, hy, hr, Math.PI * 0.5, Math.PI * 1.5); c.ellipse(hx - hr * 0.1, hy, hr * 0.62, hr, 0, Math.PI * 1.5, Math.PI * 0.5, true); c.closePath();
-    gr = c.createLinearGradient(hx - hr, 0, hx - hr * 0.3, 0);
-    gr.addColorStop(0, 'rgba(200,70,20,0.85)'); gr.addColorStop(1, 'rgba(255,150,60,0.25)');
-    c.fillStyle = gr; c.fill();
     c.restore();
-    /* 口の縁（耐火材） */
-    c.lineWidth = hr * 0.12; c.strokeStyle = '#d8783a';
-    c.beginPath(); c.arc(hx, hy, hr * 1.04, 0, 6.283); c.stroke();
-    c.lineWidth = 2; c.strokeStyle = 'rgba(40,20,10,0.6)';
-    c.beginPath(); c.arc(hx, hy, hr * 1.1, 0, 6.283); c.stroke();
+    /* ふちの折り返し・つなぎ目・リベット */
+    c.lineWidth = 3; c.strokeStyle = '#0c0a09'; rr(c, x0, y0, x1 - x0, y1 - y0, 14); c.stroke();
+    c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,170,110,0.22)';
+    c.beginPath(); c.moveTo(x1 - 2.5, y0 + 14); c.lineTo(x1 - 2.5, y1 - 14); c.stroke();
+    c.beginPath(); c.moveTo(x0 + 14, y0 + 2); c.lineTo(x1 - 14, y0 + 2); c.stroke();
+    var seamY = y0 + (y1 - y0) * 0.72;
+    c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x0, seamY); c.lineTo(x1, seamY); c.stroke();
+    c.strokeStyle = 'rgba(255,170,110,0.12)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0, seamY + 2); c.lineTo(x1, seamY + 2); c.stroke();
+    for (var bx = x0 + 22; bx < x1 - 10; bx += 34) {
+      [y0 + 12, seamY + 10, y1 - 12].forEach(function (yy) {
+        c.fillStyle = '#0d0b0a'; c.beginPath(); c.arc(bx, yy, 3, 0, 6.283); c.fill();
+        c.fillStyle = 'rgba(255,190,140,0.25)'; c.beginPath(); c.arc(bx - 0.8, yy - 0.8, 1.1, 0, 6.283); c.fill();
+      });
+    }
+    /* 下の小窓（中の炎がのぞく） */
+    var px0 = x1 - W * 0.09, py0 = seamY + (y1 - seamY) * 0.35, pw = W * 0.05, ph = (y1 - seamY) * 0.3;
+    c.fillStyle = '#0a0807'; rr(c, px0, py0, pw, ph, 4); c.fill();
+    gr = c.createLinearGradient(0, py0, 0, py0 + ph);
+    gr.addColorStop(0, 'rgba(255,120,30,0.15)'); gr.addColorStop(1, 'rgba(255,90,20,0.7)');
+    c.fillStyle = gr; rr(c, px0 + 3, py0 + 3, pw - 6, ph - 6, 3); c.fill();
+    /* ガスの管とバルブ */
+    c.strokeStyle = '#2a2422'; c.lineWidth = 8; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x1 + 8, L.floorY); c.lineTo(x1 + 8, seamY + 20); c.lineTo(x1 - 10, seamY + 20); c.stroke();
+    c.strokeStyle = 'rgba(255,170,110,0.18)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x1 + 10, L.floorY); c.lineTo(x1 + 10, seamY + 22); c.stroke();
+    c.fillStyle = '#8a2a1c'; c.beginPath(); c.arc(x1 + 8, seamY + 48, 7, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(255,190,150,0.35)'; c.beginPath(); c.arc(x1 + 6, seamY + 46, 2.2, 0, 6.283); c.fill();
+    /* 口のまわりの耐火材の厚い輪 */
+    var ring = hr * 1.38;
+    gr = c.createRadialGradient(hx, hy, hr * 0.98, hx, hy, ring);
+    gr.addColorStop(0, '#f0a060'); gr.addColorStop(0.12, '#c97a45'); gr.addColorStop(0.45, '#7a5440'); gr.addColorStop(0.85, '#4a3a33'); gr.addColorStop(1, '#2a2220');
+    c.fillStyle = gr; c.beginPath(); c.arc(hx, hy, ring, 0, 6.283); c.fill();
+    /* 輪のひび・欠け */
+    c.strokeStyle = 'rgba(30,18,12,0.5)'; c.lineWidth = 1;
+    for (i = 0; i < 9; i++) {
+      var a0 = rnd() * 6.283, r0 = hr * (1.05 + rnd() * 0.1);
+      c.beginPath(); c.moveTo(hx + Math.cos(a0) * r0, hy + Math.sin(a0) * r0);
+      c.lineTo(hx + Math.cos(a0 + 0.05) * ring * 0.95, hy + Math.sin(a0 + 0.05) * ring * 0.95); c.stroke();
+    }
+    c.strokeStyle = '#120e0c'; c.lineWidth = 3; c.beginPath(); c.arc(hx, hy, ring, 0, 6.283); c.stroke();
+    /* 口の中：右から少しのぞくので、左の内壁が厚く見え、奥はまぶしい */
+    c.save(); c.beginPath(); c.arc(hx, hy, hr, 0, 6.283); c.clip();
+    c.fillStyle = '#e8701e'; c.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
+    var bxc = hx + hr * 0.2, byc = hy + hr * 0.04;
+    gr = c.createRadialGradient(bxc, byc, hr * 0.05, bxc, byc, hr * 0.86);
+    gr.addColorStop(0, '#fffdf0'); gr.addColorStop(0.3, '#fff0b8'); gr.addColorStop(0.6, '#ffc865'); gr.addColorStop(0.85, '#ff9a38'); gr.addColorStop(1, 'rgba(255,140,50,0)');
+    c.fillStyle = gr; c.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
+    /* 内側の筒（左の壁）：明るさのむら */
+    c.beginPath(); c.arc(hx, hy, hr, Math.PI * 0.5, Math.PI * 1.5); c.ellipse(hx + hr * 0.02, hy, hr * 0.56, hr, 0, Math.PI * 1.5, Math.PI * 0.5, true); c.closePath();
+    gr = c.createLinearGradient(hx - hr, 0, hx - hr * 0.45, 0);
+    gr.addColorStop(0, 'rgba(150,40,8,0.95)'); gr.addColorStop(0.6, 'rgba(225,95,25,0.7)'); gr.addColorStop(1, 'rgba(255,160,70,0.25)');
+    c.fillStyle = gr; c.fill();
+    /* 下に溜まった光（奥の床） */
+    gr = c.createLinearGradient(0, hy + hr * 0.4, 0, hy + hr);
+    gr.addColorStop(0, 'rgba(255,200,120,0)'); gr.addColorStop(1, 'rgba(200,80,20,0.5)');
+    c.fillStyle = gr; c.fillRect(hx - hr, hy + hr * 0.4, hr * 2, hr * 0.6);
+    c.restore();
+    /* 口の縁の明るい線 */
+    c.strokeStyle = 'rgba(255,210,150,0.8)'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(hx, hy, hr * 1.005, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
   }
 
-  /* 竿受け（ヨーク） */
+  /* 竿受け（ヨーク）：柱の上の腕に2つのローラー。竿はその上で転がる */
   function drawYoke(c) {
-    var H = V.H, L = V.L, x = L.yokeX, top = L.tipY + (x - L.tipX) * (L.ay / L.ax) * -1 + V.s * 1.0, fy = L.floorY;
-    S.yokeTop = top;
+    var H = V.H, L = V.L, s = V.s, x = L.yokeX, fy = L.floorY;
+    var pipeY = L.tipY - (x - L.tipX) * Math.tan(L.tilt), rr = s * 0.5;
+    var armY = pipeY + GB.PIPE_R * s + rr * 0.9;
+    S.yoke = { x: x, armY: armY, rr: rr, pipeY: pipeY };
     c.lineCap = 'round';
     /* 3本足 */
-    c.strokeStyle = '#26211f'; c.lineWidth = 7;
-    c.beginPath(); c.moveTo(x, fy - H * 0.08); c.lineTo(x - H * 0.09, fy + H * 0.05); c.stroke();
-    c.beginPath(); c.moveTo(x, fy - H * 0.08); c.lineTo(x + H * 0.085, fy + H * 0.06); c.stroke();
-    c.beginPath(); c.moveTo(x, fy - H * 0.08); c.lineTo(x + H * 0.01, fy + H * 0.1); c.stroke();
+    c.strokeStyle = '#1e1a18'; c.lineWidth = 7;
+    var foot = fy - H * 0.06;
+    c.beginPath(); c.moveTo(x, foot); c.lineTo(x - H * 0.09, fy + H * 0.05); c.stroke();
+    c.beginPath(); c.moveTo(x, foot); c.lineTo(x + H * 0.085, fy + H * 0.06); c.stroke();
+    c.beginPath(); c.moveTo(x, foot); c.lineTo(x + H * 0.01, fy + H * 0.1); c.stroke();
     /* 柱 */
     var gr = c.createLinearGradient(x - 8, 0, x + 8, 0);
-    gr.addColorStop(0, '#1d1918'); gr.addColorStop(0.4, '#4a423e'); gr.addColorStop(1, '#1a1615');
-    c.fillStyle = gr; c.fillRect(x - 7, top + V.s * 0.9, 14, fy - H * 0.08 - top - V.s * 0.9);
-    c.fillStyle = '#2d2725'; c.fillRect(x - 11, top + V.s * 2.2, 22, 10);
-    /* V の受け */
-    var w = V.s * 2.4;
-    c.strokeStyle = '#332d2a'; c.lineWidth = 6;
-    c.beginPath(); c.moveTo(x - w, top - V.s * 0.6); c.lineTo(x, top + V.s * 1.0); c.lineTo(x + w, top - V.s * 0.6); c.stroke();
+    gr.addColorStop(0, '#1a1615'); gr.addColorStop(0.35, '#57504b'); gr.addColorStop(1, '#141110');
+    c.fillStyle = gr; c.fillRect(x - 7, armY, 14, foot - armY);
+    /* 高さを止めるつまみ */
+    c.fillStyle = '#2d2725'; c.fillRect(x - 11, armY + (foot - armY) * 0.35, 22, 12);
+    c.strokeStyle = '#3a3330'; c.lineWidth = 4; c.beginPath(); c.moveTo(x + 11, armY + (foot - armY) * 0.35 + 6); c.lineTo(x + 26, armY + (foot - armY) * 0.35 + 2); c.stroke();
+    /* ローラーをのせる腕（V字） */
+    var w = s * 1.25;
+    c.strokeStyle = '#3c3532'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(x - w, armY - rr * 0.1); c.lineTo(x, armY + rr * 0.9); c.lineTo(x + w, armY - rr * 0.1); c.stroke();
+    c.strokeStyle = 'rgba(255,190,140,0.18)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x - w, armY - rr * 0.1 - 2); c.lineTo(x, armY + rr * 0.9 - 2); c.stroke();
     /* 影 */
     c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x + H * 0.005, fy + H * 0.08, H * 0.1, H * 0.018, 0, 0, 6.283); c.fill();
   }
@@ -362,22 +387,16 @@
     gr = c.createRadialGradient(hx, hy, hr * 0.9, hx, hy, hr * 3.2);
     gr.addColorStop(0, 'rgba(255,150,60,' + (0.3 * f).toFixed(3) + ')'); gr.addColorStop(0.4, 'rgba(255,110,40,' + (0.1 * f).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,90,30,0)');
     c.fillStyle = gr; c.fillRect(hx - hr * 3.2, hy - hr * 3.2, hr * 6.4, hr * 6.4);
-    /* 炎：口の上からゆらゆら */
-    for (var k = 0; k < 4; k++) {
-      var ph = t * (1.7 + k * 0.37) + k * 1.9, a = -Math.PI * 0.5 + (k - 1.5) * 0.34 + Math.sin(ph) * 0.08;
-      var bx = hx + Math.cos(a) * hr * 0.92, by = hy + Math.sin(a) * hr * 0.92;
-      var len = hr * (0.55 + 0.3 * U.noise1(t * 2.3 + k * 7, 3)) * (k === 1 || k === 2 ? 1.25 : 0.85);
-      var sw = Math.sin(t * 3.1 + k) * hr * 0.12;
-      var tx = bx + sw + Math.cos(a) * len * 0.2, ty = by - len;
-      var w = hr * 0.2;
-      c.beginPath();
-      c.moveTo(bx - w, by + 4);
-      c.bezierCurveTo(bx - w * 1.1, by - len * 0.4, tx - w * 0.5 + sw * 0.5, ty + len * 0.35, tx, ty);
-      c.bezierCurveTo(tx + w * 0.5 + sw * 0.5, ty + len * 0.35, bx + w * 1.1, by - len * 0.4, bx + w, by + 4);
-      c.closePath();
-      gr = c.createLinearGradient(0, by, 0, ty);
-      gr.addColorStop(0, 'rgba(255,190,90,0.55)'); gr.addColorStop(0.5, 'rgba(255,120,40,0.3)'); gr.addColorStop(1, 'rgba(200,60,20,0)');
-      c.fillStyle = gr; c.fill();
+    /* 炎：口の上のふちから、やわらかい光がゆらゆら立ちのぼる */
+    for (var k = 0; k < 7; k++) {
+      var p = (t * 0.55 + k / 7) % 1, ph = k * 2.3;
+      var a = -Math.PI * 0.5 + (k - 3) * 0.16 + Math.sin(t * 1.3 + ph) * 0.1;
+      var bx = hx + Math.cos(a) * hr * 0.98 + Math.sin(t * 2.1 + ph) * hr * 0.06 * p;
+      var by = hy + Math.sin(a) * hr * 0.98 - p * hr * 0.95;
+      var r = hr * (0.36 - 0.22 * p), al = Math.sin(p * Math.PI) * (1 - p * 0.4) * 0.26 * f;
+      gr = c.createRadialGradient(bx, by, 0, bx, by, r);
+      gr.addColorStop(0, 'rgba(255,' + (170 - p * 80 | 0) + ',60,' + al.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,90,20,0)');
+      c.fillStyle = gr; c.fillRect(bx - r, by - r, r * 2, r * 2);
     }
     /* 火の粉 */
     for (var i = 0; i < S.sparks.length; i++) {

@@ -141,7 +141,7 @@
     if (G.phase !== 'carry' && G.phase !== 'shelf' && G.phase !== 'back') gl.update(dt, inp);
     else if (G.phase === 'carry') gl.update(dt, { spin: 0 });
     /* ガラスの光る強さ */
-    gl.emit = U.clamp(1 - U.sstep(0.35, 0.97, gl.tc), 0, 1);
+    gl.emit = U.clamp(1 - U.sstep(0.6, 0.98, gl.tc), 0, 1);
     for (var i = G.sparks.length - 1; i >= 0; i--) { G.sparks[i].l += dt; if (G.sparks[i].l > G.sparks[i].L) G.sparks.splice(i, 1); }
     G.hint = U.approach(G.hint, G.phase === 'work' && G.idle > 3.5 && gl.b < 0.9 ? 1 : 0, 3, dt);
     G.hintSpin = U.approach(G.hintSpin, G.phase === 'work' && gl.droop() > 0.9 && G.spinT > 2 ? 1 : 0, 3, dt);

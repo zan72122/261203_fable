@@ -43,15 +43,15 @@
 
   /* 光の色の表：冷めぐあい tc で 赤 → オレンジ → 金色 → （透明） */
   function buildRamp(tc, heat) {
-    var c = [0, 0, 0], gold = [255, 196, 84], ora = [255, 128, 30];
+    var c = [0, 0, 0], gold = [250, 172, 38], ora = [255, 112, 16];
     for (var i = 0; i <= 256; i++) {
       var t = i / 256 * 1.1;
       hotColor(t, c);
       var r = c[0], gg = c[1], b = c[2];
       if (tc > 0) {
         /* 赤 → オレンジ（0〜0.4）→ 金色（0.4〜0.75） */
-        var lum = Math.max(r, gg * 1.2, 1) / 255;
-        var k1 = U.sstep(0.0, 0.4, tc), k2 = U.sstep(0.35, 0.75, tc);
+        var lum = Math.pow(Math.max(r, gg * 1.2, 1) / 255, 0.85);
+        var k1 = U.sstep(0.0, 0.32, tc), k2 = U.sstep(0.3, 0.62, tc);
         var tr = U.lerp(U.lerp(r, ora[0] * lum, k1), gold[0] * lum, k2);
         var tg = U.lerp(U.lerp(gg, ora[1] * lum, k1), gold[1] * lum, k2);
         var tb = U.lerp(U.lerp(b, ora[2] * lum, k1), gold[2] * lum, k2);
@@ -63,11 +63,11 @@
 
   /* 表を作る：厚さ → 透過（r,g,b）と、光り方 */
   function buildLUT(look) {
-    var sg = look.sigma, tc = look.tc, cool = U.sstep(0.25, 1, tc);
+    var sg = look.sigma, tc = look.tc, cool = U.sstep(0.6, 1, tc);
     var hotK = 0.95;   /* 熱いガラスはほとんど向こうが見えない */
     for (var i = 0; i <= TN; i++) {
       var T = i / TK;
-      var hot = Math.exp(-hotK * T) * 0.6 + 0.05;
+      var hot = Math.exp(-hotK * T) * 0.3 + 0.04;
       D.tLR[i] = U.lerp(hot, Math.exp(-sg[0] * T * look.dens), cool);
       D.tLG[i] = U.lerp(hot, Math.exp(-sg[1] * T * look.dens), cool);
       D.tLB[i] = U.lerp(hot, Math.exp(-sg[2] * T * look.dens), cool);
@@ -93,7 +93,8 @@
     x0 = Math.max(clip.x0, Math.floor(x0 - 3)); y0 = Math.max(clip.y0, Math.floor(y0 - 3));
     x1 = Math.min(clip.x1, Math.ceil(x1 + 3)); y1 = Math.min(clip.y1, Math.ceil(y1 + 3));
     if (x1 <= x0 || y1 <= y0) return null;
-    var gq = look.gq || V.gq;
+    var gq = look.gq || V.gq, budget = look.maxPix || 115000;
+    if ((x1 - x0) * (y1 - y0) * gq * gq > budget) gq = Math.sqrt(budget / ((x1 - x0) * (y1 - y0)));
     var bw = Math.max(1, Math.ceil((x1 - x0) * gq)), bh = Math.max(1, Math.ceil((y1 - y0) * gq));
     ensure(bw, bh);
     buildLUT(look);
@@ -104,9 +105,10 @@
     var emit = look.emit, heat = look.heat, phi = look.phi, tc = look.tc;
     var lights = look.lights, nl = lights.length, amb = look.amb, specK = look.spec;
     var cords = look.cords === undefined ? 1 : look.cords;
-    var cool = U.sstep(0.3, 1, tc);
-    var hotSpec = 0.35 + 0.65 * cool;
-    var innerK = 0.5 * cool;
+    var cool = U.sstep(0.6, 1, tc);
+    var hotSpec = 0.6 + 0.4 * cool;
+    var bg = look.bg, bgd = bg ? bg.data : null, bgw = bg ? bg.w : 0, bgh = bg ? bg.h : 0, bgs = bg ? bg.k : 1, refr = look.refr || 0;
+    var innerK = 0.25 * cool;
 
     for (var j = 0; j < bh; j++) {
       var syp = y0 + (j + 0.5) * sy, dy = syp - oy;
@@ -139,16 +141,25 @@
         var nx = nu * ax + nv * px, ny = nu * ay + nv * py;
         /* 筋（すじ）：回すと流れて見える */
         var ang = Math.asin(U.clamp(vv / (Rv + 1e-4), -1, 1));
-        var cord = cords * (0.5 + 0.5 * Math.sin(ang * 5 + phi + f * 0.11));
+        var cord = cords * (0.5 + 0.5 * Math.sin(ang * 6 + phi + f * 0.045));
         cord = cord * cord * cord;
         /* 透過（かけ算） */
         var tr = tLR[ti], tg = tLG[ti], tb = tLB[ti];
         var shade = 1 - cord * 0.08 * cool;
-        dT[o] = 255 * (tr * shade); dT[o + 1] = 255 * (tg * shade); dT[o + 2] = 255 * (tb * shade); dT[o + 3] = 255 * cov;
+        if (bgd) {
+          /* うしろの景色を、ガラスの向きと厚さでずらして見る（屈折） */
+          var off = refr * (T < 2.5 ? T : 2.5) * s;
+          var bx = ((sxp + nx * off) * bgs) | 0, by = ((syp + ny * off) * bgs) | 0;
+          if (bx < 0) bx = 0; if (bx >= bgw) bx = bgw - 1; if (by < 0) by = 0; if (by >= bgh) by = bgh - 1;
+          var bo = (by * bgw + bx) * 4;
+          dT[o] = bgd[bo] * tr * shade; dT[o + 1] = bgd[bo + 1] * tg * shade; dT[o + 2] = bgd[bo + 2] * tb * shade; dT[o + 3] = 255 * cov;
+        } else {
+          dT[o] = 255 * (tr * shade); dT[o + 1] = 255 * (tg * shade); dT[o + 2] = 255 * (tb * shade); dT[o + 3] = 255 * cov;
+        }
         /* 光（足し算）：熱の光 + 映りこみ */
         var er = 0, eg = 0, eb = 0;
         if (emit > 0.003) {
-          var tau = heat * (0.4 + 0.62 * eL[ti]) * (1 + (cord - 0.3) * 0.09);
+          var tau = heat * (0.24 + 0.82 * eL[ti]) * (1 + (cord - 0.3) * 0.045);
           var ri3 = Math.min(256, (tau / 1.1 * 256) | 0) * 3;
           er = ramp[ri3] * emit; eg = ramp[ri3 + 1] * emit; eb = ramp[ri3 + 2] * emit;
         }
@@ -162,7 +173,6 @@
         }
         /* 中の奥の面の映りこみ（中が空っぽに見える） */
         if (Tin > 0 && innerK > 0) {
-          var mnx = -nx, mny = ny * 1;
           var zr = zi / (Riv + 1e-4);
           var rx2 = 2 * zr * (-(vv / (Riv + 1e-4)) * px + 0) , ry2 = 2 * zr * (-(vv / (Riv + 1e-4)) * py);
           var tt = (tr + tg + tb) * 0.33 * innerK;
@@ -199,7 +209,7 @@
     var t = U.makeCanvas(box.bw, box.bh), e = U.makeCanvas(box.bw, box.bh);
     t.getContext('2d').drawImage(D.bufT, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
     e.getContext('2d').drawImage(D.bufE, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
-    return { t: t, e: e, x: box.x, y: box.y, w: box.w, h: box.h };
+    return { t: t, e: e, x: box.x, y: box.y, w: box.w, h: box.h, opaque: !!look.bg };
   };
 
   D.hotColor = hotColor;

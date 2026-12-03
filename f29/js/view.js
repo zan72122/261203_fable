@@ -29,7 +29,7 @@
     layout: function () {
       var W = this.W, H = this.H;
       /* 花瓶（長さ約19cm・太さ約12cm）が竿の先から左へ収まる大きさ */
-      this.s = Math.min(W * 0.56 / 20.5, H * 0.5 / 12.5);
+      this.s = Math.min(W * 0.53 / 20.5, H * 0.48 / 12.5);
       var L = this.L = {};
       if (this.portrait) {
         L.tipX = W * 0.70; L.tipY = H * 0.50;
