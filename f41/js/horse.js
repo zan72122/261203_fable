@@ -1,12 +1,13 @@
 /* メリーゴーラウンド — 木馬の絵を起動時に数値で作る
    楕円体を組み合わせた立体（胴・胸・おしり・首・頭・脚・たてがみ・しっぽ・くら）を、
    向き別に正射影で描き、つなぎ目をなめらかにして、塗り（毛色・くら掛け・金のふち・手綱）と光を計算する。
-   向きは 0°（こちらを向く）〜180°（おしりを向ける）を 24 段階（約7.8°きざみ）。反対向きは左右反転で使う。
+   向きは 0°（こちらを向く）〜180°（おしりを向ける）を 47 段階（約3.9°きざみ）。まず1つおきの24段階を作り、残りはあとから少しずつ。
+   夕方の暗い絵は24段階だけ。反対向きは左右反転で使う。
    明かりは「夕方の暗いまま」と「電球がついた」の2組。 */
 (function (g) {
   'use strict';
   var MG = g.MG, U = MG.U;
-  var HS = MG.horse = { NA: 24, step: 180 / 23, sets: [null, null], ready: false, ppm: 150, tilt: 0.07 };
+  var HS = MG.horse = { NA: 47, step: 180 / 46, sets: [null, null], ready: false, ppm: 150, tilt: 0.07 };
 
   /* ---------- 材質と、つなぎ目をなめらかにする組 ---------- */
   var M_COAT = 0, M_HAIR = 1, M_HOOF = 2, M_SADDLE = 3, M_EYE = 4, M_GOLD = 5, M_HEAD = 6, M_LEG = 7, M_TAIL = 8;
@@ -85,16 +86,16 @@
   }
   function legF(z, kx, ky, fx, fy, grp) {
     S(0.35, -0.05, z * 0.9, kx, ky, z, 0.078, 0.066, M_LEG, B | grp, 0.04);   /* うで */
-    E(kx, ky, z, 1, 0, 0, 0.056, 0.056, 0.05, M_LEG, grp);                     /* ひざ */
-    S(kx, ky, z, fx, fy, z, 0.041, 0.038, M_LEG, grp, 0.01);                   /* すね */
+    E(kx, ky, z, 1, 0, 0, 0.05, 0.05, 0.046, M_LEG, grp);                      /* ひざ */
+    S(kx, ky, z, fx, fy, z, 0.035, 0.033, M_LEG, grp, 0.01);                   /* すね */
     var hx = fx + 0.05, hy = fy - 0.06;
     S(fx, fy, z, hx, hy, z, 0.036, 0.034, M_LEG, grp, 0.0);                    /* つなぎ */
     E(hx + 0.012, hy - 0.012, z, 1, -0.8, 0, 0.05, 0.038, 0.044, M_HOOF, grp); /* ひづめ */
   }
   function legH(z, hx0, hy0, fx, fy, grp) {
     S(-0.38, -0.02, z * 0.9, hx0, hy0, z, 0.1, 0.082, M_LEG, B | grp, 0.04);  /* もも */
-    E(hx0, hy0, z, 1, -1, 0, 0.06, 0.05, 0.045, M_LEG, grp);                   /* かかと */
-    S(hx0, hy0, z, fx, fy, z, 0.042, 0.038, M_LEG, grp, 0.01);
+    E(hx0, hy0, z, 1, -1, 0, 0.056, 0.046, 0.042, M_LEG, grp);                 /* かかと */
+    S(hx0, hy0, z, fx, fy, z, 0.036, 0.033, M_LEG, grp, 0.01);
     var px = fx - 0.035, py = fy - 0.06;
     S(fx, fy, z, px, py, z, 0.036, 0.034, M_LEG, grp, 0.0);
     E(px - 0.012, py - 0.015, z, 1, 0.9, 0, 0.05, 0.038, 0.044, M_HOOF, grp);
@@ -183,7 +184,7 @@
   var HK = nrm(LK[0], LK[1], LK[2] + 1);
 
   /* ---------- 1つの向きの絵を作る ---------- */
-  function bakeAngle(ai, ppm) {
+  function bakeAngle(ai, ppm, withDark) {
     var psi = ai * HS.step * Math.PI / 180, eps = HS.tilt;
     var sps = Math.sin(psi), cps = Math.cos(psi), se = Math.sin(eps), ce = Math.cos(eps);
     /* 木馬の空間 → カメラの空間 */
@@ -289,9 +290,9 @@
       AO[kk] = 1 - Math.min(0.55, occ * 0.075);
     }
     /* 塗りと光 */
-    var NV = VAR.length, imgs = [[], []], ctxs = [[], []], v_, set;
+    var NV = VAR.length, imgs = [[], []], ctxs = [[], []], v_, set, set0 = withDark ? 0 : 1;
     var cvs = [[], []];
-    for (set = 0; set < 2; set++) for (v_ = 0; v_ < NV; v_++) {
+    for (set = set0; set < 2; set++) for (v_ = 0; v_ < NV; v_++) {
       var cv = U.canvas(W, H), cx = cv.getContext('2d');
       cvs[set].push(cv); ctxs[set].push(cx); imgs[set].push(cx.createImageData(W, H));
     }
@@ -326,6 +327,7 @@
         var d = imgs[1][v_].data;
         d[px] = Math.min(255, (r + st * mr) * 255); d[px + 1] = Math.min(255, (gg + st * mg) * 255); d[px + 2] = Math.min(255, (bb + st * mb) * 255); d[px + 3] = a3 * 255;
         /* 夕方（暗い） */
+        if (!withDark) continue;
         var sd = spD * occl * (met ? 1.8 : 1);
         var dr = pc[0] * dif * occl, dg = pc[1] * dif * occl, db = pc[2] * dif * occl;
         var d0 = imgs[0][v_].data;
@@ -336,7 +338,7 @@
       }
     }
     var res = [[], []];
-    for (set = 0; set < 2; set++) for (v_ = 0; v_ < NV; v_++) {
+    for (set = set0; set < 2; set++) for (v_ = 0; v_ < NV; v_++) {
       ctxs[set][v_].putImageData(imgs[set][v_], 0, 0);
       res[set].push({ c: cvs[set][v_], w: W, h: H, ax: -xmin * ppm, ay: ymax * ppm });
     }
@@ -349,16 +351,22 @@
     HS.ppm = ppm;
     HS.sets = [[], []];
     HS.next = 0;
-    HS.ready = false;
+    HS.ready = false; HS.done = false;
+    HS.order = [];
+    for (var i = 0; i < HS.NA; i += 2) HS.order.push(i);
+    for (i = 1; i < HS.NA; i += 2) HS.order.push(i);
   };
-  /* 少しずつ作る（1回に n 向き）。全部できたら true */
+  /* 少しずつ作る（1回に n 向き）。1つおきの分ができたら ready、全部できたら done */
   HS.bakeSome = function (n) {
     while (n-- > 0 && HS.next < HS.NA) {
-      var r = bakeAngle(HS.next, HS.ppm);
-      HS.sets[0][HS.next] = r[0]; HS.sets[1][HS.next] = r[1];
+      var ai = HS.order[HS.next], even = ai % 2 === 0;
+      var r = bakeAngle(ai, HS.ppm, even);
+      if (even && HS.sets[0]) HS.sets[0][ai] = r[0];
+      HS.sets[1][ai] = r[1];
       HS.next++;
     }
-    if (HS.next >= HS.NA) HS.ready = true;
+    if (HS.next >= (HS.NA + 1) / 2) HS.ready = true;
+    if (HS.next >= HS.NA) HS.done = true;
     return HS.ready;
   };
   /* 明かりがついたあとは、暗い組はもう使わない（メモリを返す） */
@@ -368,9 +376,8 @@
   HS.pick = function (rel, out) {
     rel = U.wrap(rel);
     var flip = rel < 0, a = Math.abs(rel) * 180 / Math.PI;
-    var f = a / HS.step, i0 = Math.floor(f), t = f - i0;
-    if (i0 >= HS.NA - 1) { i0 = HS.NA - 1; t = 0; }
-    out.i0 = i0; out.i1 = Math.min(HS.NA - 1, i0 + 1); out.t = t; out.flip = flip;
+    var f = a / HS.step, i = Math.min(HS.NA - 1, Math.round(f)), ie = Math.min(HS.NA - 1, Math.round(f / 2) * 2);
+    out.i = HS.sets[1][i] ? i : ie; out.ie = ie; out.flip = flip;
     return out;
   };
 })(window);

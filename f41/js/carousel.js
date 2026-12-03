@@ -26,7 +26,7 @@
 
   var horses = [], items = [];
   var P = { x: 0, y: 0, d: 0, s: 0 }, Q = { x: 0, y: 0, d: 0, s: 0 }, R2 = { x: 0, y: 0, d: 0, s: 0 }, S2 = { x: 0, y: 0, d: 0, s: 0 };
-  var pick = { i0: 0, i1: 0, t: 0, flip: false };
+  var pick = { i: 0, ie: 0, flip: false };
   var poleImg = [null, null];
 
   C.init = function () {
@@ -489,13 +489,13 @@
     var rx = -vz, rz = vx;
     var rel = Math.atan2(fx * rx + fz * rz, -(fx * vx + fz * vz));
     HS.pick(rel, pick);
-    var ai = pick.t < 0.5 ? pick.i0 : pick.i1;
+    var ai = pick.i;
     var k = h.ss * h.s / HS.ppm;
     for (var set = 0; set < 2; set++) {
       var alpha = set ? L.lit : 1;
       if (alpha < 0.002 || (set === 0 && L.lit > 0.998)) continue;
       var arr = HS.sets[set]; if (!arr) continue;
-      var sp = arr[ai][h.v];
+      var sp = arr[set ? ai : pick.ie][h.v];
       ctx.globalAlpha = alpha;
       if (pick.flip) ctx.setTransform(-d, 0, 0, d, h.sx * d, h.sy * d);
       else ctx.setTransform(d, 0, 0, d, h.sx * d, h.sy * d);

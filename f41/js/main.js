@@ -23,7 +23,7 @@
   var ppm = U.clamp(cam.F * V.dpr / 12.5, 80, 180);
   var tb = g.performance.now();
   HS.init(ppm);
-  HS.bakeSome(HS.NA);
+  while (!HS.bakeSome(1)) { }
   MG.bakeMs = g.performance.now() - tb;
   C.init();
   G.init();
@@ -145,6 +145,8 @@
     var steps = speed > 1 ? Math.round(speed) : 1;
     for (var s = 0; s < steps; s++) { if (autotap) autoTap(dt); step(dt); }
     if (G.lit >= 1 && G.onT > 4 && HS.sets[0]) HS.dropDark();
+    /* 残りの向きの絵を、1フレームに1つずつ作る */
+    if (!HS.done) HS.bakeSome(1);
     MG.audio.update(dt, G);
     var t1 = g.performance.now();
     render();
