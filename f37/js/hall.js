@@ -93,14 +93,15 @@
     }
     /* 壁の色合い（夕方は窓の光が金色に） */
     var e = H.eve;
-    if (e > 0.01) {
+    if (e > 0.01 && !(RP.dbgSkip || {}).wglow) {
       /* 夕日の窓：だいだい色に光る */
       var wy0 = cam.sy(WIN1, WZ), wy1 = cam.sy(WIN0, WZ);
       var gw = ctx.createLinearGradient(0, wy0, 0, wy1);
       gw.addColorStop(0, 'rgba(255,180,90,' + (0.55 * e).toFixed(3) + ')'); gw.addColorStop(1, 'rgba(255,120,60,' + (0.6 * e).toFixed(3) + ')');
       ctx.fillStyle = gw; ctx.fillRect(0, wy0, RP.view.W, wy1 - wy0);
-      ctx.fillStyle = 'rgba(50,40,70,' + (0.10 * e).toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(120,80,60,' + (0.12 * e).toFixed(3) + ')';
       ctx.fillRect(0, top, RP.view.W, wy0 - top);
+      ctx.fillStyle = 'rgba(70,50,70,' + (0.12 * e).toFixed(3) + ')';
       ctx.fillRect(0, wy1, RP.view.W, bot - wy1);
     }
     /* 天井より上は暗い梁 */
@@ -134,10 +135,11 @@
   function drawFloor(ctx) {
     var L = RP.light.c, Wd = RP.view.W, Hd = RP.view.H;
     var yb = cam.sy(0, WZ);
-    var gr = ctx.createLinearGradient(0, yb, 0, Hd);
-    gr.addColorStop(0, U.lit([0.55, 0.62, 0.58], 1, L));
-    gr.addColorStop(0.35, U.lit([0.47, 0.55, 0.5], 1, L));
-    gr.addColorStop(1, U.lit([0.4, 0.48, 0.44], 1, L));
+    var gr = ctx.createLinearGradient(0, yb, 0, Hd), ev = H.eve;
+    /* 夕方：奥は金色がかり、手前は少しむらさきに暗く */
+    gr.addColorStop(0, U.lit(U.mix3([0.55, 0.62, 0.58], [0.68, 0.6, 0.46], 0.35 * ev), 1, L));
+    gr.addColorStop(0.35, U.lit(U.mix3([0.47, 0.55, 0.5], [0.52, 0.5, 0.44], 0.25 * ev), 1, L));
+    gr.addColorStop(1, U.lit(U.mix3([0.4, 0.48, 0.44], [0.3, 0.3, 0.4], 0.45 * ev), 1, L));
     ctx.fillStyle = gr; ctx.fillRect(0, yb, Wd, Hd - yb + 1);
     /* 窓のうつりこみ（つやのある床） */
     var xa = cam.unx(0, WZ), xb = cam.unx(Wd, WZ), i0 = Math.floor(xa / BAY) - 1, i1 = Math.floor(xb / BAY) + 1, e = H.eve;
@@ -170,7 +172,7 @@
     for (var zz = -6; zz < WZ; zz += 3) { if (zz - cam.z < 0.6) continue; var sy = cam.sy(0, zz); ctx.moveTo(0, sy); ctx.lineTo(Wd, sy); }
     ctx.stroke();
     /* 夕方の日だまり */
-    if (e > 0.01) {
+    if (e > 0.01 && !(RP.dbgSkip || {}).sun) {
       ctx.fillStyle = 'rgba(255,200,120,' + (0.3 * e).toFixed(3) + ')';
       ctx.beginPath();
       for (i = i0; i <= i1; i++) for (j = 0; j < 4; j++) {

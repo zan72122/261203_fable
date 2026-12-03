@@ -40,15 +40,7 @@
     if (!sk.objs) for (i = 0; i < list.length; i++) list[i].f(ctx);
     if (!sk.front) { DL.drawWaste(ctx); P.drawConsole(ctx); H.drawFront(ctx); }
     if (!sk.dust) H.drawDust(ctx, G.t);
-    /* 夕方は全体を少し金色に */
-    if (G.eve > 0.01) {
-      /* 夕方：上（窓の側）から金色の光、下は少し暗く */
-      var gr = ctx.createLinearGradient(0, 0, 0, Hd);
-      gr.addColorStop(0, 'rgba(255,170,80,' + (0.10 * G.eve).toFixed(3) + ')');
-      gr.addColorStop(0.5, 'rgba(255,170,90,' + (0.02 * G.eve).toFixed(3) + ')');
-      gr.addColorStop(1, 'rgba(50,40,90,' + (0.14 * G.eve).toFixed(3) + ')');
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, Wd, Hd);
-    }
+    /* 夕方の色合いは、壁・床・物の色（RP.light）に直接まぜてある（全面に重ねる塗りは重いので使わない） */
     drawUI();
   }
 
