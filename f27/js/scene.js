@@ -348,7 +348,7 @@
         var c = U.mix(U.mul([116, 102, 80], k), [96, 96, 98], gray);
         ctx.fillStyle = fogc(c, fk + 0.05); ctx.fillRect(x, yt, sw + 0.8, yb - yt);
         ctx.fillStyle = 'rgba(0,0,0,' + r.range(0.18, 0.4).toFixed(2) + ')'; ctx.fillRect(x + sw * 0.8, yt, Math.max(0.5, sw * 0.2), yb - yt);
-        if (r() < 0.3) { ctx.fillStyle = 'rgba(20,24,30,0.18)'; ctx.fillRect(x, yt + (yb - yt) * r(), sw, (yb - yt) * r.range(0.1, 0.4)); }
+        if (r() < 0.3) { var py0 = yt + (yb - yt) * r(), ph = Math.min((yb - yt) * r.range(0.1, 0.4), yb - py0); ctx.fillStyle = 'rgba(20,24,30,0.18)'; ctx.fillRect(x, py0, sw, ph); }
       }
       ctx.beginPath(); ctx.rect(L, yt, R - L, yb - yt);
       overlayTex(ctx, texBamboo, 0.35, Math.max(0.3, s / 90), 0, 0);

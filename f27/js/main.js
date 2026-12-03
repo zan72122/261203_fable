@@ -57,11 +57,13 @@
     S.drawBranch(ctx, G.branchSway, G.branchDrop);
     /* なぞり方の見本（光る指先） */
     if (G.hint && G.hint.x !== undefined) {
-      var hx = V.px(G.hint.x, G.hint.z2), hy = V.py(0, G.hint.z2), u = G.hint.t / 2.6, a = Math.sin(Math.min(1, u) * Math.PI) * 0.55;
-      var R = 0.05 * V.sc(G.hint.z2);
-      var gr = ctx.createRadialGradient(hx, hy - R * 0.2, 0, hx, hy, R * 1.6);
-      gr.addColorStop(0, 'rgba(255,246,226,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,246,226,0)');
-      ctx.fillStyle = gr; ctx.fillRect(hx - R * 2, hy - R * 2, R * 4, R * 4);
+      var hx = V.px(G.hint.x, G.hint.z2), hy = V.py(0, G.hint.z2), u = G.hint.t / 2.6, a = Math.sin(Math.min(1, u) * Math.PI);
+      var R = 0.075 * V.sc(G.hint.z2);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var gr = ctx.createRadialGradient(hx, hy - R * 0.3, 0, hx, hy - R * 0.3, R * 2.2);
+      gr.addColorStop(0, 'rgba(255,240,215,' + (0.55 * a).toFixed(3) + ')'); gr.addColorStop(0.3, 'rgba(255,230,200,' + (0.25 * a).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,230,200,0)');
+      ctx.fillStyle = gr; ctx.fillRect(hx - R * 2.4, hy - R * 2.6, R * 4.8, R * 4.8);
+      ctx.restore();
     }
     if (G.fade > 0) { ctx.fillStyle = 'rgba(8,10,16,' + G.fade.toFixed(3) + ')'; ctx.fillRect(0, 0, Wd, H); }
     void t;

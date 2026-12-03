@@ -136,7 +136,7 @@
       if (u >= 1 || G.touches.length) { G.hint = null; if (G.idle > 7) G.idle = 2; }
       else {
         var hx = hn.x0 + u * 0.9, hz = hn.z + Math.sin(u * Math.PI * 1.5) * 0.25;
-        if (W.inPool(hx, hz)) { W.poke(hx, hz, -0.006, 0.035); if (Math.random() < dt * 6) St.emit(hx, hz, { a: 0.3 }); }
+        if (W.inPool(hx, hz)) { W.poke(hx, hz, -0.011, 0.04); if (Math.random() < dt * 8) St.emit(hx, hz, { a: 0.32, vy: 0.25 }); }
         hn.x = hx; hn.z2 = hz;
       }
     }
@@ -160,7 +160,7 @@
     G.touches.push(tc);
     /* 灯籠 */
     var L = S.lamp, lx = V.px(L.x, L.z), ly = V.py(L.y, L.z), ls = V.sc(L.z);
-    if (Math.abs(sx - lx) < 0.6 * ls && Math.abs(sy - ly) < 0.7 * ls) { G.lampPulse = 1; A.play('chime'); G.airTouch(sx, sy); return; }
+    if (Math.abs(sx - lx) < 0.6 * ls && Math.abs(sy - ly) < 0.7 * ls) { tc.lamp = true; G.lampPulse = 1; A.play('chime'); G.airTouch(sx, sy); return; }
     var wy = V.py(0, S.farEdge(V.xAt(sx, 5)));
     if (sy >= wy - 2) {
       var p = waterPoint(sx, sy);
@@ -196,7 +196,7 @@
     if (dpx < 1) return;
     if (dpx > 3) tc.still = 0;
     var p = waterPoint(sx, sy);
-    if (p && tc.water !== false) {
+    if (p && !tc.lamp) {
       clampPool(p);
       if (!tc.water) { tc.water = true; tc.x = p.x; tc.z = p.z; }
       var dx = p.x - tc.x, dz = p.z - tc.z, d = Math.sqrt(dx * dx + dz * dz);

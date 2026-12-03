@@ -23,7 +23,7 @@
     if (Math.random() < dt * 40 * sg) W.poke(h.x + U.rand(-0.03, 0.03), h.z + U.rand(-0.03, 0.03), -0.004 * sg, 0.035);
     if (Math.random() < dt * 14 * sg) Sp.foam.push({ x: h.x + U.rand(-0.04, 0.04), z: h.z + U.rand(-0.03, 0.03), r: U.rand(0.008, 0.02), t: 0, L: U.rand(1.5, 4) });
     if (Math.random() < dt * 30 * sg) Sp.drops.push({ x: h.x, y: 0.01, z: h.z, vx: U.rand(-0.4, 0.5), vy: U.rand(0.4, 1.1) * Math.sqrt(sg), vz: U.rand(-0.3, 0.2), r: U.rand(0.002, 0.005) });
-    if (Math.random() < dt * 3.2 * (0.6 + sg * 0.6)) st.emit(h.x + U.rand(-0.15, 0.15), h.z + U.rand(-0.1, 0.1), { a: 0.38, vy: 0.2, s1: 1.2 });
+    if (Math.random() < dt * 2.2 * (0.5 + sg * 0.6)) st.emit(h.x + U.rand(-0.2, 0.2), h.z + U.rand(-0.12, 0.1), { a: 0.3, vy: 0.18, s1: 1.1 });
     var fl = { x: 0, z: 0 };
     for (var i = Sp.foam.length - 1; i >= 0; i--) {
       var f = Sp.foam[i]; f.t += dt;

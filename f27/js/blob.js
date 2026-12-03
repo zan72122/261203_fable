@@ -132,7 +132,7 @@
           var edgeU = 1 - Math.abs(uu[i]) / (1 - 0.35 * dk);
           if (edgeU <= 0) continue;
           al *= U.sat(edgeU * 6);
-          cr = cr * (0.55 - 0.3 * dk) + 0.045 * (0.5 + dk); cg = cg * (0.55 - 0.3 * dk) + 0.11 * (0.5 + dk); cb = cb * (0.55 - 0.3 * dk) + 0.12 * (0.5 + dk);
+          cr = cr * 0.32 * (1 - dk) + 0.035; cg = cg * 0.32 * (1 - dk) + 0.085; cb = cb * 0.32 * (1 - dk) + 0.1;
           al *= (1 - dk) * (1 - dk) * 0.8;
         } else {
           al *= U.sat((v - wvi + below) * rs + 0.5);

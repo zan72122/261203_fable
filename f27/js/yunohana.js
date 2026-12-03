@@ -70,7 +70,7 @@
       var p = list[i];
       if (p.a < 0.02) continue;
       var sc = f / p.z, sx = V.px(p.x, p.z), sy = V.py(0, p.z) + YK.water.heightAt(p.x, p.z) * sc * 0.2;
-      var w = p.s * sc * 2.2, hh = w * (h / p.z) * 1.1;
+      var w = p.s * sc * 2.6, hh = w * (h / p.z) * 1.15;
       if (sx < -w || sx > V.W + w) continue;
       /* 灯籠の近くは少しあたたかく見える（明るさで代用） */
       ctx.globalAlpha = p.a * (0.55 + Math.min(0.45, S.lampAt(p.x, 0, p.z) * 2));

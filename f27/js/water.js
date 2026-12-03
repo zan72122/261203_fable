@@ -149,6 +149,10 @@
     buildMask();
     var q = W.q, H = V.H, Wd = V.W;
     yW0 = Math.max(0, Math.floor(V.py(0, Z1 - 0.05)) - 1);
+    /* 大きな画面でも1画素ずつの計算が増えすぎないように（約13万画素まで） */
+    var est = Wd * q * (H - yW0) * (0.28 * Math.min(1, q * 1.7) + 0.72 * q * 0.85);
+    if (est > 130000) q *= Math.sqrt(130000 / est);
+    W.qEff = q;
     /* 奥（遠く）は細かく、手前は粗く：帯ごとに縦の解像度を変える */
     var ySplit = yW0 + (H - yW0) * 0.28;
     var bands = [{ y0: yW0, y1: ySplit, qy: Math.min(1, q * 1.7) }, { y0: ySplit, y1: H, qy: q * 0.85 }];
@@ -212,7 +216,7 @@
     for (var j = 0; j < bh; j++) {
       var z = rowZ[j];
       for (var i = 0; i < bw; i++) {
-        var x = V.xAt((i + 0.5) / W.q, z), d = Math.sqrt(x * x + z * z);
+        var x = V.xAt((i + 0.5) / W.qEff, z), d = Math.sqrt(x * x + z * z);
         var si = d / Math.sqrt(d * d + h * h), st = si / 1.333, tt = st / Math.sqrt(1 - st * st), ct = Math.sqrt(1 - st * st);
         var edge = Math.min(1, Math.max(0, (S.farEdge(x) - z) / 0.9), Math.max(0, (S.side - Math.abs(x)) / 0.7));
         var D = 0.25 + 0.4 * U.smooth(edge);

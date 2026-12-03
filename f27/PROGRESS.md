@@ -1,6 +1,6 @@
 # f27 雪見温泉 — PROGRESS
 
-- updated: 2026-12-03 06:20 UTC
+- updated: 2026-12-03 06:08 UTC
 - branch: claude/friendly-johnson-bk0xq9
 - status: 作業中（見た目の作りこみ・確認）
 
