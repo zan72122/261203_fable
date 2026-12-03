@@ -83,16 +83,39 @@
   function offX(G, s) { var e = G.wobE * (0.35 + 0.65 * s); return e * Math.cos(G.wobAng + 0.6 * s); }
   function offZ(G, s) { var e = G.wobE * (0.35 + 0.65 * s); return e * Math.sin(G.wobAng + 0.6 * s); }
 
-  /* 輪切り1段の点（いびつなとき） */
-  var M = 24, RA = [], RB = [];
-  for (var q = 0; q < 2; q++) { RA.push(new Float32Array((2 * M + 1) * 2)); RB.push(0); }
-  function ringPts(cam, G, j, out) {
-    var s = G.ys[j] / G.H, r = G.ro[j], k = cam.k, ox = offX(G, s), oz = offZ(G, s);
-    var Y = cam.cy - G.ys[j] * k * cam.cosT;
-    for (var i = 0; i <= 2 * M; i++) {
-      var th = -PI + PI * i / M, rr = r * (1 + lumpF(G, th - G.rot, s));
-      out[i * 2] = cam.cx + (ox + rr * Math.sin(th)) * k;
-      out[i * 2 + 1] = Y + (oz + rr * Math.cos(th)) * k * cam.sinT;
+  /* 描く輪切りを選ぶ：輪郭の長さ（画面上）で等分する。急に丸まる所も段にならない */
+  var MAXR = 240, RN = { n: 0, ys: new Float32Array(MAXR), ro: new Float32Array(MAXR), wet: new Float32Array(MAXR), dry: new Float32Array(MAXR) };
+  var CL = new Float32Array(700);
+  function prepRender(G, cam) {
+    var n = G.n, ys = G.ys, ro = G.ro, kx = cam.k, ky = cam.k * cam.cosT, i;
+    CL[0] = 0;
+    for (i = 1; i < n; i++) { var dy = (ys[i] - ys[i - 1]) * ky, dr = (ro[i] - ro[i - 1]) * kx; CL[i] = CL[i - 1] + Math.sqrt(dy * dy + dr * dr); }
+    var L = CL[n - 1], rn = Math.round(L / 2.3);
+    rn = rn < 14 ? 14 : rn > MAXR ? MAXR : rn;
+    var q = 0;
+    for (var j = 0; j < rn; j++) {
+      var tl = L * j / (rn - 1);
+      while (q < n - 2 && CL[q + 1] < tl) q++;
+      var f = (tl - CL[q]) / ((CL[q + 1] - CL[q]) || 1); f = f < 0 ? 0 : f > 1 ? 1 : f;
+      RN.ys[j] = ys[q] + (ys[q + 1] - ys[q]) * f; RN.ro[j] = ro[q] + (ro[q + 1] - ro[q]) * f;
+      RN.wet[j] = G.wet[q] + (G.wet[q + 1] - G.wet[q]) * f; RN.dry[j] = G.dry[q] + (G.dry[q + 1] - G.dry[q]) * f;
+    }
+    RN.ys[rn - 1] = ys[n - 1]; RN.ro[rn - 1] = ro[n - 1];
+    RN.n = rn;
+    return RN;
+  }
+
+  /* 輪切り1段の弧（いびつなとき）：θ = -thMax..+thMax（右うしろ → 手前 → 左うしろ の逆順で入れる）。
+     grow>0 なら中心から外へ少し広げる（となりの帯と重ねてすき間を消す） */
+  var M = 28, AP = new Float32Array((M + 1) * 2), BP = new Float32Array((M + 1) * 2);
+  function arcPts(cam, G, j, thMax, out, grow) {
+    var s = RN.ys[j] / G.H, r = RN.ro[j], k = cam.k, ox = offX(G, s), oz = offZ(G, s);
+    var Y = cam.cy - RN.ys[j] * k * cam.cosT + oz * k * cam.sinT, X = cam.cx + ox * k;
+    for (var i = 0; i <= M; i++) {
+      var th = thMax - 2 * thMax * i / M, rr = r * (1 + lumpF(G, th - G.rot, s));
+      var dx = rr * Math.sin(th) * k, dz = rr * Math.cos(th) * k * cam.sinT;
+      if (grow) { var l = Math.sqrt(dx * dx + dz * dz) || 1, f = 1 + grow / l; dx *= f; dz *= f; }
+      out[i * 2] = X + dx; out[i * 2 + 1] = Y + dz;
     }
   }
 
@@ -100,70 +123,64 @@
   D.drawPot = function (ctx, cam, G, opt) {
     opt = opt || {};
     setupView(cam);
-    var k = cam.k, cx = cam.cx, cy = cam.cy, sinT = cam.sinT, cosT = cam.cosT;
-    var n = G.n, ys = G.ys, ro = G.ro, H = G.H, j, t;
+    var k = cam.k, cx = cam.cx, cy = cam.cy, sinT = cam.sinT, cosT = cam.cosT, tanT = sinT / cosT;
+    var R = prepRender(G, cam), n = R.n, ys = R.ys, ro = R.ro, H = G.H, j, t, i;
     var cw = G.col.wet, cd = G.col.dry;
     var lumpy = G.lumpA > 0.0015 || G.wobE > 0.008 || G.dentA > 0.02;
-    var ns = TH.length, A = RA[0], B = RA[1];
-    if (lumpy) ringPts(cam, G, 0, A);
+    var ns = TH.length, OV = 1.1;
     var gl = opt.glow || 0;
 
     for (j = 0; j < n - 1; j++) {
       var y0 = ys[j], y1 = ys[j + 1], r0 = ro[j], r1 = ro[j + 1];
-      if (lumpy) { ringPts(cam, G, j + 1, B); }
-      if (r0 < 0.005 && r1 < 0.005) { if (lumpy) { var T0 = A; A = B; B = T0; } continue; }
+      if (r0 < 0.005 && r1 < 0.005) continue;
       var dy = y1 - y0, dr = r1 - r0, len = Math.sqrt(dy * dy + dr * dr) || 1;
       var nr = dy / len, nyv = -dr / len;
-      var up = (r0 - r1) * sinT > dy * cosT;
-      var dv = (G.dry[j] + G.dry[j + 1]) * 0.5, wv = (G.wet[j] + G.wet[j + 1]) * 0.5;
+      /* 見える範囲：上を向く面ほど、横のはしを回りこんで奥まで見える（cosθ > -tanφ・tanT） */
+      var qv = dy > 1e-6 ? (-dr / dy) * tanT : 9;
+      var full = qv >= 1, thMax = full ? PI : qv > 0 ? Math.acos(-qv) : PI / 2;
+      var dv = (R.dry[j] + R.dry[j + 1]) * 0.5, wv = (R.wet[j] + R.wet[j + 1]) * 0.5;
       var ar = cw[0] + (cd[0] - cw[0]) * dv + gl, ag = cw[1] + (cd[1] - cw[1]) * dv + gl, ab = cw[2] + (cd[2] - cw[2]) * dv + gl;
-      var sp = (0.08 + 0.9 * wv) * (1 - dv) + 0.02;
-      var ao = 1 - 0.45 * Math.exp(-y0 / 0.55);
+      var sp = (0.02 + 0.95 * wv) * (1 - dv) + 0.02;
+      var ao = 1 - 0.32 * Math.exp(-y0 / 0.45);
       var s0 = y0 / H, X = cx + (lumpy ? offX(G, s0) * k : 0);
       var rm = Math.max(r0, r1) * (1 + (lumpy ? G.lumpA * 1.6 : 0)) * k + 0.5;
       var gr = ctx.createLinearGradient(X - rm, 0, X + rm, 0);
       for (t = 0; t < ns; t++) gr.addColorStop((THs[t] + 1) * 0.5, shade(nr * THs[t], nyv, nr * THc[t], ar, ag, ab, sp, ao));
       ctx.fillStyle = gr;
       ctx.beginPath();
-      var Y0 = cy - y0 * k * cosT + 1.1, Y1 = cy - y1 * k * cosT;
+      var Y0 = cy - y0 * k * cosT, Y1 = cy - y1 * k * cosT;
       if (!lumpy) {
-        if (up) {
-          ctx.ellipse(cx, Y0, r0 * k, r0 * k * sinT, 0, 0, TAU);
+        if (full) {
+          ctx.ellipse(cx, Y0, r0 * k + OV, r0 * k * sinT + OV, 0, 0, TAU);
           ctx.moveTo(cx + r1 * k, Y1); ctx.ellipse(cx, Y1, r1 * k, r1 * k * sinT, 0, 0, TAU);
           ctx.fill('evenodd');
         } else {
-          ctx.ellipse(cx, Y0, r0 * k, r0 * k * sinT, 0, 0, PI, false);
-          ctx.ellipse(cx, Y1, r1 * k, r1 * k * sinT, 0, PI, 0, true);
+          /* canvas の角度 α = 90° - θ */
+          var a0 = PI / 2 - thMax, a1 = PI / 2 + thMax;
+          ctx.ellipse(cx, Y0, r0 * k + OV, r0 * k * sinT + OV, 0, a0, a1, false);
+          ctx.ellipse(cx, Y1, r1 * k, r1 * k * sinT, 0, a1, a0, true);
           ctx.closePath(); ctx.fill();
         }
       } else {
-        var i;
-        if (up) {
-          ctx.moveTo(A[0], A[1] + 1.1);
-          for (i = 1; i <= 2 * M; i++) ctx.lineTo(A[i * 2], A[i * 2 + 1] + 1.1);
-          ctx.closePath();
-          ctx.moveTo(B[0], B[1]);
-          for (i = 1; i <= 2 * M; i++) ctx.lineTo(B[i * 2], B[i * 2 + 1]);
-          ctx.closePath();
+        arcPts(cam, G, j, thMax, AP, OV); arcPts(cam, G, j + 1, thMax, BP, 0);
+        if (full) {
+          ctx.moveTo(AP[0], AP[1]); for (i = 1; i <= M; i++) ctx.lineTo(AP[i * 2], AP[i * 2 + 1]); ctx.closePath();
+          ctx.moveTo(BP[0], BP[1]); for (i = 1; i <= M; i++) ctx.lineTo(BP[i * 2], BP[i * 2 + 1]); ctx.closePath();
           ctx.fill('evenodd');
         } else {
-          /* 手前半分：右(θ=+90°, i=3M/2) → 手前 → 左(i=M/2) */
-          var a0 = (M / 2) | 0, a1 = (3 * M / 2) | 0;
-          ctx.moveTo(A[a1 * 2], A[a1 * 2 + 1] + 1.1);
-          for (i = a1 - 1; i >= a0; i--) ctx.lineTo(A[i * 2], A[i * 2 + 1] + 1.1);
-          for (i = a0; i <= a1; i++) ctx.lineTo(B[i * 2], B[i * 2 + 1]);
+          ctx.moveTo(AP[0], AP[1]); for (i = 1; i <= M; i++) ctx.lineTo(AP[i * 2], AP[i * 2 + 1]);
+          for (i = M; i >= 0; i--) ctx.lineTo(BP[i * 2], BP[i * 2 + 1]);
           ctx.closePath(); ctx.fill();
         }
-        var T1 = A; A = B; B = T1;
       }
     }
 
     /* 上の面（口のふち、または閉じた天井） */
     var topR = G.topR, topRi = G.topRi, Yt = cy - H * k * cosT;
     var sT = 1, oxT = lumpy ? offX(G, sT) * k : 0, ozT = lumpy ? offZ(G, sT) * k * sinT : 0;
-    var dvT = G.dry[n - 1], wvT = G.wet[n - 1];
+    var dvT = R.dry[n - 1], wvT = R.wet[n - 1];
     var arT = cw[0] + (cd[0] - cw[0]) * dvT + gl, agT = cw[1] + (cd[1] - cw[1]) * dvT + gl, abT = cw[2] + (cd[2] - cw[2]) * dvT + gl;
-    var spT = (0.08 + 0.9 * wvT) * (1 - dvT) + 0.02;
+    var spT = (0.02 + 0.95 * wvT) * (1 - dvT) + 0.02;
     if (topR > 0.02) {
       var grT = ctx.createLinearGradient(cx + oxT - topR * k, 0, cx + oxT + topR * k, 0);
       var cr = topRi > 0.05 ? 0.45 : 0.25;
@@ -171,8 +188,9 @@
       ctx.fillStyle = grT;
       ctx.beginPath();
       if (lumpy) {
-        ctx.moveTo(A[0], A[1]);
-        for (var ii = 1; ii <= 2 * M; ii++) ctx.lineTo(A[ii * 2], A[ii * 2 + 1]);
+        arcPts(cam, G, n - 1, PI, AP, 0);
+        ctx.moveTo(AP[0], AP[1]);
+        for (var ii = 1; ii <= M; ii++) ctx.lineTo(AP[ii * 2], AP[ii * 2 + 1]);
         ctx.closePath();
       } else ctx.ellipse(cx, Yt, topR * k, topR * k * sinT, 0, 0, TAU);
       if (topRi > 0.03) { ctx.moveTo(cx + oxT + topRi * k, Yt + ozT); ctx.ellipse(cx + oxT, Yt + ozT, topRi * k, topRi * k * sinT, 0, 0, TAU); ctx.fill('evenodd'); }
@@ -270,7 +288,7 @@
     var blur = Math.min(1.2, (opt.omega || 0) * 0.016 * TAU);   /* 1フレームで回る角度 */
     /* 粒 */
     var sk = col.spk, la = U.mix(alb, [255, 250, 240], 0.35);
-    var spA = 0.22 + 0.5 * dry;
+    var spA = 0.22 + 0.5 * dry + 0.2 * (G.dentA || 0);
     ctx.lineCap = 'round';
     for (i = 0; i < clay.specks.length; i++) {
       var p = clay.specks[i];
@@ -281,21 +299,40 @@
       ctx.strokeStyle = p.t < 0 ? U.rgb(sk, a) : U.rgb(la, a * 0.8);
       ctx.lineWidth = sz * 1.2;
       var bl = blur * PT.r * k * PT.c * 0.9;
+      if (bl > sz) { a *= sz / bl; if (a < 0.02) continue; ctx.strokeStyle = p.t < 0 ? U.rgb(sk, a) : U.rgb(la, a * 0.8); }
       ctx.beginPath(); ctx.moveTo(PT.x - bl, PT.y); ctx.lineTo(PT.x + 0.01 + sz * 0.3 * PT.c, PT.y); ctx.stroke();
     }
-    /* たたいたくぼみ（はじめの塊だけ） */
+    /* たたいたくぼみ・こねたしわ（はじめの塊だけ）。左上からの光なので、凹みの左上が影、右下のふちが明るい */
     if (G.dentA > 0.05) {
+      var dA = G.dentA;
       for (i = 0; i < clay.dents.length; i++) {
         var dn = clay.dents[i];
         D.surf(cam, G, dn.s, dn.u, PT);
-        if (PT.c < 0.15) continue;
-        var w = dn.sz * k * 0.9 * PT.c, hh = dn.sz * k * 0.55;
-        var grd = ctx.createRadialGradient(PT.x - w * 0.2, PT.y - hh * 0.25, 0, PT.x, PT.y, Math.max(w, hh));
-        grd.addColorStop(0, U.rgb(U.mul(alb, 0.55), 0.35 * G.dentA * PT.c));
-        grd.addColorStop(0.6, U.rgb(U.mul(alb, 0.7), 0.12 * G.dentA * PT.c));
-        grd.addColorStop(1, U.rgb(alb, 0));
-        ctx.fillStyle = grd;
-        ctx.beginPath(); ctx.ellipse(PT.x, PT.y, Math.max(0.5, w), hh, 0, 0, TAU); ctx.fill();
+        if (PT.c < 0.2) continue;
+        var vis = Math.min(1, (PT.c - 0.2) * 2.5) * dA;
+        var w = dn.sz * k * 0.75 * PT.c * dn.el, hh = dn.sz * k * 0.5 / Math.sqrt(dn.el);
+        ctx.fillStyle = U.rgb(U.mul(alb, 0.5), 0.22 * vis);
+        ctx.beginPath(); ctx.ellipse(PT.x - w * 0.12, PT.y - hh * 0.15, Math.max(0.5, w), hh, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = U.rgb(U.mul(alb, 0.85), 0.25 * vis);
+        ctx.beginPath(); ctx.ellipse(PT.x + w * 0.1, PT.y + hh * 0.12, Math.max(0.5, w * 0.8), hh * 0.8, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = U.rgb(U.mix(alb, [255, 245, 230], 0.35), 0.35 * vis);
+        ctx.lineWidth = Math.max(0.8, 0.07 * k);
+        ctx.beginPath(); ctx.ellipse(PT.x, PT.y, Math.max(0.5, w * 1.02), hh * 1.02, 0, 0.1 * PI, 0.75 * PI); ctx.stroke();
+      }
+      if (clay.folds) for (i = 0; i < clay.folds.length; i++) {
+        var fo = clay.folds[i];
+        for (var pass2 = 0; pass2 < 2; pass2++) {
+          ctx.strokeStyle = pass2 ? U.rgb(U.mix(alb, [255, 245, 230], 0.3), 0.3 * dA) : U.rgb(U.mul(alb, 0.45), 0.45 * dA);
+          ctx.lineWidth = Math.max(0.8, (pass2 ? 0.05 : 0.08) * k);
+          ctx.beginPath();
+          var on2 = false;
+          for (var fq = 0; fq <= 8; fq++) {
+            var fu = fo.u + fo.du * fq / 8 + 0.06 * Math.sin(fq * 0.9 + fo.s * 9), fs = fo.s + fo.ds * fq / 8;
+            D.surf(cam, G, fs, fu, PT);
+            if (PT.c > 0.15) { var fy = PT.y + (pass2 ? 0.06 * k : 0); if (on2) ctx.lineTo(PT.x, fy); else { ctx.moveTo(PT.x, fy); on2 = true; } } else on2 = false;
+          }
+          ctx.stroke();
+        }
       }
     }
     /* どべのすじ（回転といっしょに流れる） */
@@ -317,7 +354,7 @@
     var lines = clay.lines;
     if (lines.length) {
       var dk = U.rgb(U.mul(alb, 0.42), 0.9), lt = U.rgb(U.mix(alb, [255, 250, 240], 0.35), 0.75 - 0.3 * dry);
-      var lw = Math.max(1.1, 0.13 * k), off = Math.max(0.7, 0.055 * k);
+      var lw = Math.max(1.3, 0.16 * k), off = Math.max(0.8, 0.06 * k);
       for (var pass = 0; pass < 2; pass++) {
         ctx.strokeStyle = pass === 0 ? dk : lt;
         ctx.lineWidth = pass === 0 ? lw : lw * 0.55;

@@ -217,6 +217,9 @@
         var pd = this.ptrs[k]; if (pd.dead) continue;
         if (!pd.line) { clay.lineStart(); pd.line = true; this.lineCount++; }
         var dp = decoPoint(pd);
+        /* 指の高さはなめらかに追う（ふるえや飛びで線がガタガタにならない） */
+        if (pd.ds === undefined) pd.ds = dp.s; else pd.ds = U.approach(pd.ds, dp.s, 14, dt);
+        dp.s = pd.ds;
         clay.linePoint(dp.u, dp.s);
         pd.dp = dp; drawing = true; carve = 1;
       }

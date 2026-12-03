@@ -10,7 +10,8 @@
   var SK = [0, 0.12, 0.28, 0.44, 0.6, 0.74, 0.86, 0.94, 1];
   var SHAPES = {
     raw: { H: 7.4, r: [5.5, 5.85, 5.75, 5.35, 4.7, 3.85, 2.9, 1.9, 0.0] },
-    puck: { H: 6.3, r: [5.45, 5.55, 5.55, 5.5, 5.35, 5.1, 4.75, 4.3, 3.75] },
+    puck: { H: 6.6, r: [5.4, 5.5, 5.45, 5.3, 5.0, 4.5, 3.7, 2.8, 1.5] },
+    puckOpen: { H: 6.1, r: [5.45, 5.55, 5.55, 5.5, 5.35, 5.1, 4.8, 4.45, 4.0] },
     bowl: { H: 7.6, r: [3.3, 4.45, 5.5, 6.2, 6.65, 6.9, 7.0, 7.0, 6.88] },
     cup: { H: 10.8, r: [3.65, 3.85, 3.9, 3.82, 3.76, 3.8, 3.95, 4.05, 4.18] },
     jar: { H: 15.4, r: [3.8, 5.0, 5.95, 6.15, 5.7, 4.5, 3.1, 2.8, 3.35] }
@@ -25,7 +26,7 @@
     { wet: [110, 99, 92], dry: [176, 166, 157], spk: [48, 44, 42] }      /* 黒土 */
   ];
 
-  var NDEV = 25, NG = 200, NW = 25, MAXN = 200;
+  var NDEV = 25, NG = 200, NW = 25, MAXN = 200, MAXF = 640;
   function sampleN(a, n, s) {
     var f = (s < 0 ? 0 : s > 1 ? 1 : s) * (n - 1), i = f | 0;
     if (i >= n - 1) return a[n - 1];
@@ -41,7 +42,7 @@
     this.dev = new Float32Array(NDEV); this.dev2 = new Float32Array(NDEV);
     this.grooves = new Float32Array(NG); this.gtmp = new Float32Array(NG);
     this.wet = new Float32Array(NW);
-    for (var i = 0; i < NW; i++) this.wet[i] = 0.18;
+    for (var i = 0; i < NW; i++) this.wet[i] = 0.0;
     this.dry = 0;            /* 乾き（0 ぬれ → 1 からから） */
     this.squash = 1;         /* 落ちてきたときのつぶれ */
     this.psi = r() * TAU;
@@ -54,10 +55,15 @@
     for (var j = 0; j < 150; j++) this.specks.push({ u: r() * TAU, s: 0.03 + r() * 0.94, sz: 0.025 + r() * r() * 0.07, t: r() < 0.7 ? -1 : 1 });
     /* 塊の上のくぼみ（手でたたいたあと） */
     this.dents = [];
-    for (var d = 0; d < 6; d++) this.dents.push({ u: r() * TAU, s: 0.25 + r() * 0.6, sz: 0.5 + r() * 0.8 });
+    for (var d = 0; d < 4; d++) this.dents.push({ u: r() * TAU, s: 0.2 + r() * 0.6, sz: 0.35 + r() * 0.9, el: 0.5 + r() * 0.9 });
+    /* こねたときのしわ */
+    this.folds = [];
+    /* こねた（菊練り）ときのしわ：ななめ縦に流れる */
+    var fu = r() * TAU;
+    for (var f = 0; f < 5; f++) this.folds.push({ u: fu + f * (0.5 + r() * 0.5), s: 0.12 + r() * 0.2, du: 0.15 + r() * 0.3, ds: 0.35 + r() * 0.35 });
     this.smears = []; this.beads = []; this.lines = []; this.curLine = null;
     this.geo = {
-      n: 0, ys: new Float32Array(MAXN), ro: new Float32Array(MAXN), wet: new Float32Array(MAXN), dry: new Float32Array(MAXN),
+      n: 0, ys: new Float32Array(MAXF), ro: new Float32Array(MAXF), wet: new Float32Array(MAXF), dry: new Float32Array(MAXF),
       ni: 0, yi: new Float32Array(MAXN), ri: new Float32Array(MAXN),
       H: 6, topR: 0, topRi: 0, lumpA: 0, wobE: 0, wobAng: 0, rot: 0, harm: this.harm, col: this.col, dents: this.dents, dentA: 0
     };
@@ -109,7 +115,7 @@
     for (var q = lo; q <= hi; q++) {
       var sq = q / (NG - 1), dd = (sq - ct.s) / sig, yq = sq * H;
       var ph = TAU * yq / sp2 + 0.9 * Math.sin(yq * 0.7 + this.psi) + 0.5 * Math.sin(yq * 1.9);
-      var c0 = 0.5 + 0.5 * Math.cos(ph), ring = c0 * c0 * (0.045 + 0.03 * (0.5 + 0.5 * Math.sin(yq * 1.3 + this.psi * 2)));
+      var c0 = 0.5 + 0.5 * Math.cos(ph), ring = c0 * c0 * (0.03 + 0.024 * (0.5 + 0.5 * Math.sin(yq * 1.3 + this.psi * 2)));
       var kk = Math.min(1, rate * Math.exp(-dd * dd * 0.5));
       this.grooves[q] += (ring - this.grooves[q]) * kk;
     }
@@ -185,22 +191,27 @@
   /* cam: 画面の大きさから輪切りの数を決める */
   P.computeGeo = function (cam, rot) {
     var G = this.geo, st = this.stage(), c = U.smooth(this.center), m = st.m, o = st.open, i;
-    var raw = SHAPES.raw, puck = SHAPES.puck, K = this.K;
+    var raw = SHAPES.raw, puck = SHAPES.puck, K = this.K, K2 = this.K2 || (this.K2 = new Array(SK.length));
     for (i = 0; i < SK.length; i++) {
-      var lr = U.lerp(raw.r[i], puck.r[i], c);
-      K[i] = U.lerp(lr, vesselR(i, this.tau), m);
+      K[i] = U.lerp(puck.r[i], SHAPES.puckOpen.r[i], o);
+      K2[i] = vesselR(i, this.tau);
     }
-    var Hk = U.lerp(U.lerp(raw.H, puck.H, c), vesselH(this.tau), m);
+    var Hk = U.lerp(U.lerp(raw.H, U.lerp(puck.H, SHAPES.puckOpen.H, o), c), vesselH(this.tau), m);
     var H = Math.max(2.5, Hk + this.hBoost) * this.squash;
     var wsc = Math.sqrt(Hk / Math.max(2.5, Hk + this.hBoost)) / Math.sqrt(this.squash);
     G.H = H;
-    var n = Math.round(H * cam.k * cam.cosT / 2.3);
-    n = n < 14 ? 14 : n > MAXN ? MAXN : n;
+    /* 形は細かい等間隔で持つ（描くときに輪郭の長さで輪切りを選び直す） */
+    var n = Math.round(H * cam.k * cam.cosT / 2.3) * 3;
+    n = n < 42 ? 42 : n > MAXF ? MAXF : n;
     G.n = n;
     var minR = U.lerp(1.2, 2.3, m);
     for (i = 0; i < n; i++) {
       var s = i / (n - 1);
-      var r = U.herm(SK, K, s) * wsc * (1 + U.sampleArr(this.dev, s));
+      /* 生の塊はまるい山（式で）、芯が出た塊と器は節点から */
+      var rRaw = 5.75 * Math.sqrt(Math.max(0, 1 - Math.pow(s, 2.4))) * (1 + 0.04 * (1 - s));
+      var rb = c < 0.999 ? U.lerp(rRaw, U.herm(SK, K, s), c) : U.herm(SK, K, s);
+      if (m > 0.001) rb = U.lerp(rb, U.herm(SK, K2, s), m);
+      var r = rb * wsc * (1 + U.sampleArr(this.dev, s));
       if (s < 0.95 || m > 0.2 || c > 0.5) r = Math.max(minR, r);
       r -= U.sampleArr(this.grooves, s);
       G.ys[i] = s * H; G.ro[i] = Math.max(0, r);
@@ -208,7 +219,7 @@
       G.dry[i] = this.dry <= 0 ? 0 : U.sat((this.dry * 1.75 - (1 - s)) / 0.75);
     }
     /* 底のきわ：ろくろにどべがたまって少し広がる */
-    G.ro[0] += 0.18; if (n > 2) G.ro[1] += 0.06;
+    for (i = 0; i < 6; i++) G.ro[i] += 0.18 * Math.exp(-i * 0.7);
     G.topR = G.ro[n - 1];
     /* 中の空洞 */
     G.ni = 0; G.topRi = 0;

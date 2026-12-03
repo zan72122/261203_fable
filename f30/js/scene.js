@@ -43,7 +43,7 @@
     var bR = Math.max(56, Math.min(W, H) * 0.12);
     S.bucket = por ? { x: W * 0.16, y: H - bR * 0.75, r: bR } : { x: Math.max(bR * 0.95, W * 0.09), y: H - bR * 0.55, r: bR };
     /* 竹べらの置き場所（ドロ受けのふち右） */
-    S.toolRest = { x: cam.cx + R_PAN * 0.78 * k, y: cam.cy - Y_RIM * k * cam.cosT + R_PAN * 0.55 * k * cam.sinT };
+    S.toolRest = { x: Math.min(cam.cx + R_HEAD * 0.82 * k, W - 200 * Math.max(0.75, Math.min(W, H) / 800)), y: Math.min(H - 30, cam.cy + R_HEAD * 0.75 * k * cam.sinT) };
   };
 
   /* ---------- 背景を作る ---------- */
