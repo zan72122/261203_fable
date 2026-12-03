@@ -214,6 +214,10 @@
     SH.buildBase();
     var bc = SH.base.getContext('2d');
     SH.bgData = { data: bc.getImageData(0, 0, SH.base.width, SH.base.height).data, w: SH.base.width, h: SH.base.height, k: V.dpr };
+    SH.compose();
+  };
+  /* 棚の絵 ＝ 下地 ＋ 花瓶（花瓶の絵は作りおき。新しい花瓶だけ作る） */
+  SH.compose = function () {
     var W = V.W, H = V.H, dpr = V.dpr;
     var cv = SH.bg && SH.bg.width === Math.round(W * dpr) && SH.bg.height === Math.round(H * dpr) ? SH.bg : U.makeCanvas(W * dpr, H * dpr);
     var c = cv.getContext('2d');
@@ -224,16 +228,12 @@
       if (!v.slot) continue;
       caustic(c, v);
       if (!v.spr) SH.bakeVase(v);
-      if (v.spr) {
-        c.globalCompositeOperation = v.spr.opaque ? 'source-over' : 'multiply'; c.drawImage(v.spr.t, v.spr.x, v.spr.y, v.spr.w, v.spr.h);
-        c.globalCompositeOperation = 'lighter'; c.drawImage(v.spr.e, v.spr.x, v.spr.y, v.spr.w, v.spr.h);
-        c.globalCompositeOperation = 'source-over';
-      }
+      if (v.spr) GB.glassDraw.drawSprite(c, v.spr, dpr);
       mouth(c, v);
     }
     SH.bg = cv;
   };
-  SH.resize = function () { for (var i = 0; i < SH.vases.length; i++) SH.vases[i].spr = null; SH.build(); };
+  SH.resize = function (keep) { if (!keep) for (var i = 0; i < SH.vases.length; i++) SH.vases[i].spr = null; SH.build(); };
 
   /* 次に置く場所 */
   SH.nextSlot = function () {
@@ -249,7 +249,7 @@
   SH.place = function (gl, slot) {
     var v = { gl: gl, slot: slot, si: SH.slots.indexOf(slot), spr: null, pre: false, born: SH.t };
     slot.vase = v; SH.vases.push(v);
-    SH.build();
+    SH.compose();
     SH.last = v;
     for (var i = 0; i < 6; i++) SH.glintOn(v);
   };

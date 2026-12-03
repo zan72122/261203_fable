@@ -44,6 +44,7 @@
   SH.seed();
   SH.layout(); SH.assignSeeds();
   build();
+  var lastW0 = V.W, lastH0 = V.H;
   G.init();
 
   function studioLook(gl) {
@@ -59,7 +60,12 @@
     if (cam.pan > 0.001) SH.draw(ctx, oxB);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var gl = G.glass;
-    if (cam.pan < 0.999) drawStudio(oxA, gl, t);
+    if (cam.pan < 0.999) {
+      /* 工房の場面の中だけに描く（竿などが棚の場面にはみ出さない） */
+      ctx.save(); ctx.beginPath(); ctx.rect(oxA, 0, W, H); ctx.clip();
+      drawStudio(oxA, gl, t);
+      ctx.restore();
+    }
     if (G.phase === 'carry' && G.carry && G.carry.ox !== undefined) drawCarry(gl);
     drawFx(t);
   }
@@ -96,6 +102,7 @@
     if (onPipe) {
       D.render(ctx, gl, { ox: tx, oy: ty, ax: L.ax, ay: L.ay, s: s }, studioLook(gl));
       drawSeeds(gl, tx, ty, L.ax, L.ay, s);
+      if (gl.chips) drawChips(gl, tx, ty, L.ax, L.ay, s);
       /* まわりのにじむ光 */
       if (gl.emit > 0.02) {
         ctx.globalCompositeOperation = 'lighter';
@@ -125,6 +132,26 @@
       ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,' + (al * 0.8).toFixed(3) + ')';
       ctx.fillRect(x - r * 0.45, y - r * 0.55, r * 0.5, r * 0.4);
+    }
+  }
+
+  /* 色ガラスのかけら（皿で転がしたあと）：玉にくっつき、ふくらむと溶けてなじむ */
+  function drawChips(gl, ox, oy, ax, ay, s) {
+    var px = -ay, py = ax, col = gl.color.dish, melt = U.sstep(0.02, 0.3, gl.b);
+    if (melt >= 1) return;
+    var stick = G.phase === 'dip' ? U.sstep(1.0, 2.0, G.pickT) : 1;
+    for (var i = 0; i < gl.chips.length; i++) {
+      var c = gl.chips[i];
+      if (c.on > 1 + stick) continue;
+      var u = gl.u0 + (gl.u1 - gl.u0) * c.x, a = gl.at(u);
+      if (a.R < 0.4) continue;
+      var ang = c.a + gl.phi, cs = Math.cos(ang);
+      if (cs < 0.05) continue;
+      var v = a.C + a.R * Math.sin(ang);
+      var x = ox + ax * u * s + px * v * s, y = oy + ay * u * s + py * v * s;
+      var r = c.s * s * (1 + melt * 1.5) * (0.5 + 0.5 * cs);
+      ctx.fillStyle = U.rgb(U.mul(col, 0.55), (1 - melt) * 0.85 * cs);
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.4 + 0.6 * cs), Math.atan2(py, px), 0, 6.283); ctx.fill();
     }
   }
 
@@ -187,7 +214,14 @@
   /* ---------- 画面サイズ ---------- */
   var resizeT = 0;
   g.addEventListener('resize', function () { resizeT = 0.25; });
-  function doResize() { V.resize(); S.build(); SH.resize(); P.layoutDishes(); }
+  var lastW = lastW0, lastH = lastH0;
+  function doResize() {
+    V.resize(); S.build();
+    /* 大きさが同じ（画質だけ変えた）なら、花瓶の絵は作り直さない */
+    SH.resize(V.W === lastW && V.H === lastH);
+    lastW = V.W; lastH = V.H;
+    P.layoutDishes();
+  }
   document.addEventListener('visibilitychange', function () { GB.audio.pause(document.hidden); last = 0; });
 
   /* ---------- 重いときは解像度を下げる ---------- */

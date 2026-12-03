@@ -67,6 +67,10 @@
     if (G.phase !== 'pick') return;
     G.pick = i; G.pickT = 0;
     G.glass.color = GB.COLORS[i]; G.glass.colorIdx = i;
+    /* 色ガラスのかけら：玉の表面について、ふくらむうちに溶けて広がる */
+    var gl = G.glass, r = gl.rnd;
+    gl.chips = [];
+    for (var k = 0; k < 34; k++) gl.chips.push({ x: r.range(0.12, 0.97), a: r() * 6.283, s: r.range(0.08, 0.2), on: r.range(1.05, 1.9) });
     GB.audio.play('pick');
     G.phase = 'dip';
   };

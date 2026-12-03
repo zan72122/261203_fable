@@ -67,7 +67,7 @@
     var hotK = 0.95;   /* 熱いガラスはほとんど向こうが見えない */
     for (var i = 0; i <= TN; i++) {
       var T = i / TK;
-      var hot = Math.exp(-hotK * T) * 0.3 + 0.04;
+      var hot = Math.exp(-hotK * T) * 0.14 + 0.02;
       D.tLR[i] = U.lerp(hot, Math.exp(-sg[0] * T * look.dens), cool);
       D.tLG[i] = U.lerp(hot, Math.exp(-sg[1] * T * look.dens), cool);
       D.tLB[i] = U.lerp(hot, Math.exp(-sg[2] * T * look.dens), cool);
@@ -75,131 +75,147 @@
     }
   }
 
-  /* fr: { ox, oy, ax, ay, s }  look: { phi, heat, emit, tc, sigma, dens, lights, amb, gq, spec, clip } */
+  var ASN = 256, asinT = new Float32Array(ASN + 1);
+  for (i = 0; i <= ASN; i++) asinT[i] = Math.asin(i / ASN * 2 - 1);
+  var SINN = 1024, sinT = new Float32Array(SINN);
+  for (i = 0; i < SINN; i++) sinT[i] = Math.sin(i / SINN * Math.PI * 2);
+  var SINK = SINN / (Math.PI * 2);
+
+  /* 列（軸方向）ごとの値 */
+  var colR = new Float32Array(2048), colRi = new Float32Array(2048), colC = new Float32Array(2048), colNu = new Float32Array(2048), colIN = new Float32Array(2048), colF = new Float32Array(2048);
+
+  /* ガラスを、軸にそった向きのバッファに描く（列 = 軸方向 u、行 = 横方向 v）。
+     画面へは回転して貼る。fr: { ox, oy, ax, ay, s }  look: { phi, heat, emit, tc, sigma, dens, lights, amb, gq, spec, bg, refr } */
   D.render = function (ctx, G, fr, look) {
     var N = G.N, R = G.R, Ri = G.Ri, C = G.C, u0 = G.u0, u1 = G.u1;
     var ax = fr.ax, ay = fr.ay, px = -ay, py = ax, s = fr.s, ox = fr.ox, oy = fr.oy;
-    /* 範囲 */
-    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, du = (u1 - u0) / (N - 1);
-    for (var i = 0; i < N; i += 2) {
-      var u = u0 + du * i, cx = ox + ax * u * s, cy = oy + ay * u * s, rr = (R[i] + 0.1) * s;
-      var c1 = C[i] * s;
-      var ex = Math.abs(px) * rr, ey = Math.abs(py) * rr;
-      var mx = cx + px * c1, my = cy + py * c1;
-      if (mx - ex < x0) x0 = mx - ex; if (mx + ex > x1) x1 = mx + ex;
-      if (my - ey < y0) y0 = my - ey; if (my + ey > y1) y1 = my + ey;
-    }
-    var clip = look.clip || { x0: 0, y0: 0, x1: V.W, y1: V.H };
-    x0 = Math.max(clip.x0, Math.floor(x0 - 3)); y0 = Math.max(clip.y0, Math.floor(y0 - 3));
-    x1 = Math.min(clip.x1, Math.ceil(x1 + 3)); y1 = Math.min(clip.y1, Math.ceil(y1 + 3));
-    if (x1 <= x0 || y1 <= y0) return null;
-    var gq = look.gq || V.gq, budget = look.maxPix || 115000;
-    if ((x1 - x0) * (y1 - y0) * gq * gq > budget) gq = Math.sqrt(budget / ((x1 - x0) * (y1 - y0)));
-    var bw = Math.max(1, Math.ceil((x1 - x0) * gq)), bh = Math.max(1, Math.ceil((y1 - y0) * gq));
+    var du = (u1 - u0) / (N - 1);
+    var vmax = 0, vmin = 0;
+    for (var i = 0; i < N; i++) { var hi = C[i] + R[i], lo = C[i] - R[i]; if (hi > vmax) vmax = hi; if (lo < vmin) vmin = lo; }
+    vmax += 0.08; vmin -= 0.08;
+    var lenU = u1 - u0, lenV = vmax - vmin;
+    var gq = look.gq || V.gq, budget = look.maxPix || 90000 * Math.min(1, V.quality);
+    if (lenU * lenV * s * s * gq * gq > budget) gq = Math.sqrt(budget / (lenU * lenV * s * s));
+    var k = s * gq;                                    /* 1cm が何バッファ画素か */
+    var bw = Math.max(1, Math.ceil(lenU * k) + 1), bh = Math.max(1, Math.ceil(lenV * k) + 1);
+    if (bw > 2040) { bw = 2040; k = (bw - 1) / lenU; bh = Math.max(1, Math.ceil(lenV * k) + 1); }
+    gq = k / s;
     ensure(bw, bh);
     buildLUT(look);
     buildRamp(look.tc, 1);
     var dT = D.imT.data, dE = D.imE.data, cw = D.cw;
+    var dT32 = D.t32 || (D.t32 = new Uint32Array(dT.buffer)), dE32 = D.e32 || (D.e32 = new Uint32Array(dE.buffer));
+    if (D.t32.buffer !== dT.buffer) { D.t32 = dT32 = new Uint32Array(dT.buffer); D.e32 = dE32 = new Uint32Array(dE.buffer); }
+    for (var jj = 0; jj < bh; jj++) { var b0 = jj * cw; dT32.fill(0, b0, b0 + bw); dE32.fill(0, b0, b0 + bw); }
     var tLR = D.tLR, tLG = D.tLG, tLB = D.tLB, eL = D.eL, ramp = D.ramp;
-    var invDu = 1 / du, sx = (x1 - x0) / bw, sy = (y1 - y0) / bh, aa = s / sx;   /* 1cm が何バッファ画素か */
+    var invDu = 1 / du, ik = 1 / k;
     var emit = look.emit, heat = look.heat, phi = look.phi, tc = look.tc;
     var lights = look.lights, nl = lights.length, amb = look.amb, specK = look.spec;
     var cords = look.cords === undefined ? 1 : look.cords;
     var cool = U.sstep(0.6, 1, tc);
     var hotSpec = 0.6 + 0.4 * cool;
-    var bg = look.bg, bgd = bg ? bg.data : null, bgw = bg ? bg.w : 0, bgh = bg ? bg.h : 0, bgs = bg ? bg.k : 1, refr = look.refr || 0;
     var innerK = 0.25 * cool;
-
+    var bg = look.bg, bgd = bg ? bg.data : null, bgw = bg ? bg.w : 0, bgh = bg ? bg.h : 0, bgs = bg ? bg.k : 1, refr = look.refr || 0;
+    var doEmit = emit > 0.003;
+    /* 列ごとの値を先に求める */
+    for (i = 0; i < bw; i++) {
+      var uu = u0 + (i + 0.5) * ik, f = (uu - u0) * invDu, i0 = f | 0;
+      if (i0 > N - 2) i0 = N - 2; if (i0 < 0) i0 = 0;
+      var t = f - i0;
+      var Rv = R[i0] + (R[i0 + 1] - R[i0]) * t;
+      colR[i] = Rv; colRi[i] = Ri[i0] + (Ri[i0 + 1] - Ri[i0]) * t; colC[i] = C[i0] + (C[i0 + 1] - C[i0]) * t;
+      var nu = -Rv * (R[i0 + 1] - R[i0]) * invDu;
+      colNu[i] = nu; colIN[i] = 1 / Math.sqrt(nu * nu + Rv * Rv + 1e-6); colF[i] = f;
+    }
+    var X0 = ox + ax * u0 * s + px * vmax * s, Y0 = oy + ay * u0 * s + py * vmax * s;   /* バッファ (0,0) の画面位置 */
     for (var j = 0; j < bh; j++) {
-      var syp = y0 + (j + 0.5) * sy, dy = syp - oy;
-      var row = j * cw * 4;
-      for (var ii = 0; ii < bw; ii++) {
-        var o = row + ii * 4;
-        var sxp = x0 + (ii + 0.5) * sx, dx = sxp - ox;
-        var uu = (dx * ax + dy * ay) / s;
-        if (uu <= u0 || uu >= u1) { dT[o] = 255; dT[o + 1] = 255; dT[o + 2] = 255; dT[o + 3] = 0; dE[o] = 0; dE[o + 1] = 0; dE[o + 2] = 0; dE[o + 3] = 0; continue; }
-        var f = (uu - u0) * invDu, i0 = f | 0; if (i0 > N - 2) i0 = N - 2;
-        var t = f - i0;
-        var Rv = R[i0] + (R[i0 + 1] - R[i0]) * t;
-        var vv = (dx * px + dy * py) / s - (C[i0] + (C[i0 + 1] - C[i0]) * t);
-        var av = vv < 0 ? -vv : vv;
-        var cov = (Rv - av) * aa + 0.5;
-        if (cov <= 0) { dT[o] = 255; dT[o + 1] = 255; dT[o + 2] = 255; dT[o + 3] = 0; dE[o] = 0; dE[o + 1] = 0; dE[o + 2] = 0; dE[o + 3] = 0; continue; }
+      var v = vmax - (j + 0.5) * ik, row = j * cw;
+      for (i = 0; i < bw; i++) {
+        Rv = colR[i];
+        if (Rv <= 0.001) continue;
+        var vv = v - colC[i], av = vv < 0 ? -vv : vv;
+        var cov = (Rv - av) * k + 0.5;
+        if (cov <= 0) continue;
         if (cov > 1) cov = 1;
-        var Riv = Ri[i0] + (Ri[i0 + 1] - Ri[i0]) * t;
+        var o = (row + i) * 4;
+        var Riv = colRi[i];
         var q = Rv * Rv - vv * vv; if (q < 0) q = 0;
         var zf = Math.sqrt(q);
         var Tin = 0, zi = 0;
         if (av < Riv) { zi = Math.sqrt(Riv * Riv - vv * vv); Tin = 2 * zi; }
         var T = 2 * zf - Tin;
-        var ti = (T * TK) | 0; if (ti > TN) ti = TN; if (ti < 0) ti = 0;
-        /* 表の向き（外側の手前の面） */
-        var dR = (R[i0 + 1] - R[i0]) * invDu;
-        var nu = -Rv * dR, nv = vv, nz = zf;
-        var nl2 = Math.sqrt(nu * nu + nv * nv + nz * nz) || 1;
-        nu /= nl2; nv /= nl2; nz /= nl2;
-        var nx = nu * ax + nv * px, ny = nu * ay + nv * py;
-        /* 筋（すじ）：回すと流れて見える */
-        var ang = Math.asin(U.clamp(vv / (Rv + 1e-4), -1, 1));
-        var cord = cords * (0.5 + 0.5 * Math.sin(ang * 6 + phi + f * 0.045));
+        var ti = (T * TK) | 0; if (ti > TN) ti = TN; else if (ti < 0) ti = 0;
+        /* 表の向き */
+        var inv = colIN[i];
+        nu = colNu[i];
+        var nx = (nu * ax + vv * px) * inv, ny = (nu * ay + vv * py) * inv, nz = zf * inv;
+        /* 筋 */
+        var qa = vv / Rv; if (qa > 1) qa = 1; else if (qa < -1) qa = -1;
+        var ang = asinT[((qa + 1) * 128) | 0];
+        var sa = (ang * 6 + phi + colF[i] * 0.045) * SINK;
+        var cord = cords * (0.5 + 0.5 * sinT[(sa | 0) & 1023]);
         cord = cord * cord * cord;
-        /* 透過（かけ算） */
         var tr = tLR[ti], tg = tLG[ti], tb = tLB[ti];
         var shade = 1 - cord * 0.08 * cool;
         if (bgd) {
           /* うしろの景色を、ガラスの向きと厚さでずらして見る（屈折） */
+          var sxp = X0 + (ax * (i + 0.5) - px * (j + 0.5)) / gq, syp = Y0 + (ay * (i + 0.5) - py * (j + 0.5)) / gq;
           var off = refr * (T < 2.5 ? T : 2.5) * s;
           var bx = ((sxp + nx * off) * bgs) | 0, by = ((syp + ny * off) * bgs) | 0;
-          if (bx < 0) bx = 0; if (bx >= bgw) bx = bgw - 1; if (by < 0) by = 0; if (by >= bgh) by = bgh - 1;
+          if (bx < 0) bx = 0; else if (bx >= bgw) bx = bgw - 1; if (by < 0) by = 0; else if (by >= bgh) by = bgh - 1;
           var bo = (by * bgw + bx) * 4;
-          dT[o] = bgd[bo] * tr * shade; dT[o + 1] = bgd[bo + 1] * tg * shade; dT[o + 2] = bgd[bo + 2] * tb * shade; dT[o + 3] = 255 * cov;
+          dT[o] = bgd[bo] * tr * shade; dT[o + 1] = bgd[bo + 1] * tg * shade; dT[o + 2] = bgd[bo + 2] * tb * shade;
         } else {
-          dT[o] = 255 * (tr * shade); dT[o + 1] = 255 * (tg * shade); dT[o + 2] = 255 * (tb * shade); dT[o + 3] = 255 * cov;
+          dT[o] = 255 * tr * shade; dT[o + 1] = 255 * tg * shade; dT[o + 2] = 255 * tb * shade;
         }
-        /* 光（足し算）：熱の光 + 映りこみ */
+        dT[o + 3] = 255 * cov;
         var er = 0, eg = 0, eb = 0;
-        if (emit > 0.003) {
+        if (doEmit) {
           var tau = heat * (0.24 + 0.82 * eL[ti]) * (1 + (cord - 0.3) * 0.045);
-          var ri3 = Math.min(256, (tau / 1.1 * 256) | 0) * 3;
+          var ri3 = tau * 232.7 | 0; if (ri3 > 256) ri3 = 256; ri3 *= 3;
           er = ramp[ri3] * emit; eg = ramp[ri3 + 1] * emit; eb = ramp[ri3 + 2] * emit;
         }
         var rx = 2 * nz * nx, ry = 2 * nz * ny;
-        var fr5 = 1 - nz; fr5 = fr5 * fr5; fr5 = fr5 * fr5 * (1 - nz);
+        var fr5 = 1 - nz, fr2 = fr5 * fr5; fr5 = fr2 * fr2 * fr5;
         var fres = 0.06 + 0.94 * fr5;
-        var sr = amb[0] * fres, sg = amb[1] * fres, sb = amb[2] * fres;
-        for (var k = 0; k < nl; k++) {
-          var L = lights[k], ex1 = (rx - L.x) / L.wx, ey1 = (ry - L.y) / L.wy, e2 = (ex1 * ex1 + ey1 * ey1) * EK;
-          if (e2 < EN) { var h = expT[e2 | 0] * L.i * (0.25 + 0.75 * fres * 6) * hotSpec; sr += L.r * h; sg += L.g * h; sb += L.b * h; }
+        var sr = amb[0] * fres, sg2 = amb[1] * fres, sb = amb[2] * fres;
+        var fk = (0.25 + 4.5 * fres) * hotSpec;
+        for (var kk = 0; kk < nl; kk++) {
+          var L = lights[kk], ex1 = (rx - L.x) / L.wx, ey1 = (ry - L.y) / L.wy, e2 = (ex1 * ex1 + ey1 * ey1) * EK;
+          if (e2 < EN) { var h = expT[e2 | 0] * L.i * fk; sr += L.r * h; sg2 += L.g * h; sb += L.b * h; }
         }
         /* 中の奥の面の映りこみ（中が空っぽに見える） */
         if (Tin > 0 && innerK > 0) {
-          var zr = zi / (Riv + 1e-4);
-          var rx2 = 2 * zr * (-(vv / (Riv + 1e-4)) * px + 0) , ry2 = 2 * zr * (-(vv / (Riv + 1e-4)) * py);
+          var zr = zi / (Riv + 1e-4), qv = -vv / (Riv + 1e-4);
+          var rx2 = 2 * zr * qv * px, ry2 = 2 * zr * qv * py;
           var tt = (tr + tg + tb) * 0.33 * innerK;
-          for (k = 0; k < nl; k++) {
-            L = lights[k]; ex1 = (rx2 - L.x) / L.wx; ey1 = (ry2 - L.y) / L.wy; e2 = (ex1 * ex1 + ey1 * ey1) * EK;
-            if (e2 < EN) { h = expT[e2 | 0] * L.i * tt; sr += L.r * h; sg += L.g * h; sb += L.b * h; }
+          for (kk = 0; kk < nl; kk++) {
+            L = lights[kk]; ex1 = (rx2 - L.x) / L.wx; ey1 = (ry2 - L.y) / L.wy; e2 = (ex1 * ex1 + ey1 * ey1) * EK;
+            if (e2 < EN) { h = expT[e2 | 0] * L.i * tt; sr += L.r * h; sg2 += L.g * h; sb += L.b * h; }
           }
         }
-        er += sr * specK; eg += sg * specK; eb += sb * specK;
+        er += sr * specK; eg += sg2 * specK; eb += sb * specK;
         dE[o] = er * cov; dE[o + 1] = eg * cov; dE[o + 2] = eb * cov; dE[o + 3] = 255;
       }
     }
     D.cxT.putImageData(D.imT, 0, 0, 0, 0, bw, bh);
     D.cxE.putImageData(D.imE, 0, 0, 0, 0, bw, bh);
-    var box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, bw: bw, bh: bh };
+    /* バッファ → 画面（CSS px）の変換 */
+    var box = { bw: bw, bh: bh, a: ax / gq, b: ay / gq, c: -px / gq, d: -py / gq, e: X0, f: Y0, gq: gq };
     if (ctx) D.blit(ctx, box);
     D.lastBox = box;
     return box;
   };
 
   D.blit = function (ctx, box, tx, ty) {
-    tx = tx || 0; ty = ty || 0;
+    var dpr = V.dpr;
+    ctx.save();
+    ctx.setTransform(box.a * dpr, box.b * dpr, box.c * dpr, box.d * dpr, (box.e + (tx || 0)) * dpr, (box.f + (ty || 0)) * dpr);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(D.bufT, 0, 0, box.bw, box.bh, box.x + tx, box.y + ty, box.w, box.h);
+    ctx.drawImage(D.bufT, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(D.bufE, 0, 0, box.bw, box.bh, box.x + tx, box.y + ty, box.w, box.h);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(D.bufE, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
+    ctx.restore();
   };
 
   /* 棚に置く花瓶：2枚の絵を作りおく */
@@ -209,7 +225,18 @@
     var t = U.makeCanvas(box.bw, box.bh), e = U.makeCanvas(box.bw, box.bh);
     t.getContext('2d').drawImage(D.bufT, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
     e.getContext('2d').drawImage(D.bufE, 0, 0, box.bw, box.bh, 0, 0, box.bw, box.bh);
-    return { t: t, e: e, x: box.x, y: box.y, w: box.w, h: box.h, opaque: !!look.bg };
+    return { t: t, e: e, box: box, opaque: !!look.bg };
+  };
+  /* 作りおいた花瓶を c に描く（c は CSS px の座標系） */
+  D.drawSprite = function (c, spr, dpr) {
+    var b = spr.box;
+    c.save();
+    c.setTransform(b.a * dpr, b.b * dpr, b.c * dpr, b.d * dpr, b.e * dpr, b.f * dpr);
+    c.globalCompositeOperation = spr.opaque ? 'source-over' : 'multiply';
+    c.drawImage(spr.t, 0, 0);
+    c.globalCompositeOperation = 'lighter';
+    c.drawImage(spr.e, 0, 0);
+    c.restore();
   };
 
   D.hotColor = hotColor;

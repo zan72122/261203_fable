@@ -107,12 +107,17 @@
     var M = GB.studio.marver, n = GB.COLORS.length;
     if (!M) return;
     var x0 = Math.max(V.W * 0.04, M.x0 + 30), x1 = M.x1 - V.W * 0.03, w = (x1 - x0) / n;
-    var r = Math.min(w * 0.42, V.H * 0.05);
+    var r = Math.min(w * 0.46, V.H * 0.058);
     for (var i = 0; i < n; i++) dishes.push({ i: i, x: x0 + w * (i + 0.5), y: M.y - V.H * 0.012, r: r, pop: 0 });
   };
+  /* どこをさわっても、いちばん近い皿をえらぶ（ねらわなくていい） */
   P.hitDish = function (x, y) {
-    for (var i = 0; i < dishes.length; i++) { var d = dishes[i]; if (U.dist(x, y, d.x, d.y - d.r * 0.2) < d.r * 1.35) return d; }
-    return null;
+    var best = null, bd = 1e9;
+    for (var i = 0; i < dishes.length; i++) {
+      var d = dishes[i], dx = x - d.x, dy = (y - d.y) * 0.35, dd = dx * dx + dy * dy;
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best;
   };
   P.drawDishes = function (c, alpha, t, pick) {
     if (alpha <= 0.01) return;
