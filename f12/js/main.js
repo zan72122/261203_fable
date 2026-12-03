@@ -14,7 +14,7 @@
     mode: 'idle', modeT: 0, time: 0, A: 0, zT: W.zDown, rimZ: W.zDown,
     pointers: 0, tapLatch: 0, autoHold: false, idle: 0,
     giant: false, everGiant: false, firstGiantAt: -1, fullT: 0, zoom: 1, px: 0, py: 0,
-    excite: 0, cheer: 0
+    excite: 0, cheer: 0, gustT: 2, rimSpeed: 0, thumped: false
   };
 
   function setMode(m) {
@@ -87,6 +87,12 @@
     var ex = (G.mode === 'lift') ? 1 : 0, ch = (G.mode === 'show' && G.modeT < 6) ? 1 : 0;
     G.excite += (ex - G.excite) * (1 - Math.exp(-dt * 4));
     G.cheer += (ch - G.cheer) * (1 - Math.exp(-dt * 3));
+    /* そよ風：ふくらんだ布はいつも少しゆれている */
+    G.gustT -= dt;
+    if (G.gustT <= 0) {
+      G.gustT = 1.6 + Math.random() * 2.6;
+      if (cloth.apex > 1.0) { var ga = Math.random() * 6.283; cloth.poke(Math.cos(ga), Math.sin(ga) * 0.5, 0.35 + Math.random() * 0.3); }
+    }
     PB.Fx.update(dt, cloth, G);
     PB.Audio.update(dt, cloth, G);
     var zt = 1 + 0.24 * PB.ease(cloth.apex / 5.4);
@@ -94,12 +100,13 @@
   }
 
   /* ---- 画面 ---- */
-  var VW = 0, VH = 0, PR = 1;
+  var VW = 0, VH = 0, PR = 1, quality = 1, slowN = 0, fastN = 0, settle = 120;
   function resize() {
     VW = Math.max(320, window.innerWidth); VH = Math.max(240, window.innerHeight);
     PR = Math.min(window.devicePixelRatio || 1, 2);
-    var maxPx = 4.4e6;
+    var maxPx = 3.7e6;
     if (VW * VH * PR * PR > maxPx) PR = Math.sqrt(maxPx / (VW * VH));
+    PR = Math.max(1, PR * quality); settle = 120;
     canvas.width = Math.round(VW * PR); canvas.height = Math.round(VH * PR);
     cam.setup(VW, VH);
     if (PB.Scene) PB.Scene.build(VW, VH, PR);
@@ -112,7 +119,7 @@
     cam.project(0, 0, 1.6, o3);
     var z = G.zoom, pxv = o3[0], pyv = o3[1];
     ctx.setTransform(PR * z, 0, 0, PR * z, PR * (pxv - pxv * z), PR * (pyv - pyv * z));
-    if (PB.Scene) PB.Scene.draw(ctx);
+    if (PB.Scene) PB.Scene.draw(ctx, G.time);
     else {
       var sky = ctx.createLinearGradient(0, 0, 0, cam.horizon);
       sky.addColorStop(0, '#4a97e2'); sky.addColorStop(1, '#cfe7f8');
@@ -134,6 +141,10 @@
     Fx.drawDust(ctx, false);
     ctx.setTransform(PR, 0, 0, PR, 0, 0);
     Fx.drawHint(ctx, VW, VH);
+    if (G.time < 0.9) {                     // はじまりは、ふわっと明るく
+      ctx.fillStyle = 'rgba(255,255,255,' + (1 - PB.ease(G.time / 0.9)).toFixed(3) + ')';
+      ctx.fillRect(0, 0, VW, VH);
+    }
   }
 
   var last = 0, acc = 0, STEP = 1 / 60;
@@ -141,6 +152,12 @@
     requestAnimationFrame(frame);
     if (!last) last = now;
     var dt = (now - last) / 1000; last = now;
+    /* 重い端末では解像度を一段ずつ下げて、なめらかさを優先する */
+    if (settle > 0) settle--;
+    else if (dt < 0.2) {
+      if (dt > 0.024) slowN++; else if (slowN > 0) slowN -= 0.25;
+      if (slowN > 45 && quality > 0.62) { quality *= 0.85; slowN = 0; resize(); }
+    }
     if (dt > 0.1) dt = 0.1;
     acc += dt;
     var stepped = false, n = 0;
@@ -164,6 +181,7 @@
     }
   }
   function up(e) {
+    if (PB.Audio) PB.Audio.unlock();
     if (!active[e.pointerId]) return;
     delete active[e.pointerId]; G.pointers = Math.max(0, G.pointers - 1);
   }
@@ -172,6 +190,13 @@
   window.addEventListener('blur', function () { active = {}; G.pointers = 0; });
   ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  ['touchend', 'click'].forEach(function (n) {
+    window.addEventListener(n, function () { if (PB.Audio) PB.Audio.unlock(); }, true);
+  });
+  document.addEventListener('visibilitychange', function () {
+    active = {}; G.pointers = 0; last = 0; acc = 0;
+    if (PB.Audio) PB.Audio.pause(document.hidden);
   });
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });

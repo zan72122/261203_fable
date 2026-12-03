@@ -52,6 +52,11 @@
     } catch (e) { this.ok = false; }
   };
 
+  A.pause = function (hidden) {
+    if (!this.ok) return;
+    try { if (hidden) ac.suspend(); else ac.resume(); } catch (e) {}
+  };
+
   /* やわらかい鉄琴のような音 */
   function note(f, vol, when, dur) {
     if (!A.ok) return;

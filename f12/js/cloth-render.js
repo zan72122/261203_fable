@@ -134,11 +134,11 @@
         /* 細かいしわ：帯ごとに法線を少しねじる（地面でたるんだ布ほど強い） */
         var sm = cl.s[i] + cl.ds * 0.5, um = sm / Rc;
         var onG = 1 - PB.smooth(0.03, 0.45, pz);
-        var cAmp = (0.035 + 0.30 * onG + 0.10 * (1 - tension) * (1 - onG)) * Math.min(1, um * 4);
+        var cAmp = (0.035 + 0.24 * onG + 0.10 * (1 - tension) * (1 - onG)) * PB.smooth(0.10, 0.55, um);
         var thm = (j + 0.5) * dTh;
         var tw = (Math.sin(5 * thm + 0.7 * sm + time * 0.21) * 0.9 + Math.sin(9 * thm - 1.2 * sm + 1.7 - time * 0.17) * 0.8 +
                   Math.sin(16 * thm + 1.9 * sm + 4.1 + time * 0.29) * 0.6 + crA[j] * 0.45) * cAmp * 0.62;
-        var tw2 = (Math.sin(4 * thm - 2.3 * sm + 2.2 + time * 0.13) + Math.sin(11 * thm + 3.1 * sm + 0.4)) * cAmp * 0.38;
+        var tw2 = (Math.sin(4 * thm - 2.3 * sm + 2.2 + time * 0.13) + Math.sin(11 * thm + 3.1 * sm + 0.4)) * cAmp * 0.20;
         nx += ex_ * tw + cosT[j] * tw2; ny += ey_ * tw + sinT[j] * tw2;
         nl = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= nl; ny *= nl; nz *= nl;
         var ndl = nx * Lx + ny * Ly + nz * Lz;
@@ -293,15 +293,22 @@
           ctx.fillStyle = rgb(QR[qm], QG[qm], QB[qm]);
         } else {
           var grd = ctx.createLinearGradient(QX[qa], QY[qa], QX[qb], QY[qb]);
-          var last = -1;
+          var last = -1, pr_ = -99, pg_ = -99, pb_ = -99;
           for (i = a; i <= b; i++) {
             q = i * NT + j;
+            var cr_ = QR[q], cg_ = QG[q], cb_ = QB[q];
+            /* 色がほとんど変わらない所は止め点を省く（次の点へなめらかにつながる） */
+            if (i !== a && i !== b) {
+              var qn = q + NT;
+              var dd = Math.abs(cr_ - (pr_ + QR[qn]) * 0.5) + Math.abs(cg_ - (pg_ + QG[qn]) * 0.5) + Math.abs(cb_ - (pb_ + QB[qn]) * 0.5);
+              if (dd < 5) continue;
+            }
             var t = ((QX[q] - QX[qa]) * gx + (QY[q] - QY[qa]) * gy) / gl2;
             if (t < last + 0.004) { if (i !== b) continue; t = last + 0.004; }
             if (t > 1) t = 1;
             if (i === b) t = 1;
-            grd.addColorStop(t, rgb(QR[q], QG[q], QB[q]));
-            last = t;
+            grd.addColorStop(t, rgb(cr_, cg_, cb_));
+            last = t; pr_ = cr_; pg_ = cg_; pb_ = cb_;
             if (t >= 1) break;
           }
           ctx.fillStyle = grd;

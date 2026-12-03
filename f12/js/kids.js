@@ -112,6 +112,11 @@
       /* 腕：肩 → ひじ → 手（布の縁） */
       var sx = shx + tx * wS * sgn, sy = shy + ty * wS * sgn, sz = shz - 0.01;
       var gx = rx + tx * 0.13 * sgn * sc, gy = ry + ty * 0.13 * sgn * sc, gz = rz + 0.01;
+      if (sgn > 0 && (k.i & 1) && G.cheer > 0.02) {            // 「やったー」と片手をふる
+        var wv = Math.sin(time * 7.5 + k.ph) * 0.10, ck = PB.ease(G.cheer);
+        var wx = sx + tx * (0.10 + wv) * sc + fx * 0.05, wy = sy + ty * (0.10 + wv) * sc + fy * 0.05, wz = sz + 0.37 * sc;
+        gx += (wx - gx) * ck; gy += (wy - gy) * ck; gz += (wz - gz) * ck;
+      }
       var dx = gx - sx, dy = gy - sy, dz = gz - sz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       var mx = (sx + gx) / 2, my = (sy + gy) / 2, mz = (sz + gz) / 2;
       var hh = AL * AL - d * d / 4; hh = hh > 0 ? Math.sqrt(hh) : 0;

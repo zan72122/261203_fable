@@ -129,26 +129,30 @@
     }
   }
 
-  function bunting(c, A, B, sag, n, rnd) {
-    var cols = ['#e8525a', '#f7c84a', '#4fb36a', '#4c9be0', '#ffffff', '#f08fb8', '#f29a43', '#8f6fd0'];
-    var i, pts = [];
+  var FLAGC = ['#e8525a', '#f7c84a', '#4fb36a', '#4c9be0', '#ffffff', '#f08fb8', '#f29a43', '#8f6fd0'];
+  /* 小旗のひも。time を渡すと風でゆれる */
+  function bunting(c, A, B, sag, n, seed, time) {
+    var i, sway = time === undefined ? 0 : Math.sin(time * 0.7 + seed) * 0.12;
     function at(t) {
-      var s = sag * 4 * t * (1 - t);
-      return P(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t - s);
+      var s2 = (sag + sway) * 4 * t * (1 - t);
+      cam.project(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t - s2, o);
     }
     c.strokeStyle = 'rgba(250,250,250,0.9)'; c.lineWidth = 1; c.beginPath();
-    for (i = 0; i <= 40; i++) { var p = at(i / 40); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }
+    for (i = 0; i <= 24; i++) { at(i / 24); if (i) c.lineTo(o[0], o[1]); else c.moveTo(o[0], o[1]); }
     c.stroke();
     for (i = 0; i < n; i++) {
-      var t0 = (i + 0.18) / n, t1 = (i + 0.82) / n, p0 = at(t0), p1 = at(t1), sc = (p0[2] + p1[2]) * 0.5;
-      var hgt = 0.62 * sc, sw = (rnd() - 0.5) * 0.25 * sc;
-      c.fillStyle = cols[(i + ((rnd() * 2) | 0)) % cols.length];
-      c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]);
-      if (i % 3 === 1) { c.lineTo((p0[0] + p1[0]) / 2 + sw, (p0[1] + p1[1]) / 2 + hgt * 1.15); }
-      else { c.lineTo(p1[0] + sw, p1[1] + hgt); c.lineTo(p0[0] + sw, p0[1] + hgt); }
+      at((i + 0.18) / n); var x0 = o[0], y0 = o[1], k0 = cam.f / o[2];
+      at((i + 0.82) / n); var x1 = o[0], y1 = o[1], sc = (k0 + cam.f / o[2]) * 0.5;
+      var h1 = Math.sin(seed * 7.3 + i * 12.9898) * 43758.5453; h1 -= Math.floor(h1);
+      var hgt = 0.62 * sc, sw = (h1 - 0.5) * 0.25 * sc;
+      if (time !== undefined) sw += (Math.sin(time * (2.3 + h1) + i * 1.7 + seed) * 0.16 + Math.sin(time * 5.1 + i * 2.9) * 0.05) * sc;
+      c.fillStyle = FLAGC[(i + ((h1 * 2) | 0) + (seed | 0)) % FLAGC.length];
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1);
+      if (i % 3 === 1) { c.lineTo((x0 + x1) / 2 + sw, (y0 + y1) / 2 + hgt * 1.15); }
+      else { c.lineTo(x1 + sw, y1 + hgt); c.lineTo(x0 + sw, y0 + hgt); }
       c.closePath(); c.fill();
       c.fillStyle = 'rgba(40,40,80,0.10)';
-      c.beginPath(); c.moveTo((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2); c.lineTo(p1[0], p1[1]); c.lineTo(p1[0] + sw, p1[1] + hgt); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo((x0 + x1) / 2, (y0 + y1) / 2); c.lineTo(x1, y1); c.lineTo(x1 + sw, y1 + hgt); c.closePath(); c.fill();
     }
   }
 
@@ -176,7 +180,7 @@
   }
 
   Scene.build = function (VW, VH, PR) {
-    var S = Math.min(PR * 1.12, 2.3);
+    var S = PR;
     var bg = this.bg || (this.bg = document.createElement('canvas'));
     bg.width = Math.round(VW * S); bg.height = Math.round(VH * S);
     this.W = VW; this.H = VH;
@@ -191,11 +195,19 @@
     var sg = c.createRadialGradient(VW * 0.02, -VH * 0.05, 0, VW * 0.02, -VH * 0.05, VW * 0.7);
     sg.addColorStop(0, 'rgba(255,250,225,0.55)'); sg.addColorStop(0.4, 'rgba(255,250,230,0.14)'); sg.addColorStop(1, 'rgba(255,250,230,0)');
     c.fillStyle = sg; c.fillRect(0, 0, VW, hz);
-    cloud(c, VW * 0.80, hz * 0.30, VW * 0.26, hz * 0.13, rnd, 0.95);
-    cloud(c, VW * 0.20, hz * 0.52, VW * 0.20, hz * 0.09, rnd, 0.8);
-    cloud(c, VW * 0.50, hz * 0.16, VW * 0.14, hz * 0.05, rnd, 0.6);
-    cloud(c, VW * 0.97, hz * 0.70, VW * 0.16, hz * 0.07, rnd, 0.7);
-    cloud(c, VW * 0.04, hz * 0.84, VW * 0.14, hz * 0.05, rnd, 0.6);
+    cloud(c, VW * 0.93, hz * 0.74, VW * 0.16, hz * 0.07, rnd, 0.7);
+    cloud(c, VW * 0.06, hz * 0.86, VW * 0.14, hz * 0.05, rnd, 0.6);
+    cloud(c, VW * 0.42, hz * 0.80, VW * 0.10, hz * 0.035, rnd, 0.5);
+    /* 高い雲は別の小さなキャンバスにして、ゆっくり流す */
+    var defs = [[0.80, 0.30, 0.26, 0.13, 0.95, 5.5], [0.22, 0.47, 0.20, 0.09, 0.8, 3.6], [0.50, 0.15, 0.15, 0.055, 0.65, 7.5], [-0.10, 0.36, 0.17, 0.07, 0.75, 4.6]];
+    this.clouds = [];
+    for (i = 0; i < defs.length; i++) {
+      var d = defs[i], cw = VW * d[2] * 1.25, chh = hz * d[3] * 2.3;
+      var cc = document.createElement('canvas'); cc.width = Math.ceil(cw * S); cc.height = Math.ceil(chh * S);
+      var c3 = cc.getContext('2d'); c3.setTransform(S, 0, 0, S, 0, 0);
+      cloud(c3, cw / 2, chh * 0.86, VW * d[2], hz * d[3], rnd, d[4]);
+      this.clouds.push({ cv: cc, x: VW * d[0] - cw / 2, y: hz * d[1] - chh * 0.86, w: cw, h: chh, v: d[5] });
+    }
 
     /* 遠くの山なみと町 */
     c.fillStyle = '#a9c9dd'; c.beginPath(); c.moveTo(0, hz + 1);
@@ -273,9 +285,9 @@
 
     /* 旗のポールと万国旗ふうの小旗 */
     var pl = [[-24, 33, 8.5], [24, 33, 8.5]];
-    bunting(c, [-24, 33, 8.5], [-3 - 25 + 2, yB, 9.0], 1.2, 16, rnd);
-    bunting(c, [24, 33, 8.5], [-3 + 25 - 2, yB, 9.0], 1.2, 16, rnd);
-    bunting(c, [-24, 33, 8.5], [24, 33, 8.5], 2.6, 30, rnd);
+    bunting(c, [-24, 33, 8.5], [-3 - 25 + 2, yB, 9.0], 1.2, 16, 1);
+    bunting(c, [24, 33, 8.5], [-3 + 25 - 2, yB, 9.0], 1.2, 16, 2);
+    bunting(c, [-24, 33, 8.5], [24, 33, 8.5], 2.6, 30, 3);
 
     /* テントと見ている人たち */
     function crowd(x0, x1, y, n, sit) {
@@ -294,8 +306,6 @@
     crowd(-22, -16, 29.2, 6, true); crowd(16, 22, 29.2, 6, true);
     crowd(-36, -25, 28.5, 8, false); crowd(25, 36, 28.5, 8, false);
     crowd(-9, 9, 33, 12, false);
-    bunting(c, [-24, 33, 8.5], [-40, 6, 10.5], 2.2, 22, rnd);
-    bunting(c, [24, 33, 8.5], [40, 6, 10.5], 2.2, 22, rnd);
     pole(c, pl[0][0], pl[0][1], pl[0][2]); pole(c, pl[1][0], pl[1][1], pl[1][2]);
 
     /* 手前をほんの少し落として、まんなかを明るく */
@@ -304,7 +314,16 @@
     c.fillStyle = vg; c.fillRect(0, 0, VW, VH);
   };
 
-  Scene.draw = function (ctx) {
-    ctx.drawImage(this.bg, 0, 0, this.W, this.H);
+  Scene.draw = function (ctx, time) {
+    var i, cl, W2 = this.W;
+    ctx.drawImage(this.bg, 0, 0, W2, this.H);
+    for (i = 0; i < this.clouds.length; i++) {
+      cl = this.clouds[i];
+      var span = W2 + cl.w * 2, x = ((cl.x + cl.v * time + cl.w) % span + span) % span - cl.w;
+      ctx.drawImage(cl.cv, x, cl.y, cl.w, cl.h);
+    }
+    /* 手前へのびる小旗は、風でゆれる */
+    bunting(ctx, [-24, 33, 8.5], [-40, 6, 10.5], 2.2, 22, 4, time);
+    bunting(ctx, [24, 33, 8.5], [40, 6, 10.5], 2.2, 22, 5, time);
   };
 })(window);
