@@ -194,7 +194,8 @@
         if (G.pt > 8) { G.reset(); G.t = 0; }
         break;
     }
-    if (G.phase === 'wait' && G.fade > 0) G.fade = Math.max(0, G.fade - dt / 1.5);
+    /* 朝の明るくなる途中で出発しても、暗いまま残らないように */
+    if (G.phase !== 'home' && G.fade > 0) G.fade = Math.max(0, G.fade - dt / 1.5);
     if (G.camOverride) tgt = G.camOverride;   /* 確かめ用 */
     setCam(cam, tgt);
     /* ゆれ */

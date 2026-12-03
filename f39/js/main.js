@@ -13,7 +13,7 @@
   S.set(0);
   G.init();
   var booting = true, bootStart = U.now(), bootMs = 0;
-  var lightK = -1, relightRow = 0;
+  var lightK = -1, relightRow = 0, relightFast = true;
 
   /* 光の色をまとめ直す（少しずつ） */
   function relightStep(rows) {
@@ -108,7 +108,7 @@
     }
     c.restore();
   }
-  /* 起動中：空だけ（暗いまま） */
+  /* 起動中：暗い空に1本のロープ。小さなゴンドラが じゅんびの進み具合だけ進む（文字なし） */
   function drawBoot(c) {
     var cam = G.cam;
     V.set(cam.x, cam.y, cam.z, cam.yaw, cam.zoom, cam.oyK);
@@ -116,6 +116,19 @@
     S.draw(c);
     c.fillStyle = 'rgba(0,0,0,0.88)';
     c.fillRect(0, 0, V.W, V.H);
+    var pr = U.sat(W.jobI / Math.max(1, W.dayReady)), sz = Math.min(V.W, V.H) / 40;
+    var x0 = V.W * 0.3, x1 = V.W * 0.7, y0 = V.H * 0.56, y1 = V.H * 0.44;
+    var t = U.smooth(pr), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    c.strokeStyle = 'rgba(200,200,205,0.35)'; c.lineWidth = Math.max(1, sz * 0.08);
+    c.beginPath(); c.moveTo(x0 - sz, y0 + sz * 0.12); c.lineTo(x1 + sz, y1 - sz * 0.12); c.stroke();
+    c.strokeStyle = 'rgba(220,220,225,0.6)'; c.lineWidth = Math.max(1, sz * 0.1);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + sz * 1.1); c.stroke();
+    c.fillStyle = 'rgba(200,40,44,0.9)';
+    c.beginPath();
+    if (c.roundRect) c.roundRect(x - sz * 1.1, y + sz * 1.1, sz * 2.2, sz * 1.3, sz * 0.3); else c.rect(x - sz * 1.1, y + sz * 1.1, sz * 2.2, sz * 1.3);
+    c.fill();
+    c.fillStyle = 'rgba(250,236,200,0.85)';
+    c.fillRect(x - sz * 0.85, y + sz * 1.35, sz * 1.7, sz * 0.45);
   }
 
   /* ---------- 入力 ---------- */
@@ -181,11 +194,12 @@
     /* 雲の下か上かで、日ざしの強さを切りかえる（雲の中で切りかえるので目立たない） */
     var und = G.cam.y < W.CLOUD_BASE + 60 ? 1 : 0;
     if (und !== S.under) { S.under = und; S.set(G.k); lightK = -1; }
-    if (G.phase === 'wait' && G.fade > 0 && G.t < 3) G.fade = Math.max(0, G.fade - dt / 1.2);
+    if (G.phase !== 'home' && G.fade > 0 && G.t < 3) G.fade = Math.max(0, G.fade - dt / 1.2);
     /* 光が変わったら色をまとめ直す */
-    if (Math.abs(S.k - lightK) > 0.004 || relightRow > 0) {
-      if (relightRow === 0) lightK = S.k;
-      relightStep(0.25);
+    /* 光が変わったら色をまとめ直す（少しずつ：1回で全部の 6%。光の変化はゆっくりなので目立たない） */
+    if (Math.abs(S.k - lightK) > 0.008 || relightRow > 0) {
+      if (relightRow === 0) { relightFast = lightK < 0; lightK = S.k; }
+      relightStep(relightFast ? 0.25 : 0.06);
     }
     render(dt);
     if (A) A.update(dt, G);

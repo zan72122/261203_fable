@@ -5,7 +5,7 @@
   'use strict';
   var RW = g.RW, U = RW.U, V = RW.view, W = RW.world, NT = U.NT;
   var T = RW.terrain = {
-    rs: 0.5,              /* 画面1px あたりの画素（動いているとき） */
+    rs: 0.42,              /* 画面1px あたりの画素（動いているとき） */
     stat: { ms: 0, samples: 0 },
     cloudOn: 0,           /* 雲海を地面として描く（カメラが雲の上） */
     deck: 0,              /* 雲の底を描く（カメラが雲の下） */
@@ -70,7 +70,8 @@
     var deck = T.deck > 0.01 && cy < W.CLOUD_BASE - 3, dBase = W.CLOUD_BASE, dA = T.deck;
     var dLo = T.deckLo, dHi = T.deckHi, CB = W.CLOUD_BASE, dTop = W.CLOUD_TOP;
     var hz = T.hz, hzS = T.hzSun, sunX = T.sunDirX, sunZ = T.sunDirZ, sunPow = T.sunPow;
-    var STEP = opt && opt.step || 0.011, tMax = 36000;
+    /* 奥へ進む歩はばは 画素の大きさに合わせる（粗い絵なら大きく） */
+    var STEP = opt && opt.step || Math.min(0.016, 0.0055 / rs), tMax = 36000;
     var camA = Math.exp(-(cy - Y0) / HS) * RHO * T.fogK;
     var hmax = W.hmax, samples = 0;
     var CROWN = W.CROWN, nG = near.G;
