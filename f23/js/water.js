@@ -176,6 +176,7 @@
 
   /* ---------- 池に映る景色 ---------- */
   var mask = null, refl = null, rs = 1, yM = 0, yTop = 0, yBot = 0;
+  var span = [0, 0];
   W.buildMask = function () {
     var Wc = V.W, Hc = V.H;
     rs = Math.max(0.5, Math.min(1, V.dpr * 0.5));
@@ -198,6 +199,12 @@
         var dxv = (sx - V.cx) / V.f, l = Math.sqrt(dxv * dxv + dyv * dyv + 1);
         var tw = Yw / (dyv / l);
         var ts = C.tAt(sx, sy);
+        /* 岸のふちは、格子のなめらかな値ではなく画素ごとに調べる（階段状にならないように） */
+        C.tSpan(sx, sy, span);
+        if (span[0] < tw + 0.05 && span[1] > tw - 0.05) {
+          var ex = C.march(dxv / l, dyv / l, 1 / l, Math.max(0.05, tw - 1.6));
+          ts = ex < 0 ? (ex === -2 ? 0 : 99) : ex;
+        }
         if (ts <= tw) continue;
         var a = A * sstep(0, 0.04, ts - tw);
         d[(y * mw + x) * 4 + 3] = a * 255;
@@ -206,9 +213,12 @@
       }
     }
     c.putImageData(img, 0, 0);
+    /* 手前に立つ静かな石の上には映さない */
+    var sa = CV.forms && CV.forms.alpha;
+    if (sa) { c.globalCompositeOperation = 'destination-out'; c.drawImage(sa, 0, 0, sa.width, sa.height, 0, 0, Wc * rs, Hc * rs); c.globalCompositeOperation = 'source-over'; }
     if (yTop < yM) yM = yTop - 1;
   };
-  W.reflect = function (ctx, src) {
+  W.reflect = function (ctx, src, occ) {
     if (!mask || yBot < 0) return;
     var t0 = U.now();
     var rc = refl.getContext('2d');
@@ -225,6 +235,14 @@
     }
     rc.globalCompositeOperation = 'destination-in';
     rc.drawImage(mask, 0, 0);
+    /* 育つ石（水より手前）の上には映さない */
+    if (occ) {
+      rc.globalCompositeOperation = 'destination-out';
+      for (var i = 0; i < occ.length; i++) {
+        var f = occ[i]; if (!f.msk) continue;
+        rc.drawImage(f.msk, 0, 0, f.sprW, f.sprH, f.sprX * rs, f.sprY * rs, f.sprW / f.sprS * rs, f.sprH / f.sprS * rs);
+      }
+    }
     rc.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';

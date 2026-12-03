@@ -185,7 +185,7 @@
     }
     for (i = 0; i < G.drippers.length; i++) { var dp = G.drippers[i]; Wt.drawTip(ctx, dp.f.X, dp.f.tipY(), dp.f.Z, dp.frac, 0); }
     /* 池に映る（ここまでの景色を上下さかさに） */
-    Wt.reflect(ctx, canvas);
+    Wt.reflect(ctx, canvas, G.dyn);
     tm.refl = Wt.stat.refl;
     var la = Lg.lantern, m = Wt.mirror(la.x, la.y, la.z);
     if (m) drawLantern(ctx, la, m);

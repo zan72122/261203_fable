@@ -68,6 +68,7 @@
     return sstep(-0.01, this.kind === 0 ? 0.05 + this.R * 0.5 : 0.02 + this.R * 0.25, s);
   };
 
+  var RASTER_STATIC = /[?&]rs=1/.test(g.location.search);
   function hsh(i) { var x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
   /* 模様（付け根を原点にした円筒の展開図） */
   Form.prototype.makeTex = function () {
@@ -466,15 +467,21 @@
       straws.push({ X: Xs, Y: Ys, Z: Zs, L: Ls, x: sx0, y0: sy0, y1: sy1, w: Math.max(0.5, 0.008 * V.f / Zs) });
     }
     statics.sort(function (a, b) { return b.Z - a.Z; });
-    for (var q = 0; q < statics.length; q++) statics[q].raster();
+    if (RASTER_STATIC) for (var q = 0; q < statics.length; q++) statics[q].raster();
     var grnd = U.rng(99);
     for (q = 0; q < statics.length; q++) statics[q].makeGlints(grnd);
   }
+  /* 静かな石の形だけ（池の映り込みを石の上に重ねないため） */
+  var alphaCv = null;
   function drawStatic(ctx) {
     var sp = Math.min(V.dpr, 2);
+    var aw = Math.ceil(V.W * 0.5), ah = Math.ceil(V.H * 0.5);
+    if (!alphaCv) alphaCv = U.makeCanvas(aw, ah); else { alphaCv.width = aw; alphaCv.height = ah; }
+    var ac = alphaCv.getContext('2d');
+    ac.setTransform(0.5, 0, 0, 0.5, 0, 0);
     for (var i = 0; i < statics.length; i++) {
       var f = statics[i];
-      f.render(sp); f.draw(ctx);
+      f.render(sp); f.draw(ctx); f.draw(ac);
       f.spr = null;
     }
     /* ストロー */
@@ -491,6 +498,7 @@
   CV.forms = {
     get statics() { return statics; },
     get straws() { return straws; },
+    get alpha() { return alphaCv; },
     placeStatic: placeStatic,
     drawStatic: drawStatic
   };

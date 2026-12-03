@@ -248,6 +248,16 @@
     return j * G.LW + i;
   }
   /* 画面の位置 → 壁までの距離（なめらか） */
+  /* その画素のまわりの格子の、いちばん近い・遠い深さ */
+  function tSpan(sx, sy, out) {
+    var fx = sx / G.cs - 0.5, fy = sy / G.cs - 0.5;
+    if (fx < 0) fx = 0; else if (fx > G.LW - 1.001) fx = G.LW - 1.001;
+    if (fy < 0) fy = 0; else if (fy > G.LH - 1.001) fy = G.LH - 1.001;
+    var k = (fy | 0) * G.LW + (fx | 0), T = G.shTT || G.TT;
+    var a = T[k], b = T[k + 1], c = T[k + G.LW], d = T[k + G.LW + 1];
+    out[0] = Math.min(a, b, c, d); out[1] = Math.max(a, b, c, d);
+    return out;
+  }
   function tAt(sx, sy) {
     var fx = sx / G.cs - 0.5, fy = sy / G.cs - 0.5;
     if (fx < 0) fx = 0; else if (fx > G.LW - 1.001) fx = G.LW - 1.001;
@@ -270,8 +280,8 @@
     t = sstep(0.56, 0.76, m) * 0.85; r += (CLAY[0] - r) * t; gg += (CLAY[1] - gg) * t; b += (CLAY[2] - b) * t;
     if (isCeil) { t = 0.45; r += (CEILC[0] - r) * t; gg += (CEILC[1] - gg) * t; b += (CEILC[2] - b) * t; }
     /* 流れ石（フローストーン）：下の方と奥の壁に多い */
-    var fl = (isCeil ? fbm(u * 0.8 + 4.2, v * 0.8 + 2.2, 3) : fbm(u * 0.5 + 4.2, v * 1.4 + 2.2, 3)) + 0.22 * sstep(0.8, -1.2, Y) + 0.16 * sstep(11, 14, Z) - (isCeil ? 0.1 : 0);
-    var fa = sstep(0.56, 0.7, fl);
+    var fl = (isCeil ? fbm(u * 0.8 + 4.2, v * 0.8 + 2.2, 3) : fbm(u * 1.1 + 4.2, v * 0.55 + 2.2, 3) * 0.8 + 0.2 * n2(u * 3.2 + 1, v * 1.2 + 5)) + 0.22 * sstep(0.8, -1.2, Y) + 0.16 * sstep(11, 14, Z) - (isCeil ? 0.1 : 0);
+    var fa = sstep(0.54, 0.72, fl);
     /* 地層のすじ */
     var bv = (v + 0.25 * n2(u * 0.35 + 2, 5.5)) / 0.38, fb = Math.floor(bv), fr = bv - fb;
     var line = (1 - sstep(0.0, 0.07, fr < 1 - fr ? fr : 1 - fr)) * sstep(0.32, 0.6, n2(u * 0.9 + 1.3, fb * 1.7));
@@ -300,6 +310,8 @@
     var cr = Math.abs(n2(u * 2.3 + 7, v * 2.3 + 1) - 0.5);
     var crack = 1 - 0.3 * (1 - sstep(0.0, 0.012, cr)) * sstep(0.5, 0.62, n2(u * 0.7 + 2, v * 0.7 + 8));
     var k2 = dk * (0.66 + 0.5 * h) * (0.84 + 0.26 * c2) * sh * crack;
+    /* 流れ石の上はなめらか（細かな斑点を弱める） */
+    if (fa > 0) k2 += (dk * (0.84 + 0.3 * h) * (0.92 + 0.12 * c2) * sh - k2) * fa * 0.6;
     if (isCeil) {
       /* 天井のぽつぽつ（小さなこぶ・ストローの根もと） */
       var pp = n2(u * 21 + 3, v * 21 + 7);
@@ -349,7 +361,7 @@
   /* 壁は、向きに合わせて横から2方向の投影をまぜる（どの向きでも引きのばされない） */
   function wallTri(nx, nz, X, Y, Z) {
     var ax = nx < 0 ? -nx : nx, az = nz < 0 ? -nz : nz;
-    var wx = ax * ax * ax * ax, wz = az * az * az * az, sw = wx + wz + 1e-6;
+    var wx = ax * ax, wz = az * az, sw = wx + wz + 1e-6;
     wx /= sw; wz /= sw;
     if (wx > 0.03) {
       wallCol(Z * 1.1 + 17.3, Y, X, Y, Z, false);
@@ -482,7 +494,7 @@
     ceilY: ceilY, floorY: floorY, poolSD: poolSD, rayDir: rayDir, march: march,
     hitCeil: function () { return hitCeil; },
     gapAt: gap,
-    cellAt: cellAt, tAt: tAt, restoreRect: restoreRect,
+    cellAt: cellAt, tAt: tAt, tSpan: tSpan, restoreRect: restoreRect,
     get bg() { return bg; },
     tablesBuilt: false,
     build: function (drawStatic, placeStatic) {
