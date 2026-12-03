@@ -33,7 +33,7 @@
     this.ci = ci; this.variety = variety;
     this.plant = new AG.Plant(ci, variety, (Math.random() * 1e6) | 0);
     this.support = null; this.captured = false; this.bloomedOnce = false; this.harvested = false;
-    this.budT = 0; this.cloudT = 22;
+    this.budT = 0; this.cloudT = 22; this.germCloud = false; this.darkOpenT = 0;
   };
 
   /* ---------- 種をえらぶ ---------- */
@@ -323,9 +323,13 @@
         p.germUpdate(dt, p.water, AG.light.sunny);
         if (p.stage === 'seed' && this.pt > 1.2) { if (this.idle > 1.5) AG.can.hint = 0.5; if (this.idle > 6 || this.time > 24) { AG.can.start(true); this.idle = 0; } }
         if ((p.stage === 'root' || p.stage === 'emerge') && p.water < 0.25) { AG.can.hint = 0.5; if (this.idle > 5) { AG.can.start(true); this.idle = 0; } }
+        /* 芽が土から出るころ、雲が太陽をかくす → 子葉は黄色くとじたまま。雲をどけると光で緑にひらく */
+        if (p.stage === 'emerge' && !this.germCloud) { this.germCloud = true; sky.sendBlocker(); }
         if (p.stage === 'open' && AG.light.sunny < 0.45) {
           var bl = sky.blockerActive(); this.sunHint = 0.5;
-          if (this.idle > 5 && bl) { sky.blowCloud(bl, 0); AG.audio.play('cloud'); }
+          this.darkOpenT = (this.darkOpenT || 0) + dt;
+          /* だれもさわらないときは、少し待ってから雲が流れていく */
+          if (this.darkOpenT > 3.5 && this.idle > 3 && bl) { sky.blowCloud(bl, 0); AG.audio.play('cloud'); }
         }
         if (p.stage === 'grow') setPhase('young');
         break;

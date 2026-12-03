@@ -366,7 +366,7 @@
 
     /* 全体にかける夜・夕方の色（植物の上から） */
     drawTint: function (ctx) {
-      var W = V.W, H = V.H, dark = 1 - this.amb * (1 - this.cover * 0.18);
+      var W = V.W, H = V.H, dark = 1 - this.amb * (1 - this.cover * 0.3);
       if (dark > 0.01) { ctx.fillStyle = 'rgba(16,24,62,' + (dark * 0.78).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
       if (this.warm > 0.03) {
         ctx.globalCompositeOperation = 'soft-light';

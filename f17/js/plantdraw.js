@@ -147,7 +147,12 @@
       this.leafFrame(nd);
       if (nd.leafG > 0.01) items.push({ d: nd.fr.d, k: 12, o: this, n: nd });
       var f = nd.flower;
-      if (f && f.state !== 'gone') { this.flowerFrame(f); items.push({ d: f.d + 0.4, k: 13, o: this, f: f }); }
+      if (f && f.state !== 'gone') {
+        this.flowerFrame(f);
+        /* 花は花柄で葉の外へつき出す：ひらいている花は近くの葉より手前に見せる */
+        var open = f.state === 'open' || f.state === 'opening' || f.state === 'wilting' ? 9 : 0.4;
+        items.push({ d: f.d + open, k: 13, o: this, f: f });
+      }
     }
     for (i = 0; i < this.flowers.length; i++) { var ff = this.flowers[i]; if (ff.fall) items.push({ d: cam.depth(ff.fall.y, ff.fall.z) + 1, k: 14, o: this, f: ff }); }
   };
@@ -355,9 +360,9 @@
   /* ---------- 花 ---------- */
   PP.flowerFrame = function (f) {
     var nd = f.node, o = nd.out || this.nodeOut(nd), A = nd.pos;
-    var pf = nrm(o.x * 0.75, 0.6, o.z * 0.75 + 0.25);
-    var lp = 3.0 * (0.35 + 0.65 * Math.min(1, f.b * 1.3));
-    if (f.state === 'pod' || f.state === 'split') lp = 3.0;
+    var pf = nrm(o.x * 0.72, 0.58, o.z * 0.72 + 0.42);
+    var lp = 4.0 * (0.35 + 0.65 * Math.min(1, f.b * 1.3));
+    if (f.state === 'pod' || f.state === 'split') lp = 4.0;
     f.base.x = A.x + pf.x * lp; f.base.y = A.y + pf.y * lp; f.base.z = A.z + pf.z * lp;
     f.ped = pf; f.pedL = lp;
     var ab = nrm(o.x * 0.3, 0.95, o.z * 0.3 + 0.12);

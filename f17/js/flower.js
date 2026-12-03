@@ -205,7 +205,7 @@
           var occ = outside ? 1 : 0.72 + 0.28 * smooth((vv - 0.04) / 0.4);
           var lum = (amb + kd * dif) * occ;
           /* のどの白は光を散らして明るい（奥ほど少し暗く、段がつかないよう なめらかに） */
-          if (!outside && vv < 0.56) lum = U.lerp(lum, 0.8 + 0.2 * smooth(vv / 0.46) + 0.06 * dif, 1 - smooth((vv - 0.4) / 0.16));
+          if (!outside && vv < 0.56) lum = U.lerp(lum, 0.66 + 0.3 * smooth(vv / 0.46) + 0.06 * dif, 1 - smooth((vv - 0.4) / 0.16));
           /* ビロードのようなつや */
           var hx = L.x + Vw.x, hy = L.y + Vw.y, hz = L.z + Vw.z, hl = Math.sqrt(hx * hx + hy * hy + hz * hz);
           var spec = Math.max(0, (nx * hx + ny * hy + nz * hz) / hl);
