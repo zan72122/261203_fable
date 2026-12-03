@@ -64,24 +64,41 @@
       trunkIdx.push(prev);
     }
     T.trunkCount = NN;
-    /* 主枝: 上へ立ち上がってから外へ弓なりに伸びる */
-    var targets = [[-405, 300, 20], [-255, 432, -70 * fl], [-45, 505, 60], [150, 486, -95 * fl], [300, 402, 90 * fl], [418, 312, -20], [-150, 380, 150], [170, 372, 160], [10, 410, -170]];
-    for (i = 0; i < targets.length; i++) {
-      var tg = targets[i];
-      var oi = trunkIdx[Math.min(trunkIdx.length - 1, trunkIdx.length - 1 - (i === 0 ? 4 : i === 5 ? 3 : i === 1 ? 2 : i === 4 ? 1 : 0))];
-      var fx = NX[oi], fy = NY[oi], fz = NZ[oi];
-      var frac = rng.range(0.56, 0.66);
+    /* 主枝3本 → それぞれから副主枝。上へ立ち上がってから外へ弓なりに伸びる */
+    function limb(startIdx, tg, frac, rise, dir0) {
+      var fx = NX[startIdx], fy = NY[startIdx], fz = NZ[startIdx];
       var ex = fx + (tg[0] - fx) * frac, ey = fy + (tg[1] - fy) * frac, ez = fz + (tg[2] - fz) * frac;
-      var cx = fx + (ex - fx) * 0.26, cy = fy + (ey - fy) * 0.9 + 26, cz = fz + (ez - fz) * 0.3;
-      var len = Math.sqrt((ex - fx) * (ex - fx) + (ey - fy) * (ey - fy) + (ez - fz) * (ez - fz)) * 1.12;
-      var ns = Math.max(3, Math.round(len / D)), wob = rng.range(0, 6.28), p0 = oi;
-      for (j = 1; j <= ns; j++) {
-        var s = j / ns, m = 1 - s;
+      var cx = fx + (ex - fx) * 0.3, cy = fy + (ey - fy) * rise + 18, cz = fz + (ez - fz) * 0.3;
+      var len = Math.sqrt((ex - fx) * (ex - fx) + (ey - fy) * (ey - fy) + (ez - fz) * (ez - fz)) * 1.1;
+      if (dir0) { /* 親枝の向きを少し引きつぐ */
+        cx = fx + dir0[0] * len * 0.3 + (ex - fx) * 0.22; cy = fy + dir0[1] * len * 0.3 + (ey - fy) * 0.3; cz = fz + dir0[2] * len * 0.3 + (ez - fz) * 0.2;
+      }
+      var ns = Math.max(3, Math.round(len / D)), wob = rng.range(0, 6.28), p0 = startIdx, ids = [];
+      for (var q = 1; q <= ns; q++) {
+        var s = q / ns, m = 1 - s;
         var bx = m * m * fx + 2 * m * s * cx + s * s * ex, by = m * m * fy + 2 * m * s * cy + s * s * ey, bz = m * m * fz + 2 * m * s * cz + s * s * ez;
         bx += (Math.sin(s * 6.3 + wob) * 7 + Math.sin(s * 15 + wob * 2) * 2.5) * s; by += (Math.cos(s * 5.1 + wob) * 6 + Math.sin(s * 13 + wob) * 2) * s;
-        p0 = addNode(bx, by, bz, p0);
+        p0 = addNode(bx, by, bz, p0); ids.push(p0);
       }
+      return ids;
     }
+    function dirAt(ids, k) {
+      var a = ids[Math.max(0, k - 2)], b2 = ids[Math.min(ids.length - 1, k + 1)];
+      return S.v3norm([NX[b2] - NX[a], NY[b2] - NY[a], NZ[b2] - NZ[a]]);
+    }
+    var nT = trunkIdx.length;
+    var P1 = limb(trunkIdx[nT - 4], [-262, 440, -70 * fl], 0.62, 0.92);
+    var P2 = limb(trunkIdx[nT - 1], [-30, 512, 50], 0.6, 0.6);
+    var P3 = limb(trunkIdx[nT - 2], [296, 410, 80 * fl], 0.62, 0.9);
+    var k1 = Math.round(P1.length * 0.42), k1b = Math.round(P1.length * 0.62);
+    limb(P1[k1], [-412, 300, 20], 0.6, 0.5, dirAt(P1, k1));
+    limb(P1[k1b], [-160, 380, 150], 0.55, 0.5, dirAt(P1, k1b));
+    var k2 = Math.round(P2.length * 0.4), k2b = Math.round(P2.length * 0.58);
+    limb(P2[k2], [20, 410, -175], 0.55, 0.5, dirAt(P2, k2));
+    limb(P2[k2b], [160, 490, -95 * fl], 0.58, 0.5, dirAt(P2, k2b));
+    var k3 = Math.round(P3.length * 0.42), k3b = Math.round(P3.length * 0.6);
+    limb(P3[k3], [420, 312, -20], 0.6, 0.5, dirAt(P3, k3));
+    limb(P3[k3b], [176, 372, 165], 0.55, 0.5, dirAt(P3, k3b));
 
     /* ---------- コロニゼーション ---------- */
     var DI = 150, DK = 14, DI2 = DI * DI, DK2 = DK * DK;
@@ -168,7 +185,7 @@
     }
     for (i = 0; i < NN; i++) RAD[i] = Math.max(0.7, RAD[i] * rs * (1 - 0.34 * Math.min(1, dist[i] / 520)));
     /* 根張り */
-    for (i = 0; i < T.trunkCount; i++) RAD[i] *= 1 + 0.5 * Math.exp(-Math.max(0, NY[i]) / 24);
+    for (i = 0; i < T.trunkCount; i++) RAD[i] *= 1 + 0.34 * Math.exp(-Math.max(0, NY[i]) / 15);
 
     /* ---------- 花の房の位置 ---------- */
     var cand = [];
@@ -251,9 +268,6 @@
 
     /* ---------- レイヤー(キャンバス)へ枝を描く ---------- */
     var M = 34;
-    var order = [];
-    for (i = 1; i < NN; i++) order.push(i);
-    order.sort(function (a, b) { return (NZ[a] - NZ[b]) || (a - b); });
     var totalPx = 0;
     for (gi = 0; gi < boughs.length; gi++) {
       var G = boughs[gi];
@@ -276,33 +290,53 @@
       var f = clamp(-z / 220, 0, 1) * 0.42;
       return S.rgb([col[0] + (70 - col[0]) * f, col[1] + (66 - col[1]) * f, col[2] + (84 - col[2]) * f]);
     }
-    for (var oi2 = 0; oi2 < order.length; oi2++) {
-      i = order[oi2];
-      var p = PAR[i], g = boughs[grp[i]], c2 = g.ctx;
-      var x0 = baseX + NX[p], y0 = baseY - NY[p], x1 = baseX + NX[i], y1 = baseY - NY[i];
-      var r = (RAD[i] + RAD[p]) * 0.5, z = NZ[i];
-      if (r > RAD[i] * 1.6) r = RAD[i] * 1.25;
+    /* 枝は「ひとつづきの鎖」ごとに 暗→中→明 の3層で描く(節ごとの段差を出さない) */
+    var mainChild = new Int32Array(NN).fill(-1);
+    for (i = 1; i < NN; i++) {
+      var pm = PAR[i];
+      if (grp[pm] !== grp[i]) continue;
+      if (mainChild[pm] < 0 || RAD[i] > RAD[mainChild[pm]]) mainChild[pm] = i;
+    }
+    var chX = [], chY = [], chR = [], chZ = [], chOX = [], chOY = [];
+    for (i = 1; i < NN; i++) {
+      var pc = PAR[i];
+      if (mainChild[pc] === i && pc !== 0) continue;   /* 鎖の途中 */
+      var gch = boughs[grp[i]], c2 = gch.ctx, m2 = 0, cur = i;
+      chX[0] = baseX + NX[pc]; chY[0] = baseY - NY[pc]; chR[0] = Math.min(RAD[pc], RAD[i] * 1.04); chZ[0] = NZ[pc]; m2 = 1;
+      while (cur >= 0) { chX[m2] = baseX + NX[cur]; chY[m2] = baseY - NY[cur]; chR[m2] = RAD[cur]; chZ[m2] = NZ[cur]; m2++; cur = mainChild[cur]; }
+      var k2c;
+      for (k2c = 0; k2c < m2; k2c++) {
+        var ka = k2c > 0 ? k2c - 1 : 0, kb = k2c < m2 - 1 ? k2c + 1 : m2 - 1;
+        var tx0 = chX[kb] - chX[ka], ty0 = chY[kb] - chY[ka], tl0 = Math.sqrt(tx0 * tx0 + ty0 * ty0) || 1;
+        var nx0 = -ty0 / tl0, ny0 = tx0 / tl0, dd0 = nx0 * L2[0] + ny0 * L2[1];
+        chOX[k2c] = nx0 * dd0; chOY[k2c] = ny0 * dd0;
+      }
       c2.lineCap = 'round';
-      if (r < 1.7) {
-        c2.strokeStyle = shade([62, 40, 44], z); c2.lineWidth = r * 2;
-        c2.beginPath(); c2.moveTo(x0, y0); c2.lineTo(x1, y1); c2.stroke();
-        continue;
+      var pass;
+      for (pass = 0; pass < 3; pass++) {
+        for (k2c = 1; k2c < m2; k2c++) {
+          var r = (chR[k2c] + chR[k2c - 1]) * 0.5, z = chZ[k2c];
+          if (r < 1.7) {
+            if (pass > 0) continue;
+            c2.strokeStyle = shade([62, 40, 44], z); c2.lineWidth = r * 2;
+            c2.beginPath(); c2.moveTo(chX[k2c - 1], chY[k2c - 1]); c2.lineTo(chX[k2c], chY[k2c]); c2.stroke();
+            continue;
+          }
+          if (pass === 2 && r <= 2.4) continue;
+          var of = pass === 0 ? 0 : pass === 1 ? r * 0.24 : r * 0.52;
+          c2.strokeStyle = shade(pass === 0 ? [40, 29, 32] : pass === 1 ? [76, 58, 56] : [124, 102, 92], z);
+          c2.lineWidth = pass === 0 ? r * 2 : pass === 1 ? r * 1.42 : r * 0.6;
+          c2.globalAlpha = pass === 2 ? 0.7 : 1;
+          c2.beginPath();
+          c2.moveTo(chX[k2c - 1] + chOX[k2c - 1] * of, chY[k2c - 1] + chOY[k2c - 1] * of);
+          c2.lineTo(chX[k2c] + chOX[k2c] * of, chY[k2c] + chOY[k2c] * of);
+          c2.stroke();
+        }
       }
-      var ex3 = x1 - x0, ey3 = y1 - y0, el = Math.sqrt(ex3 * ex3 + ey3 * ey3) || 1;
-      var nxn = -ey3 / el, nyn = ex3 / el, dl2 = nxn * L2[0] + nyn * L2[1];
-      if (dl2 < 0) { nxn = -nxn; nyn = -nyn; dl2 = -dl2; }
-      c2.strokeStyle = shade([40, 29, 32], z); c2.lineWidth = r * 2;
-      c2.beginPath(); c2.moveTo(x0, y0); c2.lineTo(x1, y1); c2.stroke();
-      var o1 = r * 0.24 * dl2, o2 = r * 0.52 * dl2;
-      c2.strokeStyle = shade([74, 56, 54], z); c2.lineWidth = r * 1.42;
-      c2.beginPath(); c2.moveTo(x0 + nxn * o1, y0 + nyn * o1); c2.lineTo(x1 + nxn * o1, y1 + nyn * o1); c2.stroke();
-      if (r > 2.4) {
-        c2.strokeStyle = shade([122, 100, 90], z); c2.lineWidth = r * 0.62; c2.globalAlpha = 0.75;
-        c2.beginPath(); c2.moveTo(x0 + nxn * o2, y0 + nyn * o2); c2.lineTo(x1 + nxn * o2, y1 + nyn * o2); c2.stroke();
-        c2.globalAlpha = 1;
-      }
+      c2.globalAlpha = 1;
     }
     /* 樹皮: 桜らしい横じまの皮目と、たてのすじ */
+    T.afterBark = true;
     var brng = S.makeRng(seed + 31);
     for (i = 1; i < NN; i++) {
       var r2 = RAD[i]; if (r2 < 4.6) continue;
@@ -345,6 +379,11 @@
         c4.fillRect(qx2 - 0.7, qy2 - 0.9, 0.9, 0.9);
       }
     }
+    /* 幹は地面の高さで切る (根元は草でかくす) */
+    var cc0 = boughs[0].ctx;
+    cc0.globalCompositeOperation = 'destination-out'; cc0.fillStyle = '#000';
+    cc0.fillRect(baseX - 300, baseY + 5, 600, 200);
+    cc0.globalCompositeOperation = 'source-over';
     T.boughs = boughs;
     T.drawOrder = boughs.slice(1).sort(function (a, b) { return a.z - b.z; });
     T.nodeCount = NN;
