@@ -9,7 +9,7 @@
   D.RAIL_W = RAIL_W;
 
   /* 太陽の向き（太陽へ向かう向き）：見物人の左うしろ上 */
-  var SUN = D.SUN = U.norm([-0.55, 0.78, -0.42]);
+  var SUN = D.SUN = U.norm((JC.param('sun', '') ? JC.param('sun').split(',').map(Number) : [-0.55, 0.78, -0.42]));
   D.HAZE = [0.78, 0.85, 0.9];
 
   /* 色：赤いレール、白い支柱 */
