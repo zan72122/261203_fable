@@ -68,7 +68,7 @@
         anchor(h, A);
         h.x = A[0]; h.y = A[1]; h.sc = A[2];
         var ang = Math.atan2(A[4], Math.abs(A[3]) + 1e-3);
-        h.rot = OJ.clamp(ang, -0.45, 0.45) * (h.flip ? -1 : 1);
+        h.rot = OJ.clamp(ang * 0.5, -0.25, 0.25) * (h.flip ? -1 : 1);
         h.munch += dt;
         if (P.disturbed(h.pair) > 0.10) {
           h.state = 2; h.t = 0;
@@ -127,28 +127,42 @@
   };
 
   // バッタの絵 (横向き・右向きが基準)。単位は体長 100。足元が原点。
-  function hindLeg(g, ext, crouch, col, colD, near) {
-    var hipx = 2, hipy = -17 + crouch * 4;
-    var kx = OJ.lerp(-30, -26, ext), ky = OJ.lerp(-37 + crouch * 6, -10, ext);
-    var fx = OJ.lerp(-37, -64, ext), fy = OJ.lerp(-1, 10, ext);
-    // もも (太い)
+  function hindLeg(g, ext, crouch, col, colD, colL, near) {
+    var hipx = 0, hipy = -16 + crouch * 4;
+    var kx = OJ.lerp(-34, -26, ext), ky = OJ.lerp(-46 + crouch * 8, -10, ext);
+    var fx = OJ.lerp(-42, -66, ext), fy = OJ.lerp(-1, 10, ext);
+    // もも (太く、ひし形の模様)
     var dx = kx - hipx, dy = ky - hipy, l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
-    g.fillStyle = OJ.rgb(near ? col : colD);
     g.beginPath();
-    g.moveTo(hipx + nx * 5.5, hipy + ny * 5.5);
-    g.quadraticCurveTo((hipx + kx) / 2 + nx * 8, (hipy + ky) / 2 + ny * 8, kx + nx * 2, ky + ny * 2);
-    g.lineTo(kx - nx * 2, ky - ny * 2);
-    g.quadraticCurveTo((hipx + kx) / 2 - nx * 4, (hipy + ky) / 2 - ny * 4, hipx - nx * 5, hipy - ny * 5);
+    g.moveTo(hipx + nx * 6, hipy + ny * 6);
+    g.quadraticCurveTo((hipx + kx) / 2 + nx * 9.5, (hipy + ky) / 2 + ny * 9.5, kx + nx * 2.2, ky + ny * 2.2);
+    g.lineTo(kx - nx * 2.2, ky - ny * 2.2);
+    g.quadraticCurveTo((hipx + kx) / 2 - nx * 4.5, (hipy + ky) / 2 - ny * 4.5, hipx - nx * 5.5, hipy - ny * 5.5);
     g.closePath();
-    g.fill();
     if (near) {
-      g.strokeStyle = OJ.rgb(colD, 0.6); g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(hipx - nx * 1, hipy - ny * 1); g.lineTo(kx, ky); g.stroke();
+      var gf = g.createLinearGradient(hipx + nx * 8, hipy + ny * 8, hipx - nx * 6, hipy - ny * 6);
+      gf.addColorStop(0, OJ.rgb([colL[0], colL[1], colL[2]]));
+      gf.addColorStop(1, OJ.rgb(col));
+      g.fillStyle = gf;
+      g.fill();
+      g.strokeStyle = OJ.rgb(colD); g.lineWidth = 1.4;
+      g.stroke();
+      // 杉の葉のような模様
+      g.strokeStyle = OJ.rgb(colD, 0.55); g.lineWidth = 0.9;
+      g.beginPath();
+      for (var i = 1; i < 6; i++) {
+        var t = i / 6, cx = hipx + dx * t + nx * 2, cy = hipy + dy * t + ny * 2;
+        g.moveTo(cx + nx * 4 - dx / l * 3, cy + ny * 4 - dy / l * 3); g.lineTo(cx, cy); g.lineTo(cx - nx * 3 - dx / l * 3, cy - ny * 3 - dy / l * 3);
+      }
+      g.stroke();
+    } else {
+      g.fillStyle = OJ.rgb([colD[0] * 0.95, colD[1] * 0.95, colD[2] * 0.95]);
+      g.fill();
     }
     // すね (細い)
-    g.strokeStyle = OJ.rgb(near ? [colD[0] * 1.1, colD[1] * 1.1, colD[2] * 1.1] : [colD[0] * 0.8, colD[1] * 0.8, colD[2] * 0.8]);
-    g.lineWidth = 2.6;
-    g.beginPath(); g.moveTo(kx, ky); g.lineTo(fx, fy); g.stroke();
+    g.strokeStyle = OJ.rgb(near ? colD : [colD[0] * 0.75, colD[1] * 0.75, colD[2] * 0.75]);
+    g.lineWidth = 2.8;
+    g.beginPath(); g.moveTo(kx, ky); g.lineTo(fx, fy); g.lineTo(fx - 5, fy + 0.5); g.stroke();
   }
 
   function drawHopper(g, h, now) {
@@ -176,7 +190,7 @@
     g.beginPath(); g.ellipse(-8, -22, 56, 17, 0, 0, 6.283); g.fill();
     g.beginPath(); g.ellipse(32, -24, 17, 16, 0, 0, 6.283); g.fill();
     // 向こう側の足
-    hindLeg(g, ext, crouch, col, colD, false);
+    hindLeg(g, ext, crouch, col, colD, colL, false);
     g.strokeStyle = OJ.rgb([colD[0] * 0.8, colD[1] * 0.8, colD[2] * 0.8]); g.lineWidth = 2.2;
     g.beginPath();
     g.moveTo(20, -14); g.lineTo(27, -6); g.lineTo(31, 0);
@@ -210,7 +224,7 @@
     g.strokeStyle = OJ.rgb(colL, 0.5); g.lineWidth = 0.9;
     g.beginPath(); g.moveTo(6, -29); g.quadraticCurveTo(-24, -31, -54, -23); g.stroke();
     // 手前の後ろ足
-    hindLeg(g, ext, crouch, col, colD, true);
+    hindLeg(g, ext, crouch, col, colD, colL, true);
     // むね
     var gt = g.createLinearGradient(0, -36, 0, -12);
     gt.addColorStop(0, OJ.rgb([col[0] * 1.12, col[1] * 1.1, col[2] * 1.05]));
@@ -258,6 +272,26 @@
     g.restore();
   }
 
+  // 触った所にバッタがいれば、そのバッタ (のいる葉) を優先する
+  V.pickHopper = function (x, y, r) {
+    var best = null, bd = r * r;
+    for (var i = 0; i < V.hoppers.length; i++) {
+      var h = V.hoppers[i];
+      if (h.state !== 1 && h.state !== 2) continue;
+      // 体の中心は足元より少し上・後ろ
+      var cx = h.x + (h.flip ? 1 : -1) * 0.1 * h.sc * 100 * 0.3, cy = h.y - 0.22 * h.sc * 100;
+      var dx = cx - x, dy = cy - y, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  };
+  // 葉の上にいるバッタは、見失わないよう植物の上に描く
+  V.drawSitting = function (ctx, now) {
+    for (var i = 0; i < V.hoppers.length; i++) {
+      var h = V.hoppers[i];
+      if (h.state === 1 || h.state === 2) drawHopper(ctx, h, now);
+    }
+  };
   V.drawOnLeaf = function (ctx, lf, now) {
     for (var i = 0; i < V.hoppers.length; i++) {
       var h = V.hoppers[i];
@@ -392,6 +426,7 @@
 
   V.drawFree = function (ctx, now) {
     var i;
+    V.drawSitting(ctx, now);
     for (i = 0; i < V.hoppers.length; i++) {
       var h = V.hoppers[i];
       if (h.state === 0 || h.state === 3) drawHopper(ctx, h, now);

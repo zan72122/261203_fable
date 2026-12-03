@@ -14,15 +14,17 @@
   function X(x) { return 2 + x * (LW - 5); }
   function Y(y) { return LH / 2 + y * (LH - 4); }
 
+  // オジギソウの小葉: 細長い線形で縁はほぼ平行、付け根は斜めに切れ、先は丸くとがる。主脈は先端側の縁に寄る。
   function leafletPath(g, v) {
-    var a = v * 0.05;
+    var a = v * 0.04;
     g.beginPath();
-    g.moveTo(X(0.0), Y(-0.12));
-    g.quadraticCurveTo(X(0.0), Y(-0.31), X(0.07), Y(-0.35));
-    g.bezierCurveTo(X(0.40), Y(-0.50 - a), X(0.80), Y(-0.38 + a), X(0.985), Y(-0.10));
-    g.quadraticCurveTo(X(1.0), Y(-0.02), X(0.97), Y(0.06));
-    g.bezierCurveTo(X(0.82), Y(0.42 + a), X(0.42), Y(0.53 - a), X(0.11), Y(0.31));
-    g.quadraticCurveTo(X(0.0), Y(0.20), X(0.0), Y(-0.12));
+    g.moveTo(X(0.0), Y(-0.16));
+    g.lineTo(X(0.035), Y(-0.40));
+    g.bezierCurveTo(X(0.35), Y(-0.45 - a), X(0.72), Y(-0.43), X(0.88), Y(-0.33));
+    g.quadraticCurveTo(X(1.0), Y(-0.22), X(0.995), Y(-0.06));
+    g.bezierCurveTo(X(0.985), Y(0.20), X(0.90), Y(0.40 + a), X(0.74), Y(0.44));
+    g.bezierCurveTo(X(0.50), Y(0.49), X(0.26), Y(0.47 - a), X(0.13), Y(0.38));
+    g.quadraticCurveTo(X(0.03), Y(0.22), X(0.0), Y(-0.16));
     g.closePath();
   }
 
@@ -34,10 +36,10 @@
     for (var i = 1; i < 12; i++) {
       var t = i / 12;
       // 上縁
-      var ux = X(0.07 + t * 0.9), uy = Y(-0.35 - Math.sin(t * Math.PI) * 0.12 + t * 0.2);
+      var ux = X(0.05 + t * 0.85), uy = Y(-0.41 - Math.sin(t * Math.PI) * 0.03 + t * t * 0.1);
       g.moveTo(ux, uy); g.lineTo(ux + 2.2, uy - 1.6);
       // 下縁
-      var lx = X(0.11 + t * 0.85), ly = Y(0.31 + Math.sin(t * Math.PI) * 0.18 - t * 0.25);
+      var lx = X(0.14 + t * 0.8), ly = Y(0.40 + Math.sin(t * Math.PI) * 0.06 - t * t * 0.05);
       g.moveTo(lx, ly); g.lineTo(lx + 2.2, ly + 1.6);
     }
     g.stroke();
@@ -48,16 +50,16 @@
     g.save();
     g.strokeStyle = col; g.globalAlpha = alpha; g.lineWidth = w;
     g.beginPath();
-    g.moveTo(X(0.01), Y(-0.13));
-    g.quadraticCurveTo(X(0.5), Y(-0.17), X(0.96), Y(-0.07));
+    g.moveTo(X(0.01), Y(-0.18));
+    g.quadraticCurveTo(X(0.5), Y(-0.22), X(0.97), Y(-0.10));
     g.stroke();
     g.lineWidth = w * 0.55; g.globalAlpha = alpha * 0.55;
     g.beginPath();
     for (var i = 0; i < 5; i++) {
       var t = 0.12 + i * 0.17;
-      var mx = X(t), my = Y(-0.15 + t * 0.06);
+      var mx = X(t), my = Y(-0.21 + t * 0.06);
       g.moveTo(mx, my);
-      g.quadraticCurveTo(X(t + 0.07), Y(0.08), X(t + 0.15), Y(0.27 - t * 0.12));
+      g.quadraticCurveTo(X(t + 0.07), Y(0.08), X(t + 0.15), Y(0.36 - t * 0.12));
     }
     g.stroke();
     g.restore();

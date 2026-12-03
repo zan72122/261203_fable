@@ -15,6 +15,9 @@
       for (var i = 0; i < br.n - 1; i += step) {
         var i1 = Math.min(br.n - 1, i + step);
         var ch = { type: 0, b: b, i0: i, i1: i1, depth: 0, pr: [], mk: [] };
+        var col = OJ.mix3(br.col0, br.col1, Math.pow(br.s[(i + i1) >> 1] / br.len, 1.3));
+        ch.cs = [OJ.rgb([col[0] * 0.5, col[1] * 0.5, col[2] * 0.5]), OJ.rgb(col),
+          OJ.rgb([col[0] * 1.5 + 30, col[1] * 1.45 + 30, col[2] * 1.3 + 25], 0.55), OJ.rgb([col[0] * 1.1 + 20, col[1] * 0.8, col[2] * 0.75])];
         var s0 = br.s[i], s1 = br.s[i1];
         for (var p = 0; p < br.prickles.length; p++) if (br.prickles[p].s >= s0 && br.prickles[p].s < s1) ch.pr.push(br.prickles[p]);
         chunks.push(ch);
@@ -63,25 +66,25 @@
   }
 
   // 円柱らしい陰影の線 (暗い縁 → 地色 → ハイライト)
-  function tube(ctx, xs, ys, i0, i1, w, col, now) {
+  function tube(ctx, xs, ys, i0, i1, w, cs) {
     var dx = xs[i1] - xs[i0], dy = ys[i1] - ys[i0], l = Math.hypot(dx, dy) || 1;
     var nx = -dy / l, ny = dx / l;
     if (nx * LS[0] + ny * LS[1] < 0) { nx = -nx; ny = -ny; }
     var i;
     ctx.lineWidth = w;
-    ctx.strokeStyle = OJ.rgb([col[0] * 0.5, col[1] * 0.5, col[2] * 0.5]);
+    ctx.strokeStyle = cs[0];
     ctx.beginPath(); ctx.moveTo(xs[i0], ys[i0]);
     for (i = i0 + 1; i <= i1; i++) ctx.lineTo(xs[i], ys[i]);
     ctx.stroke();
     var o = w * 0.13;
     ctx.lineWidth = w * 0.70;
-    ctx.strokeStyle = OJ.rgb(col);
+    ctx.strokeStyle = cs[1];
     ctx.beginPath(); ctx.moveTo(xs[i0] + nx * o, ys[i0] + ny * o);
     for (i = i0 + 1; i <= i1; i++) ctx.lineTo(xs[i] + nx * o, ys[i] + ny * o);
     ctx.stroke();
     o = w * 0.25;
     ctx.lineWidth = Math.max(0.6, w * 0.20);
-    ctx.strokeStyle = OJ.rgb([col[0] * 1.5 + 30, col[1] * 1.45 + 30, col[2] * 1.3 + 25], 0.55);
+    ctx.strokeStyle = cs[2];
     ctx.beginPath(); ctx.moveTo(xs[i0] + nx * o, ys[i0] + ny * o);
     for (i = i0 + 1; i <= i1; i++) ctx.lineTo(xs[i] + nx * o, ys[i] + ny * o);
     ctx.stroke();
@@ -90,15 +93,13 @@
   function drawChunk(ctx, ch, now) {
     var br = P.branches[ch.b], im = (ch.i0 + ch.i1) >> 1;
     var k = Sc.f / br.sz[im];
-    var t = br.s[im] / br.len;
-    var col = OJ.mix3(br.col0, br.col1, Math.pow(t, 1.3));
     var w = Math.max(1.2, br.rad[im] * 2 * k);
     ctx.lineCap = 'butt';
-    tube(ctx, br.sx, br.sy, Math.max(0, ch.i0 - 1), ch.i1, w, col, now);
+    tube(ctx, br.sx, br.sy, Math.max(0, ch.i0 - 1), ch.i1, w, ch.cs);
     ctx.lineCap = 'round';
     // とげ
     if (ch.pr.length) {
-      ctx.fillStyle = OJ.rgb([col[0] * 1.1 + 20, col[1] * 0.8, col[2] * 0.75]);
+      ctx.fillStyle = ch.cs[3];
       ctx.beginPath();
       for (var p = 0; p < ch.pr.length; p++) {
         var q = ch.pr[p];
@@ -450,7 +451,7 @@
       else if (it.type === 1) {
         drawLeaf(ctx, it, now);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (V && it.hop > 0) V.drawOnLeaf(ctx, it, now);
+
       } else drawFlower(ctx, it, now);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }

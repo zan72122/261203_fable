@@ -156,7 +156,15 @@
 
   // ---------------- 入力 ----------------
   var ptrs = {};
-  function pick(x, y) { return P.pick(x * Sc.dpr, y * Sc.dpr, 120 * Sc.dpr); }
+  function pick(x, y) {
+    var d = Sc.dpr;
+    var h = V.pickHopper(x * d, y * d, 70 * d);
+    if (h) {
+      var pr = h.pair, lf = pr.leaf;
+      return { src: { b: lf.b, s: lf.s, leaf: lf.id, pin: pr.pin.i, l: lf.plen + pr.x }, leaf: lf, pin: pr.pin, pair: pr, x: pr.sx, y: pr.sy };
+    }
+    return P.pick(x * d, y * d, 120 * d);
+  }
   cv.addEventListener('pointerdown', function (e) {
     e.preventDefault();
     AU.unlock();
@@ -207,6 +215,8 @@
     delete ptrs[e.pointerId];
   }
   cv.addEventListener('pointerup', up);
+  // iOS では指を離したときにも音の再開を試みる
+  window.addEventListener('touchend', function () { AU.unlock(); }, { passive: true });
   cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });

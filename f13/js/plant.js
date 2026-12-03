@@ -111,20 +111,21 @@
         r: [1, 0, 0], s: [0, 0, 1], nrm: [0, 1, 0], T: [0, 0, 0], arch: 0.010,
         depth: 0, tipW: [0, 0, 0], midS: [0, 0, 0], open: 1, glowT: -99, glowA: 0
       };
-      var n = Math.max(6, Math.round((len - 0.5) / 0.43));
+      var n = Math.max(6, Math.round((len - 0.5) / 0.40));
       pin.n = n;
       var leafletLen = 1.18 * scale * (0.92 + rnd() * 0.12);
+      var pinJit = (rnd() - 0.5) * 0.10;
       for (var k = 0; k < n; k++) {
         var t = n === 1 ? 0.5 : k / (n - 1);
         var size = 0.60 + 0.40 * Math.sin(Math.PI * (0.13 + 0.80 * t));
         P.pairs.push({
           id: P.pairs.length, pin: pin, leaf: leaf, k: k,
           x: 0.35 + t * (len - 0.55),
-          len: leafletLen * size, wid: leafletLen * size * 0.33,
+          len: leafletLen * size, wid: leafletLen * size * 0.27,
           fold: new Act(), glowT: -99, glowA: 0,
           wx: 0, wy: 0, wz: 0, sx: 0, sy: 0, sz: 1,
           var: rnd() < 0.5 ? 0 : 1, ph: rnd() * 6.28,
-          jit: (rnd() - 0.5) * 0.14 - (k < 2 ? 0.08 : 0)
+          jit: (rnd() - 0.5) * 0.12 - (k < 2 ? 0.08 : 0) + pinJit
         });
       }
       leaf.pins.push(pin);
