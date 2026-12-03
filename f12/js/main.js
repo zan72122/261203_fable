@@ -1,0 +1,157 @@
+/* パラバルーン — 進行・入力・メインループ */
+(function (g) {
+  'use strict';
+  var PB = g.PB, W = PB.W, cam = PB.cam;
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+
+  var cloth = new PB.Cloth(W.Rc);
+  var ren = new PB.ClothRenderer(cloth);
+  var ctrl = { rimR: cloth.rimR, rimZ: cloth.rimZ, Pext: 0, cGap: 0.35, cLeak: 0.35, Pkeep: 0 };
+
+  var G = PB.game = {
+    mode: 'idle', modeT: 0, time: 0, A: 0, zT: W.zDown, rimZ: W.zDown,
+    pointers: 0, tapLatch: 0, autoHold: false, idle: 0,
+    giant: false, everGiant: false, firstGiantAt: -1, fullT: 0, zoom: 1, px: 0, py: 0
+  };
+
+  function setMode(m) { G.mode = m; G.modeT = 0; }
+
+  /* 1コマぶんの進行（dt は固定 1/60） */
+  function tick(dt) {
+    G.time += dt; G.modeT += dt; G.idle += dt;
+    if (G.tapLatch > 0) G.tapLatch -= dt;
+    var hold = G.pointers > 0 || G.tapLatch > 0 || G.autoHold;
+
+    /* 60秒以内に必ず大きなドームになる仕掛け：
+       しばらく触られなければ、子どもたちが自分で持ち上げはじめる */
+    if (G.mode === 'idle' && !G.autoHold) {
+      if (G.idle > (G.everGiant ? 16 : 9)) G.autoHold = true;
+      if (!G.everGiant && G.time > 42) G.autoHold = true;
+    }
+
+    ctrl.cGap = 0.35; ctrl.cLeak = 0.35; ctrl.Pext = 0; ctrl.Pkeep = 0;
+    switch (G.mode) {
+      case 'idle':
+        G.zT = W.zDown;
+        if (G.A > 0.02) { ctrl.Pkeep = 9; } else { ctrl.cLeak = 25; }
+        if (hold) setMode('lift');
+        break;
+      case 'lift':
+        G.zT = W.zUp; ctrl.Pext = 12;
+        G.A = Math.min(1, G.A + dt / 3.2 * PB.smooth(0.5, 1.2, G.rimZ));
+        if (G.A >= 1) {
+          G.fullT += dt;
+          if (cloth.P > 7.5 || G.fullT > 1.2) { G.giant = true; setMode('seal'); }
+        } else if (!hold && G.modeT > 0.5) { G.giant = false; setMode('seal'); }
+        break;
+      case 'seal':
+        G.zT = W.zDown; ctrl.Pext = 14; ctrl.Pkeep = 11; G.fullT = 0;
+        if (G.rimZ < 0.1 && G.modeT > 0.5) {
+          if (G.giant) {
+            setMode('show'); G.autoHold = false; G.everGiant = true; G.idle = 0;
+            if (G.firstGiantAt < 0) G.firstGiantAt = G.time;
+          } else { setMode('idle'); G.idle = Math.min(G.idle, 2); }
+        }
+        break;
+      case 'show':
+        G.zT = W.zDown; ctrl.Pkeep = 11;
+        if (G.modeT > 15) setMode('reset');
+        break;
+      case 'reset':
+        if (G.modeT < 5.0) {
+          G.zT = 0.9; G.A = Math.max(0, G.A - dt / 4.4);
+        } else { G.zT = W.zDown; ctrl.cLeak = 25; }
+        if (hold && G.modeT > 0.8 && G.pointers > 0) { setMode('lift'); break; }
+        if (G.modeT > 6.5 && cloth.apex < 0.12) { G.A = 0; G.giant = false; G.idle = 0; setMode('idle'); }
+        break;
+    }
+    /* 縁の高さ（あとで子ども一人ずつの手の高さに置きかえる） */
+    var rate = G.zT > G.rimZ ? 4.2 : 7.5;
+    G.rimZ += (G.zT - G.rimZ) * (1 - Math.exp(-dt * rate));
+    ctrl.rimZ = G.rimZ;
+    ctrl.rimR = W.Rc * PB.lerp(W.rFlat, W.rDome, PB.ease(G.A));
+    cloth.step(dt, ctrl);
+    for (var j = 0; j < ren.NT; j++) { ren.rimZ[j] = ctrl.rimZ; ren.rimR[j] = ctrl.rimR; }
+    var zt = 1 + 0.14 * PB.ease(cloth.apex / 5.2);
+    G.zoom += (zt - G.zoom) * (1 - Math.exp(-dt * 1.6));
+  }
+
+  /* ---- 画面 ---- */
+  var VW = 0, VH = 0, PR = 1;
+  function resize() {
+    VW = Math.max(320, window.innerWidth); VH = Math.max(240, window.innerHeight);
+    PR = Math.min(window.devicePixelRatio || 1, 2);
+    var maxPx = 4.4e6;
+    if (VW * VH * PR * PR > maxPx) PR = Math.sqrt(maxPx / (VW * VH));
+    canvas.width = Math.round(VW * PR); canvas.height = Math.round(VH * PR);
+    cam.setup(VW, VH);
+    if (PB.Scene) PB.Scene.build(VW, VH, PR);
+  }
+
+  var o3 = [0, 0, 0];
+  function render() {
+    ctx.setTransform(PR, 0, 0, PR, 0, 0);
+    /* ドームがふくらむにつれて、ほんの少しだけ寄る */
+    cam.project(0, 0, 1.6, o3);
+    var z = G.zoom, pxv = o3[0], pyv = o3[1];
+    ctx.setTransform(PR * z, 0, 0, PR * z, PR * (pxv - pxv * z), PR * (pyv - pyv * z));
+    if (PB.Scene) PB.Scene.draw(ctx);
+    else {
+      var sky = ctx.createLinearGradient(0, 0, 0, cam.horizon);
+      sky.addColorStop(0, '#4a97e2'); sky.addColorStop(1, '#cfe7f8');
+      ctx.fillStyle = sky; ctx.fillRect(-50, -50, VW + 100, cam.horizon + 50);
+      ctx.fillStyle = '#dcc7a2'; ctx.fillRect(-50, cam.horizon, VW + 100, VH - cam.horizon + 50);
+    }
+    ren.update(G.time);
+    ren.drawShadow(ctx);
+    ren.draw(ctx);
+  }
+
+  var last = 0, acc = 0, STEP = 1 / 60;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    var dt = (now - last) / 1000; last = now;
+    if (dt > 0.1) dt = 0.1;
+    acc += dt;
+    var stepped = false, n = 0;
+    while (acc >= STEP - 0.0005 && n < 3) { tick(STEP); acc -= STEP; stepped = true; n++; }
+    if (n === 3) acc = 0;
+    if (stepped) render();
+  }
+
+  /* ---- 入力：画面のどこをさわっても「持ち上げる」 ---- */
+  var active = {};
+  function down(e) {
+    e.preventDefault();
+    if (active[e.pointerId]) return;
+    active[e.pointerId] = 1; G.pointers++;
+    G.tapLatch = 1.5; G.idle = 0; G.px = e.clientX; G.py = e.clientY;
+    if (PB.Audio) PB.Audio.unlock();
+    if (G.mode === 'show' || G.mode === 'seal') cloth.poke((e.clientX / VW - 0.5) * -2, 0.6, 1.4);
+  }
+  function up(e) {
+    if (!active[e.pointerId]) return;
+    delete active[e.pointerId]; G.pointers = Math.max(0, G.pointers - 1);
+  }
+  canvas.addEventListener('pointerdown', down, { passive: false });
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  window.addEventListener('blur', function () { active = {}; G.pointers = 0; });
+  ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+
+  /* 検証用 */
+  PB.debug = {
+    advance: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) tick(STEP); render(); },
+    press: function () { G.pointers = 1; G.tapLatch = 1.5; G.idle = 0; },
+    release: function () { G.pointers = 0; },
+    cloth: cloth, ren: ren, render: render
+  };
+
+  resize();
+  requestAnimationFrame(frame);
+})(window);
