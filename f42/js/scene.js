@@ -90,7 +90,9 @@
         var b = blobs[i], dx = (xx - b[0]) / (b[2] * 1.5), dy = (yy - b[1]) / b[2];
         dens = Math.max(dens, 1 - (dx * dx + dy * dy));
       }
-      dens += 0.35 * n.fbm(xx / 38, yy / 38, 4) - 0.05;
+      dens += 0.35 * n.fbm(xx / 38, yy / 38, 4) * U.sstep(-0.35, 0.15, dens) - 0.05;
+      var ex = Math.min(xx, W - 1 - xx) / (W * 0.1), ey = Math.min(yy, H - 1 - yy) / (H * 0.14);
+      dens -= 0.6 * (1 - U.sat(Math.min(ex, ey)));
       /* 底は平ら */
       var flat = U.sstep(H * 0.82, H * 0.7, yy);
       dens *= flat;
@@ -135,32 +137,32 @@
   }
 
   /* ---------- 配置 ---------- */
-  var trees = [], patches = [], paths = [], people = [], stationSolids = [], poles = [], fences = [], wheel = null;
+  var rx0s = 0, rx1s = 0, trees = [], patches = [], paths = [], stripes = [], people = [], stationSolids = [], poles = [], fences = [], wheel = null;
   SC.init = function () {
     var r = U.rng(4242), i;
     for (i = 0; i < 6; i++) cloudImgs.push(bakeCloud(77 + i * 13));
     for (i = 0; i < 9; i++) clouds.push({ az: -1.4 + i * 0.42 + r() * 0.2, el: 0.09 + r() * 0.22, w: 0.32 + r() * 0.3, img: cloudImgs[i % cloudImgs.length] });
     for (i = 0; i < 5; i++) treeImgs.push(bakeTree(900 + i * 31, i >= 3));
-    var TR = JC.track;
+    var TR = JC.track, SX0 = TR.stationX[0] - 0.5, SX1 = TR.stationX[1] + 0.5, OX = SX0 + 52.5;
     /* 木：線路から離れたところ */
     function farFromTrack(x, z, m) {
       for (var j = 0; j < TR.N; j += 6) {
         var dx = TR.P[j * 3] - x, dz = TR.P[j * 3 + 2] - z;
         if (dx * dx + dz * dz < m * m) return false;
       }
-      if (x > -60 && x < -18 && z > -10 && z < 12) return false;
+      if (x > SX0 - 10 && x < SX1 + 10 && z > -16 && z < 14) return false;
       return true;
     }
     var tries = 0;
     while (trees.length < 70 && tries < 3000) {
       tries++;
       var zone = r(), x, z;
-      if (zone < 0.5) { x = -170 + r() * 360; z = 52 + r() * 90; }
-      else if (zone < 0.65) { x = -60 + r() * 170; z = 12 + r() * 14; }
-      else if (zone < 0.82) { x = -190 + r() * 80; z = -60 + r() * 120; }
-      else { x = 150 + r() * 70; z = -60 + r() * 130; }
-      if (!farFromTrack(x, z, zone >= 0.5 && zone < 0.65 ? 6 : 9)) continue;
-      var h = zone >= 0.5 && zone < 0.65 ? 6 + r() * 3 : 9 + r() * 7;
+      if (zone < 0.62) { x = -230 + r() * 330; z = 56 + r() * 90; }
+      else if (zone < 0.66) { x = -60 + r() * 60; z = 14 + r() * 10; }
+      else if (zone < 0.83) { x = -270 + r() * 90; z = -70 + r() * 150; }
+      else { x = 62 + r() * 90; z = -40 + r() * 120; }
+      if (!farFromTrack(x, z, zone >= 0.62 && zone < 0.66 ? 6 : 9)) continue;
+      var h = zone >= 0.62 && zone < 0.66 ? 4 + r() * 2 : 9 + r() * 7;
       trees.push({ x: x, z: z, h: h, img: treeImgs[Math.floor(r() * treeImgs.length)], flip: r() < 0.5 });
     }
     /* 芝生のまだら */
@@ -170,18 +172,23 @@
       patches.push({ pts: pts, col: r() < 0.5 ? 'rgba(50,95,30,0.18)' : 'rgba(150,180,80,0.14)' });
     }
     /* 歩道（見物人の立つ道）と駅前の広場 */
-    paths.push({ pts: [[-260, 0.01, -23], [300, 0.01, -23], [300, 0.01, -17.5], [-260, 0.01, -17.5]], col: '#c9bfa6', edge: true });
-    paths.push({ pts: [[-58, 0.01, -17.5], [-22, 0.01, -17.5], [-22, 0.01, -4], [-58, 0.01, -4]], col: '#cfc6b2' });
-    paths.push({ pts: [[-58, 0.012, 8], [-22, 0.012, 8], [-24, 0.012, 14], [-56, 0.012, 14]], col: '#cfc6b2' });
+    paths.push({ pts: [[-260, 0.01, -14], [300, 0.01, -14], [300, 0.01, -10.5], [-260, 0.01, -10.5]], col: '#c9bfa6', edge: true });
+    paths.push({ pts: [[SX0 - 6, 0.01, -10.5], [SX1 + 6, 0.01, -10.5], [SX1 + 6, 0.01, -4], [SX0 - 6, 0.01, -4]], col: '#cfc6b2' });
+    /* 芝刈りのしま */
+    for (i = 0; i < 26; i++) {
+      var z0 = -90 + i * 10;
+      stripes.push([[-260, 0, z0], [300, 0, z0], [300, 0, z0 + 5], [-260, 0, z0 + 5]]);
+    }
+    paths.push({ pts: [[SX0 - 6, 0.012, 8], [SX1 + 6, 0.012, 8], [SX1 + 4, 0.012, 14], [SX0 - 4, 0.012, 14]], col: '#cfc6b2' });
 
     /* 駅 */
-    var X0 = -52.5, X1 = -27.5;
-    stationSolids.push({ faces: boxFaces(X0, X1, 0, 1.25, 0.95, 6.6, '#bdb7ab', { top: '#d2ccc0' }), c: [-40, 0.6, 3.8] });
+    var X0 = SX0, X1 = SX1, XM = (X0 + X1) / 2;
+    stationSolids.push({ faces: boxFaces(X0, X1, 0, 1.25, 0.95, 6.6, '#bdb7ab', { top: '#d2ccc0' }), c: [XM, 0.6, 3.8] });
     stationSolids[0].faces[0].deco = function (ctx, fogT) {
       polyWorld(ctx, [[X0, 1.26, 0.95], [X1, 1.26, 0.95], [X1, 1.26, 1.2], [X0, 1.26, 1.2]], shade('#f2c230', 1, fogT));
     };
     /* 奥の壁（入口の窓） */
-    var wall = { faces: boxFaces(X0, X1, 1.25, 5.0, 6.6, 7.0, '#e9dfc7'), c: [-40, 3, 6.8] };
+    var wall = { faces: boxFaces(X0, X1, 1.25, 5.0, 6.6, 7.0, '#e9dfc7'), c: [XM, 3, 6.8] };
     wall.faces[2].deco = function (ctx, fogT) {
       for (var w = 0; w < 4; w++) {
         var xa = X0 + 2.5 + w * 6, xb = xa + 3.2;
@@ -190,7 +197,7 @@
     };
     stationSolids.push(wall);
     /* 屋根（三角の屋根：凸の立体） */
-    var rx0 = -54, rx1 = -26, rz0 = -3.8, rz1 = 7.8, ry0 = 5.0, ry1 = 5.5, ridge = 7.4, rzm = (rz0 + rz1) / 2;
+    var rx0 = X0 - 1.5, rx1 = X1 + 1.5, rz0 = -3.8, rz1 = 7.8, ry0 = 5.0, ry1 = 5.5, ridge = 7.4, rzm = (rz0 + rz1) / 2;
     var roofFaces = solid([
       { pts: [[rx0, ry0, rz0], [rx1, ry0, rz0], [rx1, ry0, rz1], [rx0, ry0, rz1]], n: [0, -1, 0], col: '#d9d4c8' },
       { pts: [[rx0, ry0, rz0], [rx0, ry1, rz0], [rx1, ry1, rz0], [rx1, ry0, rz0]], n: [0, 0, -1], col: '#f4f2ea' },
@@ -202,11 +209,13 @@
     ]);
     /* 法線の向きを外向きにそろえる */
     roofFaces.forEach(function (f) { var v = U.sub(f.c, [(rx0 + rx1) / 2, (ry0 + ridge) / 2, rzm]); if (U.dot(v, f.n) < 0) { f.n = U.scl(f.n, -1); f.k = lightK(f.n); } });
-    stationSolids.push({ faces: roofFaces, c: [-40, 6, rzm] });
+    stationSolids.push({ faces: roofFaces, c: [XM, 6, rzm] });
+    rx0s = rx0; rx1s = rx1;
     /* 運転室 */
-    var booth = { faces: boxFaces(-28.4, -25.6, 1.25, 3.7, 2.0, 4.8, '#e9dfc7', { top: '#9aa0a6' }), c: [-27, 2.4, 3.4] };
-    booth.faces[2].deco = function (ctx, fogT) { polyWorld(ctx, [[-28.1, 2.3, 1.98], [-25.9, 2.3, 1.98], [-25.9, 3.4, 1.98], [-28.1, 3.4, 1.98]], shade('#4a6a8a', 1, fogT)); };
-    booth.faces[4].deco = function (ctx, fogT) { polyWorld(ctx, [[-28.42, 2.3, 2.3], [-28.42, 2.3, 4.5], [-28.42, 3.4, 4.5], [-28.42, 3.4, 2.3]], shade('#5a7a9a', 1, fogT)); };
+    var bx = X1 - 0.9;
+    var booth = { faces: boxFaces(bx - 2.8, bx, 1.25, 3.7, 2.0, 4.8, '#e9dfc7', { top: '#9aa0a6' }), c: [bx - 1.4, 2.4, 3.4] };
+    booth.faces[2].deco = function (ctx, fogT) { polyWorld(ctx, [[bx - 2.5, 2.3, 1.98], [bx - 0.3, 2.3, 1.98], [bx - 0.3, 3.4, 1.98], [bx - 2.5, 3.4, 1.98]], shade('#4a6a8a', 1, fogT)); };
+    booth.faces[4].deco = function (ctx, fogT) { polyWorld(ctx, [[bx - 2.82, 2.3, 2.3], [bx - 2.82, 2.3, 4.5], [bx - 2.82, 3.4, 4.5], [bx - 2.82, 3.4, 2.3]], shade('#5a7a9a', 1, fogT)); };
     stationSolids.push(booth);
     stationSolids.forEach(function (s) { s.kind = 'solid'; });
     /* 屋根の柱 */
@@ -219,13 +228,14 @@
     var gate = [];
     for (var gx = X0 + 1; gx <= X1 - 1; gx += 1.22) gate.push([[gx, 1.25, 1.65], [gx, 2.25, 1.65]]);
     gate.push([[X0 + 1, 2.25, 1.65], [X1 - 1, 2.25, 1.65]]);
-    fences.push({ segs: gate, col: '#9aa3aa', w: 0.05, c: [-40, 1.8, 1.65] });
+    fences.push({ segs: gate, col: '#9aa3aa', w: 0.05, c: [XM, 1.8, 1.65] });
     /* 公園の柵（見物人の前） */
     for (var fx = -230; fx < 280; fx += 10) {
+      if (fx >= SX0 - 10 && fx < SX1 + 6) continue;
       var sg = [];
-      for (var px2 = fx; px2 < fx + 10; px2 += 2.5) sg.push([[px2, 0, -15.5], [px2, 1.1, -15.5]]);
-      sg.push([[fx, 1.05, -15.5], [fx + 10, 1.05, -15.5]]); sg.push([[fx, 0.55, -15.5], [fx + 10, 0.55, -15.5]]);
-      fences.push({ segs: sg, col: '#3d5246', w: 0.06, c: [fx + 5, 0.6, -15.5] });
+      for (var px2 = fx; px2 < fx + 10; px2 += 2.5) sg.push([[px2, 0, -8.5], [px2, 1.1, -8.5]]);
+      sg.push([[fx, 1.05, -8.5], [fx + 10, 1.05, -8.5]]); sg.push([[fx, 0.55, -8.5], [fx + 10, 0.55, -8.5]]);
+      fences.push({ segs: sg, col: '#3d5246', w: 0.06, c: [fx + 5, 0.6, -8.5] });
     }
     /* 乗り場で待っている人 */
     var shirts = ['#e8423c', '#2f8fd8', '#45b86a', '#f2c230', '#f08fb8', '#8a5ad8', '#ffffff', '#ff8a3c'];
@@ -236,7 +246,7 @@
         skin: ['#f2cfb0', '#e8b894', '#d9a47c'][Math.floor(r() * 3)], ph: r() * 6.28, wave: r() < 0.6 });
     }
     /* 遠くの観覧車 */
-    wheel = { x: 70, z: 360, r: 26, hub: 31, n: 24 };
+    wheel = { x: 120, z: 380, r: 26, hub: 31, n: 24 };
   };
 
   /* ---------- 空 ---------- */
@@ -326,7 +336,8 @@
       gr.addColorStop(U.clamp((yy - hy) / span, 0, 1), stops[i][1]);
     }
     ctx.fillStyle = gr; ctx.fillRect(0, y0, W, H - y0 + 1);
-    /* まだら・道 */
+    /* 芝刈りのしま・まだら・道 */
+    for (i = 0; i < stripes.length; i++) polyWorld(ctx, stripes[i], 'rgba(255,255,210,0.045)');
     for (i = 0; i < patches.length; i++) polyWorld(ctx, patches[i].pts, patches[i].col);
     for (i = 0; i < paths.length; i++) {
       var p = paths[i];
@@ -334,8 +345,34 @@
     }
     /* 歩道のふち */
     ctx.strokeStyle = 'rgba(120,110,90,0.35)';
-    edge(ctx, -260, 300, -23); edge(ctx, -260, 300, -17.5);
+    edge(ctx, -260, 300, -14); edge(ctx, -260, 300, -10.5);
+    grass(ctx);
   };
+  /* 近くの草（カメラのまわりだけ、場所から決まる乱数で） */
+  function hash(x, z) { var h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function grass(ctx) {
+    var cell = 0.9, R = 22, cx = Math.floor(cam.x / cell), cz = Math.floor(cam.z / cell), n = Math.ceil(R / cell);
+    var fx = cam.fw[0], fz = cam.fw[2], fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    var dark = new Path2D(), light = new Path2D(), any = false;
+    for (var i = -n; i <= n; i++) for (var j = -n; j <= n; j++) {
+      var gx = (cx + i) * cell, gz = (cz + j) * cell;
+      var rx = gx - cam.x, rz = gz - cam.z;
+      if (rx * fx + rz * fz < 1.5) continue;
+      if (rx * rx + rz * rz > R * R) continue;
+      if (gz > -14.3 && gz < -10.2) continue;
+      var h1 = hash(gx, gz), h2 = hash(gz + 3.1, gx - 7.7);
+      var x = gx + h1 * cell, z = gz + h2 * cell;
+      cam.proj(x, 0, z, pa);
+      if (pa.d < 1.5 || pa.x < -10 || pa.x > cam.W + 10 || pa.y > cam.H + 10) continue;
+      var k = cam.f / pa.d, hh = (0.06 + 0.1 * h1) * k, P = h2 < 0.55 ? dark : light, lean = (h2 - 0.5) * 0.08 * k;
+      for (var b = -2; b <= 2; b++) { var hb = hash(gx + b, gz - b); P.moveTo(pa.x + b * 0.035 * k, pa.y); P.lineTo(pa.x + b * 0.06 * k + lean, pa.y - hh * (0.55 + 0.5 * hb)); }
+      any = true;
+    }
+    if (!any) return;
+    ctx.lineCap = 'round'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(45,85,28,0.32)'; ctx.stroke(dark);
+    ctx.strokeStyle = 'rgba(140,180,85,0.3)'; ctx.stroke(light);
+  }
   function edge(ctx, x0, x1, z) {
     /* 近くは切りとる */
     var a = [0, 0, 0], b = [0, 0, 0];
@@ -356,7 +393,7 @@
       for (var k = 0; k < 8; k++) { var a = k / 8 * U.TAU; pts.push([c[0] + Math.cos(a) * rr * 1.3, 0.02, c[2] + Math.sin(a) * rr]); }
       polyWorld(ctx, pts, 'rgba(28,48,18,0.2)');
     }
-    var R = [[-54, 5, -3.8], [-26, 5, -3.8], [-26, 5, 7.8], [-54, 5, 7.8]].map(D.groundShadow);
+    var R = [[rx0s, 5, -3.8], [rx1s, 5, -3.8], [rx1s, 5, 7.8], [rx0s, 5, 7.8]].map(D.groundShadow);
     polyWorld(ctx, R, 'rgba(28,48,18,0.18)');
   };
 
@@ -399,8 +436,9 @@
     tree: function (ctx, t) {
       cam.proj(t.x, 0, t.z, pa);
       var h = t.h * cam.f / pa.d, w = h * t.img.width / t.img.height, fogT = JC.draw.fogT(pa.d);
+      ctx.globalAlpha = 1 - 0.75 * fogT;
       ctx.drawImage(t.img, pa.x - w / 2, pa.y - h, w, h);
-      if (fogT > 0.08) { ctx.globalAlpha = fogT * 0.8; ctx.globalCompositeOperation = 'source-atop'; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+      ctx.globalAlpha = 1;
     },
     solid: function (ctx, s) { SC.drawSolid(ctx, s); },
     pole: function (ctx, p) {

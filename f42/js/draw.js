@@ -131,6 +131,7 @@
     for (var i = i0; i <= i1; i++) { var j = (i % NP) * K + k; if (i === i0) ctx.moveTo(SX[j], SY[j]); else ctx.lineTo(SX[j], SY[j]); }
   }
   function tube(ctx, i0, i1, k, w, cols, oy) {
+    i1 = i1 + 1; /* となりのかたまりと少し重ねる（つなぎ目をなくす） */
     if (w < 1.4) { tubePath(ctx, 0, i0, i1, k); ctx.strokeStyle = cols[1]; ctx.lineWidth = Math.max(0.6, w); ctx.stroke(); return; }
     tubePath(ctx, 0, i0, i1, k);
     ctx.strokeStyle = cols[0]; ctx.lineWidth = w; ctx.stroke();
@@ -151,7 +152,7 @@
     var lift = i0 >= D.liftA && i0 <= D.liftB;
     /* 上下が逆さま（ループのてっぺん）は、つやを下側に */
     var uy = TR.U[mid * 3 + 1], oy = uy > -0.2 ? 1 : -0.6;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
     var leftFar = dL > dR;
     if (lift && dL > dR) walkway(ctx, i0, i1, fp, f, dmid);
     if (spineFar) {

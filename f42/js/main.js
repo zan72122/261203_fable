@@ -55,7 +55,7 @@
     var t = G.t, i;
     /* はじめ：駅の列車のまわりに、やさしく広がる輪 */
     if (!G.started && t > 1.5) {
-      var p = G.featureScreen(), rr = Math.max(40, 9 * cam.f / Math.max(5, p.d));
+      var p = G.featureScreen(), rr = U.clamp(8 * cam.f / Math.max(5, p.d), 40, 170);
       for (i = 0; i < 2; i++) {
         var u = ((t * 0.55 + i * 0.5) % 1);
         ring(p.x, p.y, rr * (0.75 + u * 0.5), 0.42 * (1 - u) * U.sstep(1.5, 2.5, t), 3);

@@ -27,21 +27,25 @@
   var KEYS;
   function buildKeys() {
     var M = TR.mark, s0 = M.stationStop, q = function (s) { return TR.ahead(s0, s); };
-    var loopC = [96, 13.5, 0], crest = [37, 43, 0], end = TR.ahead(s0, M.brakeStop);
+    var at = function (s, up) { var o = TR.at(s); return [o.p[0], o.p[1] + (up || 0), o.p[2]]; };
+    var loopC = [-100, 13.5, 38], crest = at(M.crest), stn = at(M.stationStop - 6, 1), end = TR.ahead(s0, M.brakeStop);
+    var dropB = at(M.dropBottom);
+    /* 見物人はほぼ同じ場所に立って、首を振り、ズームする */
+    var home = [-32, 1.7, -43];
     KEYS = [
-      { q: 0, p: [-79, 1.7, -27], fov: 54, a: [-12, 15, 0], k: 0.45 },
-      { q: 14, p: [-66, 1.7, -30], fov: 50, a: [5, 24, 0], k: 0.35 },
-      { q: q(M.liftStart) + 30, p: [-34, 1.7, -36], fov: 46, a: crest, k: 0.22 },
-      { q: q(M.crest) - 14, p: [2, 1.7, -40], fov: 50, a: crest, k: 0.08 },
-      { q: q(M.crest), p: [16, 1.7, -46], fov: 58, a: [70, 8, 0], k: 0.22 },
-      { q: q(M.dropBottom0), p: [36, 1.7, -50], fov: 66, a: loopC, k: 0.32 },
-      { q: q(M.loopIn), p: [48, 1.7, -52], fov: 68, a: loopC, k: 0.42 },
-      { q: q(M.loopOut), p: [58, 1.7, -52], fov: 64, a: loopC, k: 0.3 },
-      { q: q(M.turnTop), p: [68, 2.0, -46], fov: 52, a: [110, 8, 20], k: 0.2 },
-      { q: q(M.hump1), p: [36, 2.0, -42], fov: 42, a: [40, 10, 38], k: 0 },
-      { q: q(M.hump2), p: [-14, 2.0, -40], fov: 44, a: [-50, 6, 38], k: 0 },
-      { q: q(M.finalTurn) + 10, p: [-56, 1.8, -36], fov: 50, a: [-60, 3, 10], k: 0.2 },
-      { q: end, p: [-79, 1.7, -27], fov: 54, a: [-12, 15, 0], k: 0.45 }
+      { q: 0, p: home, fov: 64, a: crest, k: 0.3 },
+      { q: 8, p: home, fov: 46, a: crest, k: 0.2 },
+      { q: q(M.turnR) + 20, p: [-33, 1.7, -43], fov: 40, a: [30, 6, 30], k: 0.15 },
+      { q: q(M.liftStart) + 6, p: [-36, 1.7, -43], fov: 36, a: crest, k: 0.18 },
+      { q: q(M.crest) - 20, p: [-46, 1.7, -42], fov: 34, a: crest, k: 0.05 },
+      { q: q(M.crest) - 2, p: [-52, 1.7, -41], fov: 38, a: dropB, k: 0.12 },
+      { q: q(M.dropBottom0), p: [-56, 1.7, -40], fov: 56, a: loopC, k: 0.3 },
+      { q: q(M.loopIn), p: [-60, 1.7, -39], fov: 58, a: loopC, k: 0.45 },
+      { q: q(M.loopOut), p: [-62, 1.7, -39], fov: 56, a: loopC, k: 0.35 },
+      { q: q(M.turnTop), p: [-62, 1.7, -40], fov: 46, a: [-130, 5, 10], k: 0.12 },
+      { q: q(M.hop), p: [-54, 1.7, -41], fov: 46, a: [-60, 4, 0], k: 0.1 },
+      { q: q(M.brakeStart), p: [-42, 1.7, -42], fov: 50, a: stn, k: 0.3 },
+      { q: end, p: home, fov: 64, a: crest, k: 0.3 }
     ];
   }
   function camKey(q) {
@@ -65,8 +69,10 @@
     var dx = tg[0] - G.cam.x, dy = tg[1] - G.cam.y, dz = tg[2] - G.cam.z;
     return [Math.atan2(dx, dz), Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))];
   }
+  var dbgCam = (JC.param('cam', '') || '').split(',').map(parseFloat);
   function applyCam() {
     var c = G.cam;
+    if (dbgCam.length >= 4) { c.x = dbgCam[0]; c.y = dbgCam[1]; c.z = dbgCam[2]; c.fov = dbgCam[3]; }
     cam.x = c.x; cam.y = c.y; cam.z = c.z; cam.yaw = c.yaw; cam.pitch = U.clamp(c.pitch, -0.3, 0.9); cam.fov = c.fov;
     /* ほんの少しの手ぶれ（人が見ている感じ） */
     cam.yaw += 0.0016 * Math.sin(G.t * 0.7) + 0.0008 * Math.sin(G.t * 1.9 + 1);
@@ -82,10 +88,10 @@
   function updateCam(dt) {
     var tr = G.trains[G.feature], q = tr.state === 'load' ? 0 : tr.q;
     var key = camKey(q), c = G.cam, r;
-    r = spring(c.x, c.vx, key.p[0], 0.9, dt); c.x = r[0]; c.vx = r[1];
-    r = spring(c.y, c.vy, key.p[1], 0.9, dt); c.y = r[0]; c.vy = r[1];
-    r = spring(c.z, c.vz, key.p[2], 0.9, dt); c.z = r[0]; c.vz = r[1];
-    c.fov = U.approach(c.fov, key.fov, 0.7, dt);
+    r = spring(c.x, c.vx, key.p[0], 0.6, dt); c.x = r[0]; c.vx = r[1];
+    r = spring(c.y, c.vy, key.p[1], 0.6, dt); c.y = r[0]; c.vy = r[1];
+    r = spring(c.z, c.vz, key.p[2], 0.6, dt); c.z = r[0]; c.vz = r[1];
+    c.fov = U.approach(c.fov, key.fov, 1.4, dt);
     var tg = lookTarget(tr, key), dir = aim(tg);
     /* 速いときほど、向きの追いかけを速く */
     var w = 2.2 + 3.2 * U.sstep(4, 22, tr.v);

@@ -108,10 +108,11 @@
     var c = shade('#34373c', 1, fogT);
     poly(ctx, [P(-HL + 0.1, -0.62, 0.08), P(HL - 0.1, -0.62, 0.08), P(HL - 0.1, 0.62, 0.08), P(-HL + 0.1, 0.62, 0.08)], shade('#2a2c30', 1, fogT));
     line(ctx, P(-0.95, near * 0.66, 0.2), P(0.95 + (lead ? 0.3 : 0), near * 0.66, 0.2), 0.2 * k, c);
-    /* 車輪（レールをはさむ） */
+    /* 車輪の台車（レールをはさむ箱と、のぞく車輪） */
     for (var s = -1; s <= 1; s += 2) {
-      disc(ctx, P(s * 0.7, near * 0.6, 0.04), 0.13 * k, shade('#1e2024', 1, fogT));
-      disc(ctx, P(s * 0.7, near * 0.6, 0.04), 0.05 * k, shade('#8a8f96', 1, fogT));
+      disc(ctx, P(s * 0.72, near * 0.6, 0.02), 0.09 * k, shade('#1a1b1e', 1, fogT));
+      disc(ctx, P(s * 0.72, near * 0.6, 0.02), 0.035 * k, shade('#7a7f86', 1, fogT));
+      poly(ctx, [P(s * 0.72 - 0.26, near * 0.64, 0.05), P(s * 0.72 + 0.26, near * 0.64, 0.05), P(s * 0.72 + 0.22, near * 0.64, 0.26), P(s * 0.72 - 0.22, near * 0.64, 0.26)], shade('#3c3f45', 1, fogT));
     }
     /* となりの車両とのつなぎ */
     line(ctx, P(-HL, 0, 0.25), P(-HL - 0.45, 0, 0.25), 0.1 * k, c);
@@ -119,7 +120,12 @@
 
   function seatBack(ctx, ra, k, dark, fogT) {
     var a = ra - 0.3;
-    poly(ctx, [P(a, -HW + 0.06, C1 - 0.05), P(a, HW - 0.06, C1 - 0.05), P(a - 0.04, HW - 0.1, 1.45), P(a - 0.04, -HW + 0.1, 1.45)], dark);
+    poly(ctx, [P(a, -HW + 0.08, C1 - 0.05), P(a, HW - 0.08, C1 - 0.05), P(a - 0.02, HW - 0.12, 1.1), P(a - 0.02, -HW + 0.12, 1.1)], dark);
+    /* 一人ずつの頭あて */
+    for (var sd = -1; sd <= 1; sd += 2) {
+      var b = sd * 0.38;
+      poly(ctx, [P(a - 0.02, b - 0.14, 1.08), P(a - 0.02, b + 0.14, 1.08), P(a - 0.05, b + 0.12, 1.52), P(a - 0.05, b - 0.12, 1.52)], dark);
+    }
   }
 
   function noseDraw(ctx, near, la, lc, pal, fogT, k) {

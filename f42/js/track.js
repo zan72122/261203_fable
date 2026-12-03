@@ -51,38 +51,43 @@
 
   TR.build = function () {
     var Y0 = 1.2, CREST = 43;
+    /* 手前の直線（z=0、右へ進む）：ブレーキ → 駅 → 右の半円（奥へ）
+       奥の直線（左へ進む）：巻き上げ → 頂上 → 落下 → ループ → 左の半円（のぼりながら手前へ）→ 手前の直線：小さな丘 → ブレーキ */
+    var R = 19, XB = -30;
     var P = new Prof(Y0);
-    /* 手前の直線：ブレーキ → 駅 → 巻き上げ → 頂上 → 落下 → ループ */
     P.mark('brakeStart').line(21).mark('brakeStop').line(2).mark('stationStart').line(22).mark('stationStop').line(2).mark('stationEnd')
-      .line(2).mark('liftStart')
+      .line(8).mark('turnR');
+    var uTurnR = P.u, X1 = XB + uTurnR;
+    /* 右の半円は地面の近く。回りきったら、すぐ巻き上げ */
+    P.line(Math.PI * R + 3).mark('liftStart')
       .arc(40, 16).toY(CREST - dyArc(40, 0, 20)).arc(0, 20).mark('crest').line(2.5).mark('liftEnd')
-      .arc(-60, 18).toY(Y0 - dyArc(-60, 0, 28)).mark('dropBottom0').arc(0, 28).mark('dropBottom').line(6).mark('loop').line(24).mark('frontEnd');
-    var Uf = P.u, R = 19, X0 = -75, X1 = X0 + Uf;
-    var Utot = 2 * Uf + 2 * Math.PI * R;
-    /* 奥へ折り返す半円：のぼりながら曲がる */
-    P.arc(18, 36).toY(9.5).arc(0, 36).mark('turnTop').line(3)
-      .arc(-24, 36).toY(Y0 + 0.4 - dyArc(-24, 0, 40)).arc(0, 40).mark('valley1')
-      /* ラクダのこぶ（ふわっと浮く丘） */
-      .line(4).arc(30, 30).toY(20 - dyArc(30, 0, 42)).arc(0, 42).mark('hump1').arc(-32, 42).toY(Y0 + 0.6 - dyArc(-32, 0, 30)).arc(0, 30).mark('valley2')
-      .line(4).arc(18, 30).toY(9 - dyArc(18, 0, 34)).arc(0, 34).mark('hump2').arc(-18, 34).toY(Y0 - dyArc(-18, 0, 30)).arc(0, 30)
-      .mark('finalTurn');
-    /* 最後の半円は地面の近くを、深く傾いて回る */
-    if (P.u > Utot - 20) throw new Error('track too long ' + P.u + ' / ' + Utot);
-    P.toU(Utot);
+      .arc(-60, 18).toY(Y0 - dyArc(-60, 0, 28)).mark('dropBottom0').arc(0, 28).mark('dropBottom').line(6).mark('loop').line(24).mark('loopEnd');
+    var X0 = X1 - (P.u - uTurnR - Math.PI * R) - 3;
+    var Uf = X1 - X0, Utot = 2 * Uf + 2 * Math.PI * R, uTurnL = uTurnR + Math.PI * R + Uf;
+    /* 左の半円：のぼりながら深く傾いて回る */
+    P.toU(uTurnL).mark('turnL')
+      .arc(20, 30).toY(9.5 - dyArc(20, 0, 30)).arc(0, 30).mark('turnTop').line(1)
+      .arc(-24, 30).toY(Y0 + 0.4 - dyArc(-24, 0, 32)).arc(0, 32).mark('valley1');
+    /* 手前の直線：ふわっと浮く丘をひとつ */
+    P.line(2).arc(24, 26).toY(9.5 - dyArc(24, 0, 30)).arc(0, 30).mark('hop').arc(-24, 30).toY(Y0 - dyArc(-24, 0, 26)).arc(0, 26).mark('hopEnd');
+    if (P.u > Utot - 22) throw new Error('track too long ' + P.u + ' / ' + Utot);
+    P.toU(Utot - 22).mark('brakeIn').toU(Utot);
     TR.profileEnd = { u: P.u, y: P.y, Utot: Utot };
 
-    /* 水平の道すじ（u → x,z,向き） */
-    function path(u) {
-      var o;
-      if (u <= Uf) return [X0 + u, 0, 1, 0];
-      u -= Uf;
-      if (u <= Math.PI * R) { var f = u / R; return [X1 + R * Math.sin(f), R - R * Math.cos(f), Math.cos(f), Math.sin(f)]; }
-      u -= Math.PI * R;
-      if (u <= Uf) return [X1 - u, 2 * R, -1, 0];
-      u -= Uf;
-      var f2 = Math.min(Math.PI, u / R);
+    /* 水平の道すじ（u → x,z,向き）：u=0 はブレーキの始まり */
+    var pB = XB - X0;
+    function stadium(p) {
+      p = ((p % Utot) + Utot) % Utot;
+      if (p <= Uf) return [X0 + p, 0, 1, 0];
+      p -= Uf;
+      if (p <= Math.PI * R) { var f = p / R; return [X1 + R * Math.sin(f), R - R * Math.cos(f), Math.cos(f), Math.sin(f)]; }
+      p -= Math.PI * R;
+      if (p <= Uf) return [X1 - p, 2 * R, -1, 0];
+      p -= Uf;
+      var f2 = Math.min(Math.PI, p / R);
       return [X0 - R * Math.sin(f2), R + R * Math.cos(f2), -Math.cos(f2), -Math.sin(f2)];
     }
+    function path(u) { return stadium(u + pB); }
 
     /* ループの横ずれ（入口と出口がぶつからないように、少し横へずれながら回る） */
     var W = 3.4, uL = P.pts[P.marks.loop][0];
@@ -96,17 +101,16 @@
     var markAt = {}; for (var k in P.marks) markAt[P.marks[k]] = (markAt[P.marks[k]] || []).concat([k]);
     for (var i = 0; i < P.pts.length; i++) {
       var pu = P.pts[i][0], py = P.pts[i][1], pp = path(pu), zo = zoff(pu);
-      /* 道すじの横向き（右の法線）＝(-hz, hx) */
+      /* 道すじの横向き n = (-hz, hx) */
       raw.push([pp[0] - pp[3] * zo, py, pp[1] + pp[2] * zo]);
       if (markAt[i]) markAt[i].forEach(function (nm) { marksS[nm] = raw.length - 1; });
       if (i === iLoop) {
-        var L = loopShape(86, 25, 1.5, 0.8), e = raw[raw.length - 1], st = raw.length;
+        var L = loopShape(86, 25, 1.5, 0.8), e = raw[raw.length - 1], st = raw.length, hx = pp[2], hz = pp[3];
         for (var j = 0; j < L.length; j++) {
-          var th = L[j][2] * U.TAU;
-          raw.push([e[0] + L[j][0], e[1] + L[j][1], e[2] + W * (th - Math.sin(th)) / U.TAU]);
+          var th = L[j][2] * U.TAU, lat = W * (th - Math.sin(th)) / U.TAU;
+          raw.push([e[0] + hx * L[j][0] - hz * lat, e[1] + L[j][1], e[2] + hz * L[j][0] + hx * lat]);
         }
         loopRange = [st, raw.length - 1];
-        /* ループのあとは、横に W ずれたところから続く（zoff の後半で 0 にもどる） */
       }
     }
 
@@ -130,7 +134,8 @@
     for (k in marksS) TR.mark[k] = acc[marksS[k]] / scale;
     TR.mark.loopIn = acc[loopRange[0]] / scale; TR.mark.loopOut = acc[loopRange[1]] / scale;
     TR.mark.loopTop = (TR.mark.loopIn + TR.mark.loopOut) / 2;
-    TR.X0 = X0; TR.X1 = X1; TR.R = R; TR.Uf = Uf; TR.crestY = CREST;
+    TR.X0 = X0; TR.X1 = X1; TR.XB = XB; TR.R = R; TR.Uf = Uf; TR.crestY = CREST;
+    TR.stationX = [XB + 23, XB + 47];
 
     frames();
     supports();
@@ -246,20 +251,20 @@
       if (TR.inRange(s, stA, stB)) continue;
       if (s > loopA && s < loopB) continue;
       var inLift = s >= liftA && s <= liftB;
-      var gap = inLift ? 6 : 7.5;
+      var gap = inLift ? 9.5 : 8;
       if (s - lastS < gap) continue;
       var p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], up = [Up[i * 3], Up[i * 3 + 1], Up[i * 3 + 2]], sd = [S[i * 3], S[i * 3 + 1], S[i * 3 + 2]];
       if (up[1] < 0.3) continue;
       var spine = U.comb(p, -0.95, up, 0, sd, 0, up);
       if (spine[1] < 1.2) continue;
       lastS = s;
-      var h = spine[1], r = 0.28 + 0.0045 * h;
+      var h = spine[1], r = 0.24 + 0.004 * h;
       if (inLift) {
         /* 巻き上げ坂：2本の柱を横にならべ、すじかいでつなぐ */
-        var hs = U.norm([sd[0], 0, sd[2]]), wv = 1.5 + 0.03 * h;
+        var hs = U.norm([sd[0], 0, sd[2]]), wv = 1.3 + 0.02 * h;
         var a = [spine[0] + hs[0] * wv, spine[1] - 0.2, spine[2] + hs[2] * wv], b = [spine[0] - hs[0] * wv, spine[1] - 0.2, spine[2] - hs[2] * wv];
-        var aB = [a[0] + hs[0] * 0.05 * h, 0, a[2] + hs[2] * 0.05 * h], bB = [b[0] - hs[0] * 0.05 * h, 0, b[2] - hs[2] * 0.05 * h];
-        add(a, aB, r * 0.8, 'lift', s); add(b, bB, r * 0.8, 'lift', s);
+        var aB = [a[0] + hs[0] * 0.035 * h, 0, a[2] + hs[2] * 0.035 * h], bB = [b[0] - hs[0] * 0.035 * h, 0, b[2] - hs[2] * 0.035 * h];
+        add(a, aB, r * 0.7, 'lift', s); add(b, bB, r * 0.7, 'lift', s);
         list[list.length - 1].pair = list[list.length - 2];
         list[list.length - 1].cross = [spine, a, b];
       } else {

@@ -5,11 +5,11 @@
   'use strict';
   var JC = g.JC, U = JC.U, TR = JC.track;
   var GRAV = 9.81;
-  var TN = JC.trainCfg = { cars: 5, pitch: 2.45, chain: 3.3, tire: 1.7, mu: 0.16, drag: 0.0009 };
+  var TN = JC.trainCfg = { cars: 5, pitch: 2.45, chain: 3.6, tire: 1.8, boost: 7, mu: 0.16, drag: 0.0009 };
 
   var PALETTES = [
-    { body: '#1f5fbf', stripe: '#ffd23c', seat: '#20283a' },   /* 青に黄色の線 */
-    { body: '#e0662a', stripe: '#ffffff', seat: '#2a2226' }    /* だいだいに白い線 */
+    { body: '#1f5fbf', stripe: '#ffd23c', seat: '#3a4152' },   /* 青に黄色の線 */
+    { body: '#e0662a', stripe: '#ffffff', seat: '#42393c' }    /* だいだいに白い線 */
   ];
   var SHIRTS = ['#e8423c', '#2f8fd8', '#45b86a', '#f2c230', '#f08fb8', '#8a5ad8', '#ffffff', '#2fbfb8', '#ff8a3c', '#3c4a8a'];
   var HAIR = ['#2a1d16', '#3b2a1e', '#1a1a1e', '#6b4626', '#b07a3a', '#2a1d16', '#4a3020'];
@@ -61,17 +61,21 @@
     else if (st === 'go') {
       /* 駅のタイヤで送り出す */
       this.v = toward(this.v, TN.tire, 0.9, 2, dt);
-      if (TR.ahead(M.stationStop, this.s) > TR.ahead(M.stationStop, M.liftStart) - 1) this.state = 'run';
+      if (TR.ahead(M.stationStop, this.s) > TR.ahead(M.stationStop, M.stationEnd) + 6) this.state = 'run';
     } else if (st === 'run') {
       var onChain = false;
       for (i = 0; i < TN.cars; i++) { var cs = this.carS(i); if (cs >= M.liftStart - 0.5 && cs <= M.liftEnd) onChain = true; }
       this.chainOn = onChain;
+      /* 駅から巻き上げまでは、タイヤで押して運ぶ */
+      var boost = TR.ahead(M.stationEnd, this.s) < TR.ahead(M.stationEnd, M.liftStart) - 2;
+      if (boost && this.v < TN.boost) this.v = Math.min(TN.boost, this.v + 1.4 * dt) - (aG - TN.mu) * 0 ;
       var vf = this.v + (aG - TN.mu * Math.sign(this.v) - TN.drag * this.v * this.v) * dt;
       /* チェーンにかかっている間は、チェーンの速さより遅くならない（かかった瞬間は少しずつ） */
+      if (boost) vf = Math.max(vf, Math.min(TN.boost, this.v));
       this.v = (onChain && vf < TN.chain) ? toward(this.v, TN.chain, 2.5, 2.5, dt) : vf;
       if (this.v < 0.3 && !onChain) this.v = 0.3;
       /* ブレーキの区間に入った */
-      if (this.q > TR.ahead(M.stationStop, L - 10)) this.state = 'brake';
+      if (this.q > TR.ahead(M.stationStop, M.brakeIn)) this.state = 'brake';
     } else if (st === 'brake') {
       var free = !other || other.leftStation();
       var tgt = free ? M.stationStop : M.brakeStop;
