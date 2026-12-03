@@ -124,13 +124,18 @@
       p = pts[i];
       var a = p.age;
       var wm = 7 + 5 * Math.min(1, p.v / 8) + a * 0.2;
-      var fo = Math.min(1, 0.2 + p.v / 6) * Math.exp(-a / 45) * U.smooth(0, 0.6, a);
-      if (fo < 0.02) continue;
+      var fo = Math.min(1, 0.2 + p.v / 6) * Math.exp(-a / 34) * U.smooth(0, 0.6, a);
+      if (fo < 0.035) continue;
+      /* 古い泡は広がって重なるので、間引いて濃くする（重さ対策） */
+      var st = a > 40 ? 3 : a > 12 ? 2 : 1;
+      if (p.id % st) continue;
+      fo = Math.min(0.75, fo * (st === 1 ? 1 : st === 2 ? 1.6 : 2.2));
       /* まん中が濃く、ふちはまだら */
       for (var q = 0; q < 2; q++) {
         var off = (U.hash(i * 3 + q) - 0.5) * wm * 1.1;
         cam.proj(p.x + p.nx * off, 0, p.z + p.nz * off, P); if (P.z < 3) continue;
         var w = wm * (0.7 + 0.5 * U.hash(i * 5 + q + 77)) * P.s, fl2 = flat(P.z);
+        if (w * fl2 < 0.35) continue;  /* 遠すぎて見えない泡は描かない */
         if (q === 0 && a < 16 && p.th > 0.05) {
           ctx.globalAlpha = Math.min(0.7, p.th) * (1 - a / 16) * (1 - 0.6 * e.dusk);
           ctx.drawImage(BOIL, P.x - w * 1.3, P.y - w * 1.3 * fl2, w * 2.6, w * 2.6 * fl2);

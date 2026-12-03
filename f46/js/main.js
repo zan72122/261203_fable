@@ -106,7 +106,7 @@
   function adapt(ms, now) {
     if (document.hidden) return;
     ft.push(ms); if (ft.length > 90) ft.shift();
-    if (now - lastAdapt < 3000 || ft.length < 90) return;
+    if (now - lastAdapt < 2500 || ft.length < 40) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;

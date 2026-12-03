@@ -100,6 +100,10 @@
       if (i % 2 === 0 && H > rad * 1.6) { var r2 = Math.min(H * 0.5, rad * 1.5); blobs.push([w * u, base - r2 * 0.8, r2]); }
     }
     blobs.sort(function (a, b) { return a[1] - b[1]; });
+    /* 中身をうめる（丸のすき間から空がのぞいて「穴」にならないように） */
+    bx.fillStyle = '#fff'; bx.beginPath(); bx.moveTo(w * 0.08, base);
+    for (i = 0; i <= 60; i++) { var uu = 0.08 + 0.84 * i / 60; bx.lineTo(w * uu, base - prof(uu) * 0.72); }
+    bx.lineTo(w * 0.92, base); bx.closePath(); bx.fill();
     for (var j = 0; j < blobs.length; j++) {
       var b = blobs[j];
       var gr = bx.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
@@ -124,7 +128,12 @@
       cx.clearRect(0, 0, w, h); cx.drawImage(tmp, 0, 0, w, h);
     });
     tx.globalCompositeOperation = 'destination-in'; tx.drawImage(body, 0, 0); tx.globalCompositeOperation = 'source-over';
-    ox.globalCompositeOperation = 'destination-in'; ox.drawImage(body, 0, 0); ox.globalCompositeOperation = 'source-over';
+    ox.globalCompositeOperation = 'destination-in'; ox.drawImage(body, 0, 0);
+    /* 下の影・夕日の色は雲の下のほうだけ（中に丸い「目」ができないように） */
+    var vg = ox.createLinearGradient(0, base - hmax * 0.75, 0, base);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.6, 'rgba(0,0,0,0.6)'); vg.addColorStop(1, 'rgba(0,0,0,1)');
+    ox.fillStyle = vg; ox.fillRect(0, 0, w, h);
+    ox.globalCompositeOperation = 'source-over';
     return { body: body, top: top, bot: bot, w: w, h: h, tint: U.canvas(w, h), key: -1 };
   }
 

@@ -45,7 +45,7 @@
     tgt.yaw = az0 - Math.atan((lead - 0.5) * V.W / Ft);
     if (G.phase === 'after' || G.phase === 'fadeout') {
       /* 夕日・船・港の明かり（右の岸）が入る広さ */
-      var Fa = 0.5 * V.W / Math.tan((por ? 19 : 13.5) * DEG);
+      var Fa = 0.5 * V.W / Math.tan((por ? 11.5 : 13.5) * DEG);
       var ka = U.smooth(0, 10, G.phase === 'after' ? G.pt : 99);
       tgt.F = Math.exp(U.lerp(Math.log(Ft), Math.log(Fa), ka));
       tgt.yaw = U.lerp(tgt.yaw, az0 * 0.72 + (-68 * DEG) * 0.28 - Math.atan((0.46 - 0.5) * V.W / tgt.F), ka);

@@ -127,8 +127,10 @@
       ctx.translate(P.x, Math.max(P.y, hy - 4)); ctx.scale(1, 0.42 + 0.3 * (1 - warm));
       var sc = warm > 0.05 ? FE.spr.glows.sun : FE.spr.glows.white;
       ctx.drawImage(sc, -rad, -rad, rad * 2, rad * 2);
-      ctx.globalAlpha = 0.35 * warm;
-      ctx.drawImage(FE.spr.glows.warm, -rad * 2.2, -rad * 2.2, rad * 4.4, rad * 4.4);
+      if (warm > 0.03) {
+        ctx.globalAlpha = 0.35 * warm;
+        ctx.drawImage(FE.spr.glows.warm, -rad * 2.2, -rad * 2.2, rad * 4.4, rad * 4.4);
+      }
       ctx.restore();
     }
   };
