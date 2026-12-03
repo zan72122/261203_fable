@@ -77,44 +77,54 @@
     return c;
   }
 
-  /* 雲：横に長いかたまり。body（形）と top（上が明るい）と bot（下が明るい：夕日）の3枚 */
+  /* 雲：横に長いかたまり。body（形）と top（上が明るい）と bot（下が明るい：夕日）の3枚
+     ふちの線（高さの形）にそって丸を並べ、中をうめる。最後に少しぼかす */
   function cloud(seed, w, h, kind) {
     var r = U.rng(seed), body = U.canvas(w, h), bx = body.getContext('2d');
     var top = U.canvas(w, h), tx = top.getContext('2d'), bot = U.canvas(w, h), ox = bot.getContext('2d');
-    var base = h * 0.78, n = kind === 'cu' ? 46 : 60;
-    var blobs = [];
-    for (var i = 0; i < n; i++) {
-      var u = r(), px = w * (0.08 + 0.84 * u);
-      var env = Math.sin(Math.PI * u);
-      var hh = kind === 'cu' ? Math.pow(env, 0.7) * h * 0.55 : Math.pow(env, 0.5) * h * (0.18 + 0.22 * r());
-      var rad = (kind === 'cu' ? h * (0.1 + 0.16 * r()) : h * (0.08 + 0.12 * r())) * (0.5 + 0.6 * env);
-      var py = base - rad * 0.6 - r() * hh;
-      blobs.push([px, Math.min(py, base - rad * 0.4), rad]);
+    var base = h * 0.8, cu = kind === 'cu';
+    var hmax = cu ? h * 0.66 : h * 0.34, blobs = [], i;
+    var ph1 = r() * 10, ph2 = r() * 10;
+    function prof(u) {
+      var env = Math.pow(Math.sin(Math.PI * U.clamp((u - 0.04) / 0.92, 0, 1)), cu ? 0.75 : 0.45);
+      var bump = 0.72 + 0.28 * U.fbm1(ph1 + u * (cu ? 5 : 9), 3) + 0.15 * Math.sin(u * 17 + ph2);
+      return hmax * env * bump;
+    }
+    var n = cu ? 70 : 90;
+    for (i = 0; i < n; i++) {
+      var u = 0.06 + 0.88 * (i + r() * 0.8) / n, H = prof(u);
+      if (H < h * 0.04) continue;
+      var rad = Math.max(h * 0.05, Math.min(H * 0.55, (cu ? h * 0.13 : h * 0.09) * (0.7 + 0.6 * r())));
+      blobs.push([w * u, base - H + rad * 0.95, rad]);
+      /* 中をうめる大きな丸 */
+      if (i % 2 === 0 && H > rad * 1.6) { var r2 = Math.min(H * 0.5, rad * 1.5); blobs.push([w * u, base - r2 * 0.8, r2]); }
     }
     blobs.sort(function (a, b) { return a[1] - b[1]; });
     for (var j = 0; j < blobs.length; j++) {
       var b = blobs[j];
       var gr = bx.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
-      gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.92)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       bx.fillStyle = gr; bx.beginPath(); bx.arc(b[0], b[1], b[2], 0, TAU); bx.fill();
-      /* 上から照らされた明るいところ */
-      var g2 = tx.createRadialGradient(b[0] - b[2] * 0.15, b[1] - b[2] * 0.45, 0, b[0], b[1] - b[2] * 0.3, b[2] * 0.9);
-      g2.addColorStop(0, 'rgba(255,255,255,0.9)'); g2.addColorStop(1, 'rgba(255,255,255,0)');
+      var g2 = tx.createRadialGradient(b[0] - b[2] * 0.2, b[1] - b[2] * 0.5, 0, b[0], b[1] - b[2] * 0.25, b[2]);
+      g2.addColorStop(0, 'rgba(255,255,255,0.95)'); g2.addColorStop(1, 'rgba(255,255,255,0)');
       tx.fillStyle = g2; tx.beginPath(); tx.arc(b[0], b[1], b[2], 0, TAU); tx.fill();
-      var g3 = ox.createRadialGradient(b[0], b[1] + b[2] * 0.5, 0, b[0], b[1] + b[2] * 0.3, b[2] * 0.95);
-      g3.addColorStop(0, 'rgba(255,255,255,0.85)'); g3.addColorStop(1, 'rgba(255,255,255,0)');
+      var g3 = ox.createRadialGradient(b[0], b[1] + b[2] * 0.55, 0, b[0], b[1] + b[2] * 0.3, b[2]);
+      g3.addColorStop(0, 'rgba(255,255,255,0.9)'); g3.addColorStop(1, 'rgba(255,255,255,0)');
       ox.fillStyle = g3; ox.beginPath(); ox.arc(b[0], b[1], b[2], 0, TAU); ox.fill();
     }
-    /* 底を平らに切る（やわらかく） */
+    /* 底を平らに・少しぼかす */
+    var tmp = U.canvas(w / 2, h / 2), tc = tmp.getContext('2d');
     [bx, tx, ox].forEach(function (cx) {
       cx.globalCompositeOperation = 'destination-out';
-      var lg = cx.createLinearGradient(0, base - h * 0.06, 0, base + h * 0.05);
+      var lg = cx.createLinearGradient(0, base - h * 0.05, 0, base + h * 0.04);
       lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(0,0,0,1)');
-      cx.fillStyle = lg; cx.fillRect(0, base - h * 0.06, w, h);
-      cx.globalCompositeOperation = 'destination-in';
-      cx.drawImage(body, 0, 0);
+      cx.fillStyle = lg; cx.fillRect(0, base - h * 0.05, w, h);
       cx.globalCompositeOperation = 'source-over';
+      tc.clearRect(0, 0, w / 2, h / 2); tc.drawImage(cx.canvas, 0, 0, w / 2, h / 2);
+      cx.clearRect(0, 0, w, h); cx.drawImage(tmp, 0, 0, w, h);
     });
+    tx.globalCompositeOperation = 'destination-in'; tx.drawImage(body, 0, 0); tx.globalCompositeOperation = 'source-over';
+    ox.globalCompositeOperation = 'destination-in'; ox.drawImage(body, 0, 0); ox.globalCompositeOperation = 'source-over';
     return { body: body, top: top, bot: bot, w: w, h: h, tint: U.canvas(w, h), key: -1 };
   }
 

@@ -65,9 +65,48 @@
     }
   }
 
+  /* 北西の岸（岬へ続く道と家）の明かり：夕方の港の明かり */
+  var SHORE = [];
+  function buildShore() {
+    var r = U.rng(53), pts = [[-650, 650], [-1300, 920], [-2200, 1300], [-3300, 1700], [-4700, 2080]];
+    for (var k = 0; k < pts.length - 1; k++) {
+      var a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 55);
+      for (var i = 0; i < n; i++) {
+        var t = i / n, x = U.lerp(a[0], b[0], t), z = U.lerp(a[1], b[1], t);
+        SHORE.push(x, 7, z + 25, 0, r());                    /* 道の街灯（だいだい） */
+        if (r() < 0.6) SHORE.push(x + U.rand(-20, 20), 6 + r() * 30, z + 60 + r() * 220, 1, r());   /* 家の窓 */
+      }
+    }
+    /* 赤い航空灯（山の上の鉄塔） */
+    SHORE.push(-2600, 190, 2400, 2, 0.1);
+    SHORE.push(-1500, 150, 1900, 2, 0.4);
+  }
   L.init = function () {
     for (var i = 0; i < RIDGES.length; i++) buildRidge(RIDGES[i]);
-    buildCity(); buildHillLights();
+    buildCity(); buildHillLights(); buildShore();
+  };
+  L.drawShoreLights = function (ctx, t, reflect) {
+    var lamps = FE.sky.env.lamps; if (lamps < 0.02) return;
+    var gl = FE.spr.glows, half = Math.atan(V.W * 0.5 / cam.F) + 0.05;
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < SHORE.length; i += 5) {
+      var x = SHORE[i], y = SHORE[i + 1], z = SHORE[i + 2], k = SHORE[i + 3], on = SHORE[i + 4];
+      if (on > lamps * 1.15 - 0.1) continue;
+      var a = U.adiff(Math.atan2(x, z), cam.yaw); if (a < -half || a > half) continue;
+      if (k === 2) { if (((t + on * 3) % 2) > 1) continue; }
+      if (reflect) {
+        if (k !== 0) continue;
+        cam.proj(x, 0, z, P); var top = P.y; cam.proj(x, -y * 2.5, z, P);
+        ctx.globalAlpha = lamps * 0.35;
+        ctx.drawImage(gl.lamp, P.x - 2, top, 4, Math.max(3, P.y - top));
+        continue;
+      }
+      cam.proj(x, y, z, P);
+      var r = k === 0 ? 4.5 : k === 1 ? 2.6 : 5;
+      ctx.globalAlpha = lamps * (k === 1 ? 0.8 : 1);
+      ctx.drawImage(k === 2 ? gl.red : k === 0 ? gl.lamp : gl.white, P.x - r, P.y - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   };
 
   var P = {}, C = [0, 0, 0], C2 = [0, 0, 0], HZ = [0, 0, 0];

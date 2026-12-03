@@ -188,7 +188,7 @@
     ctx.fillStyle = U.rgb(U.mix([24, 26, 28], FE.land.hazeCol(HZ), 0.12, C));
     for (var t = -430; t <= 330; t += 24) {
       var q = Q(t, -0.6);
-      cam.proj(q[0], HB.QH - 0.2, q[1], Pq); if (Pq.z < 2) continue;
+      cam.proj(q[0], HB.QH - 0.2, q[1], Pq); if (Pq.z < 30) continue;
       cam.proj(q[0], 0.4, q[1], Pq2);
       var w = Math.max(0.8, 1.6 * Pq.s);
       ctx.fillRect(Pq.x - w / 2, Pq.y, w, Pq2.y - Pq.y);
@@ -265,7 +265,7 @@
       if (b === HB.gangway) continue;
       box(ctx, b);
     }
-    lampPosts(ctx);
+    if (!cam.mirror) lampPosts(ctx);
   };
   HB.drawGangway = function (ctx) { box(ctx, HB.gangway); };
 
@@ -274,12 +274,14 @@
     FE.shade([90, 96, 104], -0.7, 0, -0.7, c); U.mix(c, FE.land.hazeCol(HZ), 0.18, c);
     ctx.strokeStyle = U.rgb(c);
     ctx.beginPath();
+    var smax = 0;
     for (var i = 0; i < LAMPS.length; i += 2) {
-      cam.proj(LAMPS[i], HB.QH, LAMPS[i + 1], Pq); if (Pq.z < 2) continue;
+      cam.proj(LAMPS[i], HB.QH, LAMPS[i + 1], Pq); if (Pq.z < 30) continue;
       cam.proj(LAMPS[i], HB.QH + 16, LAMPS[i + 1], Pq2);
       ctx.moveTo(Pq.x, Pq.y); ctx.lineTo(Pq2.x, Pq2.y); ctx.lineTo(Pq2.x + 1.4 * Pq2.s, Pq2.y);
+      if (Pq.s > smax) smax = Pq.s;
     }
-    ctx.lineWidth = Math.max(0.6, 0.35 * Pq.s); ctx.stroke();
+    ctx.lineWidth = Math.min(3, Math.max(0.6, 0.35 * smax)); ctx.stroke();
   }
 
   /* 夜の明かり（街灯・灯台）：光の輪と水面のすじ */
@@ -290,7 +292,7 @@
     if (lamps > 0.02) {
       for (var i = 0; i < LAMPS.length; i += 2) {
         cam.proj(LAMPS[i] + 1.4, HB.QH + 15.6, LAMPS[i + 1], Pq); if (Pq.z < 2) continue;
-        var r = Math.max(5, 16 * Pq.s);
+        var r = U.clamp(2.4 * Pq.s, 5, 24);
         ctx.globalAlpha = lamps * 0.9;
         ctx.drawImage(gl.lamp, Pq.x - r, Pq.y - r, r * 2, r * 2);
       }

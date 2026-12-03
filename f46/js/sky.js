@@ -23,8 +23,8 @@
   sky.setS = function (S) {
     if (Math.abs(S - env.S) < 1e-4) return;
     env.S = S;
-    env.sunAz = U.lerp(-150, -87, Math.pow(U.clamp(S, 0, 1.2), 0.8)) * DEG;
-    env.sunEl = (S <= 1 ? 34 * Math.pow(1 - S, 1.25) : -(S - 1) * 14) * DEG;
+    env.sunAz = (S <= 1 ? U.lerp(-150, -81, Math.pow(Math.max(0, S), 0.8)) : -81 + (S - 1) * 12) * DEG;
+    env.sunEl = (S <= 1.08 ? 34 * Math.pow(1 - S / 1.08, 1.2) : -(S - 1.08) * 16) * DEG;
     var ce = Math.cos(env.sunEl);
     env.sunDir[0] = Math.sin(env.sunAz) * ce; env.sunDir[1] = Math.sin(env.sunEl); env.sunDir[2] = Math.cos(env.sunAz) * ce;
     env.sunI = U.clamp(1 - U.smooth(0.8, 1.04, S), 0, 1) * 0.9 + 0.1 * (1 - U.smooth(1, 1.1, S));

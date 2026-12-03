@@ -13,8 +13,8 @@
     var r = U.rng(seed), n = NU * NV, sv = new Float32Array(n), su = new Float32Array(n), env = new Float32Array(n);
     var comps = [], i, j, c;
     for (i = 0; i < 30; i++) {
-      var lam = Math.pow(2, 2.4 + r() * 3.9);
-      var ang = (r() - 0.5) * 2.2;
+      var lam = Math.pow(2, 3.0 + r() * 3.0);
+      var ang = (r() - 0.5) * 1.5;
       var mx = Math.round(NU * Math.sin(ang) / lam), mz = Math.round(NV * Math.cos(ang) / lam);
       if (mx === 0 && mz === 0) mz = 1;
       comps.push({ mx: mx, mz: mz, a: (0.5 + r()) * 1, ph: r() * TAU, lam: lam });
@@ -149,8 +149,8 @@
       var r = cam.rowToWater(Math.max(y, hy + 0.3), R);
       var v = r ? r.v : 1e5, sa = FE.EYE / Math.sqrt(v * v + FE.EYE * FE.EYE);
       var f = fres(sa) * 0.78;
-      FE.sky.colAt(4 + Math.asin(sa) / DEG * 2.2, C1);
-      U.mix(C1, env.water, 0.18, C1);
+      FE.sky.colAt(4 + 10 * U.smooth(0.6, 1.0, env.S) + Math.asin(sa) / DEG * 2.2, C1);
+      U.mix(C1, env.water, 0.18 + 0.2 * U.smooth(0.7, 1.1, env.S), C1);
       U.mix(env.water, C1, f, C2);
       gr.addColorStop(U.clamp((y - hy) / (H - hy), 0, 1), U.rgb(C2));
     }
@@ -219,6 +219,49 @@
       }
       y = y1;
     }
+    ctx.restore();
+  };
+
+  /* 夕日の光の道：太陽の下に、きらきら光る横長の点がたくさん */
+  var GP = {};
+  WA.drawGlitter = function (ctx) {
+    var env = FE.sky.env, S = env.S;
+    var k = U.smooth(0.55, 0.9, S) * (1 - U.smooth(1.06, 1.16, S));
+    if (k < 0.01) return;
+    cam.projDir(env.sunAz, 0, GP);
+    if (GP.z <= 0) return;
+    var hy = cam.horizonY(), H = V.H, cx = GP.x;
+    var colw = cam.F * Math.tan(3.2 * DEG);
+    if (cx + colw * 3 < 0 || cx - colw * 3 > V.W) return;
+    var hot = [255, U.lerp(236, 170, U.smooth(0.85, 1.05, S)), U.lerp(200, 90, U.smooth(0.85, 1.05, S))];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    /* やわらかい光の柱 */
+    var soft = FE.spr.soft;
+    var bands = 6;
+    for (var b = 0; b < bands; b++) {
+      var y0 = hy + (H - hy) * Math.pow(b / bands, 1.6), y1 = hy + (H - hy) * Math.pow((b + 1) / bands, 1.6);
+      var near0 = (y0 - hy) / (H - hy), ww = colw * (0.9 + 2.2 * near0);
+      ctx.globalAlpha = k * (0.5 - 0.42 * Math.sqrt(near0));
+      ctx.drawImage(soft, 0, 40, 128, 48, cx - ww, y0, ww * 2, y1 - y0 + 1);
+    }
+    ctx.globalAlpha = 1;
+    /* きらめき（0.12秒ごとに並びが変わる） */
+    var seed = Math.floor(WA.t * 8), r = U.rng(seed * 7919 + 13);
+    ctx.fillStyle = U.rgb(hot);
+    ctx.beginPath();
+    var n = 220;
+    for (var i = 0; i < n; i++) {
+      var v = Math.pow(r(), 2.2);            /* 地平線の近くに多く */
+      var y = hy + 1 + v * (H - hy);
+      var spread = colw * (0.35 + 1.1 * v) * (r() + r() + r() - 1.5) * 1.3;
+      var x = cx + spread;
+      var near = (y - hy) / (H - hy);
+      var w = 1.5 + near * 9 * r(), hh = 0.7 + near * 1.6;
+      ctx.rect(x - w / 2, y, w, hh);
+    }
+    ctx.globalAlpha = 0.85 * k;
+    ctx.fill();
     ctx.restore();
   };
 

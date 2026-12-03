@@ -14,7 +14,6 @@
   FE.ropes.init(); FE.wake.init(); FE.fx.init(); FE.gulls.init();
   var G = FE.game;
   G.init();
-  if (num('S', -1) >= 0) FE.sky.setS(num('S', 0));
   FE.water.update(0); FE.water.forceTint();
   var skip = num('skip', 0);
   if (skip > 0) { for (var s = 0; s < skip * 30; s++) G.update(1 / 30); FE.water.forceTint(); }
@@ -30,7 +29,9 @@
     rctx.setTransform(d * RS, 0, 0, d * RS, 0, 0);
     cam.mirror = true;
     HB.drawQuay(rctx);
+    FE.ropes.drawMirror(rctx);
     SH.draw(rctx);
+    FE.gulls.drawPosts(rctx);
     cam.mirror = false;
     var hy = cam.horizonY(), H = V.H, t = W.t;
     var y = Math.max(0, Math.floor(hy)), sl = 2;
@@ -56,8 +57,11 @@
     W.drawBase(ctx);
     drawReflection();
     HB.drawLightReflections(ctx, W.t);
+    FE.land.drawShoreLights(ctx, W.t, true);
     W.drawRipples(ctx);
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    W.drawGlitter(ctx);
+    FE.fx.drawRings(ctx);
     FE.land.drawFar(ctx);
     HB.drawGround(ctx);
     FE.land.drawCity(ctx);
@@ -70,6 +74,7 @@
     FE.wake.drawFront(ctx);
     FE.fx.draw(ctx);
     FE.gulls.draw(ctx);
+    FE.land.drawShoreLights(ctx, W.t, false);
     HB.drawLights(ctx, W.t);
     SH.drawLights(ctx);
     G.drawHint(ctx);

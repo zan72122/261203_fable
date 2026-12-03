@@ -327,7 +327,7 @@
     FX = Math.sin(SH.psi); FZ = Math.cos(SH.psi); SX = FZ; SZ = -FX;
     CR = Math.cos(SH.roll); SR = Math.sin(SH.roll);
     var dist = Math.hypot(SH.x - cam.ex, SH.z - cam.ez);
-    hz = FE.harbor.hazeAmt(dist) * (cam.mirror ? 0.6 : 1);
+    hz = FE.harbor.hazeAmt(dist) * (cam.mirror ? 0.6 : 1) * (1 - 0.65 * U.smooth(0.7, 1.0, FE.sky.env.S));
     FE.land.hazeCol(HZ);
     night = SH.lightsOn;
     litPath.length = 0;
