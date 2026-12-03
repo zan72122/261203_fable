@@ -11,6 +11,27 @@
     return 77 * Math.max(0, Math.abs(1 / Z - 1 / FOCUS) - 0.035);
   }
 
+  // 局所座標での外枠 [x0, y0, x1, y1]（本体＋電球）
+  function localBox(o) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const add = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+    if (o.prop) {
+      const u = o.u;
+      if (o.kind === 'keyaki') { add(-o.Wl * 1.1, -o.Hl * 1.06); add(o.Wl * 1.1, 0.3 * u); }
+      else if (o.kind === 'arch') { add(-(o.hw + 0.4) * u, -(o.post + o.hw + 0.4) * u); add((o.hw + 0.4) * u, 0.2 * u); }
+      else if (o.kind === 'castle') { add(-12.6 * u, -28 * u); add(12.6 * u, 0.4 * u); }
+      else if (o.kind === 'flake') { add(-6 * u, -11.6 * u); add(6 * u, 0.3 * u); }
+      else if (o.kind === 'lamp') { add(-0.5 * u, -4.4 * u); add(0.5 * u, 0.2 * u); }
+    } else if (o.kind === 'conifer') { add(o.x - o.W * 1.25 - 12, o.y - o.H - (o.main ? 70 : 30)); add(o.x + o.W * 1.25 + 12, o.y + 8); }
+    else if (o.kind === 'birch') { for (const s of o.segs) { add(s.x0, s.y0); add(s.x1, s.y1); } x0 -= 12; x1 += 12; y0 -= 12; y1 += 6; }
+    else if (o.kind === 'shrub') { add(o.x - o.W * 1.35, o.y - o.H * 1.35); add(o.x + o.W * 1.35, o.y + 10); }
+    else if (o.kind === 'house') { add(o.g.x0 - 34, o.g.peakY - 34); add(o.g.x1 + 34, o.y + 10); }
+    else if (o.kind === 'tunnel') { for (const a of o.arches) for (const p of a.pts) add(p[0], p[1]); for (const l of o.lanterns) { add(l.x - l.s * 0.5, l.y - l.s * 0.6); add(l.x + l.s * 0.5, l.y + l.s * 0.5); } x0 -= 10; x1 += 10; y0 -= 10; y1 += 6; }
+    else if (o.kind === 'deer') { for (const ln of o.lines) for (const p of ln) add(p[0], p[1]); x0 -= 14; x1 += 14; y0 -= 14; y1 += 6; }
+    for (const b of o.lb) { add(b.x - b.d * 0.5, b.y - b.d * 0.5); add(b.x + b.d * 0.5, b.y + b.d * 0.5); }
+    return [x0, y0, x1, y1];
+  }
+
   G.buildScene = function (seed) {
     const S = { objs: [], canopy: [], lights: [], shadows: [], star: null };
     let oid = 0;
@@ -353,17 +374,14 @@
     main.bulbs.push({ x: S.star.x, y: S.star.y, d: 78, c: 'warm', b: 0.85, k: 3 });
     S.lights.push({ X: 0, Y: 13, Z: 27, c: [1, 0.8, 0.52], I: 5 });
 
-    // 左の木々
-    conifer(-292, 684, 250, 78, ['blue', 'ice'], seed + 2);
+    // 左の木々（メインツリーの左わきは並木道の入口、左奥は虹のトンネルへの通り道としてあけてある）
+    conifer(-360, 690, 292, 90, ['blue', 'ice'], seed + 2);
     conifer(-462, 712, 366, 112, ['green', 'ice'], seed + 3);
-    conifer(-650, 690, 300, 92, ['pink', 'ice'], seed + 4);
-    conifer(-812, 736, 430, 132, ['cyan', 'ice'], seed + 5);
+    conifer(-615, 733, 300, 92, ['pink', 'ice'], seed + 4);
     conifer(-985, 702, 340, 104, ['purple', 'ice'], seed + 6);
-    birch(-196, 702, 232, 'warm', seed + 11);
     birch(-566, 764, 348, 'ice', seed + 12);
     birch(-905, 800, 420, 'warm', seed + 13);
     // 右の木々
-    conifer(238, 668, 214, 66, ['pink', 'ice'], seed + 7);
     conifer(700, 702, 352, 108, ['green', 'ice'], seed + 8);
     conifer(868, 744, 452, 138, ['blue', 'ice'], seed + 9);
     conifer(1010, 706, 330, 100, ['purple', 'ice'], seed + 10);
@@ -395,29 +413,33 @@
       [-21, 7, 31], [22, 7, 31],
     ];
     const cr = G.rng(seed + 300);
-    const canopyObj = addObj({ kind: 'canopy', x: 0, y: 0, W: 0, H: 0, strings: [] });
+    const canopyObj = addObj({ kind: 'canopy', x: 0, y: 0, W: 0, H: 0, strings: [], wstrings: [], wb: [], deep: true });
     for (const a of anchors) {
       const L = Math.hypot(a[0] - T.X, a[1] - T.Y, a[2] - T.Z);
       const sag = L * 0.085;
       const n = Math.round(L / 0.36);
-      const line = [];
+      const line = [], wline = [];
       for (let i = 0; i <= n; i++) {
         const t = i / n;
         const X = G.lerp(T.X, a[0], t), Y = G.lerp(T.Y, a[1], t) - sag * 4 * t * (1 - t), Z = G.lerp(T.Z, a[2], t);
         const p = G.proj(X, Y, Z);
         line.push([p.x, p.y, p.s]);
+        wline.push([X, Y, Z]);
         if (i === 0) continue;
+        const dm = 0.33 * (0.85 + cr() * 0.3), warm = cr() < 0.82, bb = 0.7 + cr() * 0.3;
+        canopyObj.wb.push({ X: X, Y: Y, Z: Z, dm: dm, c: warm ? 'warm' : 'gold', b: bb });
         if (p.y < -160 || p.y > 1100 || Math.abs(p.x) > 1250) continue;
         const bl = blurAt(Z);
-        const warm = cr() < 0.82;
-        const b = { x: p.x, y: p.y, d: 0.33 * p.s * (0.85 + cr() * 0.3), c: warm ? 'warm' : 'gold', b: 0.7 + cr() * 0.3, k: 0 };
+        const b = { x: p.x, y: p.y, d: dm * p.s, c: warm ? 'warm' : 'gold', b: bb, k: 0 };
         if (bl > 2.2) { b.k = 1; b.d = (bl + 0.06 * p.s) * 2; b.b = G.clamp(2.6 / bl, 0.28, 0.85); }
         canopyObj.bulbs.push(b);
       }
       canopyObj.strings.push(line);
+      canopyObj.wstrings.push(wline);
       S.lights.push({ X: G.lerp(T.X, a[0], 0.5), Y: G.lerp(T.Y, a[1], 0.5) - sag, Z: G.lerp(T.Z, a[2], 0.5), c: [1, 0.84, 0.62], I: 0.9 });
     }
     S.canopy = canopyObj;
+    canopyObj.lb = canopyObj.bulbs; canopyObj.ax = 0; canopyObj.ay = 0;
 
     // ---------- 電気のケーブル ----------
     S.jbox = { x: -92, y: 756 };
@@ -438,17 +460,77 @@
       S.branches.push(G.makePath(pts));
     }
 
+    // ---------- 世界座標（看板として奥行きの中に立てるための情報） ----------
+    for (const o of S.objs) {
+      if (o.kind === 'canopy') continue;
+      let ax = o.x, ay = o.y;
+      if (o.kind === 'tunnel') { const a = o.arches[4]; ax = a.cx; ay = a.cy; }
+      o.ax = ax; o.ay = ay;
+      o.Z = (G.F * G.EYE) / (ay - HZ); o.X = (ax * o.Z) / G.F; o.u = G.F / o.Z;
+      o.lb = o.bulbs; o.Wl = o.W; o.Hl = o.H; o.kA = 1;
+    }
+    // 地面の影（世界座標 m）
+    S.shadows = S.shadows.map((s) => { const Z = (G.F * G.EYE) / (s.y - HZ); return { X: (s.x * Z) / G.F, Z: Z, w: (s.w * Z) / G.F, h: (s.h * Z) / G.F }; });
+
+    // ---------- 第二幕の舞台装置（並木道・城・光のトンネル・雪の結晶・街灯） ----------
+    S.props = G.buildProps(seed);
+    for (const p of S.props) {
+      const s = G.F / p.Z, k = s / p.u;
+      p.x = (G.F * p.X) / p.Z; p.y = HZ + (G.F * G.EYE) / p.Z; p.kA = k;
+      p.bulbs = p.lb.map((b) => ({ x: p.x + k * (b.x - p.ax), y: p.y + k * (b.y - p.ay), d: b.d * k, c: b.c, b: b.b, k: b.k }));
+      p.Wl = p.W; p.Hl = p.H; p.W = p.Wl * k; p.H = p.Hl * k;
+      // メインツリーの陰に隠れていて、最初の広場からは見えないもの
+      p.deep = p.kind === 'castle' || p.kind === 'arch' || p.kind === 'flake' || p.kind === 'lamp' || (p.kind === 'keyaki' && p.Z > 62);
+      addObj(p);
+      for (const l of p.lights) S.lights.push(l);
+      if (p.shadow) S.shadows.push({ X: p.X, Z: p.Z, w: p.shadow.rx, h: p.Hl / p.u, prop: true });
+    }
+    S.castle = S.props.find((p) => p.kind === 'castle');
+    S.flake = S.props.find((p) => p.kind === 'flake');
+    S.avenue = S.props.filter((p) => p.kind === 'keyaki');
+    S.lamps = S.props.filter((p) => p.kind === 'lamp');
+    S.arches1 = S.props.filter((p) => p.kind === 'arch' && p.style === 'white');
+    S.arches2 = S.props.filter((p) => p.kind === 'arch' && p.style === 'rainbow');
+    // 足もとの光のライン（並木道のふち）
+    S.ropes = G.buildRopes();
+    const rope = addObj({ kind: 'rope', x: 0, y: 600, W: 0, H: 0, deep: true, ax: 0, ay: 0, X: 0, Z: 60, u: 1 });
+    for (const line of S.ropes) {
+      for (let i = 0; i < line.length; i++) {
+        const q = line[i], p = G.proj(q.X, q.Y, q.Z);
+        q.b = 0.7 + 0.3 * Math.sin(i * 2.1);
+        rope.bulbs.push({ x: p.x, y: p.y, d: Math.max(2.2, 0.26 * p.s), c: i % 4 === 0 ? 'warm' : 'gold', b: q.b, k: 0 });
+      }
+    }
+    rope.lb = rope.bulbs;
+    S.rope = rope;
+    // 雪の小道（世界座標の線分と半幅 m）
+    S.paths = [];
+    const tp = S.tunnel.pathPts.concat([[S.house.x, S.house.y]]).map((q) => { const Z = (G.F * G.EYE) / Math.max(4, q[1] - HZ); return [(q[0] * Z) / G.F, Z]; });
+    for (let i = 0; i < tp.length - 1; i++) S.paths.push({ a: tp[i], b: tp[i + 1], w: 1.3 });
+    S.paths.push({ a: [0, 31.5], b: [0, 103], w: 4.6 });
+    S.paths.push({ a: [-24, 36], b: [-24, 96], w: 2.5 });
+    S.paths.push({ a: [-6, 103], b: [6, 103], w: 3.2 });
+
+    // 局所座標の外枠（看板の大きさ）
+    for (const o of S.objs) {
+      if (o.kind === 'canopy' || o.kind === 'rope') continue;
+      o.bb = localBox(o);
+    }
+
     // 描画順（奥→手前）
     S.order = S.objs.filter((o) => o.kind !== 'canopy').sort((a, b) => a.y - b.y);
+    // 最初の広場でさわれるもの
+    S.touch = S.order.filter((o) => !o.deep && o.kind !== 'lamp' && o.bulbs.length);
 
     // 音階（左から右へ）
     const byX = S.objs.filter((o) => o.kind !== 'canopy').slice().sort((a, b) => a.x - b.x);
     byX.forEach((o, i) => { o.note = i; });
 
-    // きらめき候補
+    // きらめき候補（広場から見えるものだけ）
     const tr = G.rng(seed + 900);
     S.twinklers = [];
     for (const o of S.objs) {
+      if (o.deep && o.kind !== 'canopy') continue;
       for (const b of o.bulbs) {
         if (b.k !== 0) continue;
         if (tr() < 0.3) S.twinklers.push(b);

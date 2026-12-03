@@ -6,6 +6,7 @@
   const rgb = G.rgb, mixc = G.mixc;
 
   function setT(ctx, v) { ctx.setTransform(v.S, 0, 0, v.S, v.ox, v.oy); }
+  G.setT = setT;
 
   // ---------------- 空 ----------------
   let starCache = null;
@@ -19,7 +20,8 @@
     }
     return starCache;
   };
-  function paintSky(ctx, v, lit) {
+  function paintSky(ctx, v, lit, cam) {
+    const yaw = (cam && cam.yaw) || 0, back = Math.abs(yaw) > 1.2, sh = back ? 1150 : 0;
     const g = ctx.createLinearGradient(0, -60, 0, 610);
     if (lit) {
       g.addColorStop(0, '#04060f'); g.addColorStop(0.45, '#0a0f27');
@@ -33,7 +35,9 @@
     // 星
     const stars = G.starList();
     for (let i = 0; i < stars.length; i++) {
-      const st = stars[i], x = st.x, y = st.y, m = st.m;
+      const st = stars[i], y = st.y, m = st.m;
+      let x = st.x + sh;
+      if (x > 1150) x -= 2300;
       if (x < v.x0 - 5 || x > v.x1 + 5) continue;
       const a = (0.2 + 0.8 * m) * st.fade * (lit ? 0.42 : 1);
       const col = st.q < 0.12 ? [255, 214, 170] : st.q < 0.3 ? [170, 200, 255] : [232, 238, 255];
@@ -46,6 +50,7 @@
         ctx.globalAlpha = 1;
       }
     }
+    if (back) return;
     // 月（三日月）
     const mx = -452, my = 112, mr = 27;
     ctx.globalCompositeOperation = 'lighter';
@@ -69,52 +74,75 @@
     ctx.restore();
   }
 
-  // ---------------- 遠くの丘と森 ----------------
-  function paintHills(ctx, v, lit) {
+  // ---------------- 遠くの山と森 ----------------
+  // 山は無限遠（向きだけで決まる）、森のふちは広場を囲む半径 300m ほどの輪
+  let ridgeCache = null;
+  function ridgeTrees() {
+    if (ridgeCache) return ridgeCache;
+    const r = G.rng(808);
+    ridgeCache = [];
+    for (let a = -Math.PI; a < Math.PI; ) {
+      const R = 300 + (G.fbm(a * 3 + 7, 1.5, 4, 3) - 0.5) * 60;
+      const hh = 7 + r() * 9 + (G.fbm(a * 9 + 3, 2.5, 4, 3) - 0.3) * 12;
+      ridgeCache.push({ X: Math.sin(a) * R, Z: 40 + Math.cos(a) * R, h: Math.max(3, hh) });
+      a += (2 + r() * 3) / R;
+    }
+    return ridgeCache;
+  }
+  function paintHills(ctx, v, lit, cam) {
+    cam = cam || G.camA;
+    const yaw = cam.yaw || 0, f = cam.f || G.F;
+    const back = Math.abs(yaw) > 1.2;
+    const off = back ? 4000 : 0, sh = (yaw * f) % 4000;
     ctx.fillStyle = lit ? '#0e1230' : '#070c1e';
     ctx.beginPath();
     ctx.moveTo(v.x0 - 10, 640);
     for (let x = v.x0 - 10; x <= v.x1 + 10; x += 5) {
-      const y = 472 + (G.fbm(x * 0.0021 + 3.1, 0.5, 9, 4) - 0.5) * 120 + (G.vnoise(x * 0.16, 2.2, 5) - 0.5) * 7;
+      const xx = x + sh + off;
+      const y = 472 + (G.fbm(xx * 0.0021 + 3.1, 0.5, 9, 4) - 0.5) * 120 + (G.vnoise(xx * 0.16, 2.2, 5) - 0.5) * 7;
       ctx.lineTo(x, y);
     }
     ctx.lineTo(v.x1 + 10, 640); ctx.fill();
-    // 手前の森の稜線
-    const r = G.rng(808);
+    // 森のふち
     ctx.fillStyle = lit ? '#0a0c1d' : '#04070f';
     ctx.beginPath();
-    for (let x = -1150; x <= 1150; ) {
-      const hh = 26 + r() * 40 + (G.fbm(x * 0.004 + 7, 1.5, 4, 3) - 0.3) * 60;
-      const w = Math.max(5, hh * 0.21);
-      ctx.moveTo(x - w, 606); ctx.lineTo(x, 600 - Math.max(8, hh)); ctx.lineTo(x + w, 606);
-      x += 6 + r() * 9;
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    let ymax = 0;
+    for (const t of ridgeTrees()) {
+      const dx = t.X - cam.x, dz = t.Z - cam.z;
+      const d = dx * sn + dz * cs;
+      if (d < 60) continue;
+      const x = (f * (dx * cs - dz * sn)) / d;
+      if (x < v.x0 - 40 || x > v.x1 + 40) continue;
+      const yb = HZ + (f * cam.h) / d, k = f / d;
+      const hh = t.h * k, w = Math.max(3, hh * 0.21);
+      ctx.moveTo(x - w, yb + 6); ctx.lineTo(x, yb - hh); ctx.lineTo(x + w, yb + 6);
+      if (yb > ymax) ymax = yb;
     }
     ctx.fill();
-    ctx.fillRect(v.x0 - 10, 596, v.VW + 20, 30);
-    if (lit) {
+    if (lit && !back) {
       const g = ctx.createLinearGradient(0, 470, 0, 606);
       g.addColorStop(0, 'rgba(255,170,110,0)'); g.addColorStop(1, 'rgba(255,170,120,0.10)');
       ctx.fillStyle = g; ctx.fillRect(v.x0 - 10, 470, v.VW + 20, 140);
     }
   }
+  G.paintHills = paintHills;
 
   // ---------------- 雪の地面（低解像度で陰影計算） ----------------
   const hf = (X, Z) => 0.5 * G.fbm(X * 0.11, Z * 0.11, 21, 3) + 0.1 * G.fbm(X * 0.47, Z * 0.47, 22, 2);
-  function pathMaskFn(S) {
-    const p = S.tunnel.pathPts.concat([[S.house.x, S.house.y]]);
-    return function (x, y) {
-      let best = 1e9;
-      for (let i = 0; i < p.length - 1; i++) {
-        const ax = p[i][0], ay = p[i][1], bx = p[i + 1][0], by = p[i + 1][1];
-        const dx = bx - ax, dy = by - ay;
-        let t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+  function pathMaskW(S) {
+    const P = S.paths;
+    return function (X, Z) {
+      let best = 9;
+      for (let i = 0; i < P.length; i++) {
+        const q = P[i], ax = q.a[0], az = q.a[1], dx = q.b[0] - ax, dz = q.b[1] - az;
+        let t = ((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz);
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = x - ax - dx * t, ey = (y - ay - dy * t) * 2.2;
-        const d = ex * ex + ey * ey;
-        if (d < best) best = d;
+        const ex = X - ax - dx * t, ez = Z - az - dz * t;
+        const dd = Math.sqrt(ex * ex + ez * ez) / q.w;
+        if (dd < best) best = dd;
       }
-      const w = 0.27 * (y - HZ) + 4;
-      return 1 - G.smooth(0.55, 1.15, Math.sqrt(best) / w);
+      return 1 - G.smooth(0.55, 1.15, best);
     };
   }
   function lightAt(S, X, Y, Z, nx, ny, nz, out) {
@@ -124,6 +152,7 @@
       const l = L[i];
       const vx = l.X - X, vy = l.Y - Y, vz = l.Z - Z;
       const d2 = vx * vx + vy * vy + vz * vz;
+      if (d2 > l.I * 260) continue;
       const nd = (nx * vx + ny * vy + nz * vz) / Math.sqrt(d2);
       if (nd <= 0) continue;
       const E = (l.I * nd) / (d2 + 1.5);
@@ -133,33 +162,36 @@
   }
   G.lightAt = lightAt;
 
-  function paintGround(ctx, v, S, lit) {
-    const step = 3, gx0 = v.x0 - 6, gy0 = 574;
-    const gw = Math.ceil((v.VW + 12) / step), gh = Math.ceil((1006 - gy0) / step);
+  // カメラから見た雪面を低解像度のキャンバスに計算する。戻り値 {c, gx0, gy0, step, cam}
+  function groundCanvas(v, S, cam, lit, x0, x1) {
+    const step = 3, f = cam.f || G.F, h = cam.h;
+    const gx0 = x0 - 6, gy0 = 572;
+    const gw = Math.ceil((x1 - x0 + 12) / step), gh = Math.ceil((1006 - gy0) / step);
     const c = G.mk(gw, gh), x = c.getContext('2d');
     const im = x.createImageData(gw, gh), d = im.data;
-    const pm = pathMaskFn(S);
+    const pm = pathMaskW(S);
+    const sn = Math.sin(cam.yaw || 0), cs = Math.cos(cam.yaw || 0);
     const Lx = -0.42, Ly = 0.38, Lz = 0.82; // 月の方向
     const acc = [0, 0, 0];
     const fogD = [15, 25, 52], fogL = [40, 34, 62];
     for (let j = 0; j < gh; j++) {
       const sy = gy0 + (j + 0.5) * step;
-      const k = Math.max(10, sy - HZ), Z = (G.F * G.EYE) / k;
-      const relief = 1 / (1 + (Z / 55) * (Z / 55));
-      const fog = 1 - Math.exp(-Z / 150);
+      const dd = (f * h) / Math.max(1.2, sy - HZ);
+      const relief = 1 / (1 + (dd / 55) * (dd / 55));
+      const fog = 1 - Math.exp(-dd / 150);
       for (let i = 0; i < gw; i++) {
-        const sx = gx0 + (i + 0.5) * step, X = (sx * Z) / G.F;
+        const sx = gx0 + (i + 0.5) * step, l = (sx * dd) / f;
+        const X = cam.x + l * cs + dd * sn, Z = cam.z - l * sn + dd * cs;
         const e = 0.4;
         const h0 = hf(X, Z);
-        const pmk = pm(sx, sy);
+        const pmk = pm(X, Z);
         const rl = relief * (1 - pmk * 0.75);
         let nx = (-(hf(X + e, Z) - h0) / e) * rl, nz = (-(hf(X, Z + e) - h0) / e) * rl, ny = 1;
         const il = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
         nx *= il; ny *= il; nz *= il;
         const ndl = Math.max(0, nx * Lx + ny * Ly + nz * Lz);
-        // 視線方向（月の照り返し）
-        const vl = 1 / Math.sqrt(X * X + G.EYE * G.EYE + Z * Z);
-        let hx = Lx - X * vl, hy = Ly + G.EYE * vl, hz = Lz - Z * vl;
+        const vx = cam.x - X, vz = cam.z - Z, vl = 1 / Math.sqrt(vx * vx + h * h + vz * vz);
+        let hx = Lx + vx * vl, hy = Ly + h * vl, hz = Lz + vz * vl;
         const hl = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz);
         const ndh = Math.max(0, (nx * hx + ny * hy + nz * hz) * hl);
         const spec = 0.16 * Math.pow(ndh, 48);
@@ -185,53 +217,57 @@
     // 木の影（低解像度に描いて自然にぼかす）
     x.setTransform(1 / step, 0, 0, 1 / step, -gx0 / step, -gy0 / step);
     for (const s of S.shadows) {
+      const dx = s.X - cam.x, dz = s.Z - cam.z;
+      const dep = dx * sn + dz * cs;
+      if (dep < 2) continue;
+      const k = f / dep, px = (f * (dx * cs - dz * sn)) / dep, py = HZ + (f * h) / dep;
       // 根元の接地影
-      const rx = s.w * (lit ? 0.62 : 0.95), ry = s.w * 0.17;
-      const g = x.createRadialGradient(s.x, s.y, 0, s.x, s.y, rx);
+      const rx = s.w * k * (lit ? 0.62 : 0.95), ry = rx * 0.27 * G.clamp((27 / dep) * (h / 4.5), 0.35, 2.2);
+      if (px + rx < x0 - 20 || px - rx > x1 + 20) continue;
+      const g = x.createRadialGradient(px, py, 0, px, py, rx);
       g.addColorStop(0, 'rgba(0,2,8,' + (lit ? 0.42 : 0.6) + ')'); g.addColorStop(1, 'rgba(0,2,8,0)');
-      x.save(); x.translate(s.x, s.y); x.scale(1, ry / rx); x.translate(-s.x, -s.y);
-      x.fillStyle = g; x.beginPath(); x.arc(s.x, s.y, rx, 0, TAU); x.fill(); x.restore();
-      if (!lit) {
+      x.save(); x.translate(px, py); x.scale(1, ry / rx); x.translate(-px, -py);
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, rx, 0, TAU); x.fill(); x.restore();
+      if (!lit && !cam.yaw && !s.prop) {
         // 月明かりの長い影（手前右へ）
-        const Z = (G.F * G.EYE) / (s.y - HZ), X = (s.x * Z) / G.F, Hm = (s.h * Z) / G.F;
+        const Z = s.Z, X = s.X, Hm = s.h;
         const Zt = Math.max(6.5, Z - Hm * 1.55), Xt = X + (Z - Zt) * 0.46;
-        const tp = G.proj(Xt, 0, Zt), ks = tp.s / (G.F / Z);
-        const lg = x.createLinearGradient(s.x, s.y, tp.x, tp.y);
+        const tp = G.proj(Xt, 0, Zt), ks = tp.s / (G.F / Z), sw = s.w * k;
+        const lg = x.createLinearGradient(px, py, tp.x, tp.y);
         lg.addColorStop(0, 'rgba(0,3,10,0.42)'); lg.addColorStop(0.5, 'rgba(0,3,10,0.2)'); lg.addColorStop(1, 'rgba(0,3,10,0)');
         x.fillStyle = lg;
         x.beginPath();
-        x.moveTo(s.x - s.w * 0.6, s.y); x.lineTo(s.x + s.w * 0.6, s.y);
-        x.lineTo(tp.x + s.w * 0.16 * ks, tp.y); x.lineTo(tp.x - s.w * 0.16 * ks, tp.y);
+        x.moveTo(px - sw * 0.6, py); x.lineTo(px + sw * 0.6, py);
+        x.lineTo(tp.x + sw * 0.16 * ks, tp.y); x.lineTo(tp.x - sw * 0.16 * ks, tp.y);
         x.fill();
       }
     }
+    return { c: c, gx0: gx0, gy0: gy0, step: step, cam: cam };
+  }
+  G.groundCanvas = groundCanvas;
+  function drawGround(ctx, g) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(c, gx0, gy0, gw * step, gh * step);
+    ctx.drawImage(g.c, g.gx0, g.gy0, g.c.width * g.step, g.c.height * g.step);
   }
 
-  // 凍った雪面の照り返し（縦にのびる光の筋）
-  function paintStreaks(ctx, S) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const o of S.objs) {
-      if (o.kind === 'canopy') continue;
-      const ds = G.clamp((o.y - HZ) / 165, 0.7, 2.4);
-      const stepN = o.bulbs.length > 900 ? 3 : 2;
-      for (let i = 0; i < o.bulbs.length; i += stepN) {
-        const b = o.bulbs[i];
-        if (b.k === 3) continue;
-        const gy = b.gy !== undefined ? b.y + b.gy : o.y;
-        const hgt = gy - b.y;
-        if (hgt < 0 || hgt > 170 * ds) continue;
-        const a = 0.2 * b.b * Math.exp(-hgt / (70 * ds));
-        if (a < 0.012) continue;
-        const w = Math.max(5, b.d * 0.62) * (b.k === 2 ? 0.7 : 1), h = w * (2.6 + hgt * 0.035);
-        ctx.globalAlpha = a;
-        ctx.drawImage(G.soft(b.c), b.x - w / 2, gy + hgt * 0.5 + 2 - h * 0.25, w, h);
-      }
+  // 凍った雪面の照り返し（縦にのびる光の筋）。局所座標で描く
+  function streaksObj(ctx, o) {
+    const ds = o.prop ? 0.02727 * o.u : G.clamp((o.y - HZ) / 165, 0.7, 2.4);
+    const bl = o.lb, stepN = bl.length > 900 ? 3 : 2;
+    for (let i = 0; i < bl.length; i += stepN) {
+      const b = bl[i];
+      if (b.k === 3) continue;
+      const gy = b.gy !== undefined ? b.y + b.gy : o.ay;
+      const hgt = gy - b.y;
+      if (hgt < 0 || hgt > 170 * ds) continue;
+      const a = 0.2 * b.b * Math.exp(-hgt / (70 * ds));
+      if (a < 0.012) continue;
+      const w = Math.max(5 * (o.prop ? ds : 1), b.d * 0.62) * (b.k === 2 ? 0.7 : 1), h = w * (2.6 + (hgt / ds) * 0.035);
+      ctx.globalAlpha = a;
+      ctx.drawImage(G.soft(b.c), b.x - w / 2, gy + hgt * 0.5 + 2 * ds - h * 0.25, w, h);
     }
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   // ---------------- ケーブル ----------------
@@ -609,6 +645,7 @@
     ctx.closePath();
   }
   G.starPath = starPath;
+  G.paintSkyL = function (ctx, v, lit, cam) { paintSky(ctx, v, lit, cam); };
   function paintStar(ctx, S, lit) {
     const s = S.star;
     ctx.fillStyle = lit ? '#fff3c4' : '#3e4762';
@@ -630,38 +667,41 @@
   }
 
   // ---------------- 電球 ----------------
-  function stampBulbs(ctx, S) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const o of S.objs) {
-      const bl = o.bulbs;
-      for (let i = 0; i < bl.length; i++) {
-        const b = bl[i];
-        const spr = b.k === 1 ? G.bokeh(b.c) : b.k === 2 ? G.soft(b.c) : G.glow(b.c);
-        ctx.globalAlpha = b.b;
-        ctx.drawImage(spr, b.x - b.d / 2, b.y - b.d / 2, b.d, b.d);
-        if (b.k === 3) {
-          ctx.globalAlpha = 0.95;
-          ctx.drawImage(G.spike('warm'), b.x - 100, b.y - 100, 200, 200);
-        }
+  function stampObj(ctx, o) { // 局所座標。加算合成で呼ぶ
+    const bl = o.lb;
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl[i];
+      const spr = b.k === 1 ? G.bokeh(b.c) : b.k === 2 ? G.soft(b.c) : G.glow(b.c);
+      ctx.globalAlpha = b.b;
+      ctx.drawImage(spr, b.x - b.d / 2, b.y - b.d / 2, b.d, b.d);
+      if (b.k === 3) {
+        const D = o.prop ? b.d * 2.6 : 200;
+        ctx.globalAlpha = 0.95;
+        ctx.drawImage(G.spike('warm'), b.x - D / 2, b.y - D / 2, D, D);
       }
     }
-    // 家の窓あかり
-    const g = S.house.g;
-    ctx.globalAlpha = 0.55;
-    for (const w of g.win) ctx.drawImage(G.soft('amber'), w.x + w.w / 2 - 50, w.y + w.h / 2 - 46, 100, 92);
+    if (o.kind === 'house') { // 家の窓あかり
+      ctx.globalAlpha = 0.55;
+      for (const w of o.g.win) ctx.drawImage(G.soft('amber'), w.x + w.w / 2 - 50, w.y + w.h / 2 - 46, 100, 92);
+    }
+    if (o.kind === 'castle') { // 城の窓と門のあかり
+      const m = o.u;
+      ctx.globalAlpha = 0.5;
+      for (const w of o.g.wins) ctx.drawImage(G.soft('amber'), (w.x - 1.2) * m, -(w.y + w.h * 0.5 + 1.2) * m, 2.4 * m, 2.4 * m);
+      ctx.globalAlpha = 0.7;
+      ctx.drawImage(G.soft('warm'), -5 * m, -6.5 * m, 10 * m, 8 * m);
+    }
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
-  function dotBulbs(ctx, S) { // 消えている電球
-    for (const o of S.objs) {
-      const bl = o.bulbs;
-      for (let i = 0; i < bl.length; i++) {
-        const b = bl[i];
-        if (b.k !== 0) continue;
-        const s = Math.max(1, b.d * 0.085);
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(170,190,235,0.36)' : 'rgba(110,125,165,0.24)';
-        ctx.fillRect(b.x - s / 2, b.y - s / 2, s, s);
-      }
+  G.stampObj = stampObj;
+  function dotsObj(ctx, o) { // 消えている電球
+    const bl = o.lb;
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl[i];
+      if (b.k !== 0) continue;
+      const s = Math.max(1, b.d * 0.085);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(170,190,235,0.36)' : 'rgba(110,125,165,0.24)';
+      ctx.fillRect(b.x - s / 2, b.y - s / 2, s, s);
     }
   }
 
@@ -716,34 +756,150 @@
     if (v.oy > 0) { ctx.fillRect(0, 0, v.W, v.oy); ctx.fillRect(0, v.oy + 1000 * v.S, v.W, v.H); }
   }
 
-  function paintObjects(ctx, S, lit) {
-    for (const o of S.order) {
-      if (o.kind === 'conifer') { paintConifer(ctx, o, lit); if (o.main) paintStar(ctx, S, lit); }
-      else if (o.kind === 'birch') paintBirch(ctx, o, lit);
-      else if (o.kind === 'shrub') paintShrub(ctx, o, lit);
-      else if (o.kind === 'house') paintHouse(ctx, o, lit);
-      else if (o.kind === 'tunnel') paintTunnel(ctx, o, lit);
-      else if (o.kind === 'deer') paintDeer(ctx, o, lit);
+  // ---------------- 看板の座標変換 ----------------
+  // カメラ cam から見た o の根もとの画面位置 (x, y) と、局所座標→画面の倍率 k
+  G.objT = function (o, cam) {
+    const yaw = cam.yaw || 0, f = cam.f || G.F;
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const dx = o.X - cam.x, dz = o.Z - cam.z;
+    const d = dx * sn + dz * cs;
+    if (d < 0.25) return null;
+    return { x: (f * (dx * cs - dz * sn)) / d, y: HZ + (f * cam.h) / d, k: f / d / o.u, d: d };
+  };
+  function applyT(ctx, v, o, T) {
+    const sc = v.S * T.k;
+    ctx.setTransform(sc, 0, 0, sc, v.ox + v.S * (T.x - T.k * o.ax), v.oy + v.S * (T.y - T.k * o.ay));
+  }
+  G.applyT = applyT;
+  // 局所座標で本体を描く（種類ごとの振り分け）
+  function paintLocal(ctx, o, lit, S) {
+    if (o.prop) G.paintProp(ctx, o, lit);
+    else if (o.kind === 'conifer') { paintConifer(ctx, o, lit); if (o.main) paintStar(ctx, S, lit); }
+    else if (o.kind === 'birch') paintBirch(ctx, o, lit);
+    else if (o.kind === 'shrub') paintShrub(ctx, o, lit);
+    else if (o.kind === 'house') paintHouse(ctx, o, lit);
+    else if (o.kind === 'tunnel') paintTunnel(ctx, o, lit);
+    else if (o.kind === 'deer') paintDeer(ctx, o, lit);
+  }
+  G.paintLocal = paintLocal;
+  // カメラから見えるものを奥→手前の順に
+  function visible(v, S, cam) {
+    const out = [];
+    for (const o of S.objs) {
+      if (o.kind === 'canopy' || o.kind === 'rope') continue;
+      const T = G.objT(o, cam);
+      if (!T || T.k > 30) continue;
+      const bb = o.bb;
+      const sx0 = T.x + T.k * (bb[0] - o.ax), sx1 = T.x + T.k * (bb[2] - o.ax);
+      const sy0 = T.y + T.k * (bb[1] - o.ay), sy1 = T.y + T.k * (bb[3] - o.ay);
+      if (sx1 < v.x0 - 20 || sx0 > v.x1 + 20 || sy1 < -40 || sy0 > 1040) continue;
+      out.push({ o: o, T: T });
+    }
+    out.sort((p, q) => q.T.d - p.T.d);
+    return out;
+  }
+  G.visibleObjs = visible;
+
+  // 空中のストリングライト（世界座標の線を投影）
+  function paintCanopyCam(ctx, S, cam, lit) {
+    const yaw = cam.yaw || 0, f = cam.f || G.F, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = lit ? 'rgba(70,52,34,0.75)' : 'rgba(3,4,10,0.8)';
+    for (const line of S.canopy.wstrings) {
+      let prev = null;
+      for (const q of line) {
+        const dx = q[0] - cam.x, dz = q[2] - cam.z, d = dx * sn + dz * cs;
+        const p = d > 0.5 ? [(f * (dx * cs - dz * sn)) / d, HZ + (f * (cam.h - q[1])) / d, f / d] : null;
+        if (p && prev) { ctx.lineWidth = Math.max(0.4, 0.012 * p[2]); ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+        prev = p;
+      }
     }
   }
+  function stampCanopyCam(ctx, S, cam, step) {
+    const yaw = cam.yaw || 0, f = cam.f || G.F, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const wb = S.canopy.wb;
+    for (let i = 0; i < wb.length; i += step || 1) {
+      const q = wb[i], dx = q.X - cam.x, dz = q.Z - cam.z, d = dx * sn + dz * cs;
+      if (d < 0.6) continue;
+      const x = (f * (dx * cs - dz * sn)) / d, y = HZ + (f * (cam.h - q.Y)) / d, D = Math.max(1.6, (q.dm * f) / d);
+      ctx.globalAlpha = q.b;
+      ctx.drawImage(G.glow(q.c), x - D / 2, y - D / 2, D, D);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function stampRopesCam(ctx, S, cam, step, alpha) {
+    const yaw = cam.yaw || 0, f = cam.f || G.F, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    for (const line of S.ropes) {
+      for (let i = 0; i < line.length; i += step || 1) {
+        const q = line[i], dx = q.X - cam.x, dz = q.Z - cam.z, d = dx * sn + dz * cs;
+        if (d < 1) continue;
+        const x = (f * (dx * cs - dz * sn)) / d, y = HZ + (f * (cam.h - q.Y)) / d, D = Math.max(2, (0.26 * f) / d);
+        ctx.globalAlpha = q.b * (alpha === undefined ? 1 : alpha);
+        ctx.drawImage(G.glow(i % 4 === 0 ? 'warm' : 'gold'), x - D / 2, y - D / 2, D, D);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  G.paintCanopyCam = paintCanopyCam; G.stampCanopyCam = stampCanopyCam; G.stampRopesCam = stampRopesCam;
 
-  // ---------------- レイヤーをまとめて作る ----------------
+  // 電球だけの層: 奥から順に、手前のものの本体で後ろの電球を隠しながら重ねる
+  function bulbLayer(v, S, list, cam, ropes, canopy) {
+    const c = G.mk(v.W, v.H), x = c.getContext('2d');
+    if (ropes) { setT(x, v); x.globalCompositeOperation = 'lighter'; stampRopesCam(x, S, cam, 1); }
+    for (const it of list) {
+      applyT(x, v, it.o, it.T);
+      x.globalCompositeOperation = 'destination-out';
+      paintLocal(x, it.o, true, S);
+      x.globalCompositeOperation = 'lighter';
+      stampObj(x, it.o);
+    }
+    if (canopy) { setT(x, v); x.globalCompositeOperation = 'lighter'; stampCanopyCam(x, S, cam, 1); }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    return c;
+  }
+
+  function glintsFor(v, S, cam) {
+    const r = G.rng(31337), out = [0, 0, 0], list = [];
+    const yaw = cam.yaw || 0, f = cam.f || G.F, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    for (let i = 0; i < 2600 && list.length < 520; i++) {
+      const x = v.x0 + r() * v.VW, y = 640 + Math.pow(r(), 0.7) * 360;
+      const d = (f * cam.h) / (y - HZ), l = (x * d) / f;
+      const X = cam.x + l * cs + d * sn, Z = cam.z - l * sn + d * cs;
+      lightAt(S, X, 0, Z, 0, 1, 0, out);
+      const e = out[0] + out[1] + out[2];
+      if (e < 0.22) continue;
+      const m = Math.max(out[0], out[1], out[2]);
+      list.push({ x: x, y: y, c: [140 + (115 * out[0]) / m, 140 + (115 * out[1]) / m, 140 + (115 * out[2]) / m], e: Math.min(1, e), s: (y - HZ) / 300 });
+    }
+    return list;
+  }
+
+  // ---------------- 最初の広場（カメラ A）のレイヤー ----------------
   G.buildLayers = function (v, S) {
     const W = v.W, H = v.H;
     const L = {};
+    const cam = G.camA;
+    const list = visible(v, S, cam);
+    L.list = list;
+    const gDark = groundCanvas(v, S, cam, false, v.x0, v.x1);
+    // 点灯の地面は、視点が動くときにも使うので左右に広く計算しておく
+    const gLit = groundCanvas(v, S, cam, true, v.x0 - v.VW * 0.6, v.x1 + v.VW * 0.6);
+    L.gLit = gLit;
     // 消灯
     L.dark = G.mk(W, H);
     let c = L.dark.getContext('2d', { alpha: false });
     setT(c, v);
-    paintSky(c, v, false); paintHills(c, v, false); paintGround(c, v, S, false);
+    paintSky(c, v, false); paintHills(c, v, false); drawGround(c, gDark);
     grain(c, v, 0.5, true); setT(c, v);
-    paintCables(c, S, false); paintObjects(c, S, false); paintCanopy(c, S, false); dotBulbs(c, S);
+    paintCables(c, S, false);
+    for (const it of list) { applyT(c, v, it.o, it.T); paintLocal(c, it.o, false, S); dotsObj(c, it.o); }
+    setT(c, v); paintCanopy(c, S, false); dotsObj(c, S.canopy);
     grain(c, v, 0.22, false); vignette(c, v, 0.5); letterbox(c, v);
 
     // 電球だけ
-    L.bulbs = G.mk(W, H);
+    L.bulbs = bulbLayer(v, S, list, cam, true, false);
     c = L.bulbs.getContext('2d');
-    setT(c, v); stampBulbs(c, S);
+    setT(c, v); c.globalCompositeOperation = 'lighter'; stampObj(c, S.canopy); c.globalCompositeOperation = 'source-over';
     letterbox2(c, v);
     L.bloom = buildBloom(L.bulbs);
 
@@ -751,10 +907,13 @@
     L.fg = G.mk(W, H);
     c = L.fg.getContext('2d');
     setT(c, v);
-    paintHills(c, v, true); paintGround(c, v, S, true);
+    paintHills(c, v, true); drawGround(c, gLit);
     grain(c, v, 0.6, true); setT(c, v);
-    paintStreaks(c, S);
-    paintCables(c, S, true); paintObjects(c, S, true);
+    c.globalCompositeOperation = 'lighter';
+    for (const it of list) { applyT(c, v, it.o, it.T); streaksObj(c, it.o); }
+    c.globalCompositeOperation = 'source-over';
+    setT(c, v); paintCables(c, S, true);
+    for (const it of list) { applyT(c, v, it.o, it.T); paintLocal(c, it.o, true, S); }
 
     // 点灯
     L.lit = G.mk(W, H);
@@ -778,19 +937,75 @@
     c.drawImage(L.lit, 0, 0);
     c.globalCompositeOperation = 'source-over';
 
+    // 視点が動くとき用: ケーブルを焼き込んだ地面（低解像度）
+    const gc = G.mk(gLit.c.width, gLit.c.height), gx = gc.getContext('2d');
+    gx.drawImage(gLit.c, 0, 0);
+    gx.setTransform(1 / gLit.step, 0, 0, 1 / gLit.step, -gLit.gx0 / gLit.step, -gLit.gy0 / gLit.step);
+    paintCables(gx, S, true);
+    L.gMove = { c: gc, gx0: gLit.gx0, gy0: gLit.gy0, step: gLit.step, cam: cam };
+
     // 雪面のきらめき候補
-    const r = G.rng(31337), out = [0, 0, 0];
-    L.glints = [];
-    for (let i = 0; i < 2600 && L.glints.length < 520; i++) {
-      const x = v.x0 + r() * v.VW, y = 640 + Math.pow(r(), 0.7) * 360;
-      const gp = G.groundAt(x, y);
-      lightAt(S, gp.X, 0, gp.Z, 0, 1, 0, out);
-      const e = out[0] + out[1] + out[2];
-      if (e < 0.22) continue;
-      const m = Math.max(out[0], out[1], out[2]);
-      L.glints.push({ x: x, y: y, c: [140 + (115 * out[0]) / m, 140 + (115 * out[1]) / m, 140 + (115 * out[2]) / m], e: Math.min(1, e), s: (y - HZ) / 300 });
-    }
+    L.glints = glintsFor(v, S, cam);
     return L;
+  };
+
+  // ---------------- ほかの視点の点灯レイヤー（城の前・虹のトンネル・反対側の全景） ----------------
+  G.buildView = function (v, S, cam) {
+    const W = v.W, H = v.H;
+    const list = visible(v, S, cam);
+    const g = groundCanvas(v, S, cam, true, v.x0, v.x1);
+    const V = { cam: cam, list: list };
+    // 前景
+    const fg = G.mk(W, H);
+    let c = fg.getContext('2d');
+    setT(c, v);
+    paintHills(c, v, true, cam); drawGround(c, g);
+    grain(c, v, 0.6, true); setT(c, v);
+    c.globalCompositeOperation = 'lighter';
+    for (const it of list) { applyT(c, v, it.o, it.T); streaksObj(c, it.o); }
+    c.globalCompositeOperation = 'source-over';
+    for (const it of list) { applyT(c, v, it.o, it.T); paintLocal(c, it.o, true, S); }
+    // 電球
+    const bulbs = bulbLayer(v, S, list, cam, true, true);
+    letterbox2(bulbs.getContext('2d'), v);
+    const bloom = buildBloom(bulbs);
+    // まとめる
+    V.lit = G.mk(W, H);
+    c = V.lit.getContext('2d', { alpha: false });
+    setT(c, v);
+    paintSky(c, v, true, cam);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(fg, 0, 0);
+    setT(c, v); paintCanopyCam(c, S, cam, true);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'lighter';
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.globalAlpha = 0.9; c.drawImage(bloom, 0, 0, W, H);
+    c.globalAlpha = 1; c.drawImage(bulbs, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    grain(c, v, 0.2, false); vignette(c, v, 0.42); letterbox(c, v);
+    V.bloom = bloom;
+    // 地面（視点移動の行き先側として使う）
+    V.ground = g;
+    // 作業用キャンバスはすぐ手放す（iPad のキャンバスメモリ節約）
+    fg.width = fg.height = 1; bulbs.width = bulbs.height = 1;
+    // この視点でさわれるもの（画面座標の電球を持たせる）
+    V.objs = [];
+    V.twinklers = [];
+    const tr = G.rng(4321);
+    for (const it of list) {
+      const o = it.o, T = it.T;
+      if (!o.lb.length || o.kind === 'lamp') continue;
+      const k = T.k;
+      const bulbs2 = o.lb.map((b) => ({ x: T.x + k * (b.x - o.ax), y: T.y + k * (b.y - o.ay), d: b.d * k, c: b.c, b: b.b, k: b.k }));
+      const bb = o.bb;
+      const vo = { kind: o.kind, ref: o, x: T.x, y: T.y, k: k, d: T.d, W: o.Wl * k, H: o.Hl * k, bulbs: bulbs2, note: o.note,
+        box: [T.x + k * (bb[0] - o.ax), T.y + k * (bb[1] - o.ay), T.x + k * (bb[2] - o.ax), T.y + k * (bb[3] - o.ay)] };
+      if (vo.box[2] - vo.box[0] < 6) continue;
+      V.objs.push(vo);
+      for (const b of bulbs2) if (b.k === 0 && b.x > v.x0 && b.x < v.x1 && tr() < 0.3) V.twinklers.push(b);
+    }
+    V.glints = glintsFor(v, S, cam);
+    return V;
   };
   function letterbox2(ctx, v) {
     if (v.oy <= 0) return;

@@ -402,7 +402,7 @@
   // 確認用: ?t=lit で点灯状態から / ?t=charge で通電の途中から
   if (q.get('t') === 'lit') { SW.set(true); SW.a = SW.on; st.mode = 'lit'; st.env = 1; st.bulbs = 1; st.intro = 0; st.everLit = true; AU.setLit(true); }
   if (q.get('auto')) { st.darkIdle = 38 - parseFloat(q.get('auto')); }
-  G.debug = { tap: tap, press: pressLever, shoot: shoot };
+  G.debug = { tap: tap, press: pressLever, shoot: shoot, get view() { return view; }, get S() { return S; }, get L() { return L; } };
   last = performance.now();
   requestAnimationFrame(frame);
   window.__ready = true;
