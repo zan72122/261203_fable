@@ -278,11 +278,246 @@
     if (L) HB.glow(ctx, 0, 4.3, 3.0, [255, 200, 120], 0.2);
   }
 
+  /* ---------- 1') 漁船（正面）: 朝、漁から帰ってくる ---------- */
+  function fishingBow(ctx, P) {
+    const k = kF(P), L = P.lights > 0.3, white = hex('#f3f1ea');
+    /* 門形のマストとアンテナ・のぼり */
+    tube(ctx, P, [[-0.85, 3.2], [-0.12, 7.7]], 0.11, hex('#e9e6dc')); tube(ctx, P, [[0.85, 3.2], [0.12, 7.7]], 0.11, hex('#e9e6dc'));
+    tube(ctx, P, [[0, 7.4], [0, 9.3]], 0.09, hex('#e9e6dc')); tube(ctx, P, [[-1.25, 6.5], [1.25, 6.5]], 0.07, hex('#e9e6dc'));
+    pennants(ctx, P, 0, 9.2, -1.8, 1.7, 7, 7); pennants(ctx, P, 0, 9.2, 1.8, 1.7, 7, 9);
+    lamp(ctx, P, 0, 9.36, 0.08, [255, 255, 235]); lamp(ctx, P, -1.25, 6.56, 0.06, [255, 240, 200]); lamp(ctx, P, 1.25, 6.56, 0.06, [255, 240, 200]);
+    /* 操舵室（正面の窓3つ・屋根の探照灯） */
+    ctx.fillStyle = lr(ctx, P, -1.05, 1.05, white, k); HB.rr(ctx, -1.05, 1.45, 2.1, 1.85, 0.16); ctx.fill();
+    ctx.fillStyle = css(P.shade(hex('#2f6fb0'), k)); ctx.fillRect(-1.05, 2.12, 2.1, 0.09);
+    glass(ctx, P, -0.92, 2.34, 0.52, 0.6, L); glass(ctx, P, -0.26, 2.34, 0.52, 0.6, L); glass(ctx, P, 0.4, 2.34, 0.52, 0.6, L);
+    ctx.fillStyle = css(P.shade(hex('#dcd9cf'), Math.min(1, k + 0.1))); HB.rr(ctx, -1.2, 3.25, 2.4, 0.14, 0.05); ctx.fill();
+    ctx.fillStyle = css(P.shade(hex('#3a4046'), 0.6)); HB.rr(ctx, -0.18, 3.38, 0.36, 0.3, 0.08); ctx.fill();
+    ctx.fillStyle = css(L ? [255, 250, 220] : P.shade(hex('#cfe2ee'), 0.9)); ctx.beginPath(); ctx.arc(0, 3.53, 0.11, 0, HB.TAU); ctx.fill();
+    if (L) HB.glow(ctx, 0, 3.53, 1.6, [255, 250, 210], 0.5);
+    /* 船首の手すり・漁の旗 */
+    tube(ctx, P, [[-1.5, 1.42], [-1.5, 1.95], [1.5, 1.95], [1.5, 1.42]], 0.04, hex('#e6ecf0'));
+    tube(ctx, P, [[0, 1.95], [0, 3.9]], 0.04, hex('#e6ecf0'));
+    ctx.fillStyle = css(P.shade(hex('#e8483a'), k + 0.1)); HB.poly(ctx, [[0.02, 3.9], [0.9, 3.72], [0.02, 3.4]]); ctx.fill();
+    /* 船体（正面: V字の船首・青い帯・赤い船底） */
+    hullPath(ctx, 1.92, 1.36, 1.2, 0.16);
+    let g = ctx.createLinearGradient(-1.9, 0, 1.9, 0);
+    const lit = P.shade(white, Math.min(1, k + 0.12)), shd = P.shade(hex('#c5ccd3'), k * 0.75);
+    if (P.lightX < 0) { g.addColorStop(0, css(lit)); g.addColorStop(0.49, css(mix(lit, shd, 0.25))); g.addColorStop(0.51, css(mix(lit, shd, 0.7))); g.addColorStop(1, css(shd)); }
+    else { g.addColorStop(0, css(shd)); g.addColorStop(0.49, css(mix(lit, shd, 0.7))); g.addColorStop(0.51, css(mix(lit, shd, 0.25))); g.addColorStop(1, css(lit)); }
+    ctx.fillStyle = g; ctx.fill(); ctx.save(); ctx.clip();
+    ctx.strokeStyle = css(P.shade(hex('#2f6fb0'), k)); ctx.lineWidth = 0.18; ctx.beginPath(); ctx.moveTo(-2, 0.98); ctx.quadraticCurveTo(0, 1.3, 2, 0.98); ctx.stroke();
+    ctx.fillStyle = css(P.shade(hex('#b03a2c'), k * 0.8)); ctx.fillRect(-2.2, -0.8, 4.4, 0.95);
+    ctx.fillStyle = css(P.shade(white, k)); ctx.fillRect(-2.2, 0.13, 4.4, 0.05);
+    ctx.restore();
+    ctx.fillStyle = css(P.shade(hex('#2b3036'), 0.6)); HB.rr(ctx, -1.95, 1.3, 3.9, 0.1, 0.05); ctx.fill();
+    [-1.62, 1.62].forEach(x => {
+      ctx.strokeStyle = css(P.shade(hex('#d9d2bd'), 0.7)); ctx.lineWidth = 0.03; HB.line(ctx, x, 1.32, x, 0.9);
+      const gg = ctx.createRadialGradient(x - 0.08, 0.76, 0.02, x, 0.66, 0.27); gg.addColorStop(0, css(P.shade(hex('#ffb86a'), 1))); gg.addColorStop(1, css(P.shade(hex('#e0622a'), k)));
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, 0.66, 0.26, 0, HB.TAU); ctx.fill();
+    });
+    lamp(ctx, P, -0.5, 2.0, 0.055, [90, 255, 150]); lamp(ctx, P, 0.5, 2.0, 0.055, [255, 80, 60]);
+  }
+
+  /* ================= 横から見た姿（橋のたもとで待つ人の視点）。船首が +x ================= */
+  function sideHull(ctx, P, x0, x1, ySt, yBow, rake, cTop, cBot, band, bandY) {
+    const k = kF(P);
+    ctx.beginPath(); ctx.moveTo(x0, ySt); ctx.quadraticCurveTo((x0 + x1) / 2, ySt + (yBow - ySt) * 0.25, x1, yBow);
+    ctx.quadraticCurveTo(x1 - rake * 0.2, 0.4, x1 - rake, -0.8); ctx.lineTo(x0 + 0.3, -0.8); ctx.lineTo(x0, 0.2); ctx.closePath();
+    const g = ctx.createLinearGradient(0, yBow, 0, -0.6); g.addColorStop(0, css(P.shade(cTop, Math.min(1, k + 0.1)))); g.addColorStop(1, css(P.shade(cBot, k * 0.75)));
+    ctx.fillStyle = g; ctx.fill(); ctx.save(); ctx.clip();
+    if (band) { ctx.fillStyle = css(P.shade(band, k)); ctx.beginPath(); ctx.moveTo(x0, bandY); ctx.quadraticCurveTo((x0 + x1) / 2, bandY + (yBow - ySt) * 0.2, x1 + 1, bandY + (yBow - ySt) * 0.9); ctx.lineTo(x1 + 1, bandY + (yBow - ySt) * 0.9 - 0.22); ctx.quadraticCurveTo((x0 + x1) / 2, bandY + (yBow - ySt) * 0.2 - 0.22, x0, bandY - 0.22); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = css(P.shade(hex('#b03a2c'), k * 0.8)); ctx.fillRect(x0 - 1, -0.9, x1 - x0 + 2, 1.05);
+    ctx.fillStyle = css(P.shade(hex('#f3f1ea'), k)); ctx.fillRect(x0 - 1, 0.15, x1 - x0 + 2, 0.06);
+    ctx.fillStyle = css([0, 0, 0], 0.12); ctx.fillRect(x0 - 1, -0.9, x1 - x0 + 2, 0.55);
+    ctx.restore();
+  }
+  function portholes(ctx, P, x0, x1, y, r, step, lit) {
+    for (let x = x0; x <= x1; x += step) {
+      ctx.fillStyle = css(P.shade(hex('#dfe3e6'), kF(P))); ctx.beginPath(); ctx.arc(x, y, r * 1.3, 0, HB.TAU); ctx.fill();
+      ctx.fillStyle = lit ? css([255, 214, 140]) : css(mix(HB.scl(P.skyMid, 0.5), [20, 30, 40], 0.4)); ctx.beginPath(); ctx.arc(x, y, r, 0, HB.TAU); ctx.fill();
+    }
+  }
+  function windowsRow(ctx, P, x0, x1, y0, h, w, gap, lit) {
+    for (let x = x0; x + w <= x1 + 0.01; x += w + gap) glass(ctx, P, x, y0, w, h, lit);
+  }
+  function sideFishing(ctx, P) {
+    const k = kF(P), L = P.lights > 0.3, white = hex('#f3f1ea');
+    tube(ctx, P, [[-1.2, 3.2], [-0.9, 7.8]], 0.12, hex('#e9e6dc')); tube(ctx, P, [[-0.9, 7.6], [-0.9, 9.3]], 0.09, hex('#e9e6dc'));
+    pennants(ctx, P, -0.9, 9.2, 5.6, 1.9, 9, 31); pennants(ctx, P, -0.9, 9.2, -5.6, 1.7, 8, 33);
+    lamp(ctx, P, -0.9, 9.36, 0.08, [255, 255, 235]);
+    ctx.fillStyle = lr(ctx, P, -3.2, -0.2, white, k); HB.rr(ctx, -3.2, 1.3, 3.0, 2.0, 0.18); ctx.fill();
+    ctx.fillStyle = css(P.shade(hex('#2f6fb0'), k)); ctx.fillRect(-3.2, 2.1, 3.0, 0.1);
+    windowsRow(ctx, P, -2.9, -0.4, 2.35, 0.55, 0.62, 0.18, L);
+    ctx.fillStyle = css(P.shade(hex('#dcd9cf'), Math.min(1, k + 0.1))); HB.rr(ctx, -3.4, 3.25, 3.4, 0.14, 0.05); ctx.fill();
+    /* 甲板の荷 */
+    [[0.6, 0], [1.2, 1], [0.9, 2], [-4.6, 0], [-5.1, 2]].forEach((q, i) => { const c = [hex('#2f7fc2'), hex('#2a9d8f'), hex('#e9c531')][q[1]]; ctx.fillStyle = css(P.shade(c, k)); ctx.fillRect(q[0], 1.35 + (i === 2 ? 0.36 : 0), 0.55, 0.36); });
+    ctx.fillStyle = css(P.shade(hex('#3f8a5a'), k * 0.9)); ctx.beginPath(); ctx.ellipse(3.0, 1.5, 0.9, 0.36, 0, 0, HB.TAU); ctx.fill();
+    sideHull(ctx, P, -6, 6, 1.35, 1.95, 1.3, white, hex('#c9c6bc'), hex('#2f6fb0'), 1.05);
+    tube(ctx, P, [[3.5, 1.9], [5.6, 2.15]], 0.04, hex('#e6ecf0'));
+    [-3.5, 0.5, 3.5].forEach(x => { const gg = ctx.createRadialGradient(x - 0.08, 0.95, 0.02, x, 0.85, 0.27); gg.addColorStop(0, css(P.shade(hex('#ffb86a'), 1))); gg.addColorStop(1, css(P.shade(hex('#e0622a'), k))); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, 0.85, 0.25, 0, HB.TAU); ctx.fill(); });
+    lamp(ctx, P, -0.2, 2.9, 0.07, [90, 255, 150]);
+  }
+  function sideYacht(ctx, P) {
+    const k = kF(P), L = P.lights > 0.3, white = hex('#f6f5f0');
+    ctx.strokeStyle = css(P.shade(hex('#6b747c'), 0.6)); ctx.lineWidth = 0.03;
+    HB.line(ctx, 0.6, 15, 5.3, 1.9); HB.line(ctx, 0.6, 15, -5.0, 1.6);
+    tube(ctx, P, [[0.6, 1.9], [0.6, 15.1]], 0.16, hex('#cfd6dc'));
+    /* 巻いた前帆とブーム・帆カバー */
+    ctx.strokeStyle = css(P.shade(white, k)); ctx.lineWidth = 0.2; ctx.lineCap = 'round'; HB.line(ctx, 1.0, 13.6, 5.0, 2.3);
+    ctx.strokeStyle = css(P.shade(hex('#2c5fa8'), k)); ctx.lineWidth = 0.06; HB.line(ctx, 1.0, 13.6, 5.0, 2.3);
+    ctx.fillStyle = css(P.shade(hex('#2c5fa8'), k)); HB.rr(ctx, -3.6, 2.85, 4.3, 0.45, 0.2); ctx.fill();
+    tube(ctx, P, [[-3.8, 2.8], [0.6, 2.8]], 0.08, hex('#cfd6dc'));
+    lamp(ctx, P, 0.6, 15.6, 0.07, [255, 255, 235]);
+    passenger(ctx, P, -3.3, 1.55, 1.0, hex('#e8a93a'), hex('#f0c9a0'), hex('#3a2c22'), true);
+    /* キャビン */
+    ctx.fillStyle = lr(ctx, P, -2, 2.5, white, k); HB.poly(ctx, [[-2.2, 1.4], [2.8, 1.4], [2.3, 2.1], [-1.9, 2.1]]); ctx.fill();
+    windowsRow(ctx, P, -1.5, 2.0, 1.58, 0.3, 0.8, 0.3, L);
+    sideHull(ctx, P, -5.5, 5.5, 1.3, 1.6, 1.8, white, hex('#c5ccd3'), hex('#1f3f78'), 0.98);
+    tube(ctx, P, [[-5.3, 1.35], [-5.3, 1.95], [4.6, 2.2], [5.3, 1.65]], 0.035, hex('#e6ecf0'));
+    lamp(ctx, P, 4.9, 1.9, 0.06, [90, 255, 150]);
+  }
+  function sideCruiser(ctx, P) {
+    const k = kF(P), L = P.lights > 0.3, white = hex('#f5f4ef');
+    const shirts = [hex('#e8483a'), hex('#f6c531'), hex('#3d8fd9'), hex('#4fae5b'), hex('#ee7fae'), hex('#8e6fd0'), hex('#f08a3c')];
+    const skins = [hex('#f0c9a0'), hex('#e8b88a'), hex('#f6d6b4')], hairs = [hex('#2e2620'), hex('#4a3526'), hex('#1e1c1c'), hex('#6b4a2e')];
+    /* マストとちょうちん（旗）の綱 */
+    tube(ctx, P, [[4.6, 6.0], [4.6, 9.8]], 0.12, hex('#eeeeea')); tube(ctx, P, [[3.9, 8.3], [5.3, 8.3]], 0.06, hex('#eeeeea'));
+    lamp(ctx, P, 4.6, 9.9, 0.08, [255, 255, 235]);
+    pennants(ctx, P, 4.6, 9.7, 9.8, 2.4, 7, 41, L); pennants(ctx, P, 4.6, 9.7, -9.6, 2.4, 11, 43, L);
+    /* 上のデッキ: 日よけ・柱・お客さん */
+    for (let x = -7; x <= 3; x += 2.5) tube(ctx, P, [[x, 3.9], [x, 6.05]], 0.07, hex('#eeeeea'));
+    [-6.4, -5.3, -3.9, -2.6, -1.2, 0.2, 1.6].forEach((x, i) => passenger(ctx, P, x, 4.0, 1.05, shirts[(i * 3) % 7], skins[i % 3], hairs[i % 4], i % 2 === 0));
+    ctx.fillStyle = css(P.shade(hex('#2c5fa8'), k)); ctx.fillRect(-7.4, 5.98, 10.8, 0.36);
+    ctx.fillStyle = css(P.shade(white, k)); for (let x = -7.4; x < 3.4; x += 0.9) ctx.fillRect(x, 5.98, 0.45, 0.36);
+    ctx.fillStyle = css(P.shade(hex('#24508e'), k * 0.8)); for (let x = -7.2; x < 3.4; x += 0.48) { ctx.beginPath(); ctx.arc(x, 5.98, 0.24, Math.PI, 0); ctx.fill(); }
+    tube(ctx, P, [[-7.6, 4.9], [3.4, 4.9]], 0.06, hex('#eeeeea')); tube(ctx, P, [[-7.6, 4.4], [3.4, 4.4]], 0.035, hex('#eeeeea'));
+    for (let x = -7.6; x <= 3.4; x += 1.1) tube(ctx, P, [[x, 3.85], [x, 4.9]], 0.035, hex('#eeeeea'));
+    /* 操舵室 */
+    ctx.fillStyle = lr(ctx, P, 3.4, 6.4, white, k); HB.poly(ctx, [[3.4, 3.8], [6.6, 3.8], [6.0, 5.7], [3.4, 5.7]]); ctx.fill();
+    windowsRow(ctx, P, 3.7, 6.0, 4.55, 0.75, 0.62, 0.15, L);
+    ctx.fillStyle = css(P.shade(hex('#2c5fa8'), k)); ctx.fillRect(3.4, 4.25, 3.0, 0.12);
+    ctx.fillStyle = css(P.shade(white, Math.min(1, k + 0.08))); HB.rr(ctx, -7.8, 3.72, 15.2, 0.2, 0.06); ctx.fill();
+    /* 客室 */
+    ctx.fillStyle = lr(ctx, P, -7.5, 7.5, white, k); ctx.fillRect(-7.6, 1.5, 15.0, 2.25);
+    ctx.fillStyle = css(P.shade(hex('#2c5fa8'), k)); ctx.fillRect(-7.6, 2.0, 15.0, 0.12);
+    windowsRow(ctx, P, -7.1, 6.8, 2.38, 0.95, 1.15, 0.3, L);
+    sideHull(ctx, P, -10, 10, 1.55, 2.2, 1.9, hex('#2a4f8a'), hex('#18335e'), hex('#f5f4ef'), 1.35);
+    ctx.fillStyle = css(P.shade(hex('#f6c531'), k)); ctx.fillRect(-10, 1.0, 19.5, 0.09);
+    /* 船尾の旗 */
+    tube(ctx, P, [[-9.6, 1.5], [-9.9, 3.5]], 0.045, hex('#eeeeea'));
+    ctx.fillStyle = css(P.shade(white, k + 0.1)); HB.poly(ctx, [[-9.9, 3.5], [-11.0, 3.42], [-10.98, 2.92], [-9.86, 2.98]]); ctx.fill();
+    ctx.fillStyle = css(P.shade(hex('#d6302a'), k + 0.1)); ctx.beginPath(); ctx.arc(-10.42, 3.2, 0.16, 0, HB.TAU); ctx.fill();
+    lamp(ctx, P, 6.2, 3.3, 0.07, [90, 255, 150]);
+    if (L) { HB.glow(ctx, -1, 2.8, 5.5, [255, 200, 120], 0.25); HB.glow(ctx, -2, 5.0, 4.5, [255, 190, 110], 0.2); }
+  }
+  function sideTug(ctx, P) {
+    const k = kF(P), L = P.lights > 0.3, white = hex('#f3f2ec');
+    tube(ctx, P, [[1.3, 5.0], [1.3, 9.6]], 0.14, hex('#e8e6de')); tube(ctx, P, [[0.7, 8.2], [1.9, 8.2]], 0.07, hex('#e8e6de'));
+    lamp(ctx, P, 1.3, 9.7, 0.08, [255, 255, 235]); lamp(ctx, P, 1.3, 8.9, 0.08, [255, 255, 235]);
+    /* 煙突 */
+    ctx.fillStyle = lr(ctx, P, -3.4, -1.4, hex('#e2572c'), k); HB.poly(ctx, [[-3.5, 4.9], [-1.5, 4.9], [-1.7, 7.1], [-3.3, 7.1]]); ctx.fill();
+    ctx.fillStyle = css(P.shade(white, k)); ctx.fillRect(-3.45, 6.05, 1.9, 0.3);
+    ctx.fillStyle = css(P.shade(hex('#20242a'), 0.55)); ctx.fillRect(-3.4, 6.72, 1.8, 0.42);
+    /* 操舵室 */
+    ctx.fillStyle = lr(ctx, P, -1, 3.5, white, k); HB.rr(ctx, -1.2, 2.3, 4.6, 2.8, 0.2); ctx.fill();
+    ctx.fillStyle = css(P.shade(hex('#d6402f'), k)); ctx.fillRect(-1.2, 3.5, 4.6, 0.14);
+    windowsRow(ctx, P, -0.9, 3.2, 3.92, 0.86, 0.66, 0.2, L);
+    ctx.fillStyle = css(P.shade(hex('#d9d6cc'), Math.min(1, k + 0.08))); HB.rr(ctx, -1.5, 5.02, 5.2, 0.18, 0.06); ctx.fill();
+    tube(ctx, P, [[-1.4, 5.2], [-1.4, 5.75], [3.6, 5.75], [3.6, 5.2]], 0.045, hex('#e8e6de'));
+    /* 船尾のえい航フック */
+    ctx.fillStyle = css(P.shade(hex('#3a4046'), k)); ctx.fillRect(-5.6, 2.0, 0.35, 0.9); ctx.fillRect(-4.8, 2.0, 0.35, 0.9);
+    sideHull(ctx, P, -7.5, 7.5, 2.0, 3.0, 1.6, hex('#3a4450'), hex('#161b22'), hex('#f3f2ec'), 0.32);
+    ctx.strokeStyle = css(P.shade(hex('#f0a22a'), k + 0.1)); ctx.lineWidth = 0.14; ctx.beginPath(); ctx.moveTo(-7.5, 2.0); ctx.quadraticCurveTo(0, 2.25, 7.5, 3.0); ctx.stroke();
+    /* つるしたタイヤ */
+    for (let x = -6; x <= 6; x += 1.5) {
+      const y = 1.25 + (x + 7.5) * 0.04;
+      ctx.strokeStyle = css(P.shade(hex('#23262b'), k + 0.1)); ctx.lineWidth = 0.2; ctx.beginPath(); ctx.arc(x, y, 0.3, 0, HB.TAU); ctx.stroke();
+      ctx.strokeStyle = css([255, 255, 255], 0.14); ctx.lineWidth = 0.04; ctx.beginPath(); ctx.arc(x, y, 0.36, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();
+    }
+    ctx.fillStyle = css(P.shade(hex('#15181c'), k)); HB.rr(ctx, 6.4, 0.9, 1.3, 1.9, 0.5); ctx.fill();
+    lamp(ctx, P, 3.3, 4.5, 0.07, [90, 255, 150]);
+    if (L) HB.glow(ctx, 1, 4.3, 3.0, [255, 200, 120], 0.2);
+  }
+  const SIDE = [
+    { draw: sideFishing, x0: -6.6, x1: 6.6, top: 9.7 }, { draw: sideYacht, x0: -6, x1: 6, top: 15.8 },
+    { draw: sideCruiser, x0: -11.2, x1: 10.6, top: 10.1 }, { draw: sideTug, x0: -8, x1: 8.2, top: 9.9 }, { draw: sideFishing, x0: -6.6, x1: 6.6, top: 9.7 }
+  ];
+  HB.buildShipSide = function (P, idx) {
+    const d = SIDE[idx], R = 26 * HB.view.px;
+    const xmin = d.x0 - 0.6, xmax = d.x1 + 0.6, ymin = -0.9, ymax = d.top + 0.8;
+    const c = HB.mk((xmax - xmin) * R, (ymax - ymin) * R), ctx = c.getContext('2d');
+    ctx.setTransform(R, 0, 0, -R, -xmin * R, ymax * R);
+    d.draw(ctx, P);
+    HB.applyGrain(ctx, xmin, ymin, xmax - xmin, ymax - ymin, 0.06, 1 / R);
+    return { c: c, xmin: xmin, ymax: ymax, wm: xmax - xmin, hm: ymax - ymin, def: { hw: (xmax - xmin) / 2, top: d.top } };
+  };
+
+  /* ================= 船の上から見た、自分の船の前の甲板（3Dの点で描く）================= */
+  /* toW(lx, ly, lz) → 世界の点。lz=前方, lx=右, ly=上 */
+  HB.drawDeck = function (ctx, P, idx, t, toW, V3) {
+    const k = kF(P), white = hex('#f3f1ea'), L = P.lights > 0.3;
+    const pt = [], poly = (pts, col, a) => {
+      ctx.fillStyle = css(col, a === undefined ? 1 : a); ctx.beginPath();
+      const flat = []; pts.forEach(p => { const w = toW(p[0], p[1], p[2]); flat.push(w[0], w[1], w[2]); });
+      V3.poly(ctx, flat); ctx.fill();
+    };
+    const line = (a, b, col, w) => { const A = toW(a[0], a[1], a[2]), B = toW(b[0], b[1], b[2]); ctx.fillStyle = css(col); ctx.beginPath(); V3.beam(ctx, A[0], A[1], A[2], B[0], B[1], B[2], w); ctx.fill(); };
+    if (idx === 1) {   /* ヨット: マスト・巻いた前帆・船首の手すり */
+      const deck = P.shade(white, Math.min(1, k + 0.1)), teak = P.shade(hex('#b9875a'), k);
+      poly([[-1.8, 1.16, -1.5], [1.8, 1.16, -1.5], [1.6, 1.2, 2.5], [0.8, 1.25, 4.4], [0, 1.3, 5.4], [-0.8, 1.25, 4.4], [-1.6, 1.2, 2.5]], deck);
+      poly([[-0.5, 1.18, 1.0], [0.5, 1.18, 1.0], [0.3, 1.24, 4.2], [-0.3, 1.24, 4.2]], teak, 0.8);
+      poly([[-1.0, 1.98, -1.6], [1.0, 1.98, -1.6], [0.95, 1.98, -0.2], [-0.95, 1.98, -0.2]], P.shade(white, k));   // キャビンの屋根
+      line([0, 1.9, 0.2], [0, 15, 0.2], P.shade(hex('#cfd6dc'), k + 0.1), 0.17);
+      line([0, 13.6, 0.4], [0, 1.4, 5.1], P.shade(white, k), 0.22);
+      line([0, 13.6, 0.42], [0, 1.4, 5.12], P.shade(hex('#2c5fa8'), k), 0.07);
+      [[-1, 1], [1, 1]].forEach(s => { line([s[0] * 1.72, 1.86, -1.2], [s[0] * 0.6, 1.95, 4.7], P.shade(hex('#e6ecf0'), 0.8), 0.03); line([s[0] * 0.75, 1.3, 4.3], [s[0] * 0.5, 2.02, 4.55], P.shade(hex('#e6ecf0'), 0.8), 0.05); });
+      line([-0.5, 2.02, 4.55], [0.5, 2.02, 4.55], P.shade(hex('#e6ecf0'), 0.8), 0.05);
+      return;
+    }
+    if (idx === 3) {   /* タグボート: 高い黒い船首とタイヤ */
+      poly([[-2.8, 2.1, -1], [2.8, 2.1, -1], [2.5, 2.2, 3], [1.4, 2.3, 5.6], [0, 2.35, 6.4], [-1.4, 2.3, 5.6], [-2.5, 2.2, 3]], P.shade(hex('#7a6a58'), k));
+      [[-1, 1], [1, 1]].forEach(s => { poly([[s[0] * 2.8, 2.1, -1], [s[0] * 2.5, 2.2, 3], [s[0] * 2.5, 2.9, 3], [s[0] * 2.8, 2.8, -1]], P.shade(hex('#2a3038'), k)); poly([[s[0] * 2.5, 2.2, 3], [s[0] * 1.4, 2.3, 5.6], [s[0] * 1.4, 3.0, 5.6], [s[0] * 2.5, 2.9, 3]], P.shade(hex('#2a3038'), k)); poly([[s[0] * 1.4, 2.3, 5.6], [0, 2.35, 6.4], [0, 3.05, 6.4], [s[0] * 1.4, 3.0, 5.6]], P.shade(hex('#2a3038'), k)); });
+      line([-2.8, 2.86, -1], [-2.5, 2.95, 3], P.shade(hex('#f0a22a'), k + 0.1), 0.14); line([2.8, 2.86, -1], [2.5, 2.95, 3], P.shade(hex('#f0a22a'), k + 0.1), 0.14);
+      line([-2.5, 2.95, 3], [-1.4, 3.05, 5.6], P.shade(hex('#f0a22a'), k + 0.1), 0.14); line([2.5, 2.95, 3], [1.4, 3.05, 5.6], P.shade(hex('#f0a22a'), k + 0.1), 0.14);
+      line([-1.4, 3.05, 5.6], [0, 3.1, 6.4], P.shade(hex('#f0a22a'), k + 0.1), 0.14); line([1.4, 3.05, 5.6], [0, 3.1, 6.4], P.shade(hex('#f0a22a'), k + 0.1), 0.14);
+      line([0, 2.4, 2.5], [0, 3.0, 2.5], P.shade(hex('#3a4046'), k), 0.5);
+      return;
+    }
+    /* 漁船（と観光船）: 白い船首・青い手すり・浮き・ロープ・のぼりの綱 */
+    const deck = P.shade(hex('#9fb4a8'), k), bw = P.shade(white, k * 0.9), cap = P.shade(hex('#2f6fb0'), k + 0.1);
+    const O = [[-1.9, -1], [-1.75, 2.6], [-1.0, 4.9], [0, 6.0], [1.0, 4.9], [1.75, 2.6], [1.9, -1]];
+    poly(O.map(p => [p[0], 1.25, p[1]]), deck);
+    ctx.strokeStyle = css([0, 0, 0], 0.12); ctx.lineWidth = 1; ctx.beginPath();
+    for (let z = 0; z < 5.5; z += 0.6) { const a = toW(-1.7, 1.26, z), b = toW(1.7, 1.26, z); V3.seg(ctx, a[0], a[1], a[2], b[0], b[1], b[2]); }
+    ctx.stroke();
+    for (let i = 0; i < O.length - 1; i++) { const a = O[i], b = O[i + 1]; poly([[a[0], 1.25, a[1]], [b[0], 1.25, b[1]], [b[0], 1.95, b[1]], [a[0], 1.95, a[1]]], bw); }
+    for (let i = 0; i < O.length - 1; i++) { const a = O[i], b = O[i + 1]; line([a[0], 1.97, a[1]], [b[0], 1.97, b[1]], cap, 0.14); }
+    /* 浮き・ロープ・網 */
+    [[-1.3, 0.6], [1.25, 1.1]].forEach(q => { const w = toW(q[0], 1.45, q[1]), s = V3.proj(w[0], w[1], w[2], [0, 0, 0]); if (!s) return; const g = ctx.createRadialGradient(s[0] - s[2] * 0.08, s[1] - s[2] * 0.08, 0.5, s[0], s[1], 0.27 * s[2]); g.addColorStop(0, css(P.shade(hex('#ffb86a'), 1))); g.addColorStop(1, css(P.shade(hex('#e0622a'), k))); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s[0], s[1], 0.27 * s[2], 0, HB.TAU); ctx.fill(); });
+    { const w = toW(0.3, 1.3, 2.4), s = V3.proj(w[0], w[1], w[2], [0, 0, 0]); if (s) { ctx.strokeStyle = css(P.shade(hex('#d7c9a4'), k)); ctx.lineWidth = 0.06 * s[2]; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(s[0], s[1] - i * 0.05 * s[2], (0.45 - i * 0.08) * s[2], (0.14 - i * 0.02) * s[2], 0, 0, HB.TAU); ctx.stroke(); } } }
+    poly([[-1.2, 1.26, 3.2], [-0.2, 1.26, 3.0], [-0.4, 1.6, 3.6], [-1.0, 1.55, 3.7]], P.shade(hex('#3f8a5a'), k * 0.9));
+    /* 船首の柱と旗、マストから船首へ下りる、のぼりの綱 */
+    line([0, 1.95, 5.6], [0, 3.6, 5.6], P.shade(hex('#e6ecf0'), 0.8), 0.06);
+    poly([[0, 3.6, 5.6], [0.9, 3.42, 5.6], [0, 3.1, 5.6]], P.shade(hex('#e8483a'), k + 0.1));
+    const cols = ['#e8483a', '#f6c531', '#3d8fd9', '#4fae5b', '#f3f1ea', '#ee7fae'];
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const top = [sd * 0.4, 9.2, -2.2], bot = [sd * 0.2, 2.0, 5.8];
+      line(top, bot, P.shade(hex('#4b5158'), 0.6), 0.025);
+      for (let i = 1; i <= 7; i++) {
+        const u = i / 8, x = lerp(top[0], bot[0], u), y = lerp(top[1], bot[1], u) - Math.sin(u * Math.PI) * 0.5, z = lerp(top[2], bot[2], u);
+        const sw = 0.06 * Math.sin(t * 3 + i * 1.3);
+        if (L) { const w = toW(x, y - 0.2, z), s = V3.proj(w[0], w[1], w[2], [0, 0, 0]); if (s) { ctx.fillStyle = css([255, 210, 140]); ctx.beginPath(); ctx.arc(s[0], s[1], 0.16 * s[2], 0, HB.TAU); ctx.fill(); HB.glow(ctx, s[0], s[1], 0.8 * s[2], [255, 170, 80], 0.5); } }
+        else poly([[x - 0.17, y, z], [x + 0.17, y, z], [x + sw, y - 0.42, z + 0.05]], P.shade(hex(cols[(i * 2 + (sd > 0 ? 1 : 0)) % 6]), k + 0.1));
+      }
+    }
+  };
+
   HB.SHIPS = [
     { id: 'fishing', hw: 1.92, top: 9.6, view: 'stern', draw: fishing, exhaust: [0.5, 1.9], horn: [0.2, 3.5], mass: 1 },
     { id: 'yacht', hw: 1.86, top: 15.8, view: 'bow', draw: yacht, exhaust: null, horn: [0, 2.2], mass: 0.8 },
     { id: 'cruiser', hw: 2.95, top: 10.1, view: 'stern', draw: cruiser, exhaust: [-1.6, 1.3], horn: [0, 6.4], mass: 1.6 },
-    { id: 'tug', hw: 2.95, top: 9.9, view: 'bow', draw: tug, exhaust: [0, 7.2], horn: [1.2, 5.6], mass: 2.0, steam: true }
+    { id: 'tug', hw: 2.95, top: 9.9, view: 'bow', draw: tug, exhaust: [0, 7.2], horn: [1.2, 5.6], mass: 2.0, steam: true },
+    { id: 'fishingBow', hw: 1.92, top: 9.6, view: 'bow', draw: fishingBow, exhaust: [0.5, 3.4], horn: [0, 3.5], mass: 1 }
   ];
   HB.buildShip = function (P, idx) {
     const d = HB.SHIPS[idx], R = 36 * HB.view.px;

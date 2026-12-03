@@ -242,6 +242,7 @@
     ctx.fillRect(x0, WL - 0.8, 0 - x0 - 30, 1.2); ctx.fillRect(210, WL - 0.8, x1 - 210, 1.2);
   }
 
+  HB.drawSky = drawSky; HB.drawFarShore = drawFarShore;
   HB.buildFar = function (P) {
     const v = HB.view, yTop = -Math.max(-v.y0, v.y1) - 40;
     const L = HB.layer(v.x0 - 40, yTop, v.x1 + 40, HB.FAR_WL + 8);
