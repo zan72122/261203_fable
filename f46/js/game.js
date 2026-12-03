@@ -45,12 +45,12 @@
     tgt.yaw = az0 - Math.atan((lead - 0.5) * V.W / Ft);
     if (G.phase === 'after' || G.phase === 'fadeout') {
       /* 夕日・船・港の明かり（右の岸）が入る広さ */
-      var Fa = 0.5 * V.W / Math.tan((por ? 22 : 17) * DEG);
+      var Fa = 0.5 * V.W / Math.tan((por ? 19 : 13.5) * DEG);
       var ka = U.smooth(0, 10, G.phase === 'after' ? G.pt : 99);
       tgt.F = Math.exp(U.lerp(Math.log(Ft), Math.log(Fa), ka));
       tgt.yaw = U.lerp(tgt.yaw, az0 * 0.72 + (-68 * DEG) * 0.28 - Math.atan((0.46 - 0.5) * V.W / tgt.F), ka);
     }
-    tgt.pitch = pitchFor(por ? 0.52 : (G.phase === 'after' || G.phase === 'fadeout' ? 0.6 : 0.54), tgt.F);
+    tgt.pitch = pitchFor(por ? 0.55 : (G.phase === 'after' || G.phase === 'fadeout' ? 0.63 : 0.54), tgt.F);
     return G.phase === 'unberth' ? 1.0 : 0.7;
   }
   function updateCam(dt) {
@@ -203,7 +203,7 @@
     SH.x += (fx * SH.v - sx * wl) * dt; SH.z += (fz * SH.v - sz * wl) * dt;
     G.dist += SH.v * dt;
     /* ほんの少しのゆれ（回るときは外へかたむく） */
-    SH.roll = 0.0025 * Math.sin(G.simT * 0.55) + rr * 6;
+    SH.roll = 0.0025 * Math.sin(G.simT * 0.55) + rr * 2.2;
     SH.heave = 0.06 * Math.sin(G.simT * 0.8);
   }
 

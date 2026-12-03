@@ -14,6 +14,7 @@
     x.fillStyle = gr; x.fillRect(0, 0, 96, 96);
     WK.reset();
   };
+  var serial = 0;
   WK.reset = function () { WK.pts.length = 0; WK.boils.length = 0; emitT = 0; };
 
   /* かき回された水（スラスター・スクリュー） */
@@ -35,7 +36,7 @@
       if (v > 0.25) {
         SH.local(-90, 0, 0, ST);
         var fx = Math.sin(SH.psi), fz = Math.cos(SH.psi);
-        WK.pts.push({ x: ST.x, z: ST.z, nx: fz, nz: -fx, v: v, age: 0, th: thrust });
+        WK.pts.push({ x: ST.x, z: ST.z, nx: fz, nz: -fx, v: v, age: 0, th: thrust, id: serial++, h: [Math.random(), Math.random()] });
         if (WK.pts.length > 520) WK.pts.shift();
       }
     }
@@ -85,9 +86,37 @@
           /* 波の影（暗いすじ）と泡の頭 */
           ctx.strokeStyle = 'rgba(8,24,44,' + (amp * 0.4 * (1 - lay * 0.4)).toFixed(3) + ')';
           ctx.lineWidth = lw * 2.6; ctx.stroke();
-          ctx.strokeStyle = U.rgb(lit, amp * (0.75 - lay * 0.25));
+          ctx.strokeStyle = U.rgb(lit, amp * (0.5 - lay * 0.2));
           ctx.lineWidth = lw; ctx.stroke();
         }
+      }
+    }
+    /* ふちの短い波頭（羽根のように） */
+    for (var bin = 0; bin < 4; bin++) {
+      for (var sd = -1; sd <= 1; sd += 2) {
+        ctx.beginPath();
+        var any = false, lwb = 1;
+        for (i = 0; i < n; i++) {
+          p = pts[i];
+          if ((p.id & 3) !== bin) continue;
+          var amp2 = Math.min(1, p.v / 6) * Math.exp(-p.age / 70) * U.smooth(0, 2.5, p.age);
+          var dd2 = Math.min(240, TAN * p.v * p.age);
+          amp2 /= (1 + dd2 / 120);
+          if (amp2 < 0.04) continue;
+          var hsh = p.h[sd > 0 ? 1 : 0];
+          if (hsh < 0.3) continue;
+          var ax = p.x + p.nx * (dd2 - hsh * 14) * sd, az = p.z + p.nz * (dd2 - hsh * 14) * sd;
+          var fxx = -p.nz, fzz = p.nx, ell = (4 + 0.07 * dd2) * (0.6 + hsh);
+          cam.proj(ax, 0, az, P); if (P.z < 3) continue;
+          cam.proj(ax - p.nx * sd * ell * 0.55 - fxx * ell * 0.85, 0, az - p.nz * sd * ell * 0.55 - fzz * ell * 0.85, Q);
+          if (Q.z < 3) continue;
+          ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y); any = true;
+          lwb = Math.max(lwb, U.clamp(1.6 * P.s * flat(P.z) * 2, 1, 5));
+        }
+        if (!any) continue;
+        ctx.lineWidth = lwb;
+        ctx.strokeStyle = U.rgb(lit, 0.12 + 0.07 * (3 - bin));
+        ctx.stroke();
       }
     }
     /* まん中の泡の帯 */

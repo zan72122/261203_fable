@@ -4,7 +4,7 @@
   var FE = g.FE, U = FE.U, V = FE.view, cam = FE.cam, DEG = U.DEG;
 
   var KZEN = [[0, [58, 116, 196]], [0.55, [66, 116, 188]], [0.85, [72, 100, 166]], [1.0, [60, 74, 136]], [1.15, [38, 48, 100]], [1.35, [18, 24, 56]]];
-  var KMID = [[0, [118, 168, 222]], [0.55, [138, 172, 214]], [0.85, [176, 168, 186]], [1.0, [186, 132, 140]], [1.15, [122, 90, 124]], [1.35, [52, 48, 88]]];
+  var KMID = [[0, [118, 168, 222]], [0.55, [138, 172, 214]], [0.85, [172, 160, 184]], [1.0, [176, 120, 140]], [1.15, [112, 84, 124]], [1.35, [52, 48, 88]]];
   var KHOR = [[0, [208, 226, 240]], [0.55, [226, 228, 224]], [0.85, [255, 202, 146]], [1.0, [255, 150, 78]], [1.15, [236, 112, 72]], [1.35, [140, 76, 84]]];
   var KSUN = [[0, [255, 250, 240]], [0.6, [255, 240, 214]], [0.85, [255, 206, 150]], [1.0, [255, 150, 80]], [1.1, [240, 110, 70]]];
   var KAMB = [[0, [150, 168, 196]], [0.6, [150, 160, 186]], [0.85, [150, 136, 160]], [1.0, [120, 100, 130]], [1.15, [78, 70, 106]], [1.35, [40, 40, 70]]];
@@ -41,9 +41,10 @@
   var T1 = [0, 0, 0];
   sky.colAt = function (elDeg, out) {
     out = out || [0, 0, 0];
-    if (elDeg < 8) return U.mix(env.hor, env.mid, U.smooth(0, 8, elDeg) * 0.55, out);
-    if (elDeg < 26) { U.mix(env.hor, env.mid, 0.55, T1); return U.mix(T1, env.mid, (elDeg - 8) / 18, out); }
-    return U.mix(env.mid, env.zen, U.clamp((elDeg - 26) / 50, 0, 1), out);
+    var k = U.smooth(0.7, 1.0, env.S), e1 = 8 - 4.5 * k, e2 = 26 - 13 * k, e3 = 76 - 36 * k;
+    if (elDeg < e1) return U.mix(env.hor, env.mid, U.smooth(0, e1, elDeg) * 0.55, out);
+    if (elDeg < e2) { U.mix(env.hor, env.mid, 0.55, T1); return U.mix(T1, env.mid, (elDeg - e1) / (e2 - e1), out); }
+    return U.mix(env.mid, env.zen, U.clamp((elDeg - e2) / (e3 - e2), 0, 1), out);
   };
 
   /* ---------- 雲（方位・仰角で置く。遠いので向きだけで写す） ---------- */
@@ -55,21 +56,6 @@
     [-84, 1.6, 18, 1.4, 4, 0.006], [80, 11, 30, 7.0, 2, 0.012], [-150, 7, 30, 5, 0, 0.01]
   ];
   var drift = 0, tintIx = 0;
-  function retint(c) {
-    var x = c.tint.getContext('2d');
-    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
-    x.clearRect(0, 0, c.w, c.h);
-    x.drawImage(c.body, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    x.fillStyle = U.rgb(env.cshade); x.fillRect(0, 0, c.w, c.h);
-    x.globalCompositeOperation = 'source-atop';
-    x.globalAlpha = 1 - env.cbot * 0.8; x.drawImage(c.top, 0, 0);
-    x.globalAlpha = 1;
-    /* 上の明るさの色 */
-    x.fillStyle = U.rgb(env.cloud, 0); x.fillRect(0, 0, 0, 0);
-    x.globalCompositeOperation = 'source-over';
-    c.key = env.key;
-  }
   /* 明るい部分を雲の色にするため、top/bot は白い絵 → 色をつけた複製を作る */
   var tinted = {};
   function litMask(c, which) {
@@ -79,9 +65,9 @@
     if (t.key !== env.key) {
       var x = t.cv.getContext('2d');
       x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, c.w, c.h);
-      x.drawImage(which === 'top' ? c.top : c.bot, 0, 0);
+      x.drawImage(which === 'top' ? c.top : c.bot, 0, 0);  /* shade も bot（下側）の形を使う */
       x.globalCompositeOperation = 'source-in';
-      x.fillStyle = U.rgb(which === 'top' ? env.cloud : [255, 170, 110]);
+      x.fillStyle = U.rgb(which === 'top' ? env.cloud : which === 'shade' ? env.cshade : [255, 176, 120]);
       x.fillRect(0, 0, c.w, c.h);
       x.globalCompositeOperation = 'source-over';
       t.key = env.key;
@@ -94,9 +80,10 @@
     x.clearRect(0, 0, c.w, c.h);
     x.drawImage(c.body, 0, 0);
     x.globalCompositeOperation = 'source-in';
-    x.fillStyle = U.rgb(env.cshade); x.fillRect(0, 0, c.w, c.h);
+    x.fillStyle = U.rgb(U.mix(env.cloud, env.cshade, 0.12 + 0.3 * env.cbot)); x.fillRect(0, 0, c.w, c.h);
     x.globalCompositeOperation = 'source-atop';
-    x.globalAlpha = 1 - env.cbot * 0.75; x.drawImage(litMask(c, 'top'), 0, 0);
+    /* 昼：下に影。夕方：下が夕日で光る */
+    x.globalAlpha = 0.6 * (1 - env.cbot); x.drawImage(litMask(c, 'shade'), 0, 0);
     x.globalAlpha = env.cbot; x.drawImage(litMask(c, 'bot'), 0, 0);
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     c.key = env.key;
@@ -115,7 +102,6 @@
 
   sky.drawBack = function (ctx) {
     var W = V.W, H = V.H, hy = cam.horizonY();
-    var top = cam.yToEl ? 0 : 0;
     /* 縦のグラデーション（仰角ごとの色） */
     var y0 = Math.min(hy - 1, -10), gr = ctx.createLinearGradient(0, hy, 0, Math.min(0, hy - 10));
     var span = hy - Math.min(0, hy - 10);
