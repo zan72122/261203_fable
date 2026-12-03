@@ -1,0 +1,139 @@
+/* 閘門 — 閘門の形（寸法・地形・壁・門）と、その描きかた
+   x = 0 が下の門（下流）の軸、x = Lc が上の門（上流）の軸。z = 0 が手前の壁の内がわ、z = Wc が向こうの壁。
+   y = 0 が下の水面、y = yU が上の水面、y = yTop が壁のてっぺん。 */
+(function (g) {
+  'use strict';
+  var LK = g.LK, U = LK.U, R = LK.r3d, cam = LK.cam;
+
+  var D = LK.D = {
+    Wc: 24, Lc: 150, yL: 0, yU: 12, yTop: 14.2,
+    yLowG: 3.2,          /* 下流の岸の高さ */
+    T: 7,                /* 壁のてっぺんのはば */
+    xS0: -16, xS1: -58,  /* 下流で土地が下がっていく範囲 */
+    alpha: 18 * U.D2R,   /* 合掌（ごうしょう）門の角度 */
+    lowBot: -5, upBot: 7, /* 門の下のはし（下の門は川底から、上の門は敷居の上から） */
+    gateTop: 13.9, gateT: 1.3
+  };
+  D.half = D.Wc * 0.5;
+  D.apex = D.half * Math.tan(D.alpha);          /* 閉じた門の先が上流へ出るぶん */
+  D.leaf = D.half / Math.cos(D.alpha);          /* 扉1枚の長さ */
+  D.recess = D.leaf + 1.2;                      /* 開いた扉がおさまる壁のくぼみ */
+
+  /* ---------- 色 ---------- */
+  var C = LK.colors = {
+    concrete: U.hex('#c9c3b5'), concreteDark: U.hex('#9c978b'), coping: U.hex('#dcd7cb'),
+    wet: U.hex('#5d6458'), algae: U.hex('#3f5a3a'),
+    grass: U.hex('#7fa957'), grassFar: U.hex('#9cbd72'), grassDark: U.hex('#5f8a43'),
+    path: U.hex('#bdb5a2'),
+    steel: U.hex('#3d4650'), steelLight: U.hex('#56616d'), rail: U.hex('#f2f2ee'), yellow: U.hex('#f0c419'),
+    water: U.hex('#2f5b5e'), waterFar: U.hex('#8fb8c4')
+  };
+
+  /* ---------- 多角形の置き場 ---------- */
+  function P() { return Array.prototype.slice.call(arguments); }
+  function face(pts, col, nx, ny, nz, opt) {
+    var k = R.lit(nx, ny, nz);
+    return { p: pts, n: pts.length / 3, col: col, k: k, style: R.shade(col, k), nx: nx, ny: ny, nz: nz, o: opt || {} };
+  }
+
+  var W = LK.world = { far: [], near: [], farWall: [] };
+
+  W.build = function () {
+    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG, T = D.T, x0 = D.xS0, x1 = D.xS1, FAR = 2400;
+    var far = W.far = [], near = W.near = [];
+
+    /* --- 向こう岸（z > Wc）--- */
+    far.push(face(P(x0, yT, Wc + T, FAR, yT, Wc + T, FAR, yT, 1800, x0, yT, 1800), C.grassFar, 0, 1, 0));
+    far.push(face(P(x1, yG, Wc + T, x0, yT, Wc + T, x0, yT, 1800, x1, yG, 1800), C.grassDark, -0.26, 0.97, 0));
+    far.push(face(P(-FAR, yG, Wc, x1, yG, Wc, x1, yG, 1800, -FAR, yG, 1800), C.grassFar, 0, 1, 0));
+    /* 向こうの壁のてっぺん（笠石） */
+    far.push(face(P(x0, yT, Wc, Lc + D.recess + 30, yT, Wc, Lc + D.recess + 30, yT, Wc + T, x0, yT, Wc + T), C.coping, 0, 1, 0));
+    far.push(face(P(x1, yG, Wc, x0, yT, Wc, x0, yT, Wc + T, x1, yG, Wc + T), C.coping, -0.26, 0.97, 0));
+    /* 上の運河の向こう岸 */
+    far.push(face(P(Lc + D.recess + 30, yT, Wc, FAR, yT, Wc, FAR, yT, Wc + T, Lc + D.recess + 30, yT, Wc + T), C.coping, 0, 1, 0));
+
+    /* --- 手前（z < 0）--- */
+    near.push(face(P(x0, yT, -T, FAR, yT, -T, FAR, yT, -400, x0, yT, -400), C.grass, 0, 1, 0));
+    near.push(face(P(x1, yG, 0, x0, yT, 0, x0, yT, -400, x1, yG, -400), C.grassDark, -0.26, 0.97, 0));
+    near.push(face(P(-FAR, yG, 0, x1, yG, 0, x1, yG, -400, -FAR, yG, -400), C.grass, 0, 1, 0));
+    near.push(face(P(x0, yT, 0, FAR, yT, 0, FAR, yT, -T, x0, yT, -T), C.coping, 0, 1, 0));
+  };
+
+  /* 向こうの壁の内がわの面（水面 h から上）。lv = [下の水位, 室の水位, 上の水位] */
+  W.drawFarWalls = function (ctx, lv) {
+    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG;
+    var k = R.lit(0, 0, -1);
+    /* 下流がわ（土地の高さにあわせて壁のてっぺんが下がる） */
+    R.fillS(ctx, [-2400, lv[0], Wc, 0, lv[0], Wc, 0, yT, Wc, D.xS0, yT, Wc, D.xS1, yG, Wc, -2400, yG, Wc], 6, R.shade(C.concrete, k * 0.97));
+    /* 閘室 */
+    R.fillS(ctx, [0, lv[1], Wc, Lc, lv[1], Wc, Lc, yT, Wc, 0, yT, Wc], 4, R.shade(C.concrete, k));
+    /* 上の運河 */
+    R.fillS(ctx, [Lc, lv[2], Wc, 2400, lv[2], Wc, 2400, yT, Wc, Lc, yT, Wc], 4, R.shade(C.concrete, k));
+  };
+
+  /* 閘室の上のはし（上の門の下の「敷居」の壁）。室の水位 h より上が見える */
+  W.drawLiftWall = function (ctx, h) {
+    if (h >= D.upBot) return;
+    var Wc = D.Wc, Lc = D.Lc;
+    R.fill(ctx, [Lc, h, 0, Lc, h, Wc, Lc, D.upBot, Wc, Lc, D.upBot, 0], 4, R.shade(C.concreteDark, R.lit(-1, 0, 0)));
+    /* 敷居の上面（三角） */
+    R.fill(ctx, [Lc, D.upBot, 0, Lc + D.apex, D.upBot, D.half, Lc, D.upBot, Wc], 3, R.shade(C.concreteDark, R.lit(0, 1, 0)));
+  };
+
+  W.drawList = function (ctx, list) {
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      R.fillS(ctx, f.p, f.n, f.style);
+    }
+  };
+
+  /* ---------- 合掌門（扉2枚） ----------
+     open = 0 で閉じる（V の先が上流）、1 で壁のくぼみにおさまる */
+  function Gate(xh, bot) { this.xh = xh; this.bot = bot; this.open = 0; }
+  D.gates = { low: new Gate(0, D.lowBot), up: new Gate(D.Lc, D.upBot) };
+
+  /* 扉の8つの角。side = 0 手前の扉（蝶番 z=0）、1 向こうの扉（蝶番 z=Wc） */
+  var gbuf = new Float64Array(24);
+  Gate.prototype.corners = function (side) {
+    var beta = (1 - this.open) * (Math.PI * 0.5 - D.alpha);
+    var s = side ? -1 : 1, zh = side ? D.Wc : 0;
+    var dx = Math.cos(beta), dz = Math.sin(beta) * s;     /* 扉の向き */
+    var nx = Math.sin(beta), nz = -Math.cos(beta) * s;      /* 厚みの向き（開くとかべの中へ） */
+    var L = D.leaf, t = D.gateT, b = this.bot, tp = D.gateTop, xh = this.xh;
+    var q = gbuf;
+    var pts = [[0, 0], [L, 0], [L, t], [0, t]];
+    for (var i = 0; i < 4; i++) {
+      var u = pts[i][0], v = pts[i][1];
+      var X = xh + dx * u + nx * v, Z = zh + dz * u + nz * v;
+      q[i * 3] = X; q[i * 3 + 1] = b; q[i * 3 + 2] = Z;
+      q[12 + i * 3] = X; q[12 + i * 3 + 1] = tp; q[12 + i * 3 + 2] = Z;
+    }
+    this.dir = [dx, dz]; this.nrm = [nx, nz];
+    return q;
+  };
+
+  var FACES = [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]];
+  var fp = new Float64Array(12);
+  /* 1枚の扉を描く。yClip より下は水の中 */
+  Gate.prototype.drawLeaf = function (ctx, side, yClip) {
+    var q = this.corners(side);
+    for (var f = 0; f < 6; f++) {
+      var F = FACES[f];
+      /* 法線 */
+      var ax = q[F[1] * 3] - q[F[0] * 3], ay = q[F[1] * 3 + 1] - q[F[0] * 3 + 1], az = q[F[1] * 3 + 2] - q[F[0] * 3 + 2];
+      var bx = q[F[3] * 3] - q[F[0] * 3], by = q[F[3] * 3 + 1] - q[F[0] * 3 + 1], bz = q[F[3] * 3 + 2] - q[F[0] * 3 + 2];
+      var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      /* 向きをそろえる：箱の中心から外へ */
+      var cxm = 0, cym = 0, czm = 0, k;
+      for (k = 0; k < 8; k++) { cxm += q[k * 3]; cym += q[k * 3 + 1]; czm += q[k * 3 + 2]; }
+      cxm /= 8; cym /= 8; czm /= 8;
+      var px = q[F[0] * 3], py = q[F[0] * 3 + 1], pz = q[F[0] * 3 + 2];
+      if (nx * (px - cxm) + ny * (py - cym) + nz * (pz - czm) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      if (!R.facing(nx, ny, nz, px, py, pz)) continue;
+      for (k = 0; k < 4; k++) { fp[k * 3] = q[F[k] * 3]; fp[k * 3 + 1] = q[F[k] * 3 + 1]; fp[k * 3 + 2] = q[F[k] * 3 + 2]; }
+      var col = ny > 0.5 ? C.steelLight : C.steel;
+      R.fillS(ctx, fp, 4, R.shade(col, R.lit(nx, ny, nz)), yClip);
+    }
+  };
+})(window);
