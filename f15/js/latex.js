@@ -507,6 +507,7 @@ const Latex = (function () {
     // 4) 陰影（ふちほど厚く見えて濃い）
     const lx = LIGHT.x, ly = LIGHT.y;
     const isLong = t.shape === 'long';
+    path(ctx, b); // もように使ったパスを体の形にもどす
     ctx.save();
     ctx.translate(cx + lx * A * 0.22, cy + ly * B * 0.18);
     ctx.rotate(fa);
@@ -525,7 +526,7 @@ const Latex = (function () {
       g.addColorStop(1.0, rgba(col.deep, 0.92));
     }
     ctx.fillStyle = g;
-    ctx.fillRect(-1.3, -1.3, 2.6, 2.6);
+    ctx.fill(); // いまのパス（体の形）をこの空間のグラデーションで
     ctx.restore();
 
     // 5) ゴムを通った光（光と反対側が内からほんのり光る）
@@ -554,6 +555,33 @@ const Latex = (function () {
       g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       g.addColorStop(0, 'rgba(255,245,240,' + (0.32 * over).toFixed(3) + ')');
       g.addColorStop(1, 'rgba(255,245,240,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+
+    // 6b) 首の近くはあまりのびず、ゴムが厚くて色が濃い
+    if (!isLong && gloss > 0.1) {
+      b.surf(0, -1.0, o); b.surf(0, -0.45, o2);
+      const dd = Math.hypot(o2[0] - o[0], o2[1] - o[1]);
+      ctx.save();
+      ctx.translate(o[0], o[1]);
+      ctx.rotate(fa);
+      g = ctx.createLinearGradient(0, 0, 0, -dd);
+      g.addColorStop(0, rgba(col.deep, (t.clear ? 0.25 : 0.42) * gloss));
+      g.addColorStop(1, rgba(col.deep, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(-A * 0.8, -dd, A * 1.6, dd + A * 0.05);
+      ctx.restore();
+      // てっぺんの小さな厚い点（型の先にできるゴムだまり）
+      b.surf(0, 0.985, o);
+      ctx.save();
+      ctx.translate(o[0], o[1]);
+      ctx.rotate(fa);
+      ctx.scale(A * 0.06, A * 0.035);
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, rgba(col.deep, (t.clear ? 0.3 : 0.45) * gloss));
+      g.addColorStop(1, rgba(col.deep, 0));
       ctx.fillStyle = g;
       ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
@@ -801,9 +829,16 @@ const Latex = (function () {
             ctx.fillStyle = 'rgba(255,255,255,' + (0.16 * ga).toFixed(3) + ')';
             roundRect(ctx, x0 - gap * 0.7, y0 - gap * 0.7, w + gap * 1.4, h + gap * 1.4, w * 0.5);
           } else {
-            const gr = ctx.createLinearGradient(x0, y0, x0 + w, y0 + h);
-            gr.addColorStop(0, 'rgba(255,255,255,' + (0.95 * ga).toFixed(3) + ')');
-            gr.addColorStop(1, 'rgba(255,255,255,' + (0.62 * ga).toFixed(3) + ')');
+            // 上のまどは空（白っぽい青）、下のまどは木々（ほんのり緑で少し暗い）
+            const gr = ctx.createLinearGradient(x0, y0, x0 + w * 0.3, y0 + h);
+            if (r === 0) {
+              gr.addColorStop(0, 'rgba(255,255,255,' + (0.95 * ga).toFixed(3) + ')');
+              gr.addColorStop(1, 'rgba(236,246,255,' + (0.72 * ga).toFixed(3) + ')');
+            } else {
+              gr.addColorStop(0, 'rgba(240,250,245,' + (0.78 * ga).toFixed(3) + ')');
+              gr.addColorStop(0.7, 'rgba(214,238,206,' + (0.55 * ga).toFixed(3) + ')');
+              gr.addColorStop(1, 'rgba(200,230,190,' + (0.4 * ga).toFixed(3) + ')');
+            }
             ctx.fillStyle = gr;
             roundRect(ctx, x0, y0, w, h, w * 0.32);
           }
@@ -812,11 +847,15 @@ const Latex = (function () {
       }
     }
     ctx.restore();
-    // 右のふちのうすい光（へやの明るい壁がうつる）
+    // 右のふちにそったうすい光（へやの明るい壁がうつる）
     ctx.save();
-    ctx.translate(b.fcx + b.sA * 0.86, b.fcy - b.sB * 0.05);
-    ctx.rotate(0.08);
-    softBlob(ctx, 0, 0, S * 0.07, S * 0.42, 0.13 * ga);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.06 * ga).toFixed(3) + ')';
+    ctx.lineWidth = S * 0.12;
+    ctx.beginPath(); ctx.ellipse(b.fcx, b.fcy, b.sA * 0.86, b.sB * 0.88, 0, -0.75, 0.55); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.08 * ga).toFixed(3) + ')';
+    ctx.lineWidth = S * 0.045;
+    ctx.beginPath(); ctx.ellipse(b.fcx, b.fcy, b.sA * 0.89, b.sB * 0.9, 0, -0.6, 0.4); ctx.stroke();
     ctx.restore();
     // 右下のうすい第二のうつりこみ
     ctx.save();

@@ -190,6 +190,7 @@ const Game = (function () {
     const s = S.slots[i];
     if (!s || !s.ball) return;
     if (S.mode === 'picking' || S.mode === 'returning' || S.mode === 'tying') return;
+    if (S.returning) finishReturn();
     if (S.mode === 'attached' && S.active) {
       if (S.active.p < 0.06) {
         startReturn(S.active);
@@ -215,6 +216,15 @@ const Game = (function () {
     const slot = slotOfType(b.type);
     S.returning = { b: b, slot: slot, t: 0, dur: 0.5, from: { x: b.ax, y: b.ay, ang: b.ang + b.sway, k: b.k, droop: b.droop } };
     b.attached = false;
+  }
+  function finishReturn() {
+    const m = S.returning;
+    if (!m) return;
+    const s = S.slots[m.slot];
+    if (!s.ball) { s.ball = m.b; placeLying(m.b, slotPose(m.slot)); }
+    s.taken = false;
+    S.returning = null; S.trayDirty = true;
+    Sound.plop();
   }
   function slotOfType(type) {
     for (let i = 0; i < S.slots.length; i++) if (S.slots[i].type === type) return i;
@@ -288,7 +298,7 @@ const Game = (function () {
   function chooseSpot(fx) {
     const V = View, U = V.U;
     const cand = [];
-    const L = [0.07, 0.16, 0.25, 0.33], R = [0.72, 0.8];
+    const L = [0.12, 0.21, 0.3], R = [0.71, 0.79];
     const add = (f, side) => { for (const Z of [2.0, 2.22]) cand.push({ f: f, Z: Z, side: side }); };
     L.forEach(f => add(f, -1)); R.forEach(f => add(f, 1));
     let best = null, bs = 1e9;
@@ -412,7 +422,19 @@ const Game = (function () {
     }
     return best;
   }
+  function shakeConfetti(q, imp) {
+    const bb = q.b;
+    if (!bb.confetti) return;
+    const A = bb.ang + bb.sway, gu = Math.sin(A), gv = -Math.cos(A);
+    for (const c of bb.confetti) {
+      if (c.stick >= 0 && Math.random() < 0.3) c.stick = -1;
+      const k = imp * rr(0.4, 1.6);
+      c.vu -= gu * k; c.vv -= gv * k;
+      c.vu += rr(-0.5, 0.5) * imp; c.vv += rr(-0.5, 0.5) * imp;
+    }
+  }
   function pokeBall(q) {
+    shakeConfetti(q, 1.5);
     q.vy = Math.max(q.vy, 0) + rr(2.0, 2.8) * Math.min(1.3, 0.3 / Math.max(0.12, q.req) + 0.2);
     q.vx += rr(-0.5, 0.5); q.vz += rr(-0.3, 0.3);
     q.angV += rr(-2, 2);
@@ -436,6 +458,7 @@ const Game = (function () {
     }
     Pump.st.hold = hold || S.autoPump;
     if (hold) S.lastStroke = S.time;
+    if (S.autoPump && !Pump.busy && S.mode === 'attached') Pump.press();
     const b = S.active;
     Pump.st.resist = (b && S.mode === 'attached') ? clamp(b.pressure() / 0.62, 0, 1.3) : 0;
     Pump.update(dt);
@@ -474,13 +497,7 @@ const Game = (function () {
       bb.computeShape();
       const an = lyingAnchor(bb, to);
       bb.ax = lerp(m.from.x, an[0], q); bb.ay = lerp(m.from.y, an[1], q) - Math.sin(q * Math.PI) * U * 0.12;
-      if (m.t >= 1) {
-        const s = S.slots[m.slot];
-        if (!s.ball) { s.ball = bb; placeLying(bb, to); }
-        s.taken = false;
-        S.returning = null; S.trayDirty = true;
-        Sound.plop();
-      }
+      if (m.t >= 1) finishReturn();
     }
 
     if (b && (S.mode === 'attached' || S.mode === 'tying')) updateActive(b, dt);
@@ -519,7 +536,7 @@ const Game = (function () {
         q = Math.min(S.hose, 0.55 * (Ph - Pb) * dt);
         b.p += q; S.hose -= q;
       }
-      S.airSpawn += q * 380;
+      S.airSpawn += q * 200;
       b.jet = lerp(b.jet || 0, q / dt, 1 - Math.exp(-dt * 8));
       if (q > 0) {
         b.sqV += q * 40 * (b.type.shape === 'long' ? 0.3 : 1);
@@ -527,6 +544,8 @@ const Game = (function () {
         if (b.p > 0.98) Sound.creak(b.p - 0.9);
       }
       if (b.p >= b.type.pmax) { slipOff(); return; }
+      // いっぱいに近いと ゴムがぴんと張って かすかにふるえる
+      if (b.p > 1.0) b.swayV += (Math.random() - 0.5) * 6 * (b.p - 1.0) * dt * 60;
       // 大きくなったら音が上がる
       const lvl = Math.floor(Math.cbrt(b.p) * 12 + 0.2);
       if (lvl > S.growLevel && q > 0) { S.growLevel = lvl; Sound.grow(lvl); }
@@ -545,7 +564,7 @@ const Game = (function () {
       if (b.parts.length > 60) break;
       const sp = rr(2.4, 3.6);
       const a = rr(-0.75, 0.75);
-      b.parts.push({ u: rr(-0.06, 0.06), v: -0.88, vu: Math.sin(a) * sp, vv: Math.cos(a) * sp, a: 0, s: rr(0.04, 0.065), t: 0, life: 0.9, hit: false });
+      b.parts.push({ u: rr(-0.06, 0.06), v: -0.88, vu: Math.sin(a) * sp, vv: Math.cos(a) * sp, a: 0, s: rr(0.05, 0.08), t: 0, life: 0.9, hit: false });
     }
     S.airSpawn = Math.min(S.airSpawn, 3);
   }
@@ -581,18 +600,18 @@ const Game = (function () {
       const p = b.parts[i];
       p.t += dt;
       p.u += p.vu * dt; p.v += p.vv * dt;
-      p.a = 0.42 * smoothstep(0, 0.06, p.t) * (1 - smoothstep(p.life * 0.55, p.life, p.t));
+      p.a = 0.3 * smoothstep(0, 0.06, p.t) * (1 - smoothstep(p.life * 0.55, p.life, p.t));
       const r2 = p.u * p.u + p.v * p.v;
       if (r2 > 0.86 && !p.hit) {
         p.hit = true;
         const th = Math.atan2(p.u, p.v);
-        if (Math.random() < 0.5) addBump(b, th, 0.0035 + 0.004 * Math.random(), 0.07);
+        if (Math.random() < 0.5) addBump(b, th, (0.0035 + 0.004 * Math.random()) * (0.3 + 0.7 * Math.cbrt(b.p)), 0.07);
         // はねかえる
         const r = Math.sqrt(r2), nu = p.u / r, nv = p.v / r;
         const dot = p.vu * nu + p.vv * nv;
         p.vu = (p.vu - 2 * dot * nu) * 0.3; p.vv = (p.vv - 2 * dot * nv) * 0.3;
         p.u = nu * 0.92; p.v = nv * 0.92;
-        p.life = Math.min(p.life, p.t + 0.28);
+        p.life = Math.min(p.life, p.t + 0.2);
       }
       if (p.t > p.life) b.parts.splice(i, 1);
     }
@@ -603,11 +622,14 @@ const Game = (function () {
 
   function stepConfetti(b, dt) {
     const J = b.jet || 0;
-    const fall = b.attached || b.tied ? 0.5 : 0.2;
+    const fall = 0.5;
+    // 重力の向き（体の向きで見て）
+    const A = b.ang + b.sway, gu = Math.sin(A), gv = -Math.cos(A);
     for (const c of b.confetti) {
       if (c.stick >= 0) { c.flip += c.vf * dt * 0.05; continue; }
       // 紙はひらひら ゆっくり落ちる
-      c.vv += (-fall - c.vv) * 2.0 * dt;
+      c.vv += (fall * gv - c.vv) * 2.0 * dt;
+      c.vu += (fall * gu - c.vu) * 1.2 * dt;
       // 口から入ってくる空気のすじにふき上げられ、上で左右に広がる
       if (J > 0.01) {
         const jw = Math.exp(-(c.u / 0.3) * (c.u / 0.3));
@@ -615,7 +637,6 @@ const Game = (function () {
         c.vu += (c.u * 3 + (Math.random() - 0.5) * 4) * J * dt * (c.v > 0.2 ? 6 : 1.5);
       }
       c.vu += Math.sin(c.flip) * 0.4 * dt;
-      c.vu *= Math.exp(-dt * 1.5);
       c.u += c.vu * dt; c.v += c.vv * dt;
       const r2 = c.u * c.u + c.v * c.v;
       if (r2 > 0.82) {
@@ -650,6 +671,7 @@ const Game = (function () {
           const imp = -q.vy;
           if (imp > 0.35) {
             q.vy = imp * 0.52; q.sqV -= imp * 0.9;
+            shakeConfetti(q, imp);
             Sound.bounce(imp / 3.2 * (q.Z < 1.6 ? 1 : 0.7));
             if (!q.landed) { q.landed = true; }
           } else q.vy = 0;
@@ -679,7 +701,7 @@ const Game = (function () {
       if (!q.sprite) {
         const bb = q.b;
         bb.tieT = Math.min(1, bb.tieT + dt * 3);
-        bb.sq = q.sq; bb.sway = 0;
+        bb.sq = q.sq; bb.sway = 0; bb.ang = q.ang;
         bb.spin += dt * (q.vx * 2);
         if (bb.confetti) stepConfetti(bb, dt);
         // 内のつぶは消していく
@@ -874,7 +896,7 @@ const Game = (function () {
   }
   function drawBall(ctx, q) {
     const V = View;
-    if (!q.sprite && q.landed && Math.abs(q.ang - q.rest) < 0.06 && Math.abs(q.angV) < 0.3 && q.t > 1 && !q.leaving) makeSprite(q);
+    if (!q.sprite && !q.b.confetti && q.landed && Math.abs(q.ang - q.rest) < 0.06 && Math.abs(q.angV) < 0.3 && q.t > 1 && !q.leaving) makeSprite(q);
     const sx = V.px(q.X, q.Z), sy = V.py(q.Y, q.Z);
     // 影
     const fy = V.floorY(q.Z), U = V.U;

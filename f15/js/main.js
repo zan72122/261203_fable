@@ -6,16 +6,16 @@
   const ctx = canvas.getContext('2d', { alpha: false });
   let W = 0, H = 0, dpr = 1;
   let quality = 1;            // 重いときは解像度を下げる
-  const MAX_PIX = 4.2e6;
+  const MAX_PIX = 3.7e6;
   let lastT = 0, acc = 0;
   let slowFrames = 0, fastFrames = 0, frameAvg = 16.7;
 
   function resize() {
     W = Math.max(320, window.innerWidth);
     H = Math.max(240, window.innerHeight);
-    let d = Math.min(window.devicePixelRatio || 1, 2) * quality;
+    let d = Math.min(window.devicePixelRatio || 1, 2);
     if (W * H * d * d > MAX_PIX) d = Math.sqrt(MAX_PIX / (W * H));
-    dpr = Math.max(0.75, d);
+    dpr = Math.max(0.75, d * quality);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     canvas.style.width = W + 'px';
