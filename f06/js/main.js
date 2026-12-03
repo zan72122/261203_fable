@@ -595,7 +595,8 @@
      ・なぞった向きを、いま見えている川の流れの向き（画面上）に重ねて、その分だけ下流（逆向きなら上流）へ進む。
        指が水の上を正確に通らなくてもよい
      ・動かさずに水の上を押し続けたら、その場所へ寄る */
-  const STEER_K = 380;        // 画面の短い辺ぶんなぞると進む距離 (m)
+  const STEER_K = 380;
+  const EAR = [1, 0.3, 0.3, 0.3];        // 画面の短い辺ぶんなぞると進む距離 (m)
   function steer() {
     const T = cv.touch;
     if (!T || !canMove()) return;
@@ -651,17 +652,25 @@
     const wt = water.impact > 0.2 ? 1 : 0;
     st.wet += (wt - st.wet) * Math.min(1, dt * (wt ? 0.09 : 0.02));
     // 合図（ゲート）：はじめ／開いたまま長く触られない時／静かになったあと
-    const idle = now - st.lastAct;
-    const want = (!st.opened && now > HINT_AT) || (st.opened && !st.moving && idle > (st.target > 0.5 ? 26 : 14) && !cv.touch) ? 1 : 0;
-    st.hint += (want - st.hint) * Math.min(1, dt * (want ? 1.5 : 6));
     // 合図（なぞる）：水が水路を進んでいるのに、まだなぞっていない時
     const reach = river.reach();
     const tw = st.opened && reach > 12 && reach > cv.sig + 25 && cv.b < 0.5 && now - cv.steered > 8 && !cv.touch && cv.sig < SIG.d3 - 10 ? 1 : 0;
+    const idle = now - st.lastAct;
+    // 手の合図は一度に一つだけ（なぞる合図が出ている間はゲートの合図を待つ）。引きの絵になってしばらくは眺める時間
+    const want = (!st.opened && now > HINT_AT) || (st.opened && !st.moving && idle > (st.target > 0.5 ? 26 : 14) && !cv.touch && !tw && st.thint < 0.05 && now - st.climaxAt > 15) ? 1 : 0;
+    st.hint += (want - st.hint) * Math.min(1, dt * (want ? 1.5 : 6));
     if (tw) st.thintT += dt;
     st.thint += (tw - st.thint) * Math.min(1, dt * (tw ? 1.2 : 5));
     steer();
     updateCamera(dt);
-    if (Snd) Snd.update(dt, water.flow, water.impact, water.mistAmount(), st.gate, river);
+    if (Snd) {
+      // 視点の近さで、ダムと各滝の音の聞こえ方を決める（引きの絵ではどれも中くらい）
+      for (let k = 0; k < 4; k++) {
+        const s0 = k === 0 ? SIG.dam : S.riverS(S.DROPS[k - 1].z);
+        EAR[k] = cv.b * 0.7 + (1 - cv.b) * (0.3 + 0.7 * Math.exp(-Math.abs(cv.sig - s0) / 110));
+      }
+      Snd.update(dt, water.flow, water.impact, water.mistAmount(), st.gate, river, EAR);
+    }
   }
 
   /* ---------------- 合成 ---------------- */
@@ -737,6 +746,7 @@
           if (NO.indexOf('r') < 0) {
           mkX.clearRect(x, y, w, h);
           for (let k = 0; k < 4; k++) mkX.drawImage(miC, x, y, w, h, x, y, w, h);
+          rbX.globalCompositeOperation = 'source-over';
           rbX.clearRect(x, y, w, h);
           rbX.save();
           rbX.beginPath(); rbX.rect(x, y, w, h); rbX.clip();

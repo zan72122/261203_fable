@@ -169,6 +169,30 @@
   }
 
   /* 現在の切り出しへ、出来ているショットを重ねる。戻り値: 描いた枚数 */
+  /* 矩形 R[a..b) の和集合が画面 [0,W]×[0,H] を覆うか（各矩形の辺で区切った小区画の中心を調べる） */
+  const XS = [], YS = [];
+  function coveredBy(R, a, b, W, H) {
+    XS.length = 0; YS.length = 0;
+    XS.push(0, W); YS.push(0, H);
+    for (let j = a; j < b; j++) {
+      const r = R[j];
+      if (r[0] > 0 && r[0] < W) XS.push(r[0]); if (r[2] > 0 && r[2] < W) XS.push(r[2]);
+      if (r[1] > 0 && r[1] < H) YS.push(r[1]); if (r[3] > 0 && r[3] < H) YS.push(r[3]);
+    }
+    XS.sort((p, q) => p - q); YS.sort((p, q) => p - q);
+    for (let ix = 0; ix < XS.length - 1; ix++) {
+      const x = (XS[ix] + XS[ix + 1]) * 0.5;
+      if (XS[ix + 1] - XS[ix] < 1e-6) continue;
+      for (let iy = 0; iy < YS.length - 1; iy++) {
+        if (YS[iy + 1] - YS[iy] < 1e-6) continue;
+        const y = (YS[iy] + YS[iy + 1]) * 0.5;
+        let hit = false;
+        for (let j = a; j < b && !hit; j++) { const r = R[j]; hit = x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]; }
+        if (!hit) return false;
+      }
+    }
+    return true;
+  }
   BgManager.prototype.draw = function (ctx, cam) {
     const W = cam.W, H = cam.H;
     let base = -1, bestF = -1;
@@ -191,13 +215,30 @@
       order.push(k);
     }
     order.sort((a, b) => this.shots[a].F - this.shots[b].F);
-    for (const k of order) {
+    // 各ショットのうち、縁のぼかしを除いた「確かな」範囲（画面座標）
+    const RC = this._rc || (this._rc = []);
+    for (let j = 0; j < order.length; j++) {
+      const sh = this.shots[order[j]];
+      const s = cam.F / sh.F, ox = cam.cx - s * sh.cx, oy = cam.hy - s * sh.hy;
+      const e = sh.fade ? sh.pad / (1 + 2 * sh.pad) : 0;
+      RC[j] = [ox + sh.W * s * e, oy + sh.H * s * e, ox + sh.W * s * (1 - e), oy + sh.H * s * (1 - e)];
+    }
+    for (let j = 0; j < order.length; j++) {
+      const k = order[j];
+      // 後から重ねる細かいショットだけで画面が埋まるなら、この広いショットは描かない
+      if (j < order.length - 1 && coveredBy(RC, j + 1, order.length, W, H)) continue;
       const sh = this.shots[k];
       const s = cam.F / sh.F, ox = cam.cx - s * sh.cx, oy = cam.hy - s * sh.hy;
       // 画面にかからないものは飛ばす
       if (ox > W || oy > H || ox + sh.W * s < 0 || oy + sh.H * s < 0) continue;
       if (Math.abs(s - 1) < 1e-4 && Math.abs(ox - Math.round(ox)) < 1e-3 && Math.abs(oy - Math.round(oy)) < 1e-3) ctx.drawImage(sh.canvas, Math.round(ox), Math.round(oy));
-      else ctx.drawImage(sh.canvas, ox, oy, sh.W * s, sh.H * s);
+      else {
+        // 画面に入る部分だけを切り出して拡大する（大きく拡大したときに画面外を処理しない）
+        const dx0 = Math.max(0, ox), dy0 = Math.max(0, oy);
+        const dx1 = Math.min(W, ox + sh.W * s), dy1 = Math.min(H, oy + sh.H * s);
+        if (dx1 - dx0 < 1 || dy1 - dy0 < 1) continue;
+        ctx.drawImage(sh.canvas, (dx0 - ox) / s, (dy0 - oy) / s, (dx1 - dx0) / s, (dy1 - dy0) / s, dx0, dy0, dx1 - dx0, dy1 - dy0);
+      }
       n++;
     }
     return n;
