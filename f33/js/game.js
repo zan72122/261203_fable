@@ -77,6 +77,8 @@
       else life.birds(sx, sy);
       return;
     }
+    /* 足もとの草：ざわっとゆれる */
+    if (UK.fore && UK.fore.hit(sx, sy)) { UK.fore.poke(sx); UK.audio && UK.audio.cue('rustle'); return; }
     if (T < G.T_SEA - 2) {
       /* 霧を呼ぶ：さわった谷に霧がわく */
       var p = C.pick(sx, sy, G.P.L);

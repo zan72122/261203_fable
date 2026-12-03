@@ -26,7 +26,8 @@
   var lastCompose = -1, lastE = 1e9;
   function compose(now) {
     var L = S.L;
-    if (lastCompose >= 0 && now - lastCompose < 110 && Math.abs(L.e - lastE) < 0.03) return;
+    /* 光はゆっくり変わるので、太陽の高さが少し変わった時だけ（多くても 1/3 秒に1回） */
+    if (lastCompose >= 0 && (now - lastCompose < 330 || Math.abs(L.e - lastE) < 0.05)) return;
     TR.compose(L);
     UK.fore && UK.fore.compose(L);
     lastCompose = now; lastE = L.e;
@@ -127,6 +128,7 @@
       fadeIn = Math.min(1, fadeIn + dt / 1.6);
       var steps = speed > 1 ? Math.round(speed) : 1;
       for (var s = 0; s < steps; s++) G.update(dt);
+      UK.audio && UK.audio.update(dt, S.L.e, G.T);
       C.render(G.P, false);
     }
     render(now, dt);

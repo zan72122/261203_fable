@@ -16,7 +16,7 @@
   /* 地面に当たる空の光 */
   var K_AMB = [[-10, [0.035, 0.04, 0.07]], [-7, [0.075, 0.085, 0.15]], [-4.5, [0.18, 0.19, 0.29]], [-2, [0.33, 0.32, 0.41]], [0, [0.48, 0.45, 0.52]], [3, [0.64, 0.62, 0.65]], [8, [0.78, 0.78, 0.8]]];
   /* 太陽の色 */
-  var K_SUN = [[-3, [1.0, 0.36, 0.3]], [-1, [1.0, 0.46, 0.3]], [0.5, [1.0, 0.58, 0.32]], [2, [1.0, 0.7, 0.42]], [4.5, [1.0, 0.82, 0.6]], [9, [1.0, 0.9, 0.76]]];
+  var K_SUN = [[-3, [1.0, 0.36, 0.3]], [-1, [1.0, 0.46, 0.3]], [0.5, [1.0, 0.6, 0.28]], [2, [1.0, 0.72, 0.38]], [4.5, [1.0, 0.82, 0.6]], [9, [1.0, 0.9, 0.76]]];
   /* 雲の上面に当たる空の光（上から） */
   var K_CAMB = [[-10, [0.03, 0.035, 0.065]], [-7, [0.08, 0.09, 0.16]], [-4.5, [0.2, 0.2, 0.32]], [-2, [0.38, 0.34, 0.46]], [0, [0.52, 0.45, 0.55]], [2.5, [0.62, 0.57, 0.64]], [6, [0.72, 0.72, 0.78]], [10, [0.76, 0.78, 0.84]]];
   /* 雲に当たる、日の出の方の空の光（ピンク） */
@@ -63,7 +63,7 @@
     L.sunCol = U.keyed(K_SUN, e);
     L.kAll = U.sstep(-0.5, 1.4, e);
     L.kHigh = Math.max(L.kAll, U.sstep(-3.2, -1.0, e) * 0.9);
-    L.kCloud = U.sstep(-0.6, 1.2, e) * (0.6 + 0.4 * U.sstep(1, 7, e));
+    L.kCloud = U.sstep(-0.6, 1.0, e) * (0.78 + 0.22 * U.sstep(1, 7, e));
     L.amb = U.keyed(K_AMB, e);
     L.camb = U.keyed(K_CAMB, e);
     L.cglow = U.keyed(K_CGLOW, e);
@@ -89,10 +89,19 @@
   S.resize = function () {
     sw = Math.max(16, Math.round(V.cssW / 7)); shh = Math.max(16, Math.round(V.cssH * 0.62 / 7));
     sc = U.makeCanvas(sw, shh); sctx = sc.getContext('2d'); sim = sctx.createImageData(sw, shh);
+    skyE = 1e9;
     S.buildStars();
   };
+  var skyE = 1e9, skyN = 0;
   S.drawSky = function (ctx) {
-    var d = sim.data, c = [0, 0, 0], skyH = V.H * 0.62, i = 0;
+    var skyH = V.H * 0.62;
+    /* 空の色はゆっくり変わる：太陽の高さが少し変わった時だけ計算しなおす */
+    if (Math.abs(L.e - skyE) > 0.012 || skyN++ > 30) { skyE = L.e; skyN = 0; buildSky(skyH); }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sc, 0, 0, sw, shh, 0, 0, V.W, skyH);
+  };
+  function buildSky(skyH) {
+    var d = sim.data, c = [0, 0, 0], i = 0;
     for (var y = 0; y < shh; y++) {
       var py = (y + 0.5) / shh * skyH, a = Math.atan((V.hy - py) / V.f);
       for (var x = 0; x < sw; x++) {
@@ -110,9 +119,8 @@
       }
     }
     sctx.putImageData(sim, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(sc, 0, 0, sw, shh, 0, 0, V.W, skyH);
-  };
+  }
+  S.skyDirty = function () { skyE = 1e9; };
 
   /* ---------- 星・金星・月 ---------- */
   var starC = null;

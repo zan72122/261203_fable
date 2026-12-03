@@ -326,7 +326,7 @@
         var al = 1 - Math.exp(-pathH * len * sig);
         /* 切れ間の奥は、うすい もやごしに谷が見える */
         if (gp > 0.4) al *= 1 - 0.8 * U.sstep(0.4, 1, gp);
-        if (!forced) al *= U.sat(0.5 + (top - th) / (gradH[k] * 1.2));
+        if (!forced) al *= U.sat(0.35 + (top - th) / (gradH[k] * 2.6));
         if (al < 0.004) { buf[k] = 0; continue; }
         /* 光 */
         var shw = sh - (wgx * lx + wgz * lz) * 9;
@@ -338,7 +338,7 @@
           if (hor > -0.5) lit = 0.56 + 0.44 * U.sstep(hor - 0.02, hor + 0.01, tanE + (bh - 0.5) * 0.026 + wh * 0.0003);
         }
         var amb = (0.66 + 0.34 * bh) * 0.85 * (1 - 0.3 * gp);
-        var thin = 1 - al, fs = ph * (0.025 + 0.04 * thin), sl = lit * (shw * 0.62 + fs);
+        var thin = 1 - al, fs = ph * (0.034 + 0.05 * thin), sl = lit * (shw * 0.74 + fs);
         var gl = shw * 0.75 * (1 - 0.35 * gp);
         var r = cA0 * amb + cG0 * gl + cS0 * sl;
         var gr = cA1 * amb + cG1 * gl + cS1 * sl;
