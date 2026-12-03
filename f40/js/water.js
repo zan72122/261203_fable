@@ -32,16 +32,21 @@
     const dpr = V.dpr, W = V.W, H = V.H;
     const srcBot = 2 * axis - yW, srcTop = Math.max(0, 2 * axis - H);
     /* 上下反転して半分の細かさで写す */
+    const wc0 = U.keys(WCOL, S);
     rctx.setTransform(1, 0, 0, 1, 0, 0);
-    rctx.clearRect(0, 0, refl.width, refl.height);
+    rctx.fillStyle = U.rgb(wc0); rctx.fillRect(0, 0, refl.width, refl.height);
     const hh = (srcBot - srcTop);
     if (hh > 1) {
       rctx.setTransform(1, 0, 0, -1, 0, (srcBot - srcTop) * rsc);
       rctx.drawImage(src, 0, Math.round(srcTop * dpr), Math.round(W * dpr), Math.round(hh * dpr), 0, 0, refl.width, Math.round(hh * rsc));
       rctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    /* さざ波：細い帯ごとに横へずらす */
+    /* 水の色（遠くはよくうつり、手前は暗く透ける）：半分の細かさの絵に焼きこむ */
     const wc = U.keys(WCOL, S);
+    const gr = rctx.createLinearGradient(0, 0, 0, refl.height);
+    gr.addColorStop(0, U.rgb(wc, 0.2)); gr.addColorStop(0.35, U.rgb(wc, 0.36)); gr.addColorStop(1, U.rgb(wc, 0.62));
+    rctx.fillStyle = gr; rctx.fillRect(0, 0, refl.width, refl.height);
+    /* さざ波：細い帯ごとに横へずらす */
     ctx.globalAlpha = 1;
     let y = yW;
     while (y < H) {
@@ -56,10 +61,6 @@
       y += hs;
     }
     ctx.globalAlpha = 1;
-    /* 水の色（遠くはよくうつり、手前は暗く透ける） */
-    const gr = ctx.createLinearGradient(0, yW, 0, H);
-    gr.addColorStop(0, U.rgb(wc, 0.2)); gr.addColorStop(0.35, U.rgb(wc, 0.36)); gr.addColorStop(1, U.rgb(wc, 0.62));
-    ctx.fillStyle = gr; ctx.fillRect(0, yW, W, H - yW);
     /* 空の光のきらめき（さざ波の上の細い線） */
     const day = 1 - U.sstep(0.55, 0.85, S);
     if (day > 0.02) {

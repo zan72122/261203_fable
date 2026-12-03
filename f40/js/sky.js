@@ -184,6 +184,28 @@
     }
   };
 
+  /* ---------- 夕方の鳥の群れ（遠く、ねぐらへ帰る） ---------- */
+  const flock = [];
+  { const r = U.rng(5150); for (let i = 0; i < 7; i++) flock.push({ dx: (i === 0 ? 0 : (Math.ceil(i / 2)) * 1) * 16 + r() * 5, dy: (i === 0 ? 0 : (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 7) + r() * 3, ph: r() * 6.3, sp: 7 + r() * 1.5 }); }
+  SK.drawBirds = function (ctx, S, t) {
+    const vis = 1 - U.sstep(0.45, 0.6, S);
+    if (vis <= 0.01) return;
+    const T = (t - 1.2) % 70;
+    const x0 = V.W + 40 - T * Math.max(28, V.W / 42), y0 = cam.yh * 0.32 + Math.sin(T * 0.15) * 12;
+    if (x0 < -200 || x0 > V.W + 120) return;
+    const sz = Math.max(4, cam.f * 0.0055);
+    ctx.strokeStyle = 'rgba(40,34,52,' + (0.75 * vis).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(1, sz * 0.22); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const b of flock) {
+      const x = x0 + b.dx * sz * 0.35, y = y0 + b.dy * sz * 0.3 + Math.sin(t * 0.7 + b.ph) * 2;
+      const f = Math.sin(t * b.sp + b.ph), wy = f * sz * 0.45;
+      ctx.moveTo(x - sz, y - wy); ctx.quadraticCurveTo(x - sz * 0.45, y - wy * 0.3 - sz * 0.15, x, y);
+      ctx.quadraticCurveTo(x + sz * 0.45, y - wy * 0.3 - sz * 0.15, x + sz, y - wy);
+    }
+    ctx.stroke();
+  };
+
   /* ---------- 月（細い三日月、沈んだ太陽の上） ---------- */
   SK.drawMoon = function (ctx, S) {
     const a = U.sstep(0.3, 0.72, S);

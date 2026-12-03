@@ -33,7 +33,7 @@
     G.turn = WH.omega / OMEGA;
     /* 日が暮れる */
     if (G.phase === 'turn') {
-      G.N = Math.min(1, G.N + dt / DUR_N);
+      G.N = Math.min(capN(), G.N + dt / DUR_N);
       if (G.N >= N_LIGHTS) lightsOn();
     } else if (G.phase === 'lights' || G.phase === 'night') {
       G.N = Math.min(1, G.N + dt * (1 - N_LIGHTS) / N_AFTER);
@@ -53,6 +53,9 @@
       if (gd.litT >= 0 && gd.lit < 1) gd.lit = Math.min(1, gd.lit + dt * 3);
     }
   };
+  /* たくさんさわっても、回り出してから MIN_TURN 秒は夕方の観覧車を見られるように */
+  const MIN_TURN = 10;
+  function capN() { return G.tStart < 0 ? N_LIGHTS : Math.min(1, N_LIGHTS * Math.max(0, G.t - G.tStart) / MIN_TURN + 0.02); }
   function lightsOn() {
     if (G.phase !== 'turn') return;
     G.phase = 'lights'; G.lightsT = G.t;
@@ -77,7 +80,7 @@
     }
     if (G.phase === 'turn') {
       /* さわるほど早く暗くなる */
-      G.N = Math.min(N_LIGHTS, G.N + 0.03);
+      G.N = Math.min(N_LIGHTS, capN(), G.N + 0.03);
       if (G.N >= N_LIGHTS) lightsOn();
       A.tap(1 - y / V.H);
     } else {

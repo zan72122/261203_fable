@@ -35,6 +35,8 @@
         const comp = ac.createDynamicsCompressor();
         comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
         master.connect(comp); comp.connect(ac.destination);
+        /* 確認用：?meter=1 で出力の大きさを測る */
+        if (KR.param('meter', '')) { const an = ac.createAnalyser(); an.fftSize = 2048; comp.connect(an); A.meter = { an: an, buf: new Float32Array(2048), peak: 0, rms: [], clip: 0 }; }
         dry = ac.createGain(); dry.gain.value = 1; dry.connect(master);
         rev = ac.createConvolver(); rev.buffer = impulse(2.8);
         revIn = ac.createGain(); revIn.gain.value = 0.5; revIn.connect(rev);
@@ -167,6 +169,12 @@
   let clickT = 0;
   A.update = function (dt, st) {
     if (!ac || !started) return;
+    if (A.meter) {
+      const m = A.meter; m.an.getFloatTimeDomainData(m.buf);
+      let pk = 0, sq = 0;
+      for (let i = 0; i < m.buf.length; i++) { const v = Math.abs(m.buf[i]); if (v > pk) pk = v; sq += v * v; if (v >= 0.999) m.clip++; }
+      m.peak = Math.max(m.peak, pk); m.rms.push(Math.sqrt(sq / m.buf.length));
+    }
     const now = ac.currentTime;
     humG.gain.setTargetAtTime(0.03 * st.turn, now, 0.6);
     hum.o1.frequency.setTargetAtTime(40 + 9 * st.turn, now, 0.8);

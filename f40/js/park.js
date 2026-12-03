@@ -615,6 +615,46 @@
     for (const st of stalls) { pr(st.x, 1.6, st.z - 0.5); const r = 1.3 * o.s * gs; gctx.moveTo(o.x * gs + r, o.y * gs); gctx.arc(o.x * gs, o.y * gs, r, 0, U.TAU); }
     gctx.fill();
   };
+  /* ---------- 手前の岸の草とガマ（画面の下のすみ） ---------- */
+  const blades = [];
+  { const r = U.rng(808);
+    for (let side = 0; side < 2; side++) for (let i = 0; i < 22; i++) {
+      const u = Math.pow(r(), 1.3);
+      blades.push({ side: side, u: u, h: (0.3 + 0.7 * r()) * (1 - u * 0.7), bend: (0.15 + r() * 0.5) * (r() < 0.75 ? 1 : -1), ph: r() * 6.3, w: 0.5 + r() * 0.5, k: r(), cat: i % 7 === 3 });
+    } }
+  PK.drawForeground = function (ctx, S, t) {
+    const H = V.H, W = V.W, hmax = Math.min(H * 0.16, W * 0.13), span = Math.min(W * 0.18, 240);
+    const sh = mkLightCached(S);
+    const dark = U.rgb(U.mul(sh([0.2, 0.26, 0.14], 0.0, 0.7), 0.7)), lit = U.rgb(sh([0.38, 0.44, 0.2], 0.9, 0.75));
+    const cat = U.rgb(U.mul(sh([0.42, 0.28, 0.16], 0.5, 0.8), 0.8));
+    const tip = (b) => {
+      const dir = b.side ? -1 : 1, bx = b.side ? W - b.u * span : b.u * span, h = b.h * hmax;
+      const sw = Math.sin(t * 1.0 + b.ph) * 0.04 * h;
+      return [bx, H + 4, bx + dir * b.bend * h * 0.45 + sw, H + 4 - h, h, dir];
+    };
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = pass ? lit : dark;
+      ctx.beginPath();
+      for (const b of blades) {
+        if (pass && b.k < 0.5) continue;
+        const q = tip(b), wd = Math.max(1, b.w * hmax * 0.028);
+        const mx = q[0] + (q[2] - q[0]) * 0.15, my = q[1] - q[4] * 0.6;
+        ctx.moveTo(q[0] - wd, q[1]);
+        ctx.quadraticCurveTo(mx - wd * 0.5, my, q[2], q[3]);
+        ctx.quadraticCurveTo(mx + wd * 0.5, my, q[0] + wd, q[1]);
+      }
+      ctx.fill();
+    }
+    /* ガマの穂 */
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1, hmax * 0.012);
+    ctx.fillStyle = cat;
+    for (const b of blades) {
+      if (!b.cat) continue;
+      const q = tip(b), x = q[2] * 0.6 + q[0] * 0.4, y = q[3] - q[4] * 0.25, sw = Math.sin(t * 0.9 + b.ph) * 0.03 * q[4];
+      ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.quadraticCurveTo(q[0], y + q[4] * 0.5, x + sw, y); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x + sw, y + hmax * 0.07, hmax * 0.018, hmax * 0.075, 0, 0, U.TAU); ctx.fill();
+    }
+  };
   PK.update = function (dt, t) {
     MG.rot += dt * U.TAU / 16;
     PK.updateCoaster(dt);

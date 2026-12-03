@@ -42,6 +42,7 @@
     if (on('sky')) SK.draw(ctx, WT.yW + 2); else { ctx.fillStyle = '#334'; ctx.fillRect(0, 0, W, H); }
     SK.drawMoon(ctx, S);
     SK.drawStars(ctx, S, t);
+    SK.drawBirds(ctx, S, t);
     SK.updateFar(S, pal);
     if (on('far')) SK.drawFar(ctx, S, t);
     PK.updateLayers(S, pal, frameN & 1);
@@ -67,6 +68,7 @@
     }
     ctx.globalCompositeOperation = 'source-over';
     if (on('water')) WT.draw(ctx, canvas, S, t, pal);
+    if (on('fg')) PK.drawForeground(ctx, S, t);
     drawUI();
     frameN++;
   }
