@@ -268,6 +268,31 @@
     ctx.strokeStyle = '#e8e4da'; ctx.lineWidth = Math.max(1, cam.f / 1000); ctx.stroke(); ctx.lineWidth = 0.8;
   }
 
+  /* 影をつくる形（世界の座標の多角形の並び） */
+  function boxShape(out, u0, u1, v0, v1, w0, w1) {
+    var F = [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [4, 5, 7, 6]];
+    for (var f = 0; f < 5; f++) {
+      var a = [];
+      for (var k = 0; k < 4; k++) {
+        var c = corner(F[f][k], u0, u1, v0, v1, w0, w1);
+        a.push(S.x + c[0], S.y + S.bob + c[2], S.z + c[1]);
+      }
+      out.push(a);
+    }
+  }
+  S.shadowShapes = function () {
+    var out = [], deck = [], i;
+    for (i = 0; i < ST.length; i++) deck.push(S.x + ST[i][3], S.y + S.bob + ST[i][4], S.z - ST[i][2]);
+    for (i = ST.length - 1; i >= 0; i--) deck.push(S.x + ST[i][3], S.y + S.bob + ST[i][4], S.z + ST[i][2]);
+    out.push(deck);
+    var top = 5;
+    for (i = 0; i < cargo.length; i++) top = Math.max(top, 5 + cargo[i].n * 2.6);
+    boxShape(out, 21.5, 72.2, -6.1, 6.1, 4.5, top - 0.6);
+    boxShape(out, 2.2, 17.6, -6.3, 6.3, 5, 17);
+    boxShape(out, 0.2, 4.2, -1.9, 1.9, 13, 21);
+    return out;
+  };
+
   /* 煙突の口の位置（世界） */
   S.funnelTop = function () { return [S.x + 2.2, S.y + S.bob + 21.2, S.z]; };
 

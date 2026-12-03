@@ -22,7 +22,7 @@
   /* ---------- 色 ---------- */
   var C = LK.colors = {
     concrete: U.hex('#c9c3b5'), concreteDark: U.hex('#9c978b'), coping: U.hex('#dcd7cb'),
-    wet: U.hex('#5d6458'), algae: U.hex('#3f5a3a'),
+    wet: U.hex('#7d7f74'), algae: U.hex('#4f6448'), stain: U.hex('#a39f8f'),
     grass: U.hex('#7fa957'), grassFar: U.hex('#9cbd72'), grassDark: U.hex('#5f8a43'),
     path: U.hex('#bdb5a2'),
     steel: U.hex('#3d4650'), steelLight: U.hex('#56616d'), rail: U.hex('#f2f2ee'), yellow: U.hex('#f0c419'),
@@ -36,7 +36,7 @@
     return { p: pts, n: pts.length / 3, col: col, k: k, style: R.shade(col, k), nx: nx, ny: ny, nz: nz, o: opt || {} };
   }
 
-  var W = LK.world = { far: [], near: [], farWall: [] };
+  var W = LK.world = { far: [], near: [], farWall: [], wetA: 0 };
 
   W.build = function () {
     var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG, T = D.T, x0 = D.xS0, x1 = D.xS1, FAR = 2400;
@@ -59,16 +59,59 @@
     near.push(face(P(x0, yT, 0, FAR, yT, 0, FAR, yT, -T, x0, yT, -T), C.coping, 0, 1, 0));
   };
 
-  /* 向こうの壁の内がわの面（水面 h から上）。lv = [下の水位, 室の水位, 上の水位] */
+  /* 向こうの壁の内がわの面（水面から上）。lv = [下の水位, 室の水位, 上の水位]
+     いつも水につかる下のほうは暗く緑がかり、上の水位のあたりに水あかの線、その上はかわいたコンクリート */
+  function band(ctx, x0, x1, y0, y1, c, k) {
+    if (y1 <= y0) return;
+    R.fillS(ctx, [x0, y0, D.Wc, x1, y0, D.Wc, x1, y1, D.Wc, x0, y1, D.Wc], 4, R.shade(c, k));
+  }
   W.drawFarWalls = function (ctx, lv) {
-    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG;
+    var Wc = D.Wc, Lc = D.Lc, yT = D.yTop, yG = D.yLowG, yU = D.yU;
     var k = R.lit(0, 0, -1);
     /* 下流がわ（土地の高さにあわせて壁のてっぺんが下がる） */
     R.fillS(ctx, [-2400, lv[0], Wc, 0, lv[0], Wc, 0, yT, Wc, D.xS0, yT, Wc, D.xS1, yG, Wc, -2400, yG, Wc], 6, R.shade(C.concrete, k * 0.97));
-    /* 閘室 */
-    R.fillS(ctx, [0, lv[1], Wc, Lc, lv[1], Wc, Lc, yT, Wc, 0, yT, Wc], 4, R.shade(C.concrete, k));
+    band(ctx, -2400, 0, lv[0], lv[0] + 0.7, C.wet, k);
+    /* 閘室：ぬれた帯・水あかの線・かわいた面 */
+    var h = lv[1];
+    band(ctx, 0, Lc, h, Math.min(yU - 0.2, D.yL + 1.6), C.algae, k);
+    band(ctx, 0, Lc, Math.max(h, D.yL + 1.6), yU - 0.2, C.wet, k);
+    band(ctx, 0, Lc, Math.max(h, yU - 0.2), yU + 0.5, C.stain, k);
+    band(ctx, 0, Lc, Math.max(h, yU + 0.5), yT, C.concrete, k);
+    /* 水がひいたばかりの壁は、しばらくぬれて光る */
+    if (W.wetA > 0.02 && h < yU - 0.3) { ctx.globalAlpha = 0.5 * W.wetA; band(ctx, 0, Lc, h, yU - 0.2, [0.2, 0.24, 0.24], 1); ctx.globalAlpha = 1; }
     /* 上の運河 */
-    R.fillS(ctx, [Lc, lv[2], Wc, 2400, lv[2], Wc, 2400, yT, Wc, Lc, yT, Wc], 4, R.shade(C.concrete, k));
+    band(ctx, Lc, 2400, lv[2], yU + 0.5, C.stain, k);
+    band(ctx, Lc, 2400, Math.max(lv[2], yU + 0.5), yT, C.concrete, k);
+    W.drawWallDetail(ctx, lv);
+  };
+
+  /* 壁のつなぎ目・はしご・係船柱のくぼみ（高さがわかるように） */
+  W.drawWallDetail = function (ctx, lv) {
+    var Wc = D.Wc - 0.02, Lc = D.Lc, yT = D.yTop, h = lv[1], x, i;
+    var k = R.lit(0, 0, -1);
+    ctx.beginPath();
+    for (x = 12; x < Lc; x += 12) R.line(ctx, x, Math.max(h, 0), Wc, x, yT - 0.6, Wc);
+    for (var y = 2; y < yT - 1; y += 2.4) if (y > h) R.line(ctx, 0, y, Wc, Lc, y, Wc);
+    ctx.strokeStyle = 'rgba(60,58,52,0.18)'; ctx.lineWidth = 1; ctx.stroke();
+    /* はしご（壁にうめこまれた鉄のはしご） */
+    ctx.beginPath();
+    var LAD = [30, 75, 120];
+    for (i = 0; i < LAD.length; i++) {
+      x = LAD[i];
+      R.line(ctx, x - 0.25, Math.max(h, -1), Wc, x - 0.25, yT, Wc);
+      R.line(ctx, x + 0.25, Math.max(h, -1), Wc, x + 0.25, yT, Wc);
+      for (var r = Math.ceil(h / 0.4) * 0.4; r < yT; r += 0.4) R.line(ctx, x - 0.25, r, Wc, x + 0.25, r, Wc);
+    }
+    ctx.strokeStyle = 'rgba(70,70,70,0.75)'; ctx.lineWidth = Math.max(0.8, cam.f / 1400); ctx.stroke();
+    /* 浮き係船柱のみぞ（黒いみぞと、水に浮かぶ黄色い柱） */
+    var BOL = [52, 98];
+    for (i = 0; i < BOL.length; i++) {
+      x = BOL[i];
+      R.fill(ctx, [x - 0.6, Math.max(h, D.yL - 1), Wc, x + 0.6, Math.max(h, D.yL - 1), Wc, x + 0.6, yT - 0.3, Wc, x - 0.6, yT - 0.3, Wc], 4, R.shade(C.concreteDark, k * 0.55));
+      var fb = Math.min(h + 0.4, yT - 1.6);
+      R.fill(ctx, [x - 0.5, Math.max(h, fb - 1.3), Wc - 0.05, x + 0.5, Math.max(h, fb - 1.3), Wc - 0.05, x + 0.5, fb + 1.2, Wc - 0.05, x - 0.5, fb + 1.2, Wc - 0.05], 4, R.shade(C.yellow, k));
+    }
+    ctx.lineWidth = 0.8;
   };
 
   /* 閘室の上のはし（上の門の下の「敷居」の壁）。室の水位 h より上が見える */

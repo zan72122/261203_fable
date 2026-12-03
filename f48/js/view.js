@@ -103,9 +103,16 @@
 
   /* 多角形をパスに加える（pts は [x,y,z, x,y,z, ...]）。yMin があれば、その高さより下を切る。
      見えなければ false */
+  R.mirror = null;   /* 水面の高さ。映り込みを描くあいだだけ数を入れる */
   R.path = function (ctx, pts, n, yMin) {
-    var i, m;
-    if (yMin !== undefined) {
+    var i, m, M = R.mirror;
+    if (M !== null) {
+      /* 水面より上だけを、水面を軸にひっくり返す */
+      m = clipY(pts, n, yMin !== undefined && yMin > M ? yMin : M);
+      if (m < 3) return false;
+      for (i = 0; i < m; i++) { cam.toCam(wx[i], 2 * M - wy[i], wz[i], tmp); ax[i] = tmp.x; ay[i] = tmp.y; az[i] = tmp.z; }
+      n = m;
+    } else if (yMin !== undefined) {
       m = clipY(pts, n, yMin);
       if (m < 3) return false;
       for (i = 0; i < m; i++) { cam.toCam(wx[i], wy[i], wz[i], tmp); ax[i] = tmp.x; ay[i] = tmp.y; az[i] = tmp.z; }
@@ -153,6 +160,7 @@
 
   /* 線（3Dの2点）。手前の面で切る */
   R.line = function (ctx, x0, y0, z0, x1, y1, z1) {
+    if (R.mirror !== null) { if (y0 < R.mirror || y1 < R.mirror) return false; y0 = 2 * R.mirror - y0; y1 = 2 * R.mirror - y1; }
     var a = cam.toCam(x0, y0, z0, {}), b = cam.toCam(x1, y1, z1, {});
     if (a.z < NEAR && b.z < NEAR) return false;
     if (a.z < NEAR) { var t = (NEAR - a.z) / (b.z - a.z); a.x += (b.x - a.x) * t; a.y += (b.y - a.y) * t; a.z = NEAR; }
@@ -165,10 +173,11 @@
 
   /* 面がカメラのほうを向いているか（法線 n、面上の点 p） */
   R.facing = function (nx, ny, nz, px, py, pz) {
-    return nx * (cam.x - px) + ny * (cam.y - py) + nz * (cam.z - pz) > 0;
+    var cy = R.mirror !== null ? 2 * R.mirror - cam.y : cam.y;
+    return nx * (cam.x - px) + ny * (cy - py) + nz * (cam.z - pz) > 0;
   };
   /* カメラからの奥行き（ならべかえ用） */
-  R.depth = function (x, y, z) { return cam.toCam(x, y, z, tmp).z; };
+  R.depth = function (x, y, z) { return cam.toCam(x, R.mirror !== null ? 2 * R.mirror - y : y, z, tmp).z; };
 
   /* ---------- 光 ---------- */
   /* 太陽の向き（地面から太陽へ）。見学台の左うしろ上から照らす */

@@ -16,7 +16,7 @@
   G.init = function () {
     G.t = 0; G.phase = 'wait'; G.pt = 0; G.hurry = 0; G.taps = 0; G.idle = 0;
     G.lv = [D.yL, D.yL, D.yU];
-    G.valve = 0;
+    G.fillValve = 0; G.drainValve = 0;
     GL.open = 0; GU.open = 0;
     S.x = G.XWAIT - S.L; S.v = 0; S.y = D.yL;
     G.xIn = D.recess + 2.5;
@@ -51,11 +51,12 @@
       GL.open = 1 - U.smooth(G.pt / G.GATE_T);
       if (G.pt >= G.GATE_T) go('fill');
     } else if (ph === 'fill') {
-      G.valve = U.smooth(G.pt / 3);
+      G.fillValve = U.smooth(G.pt / 2.5);
       var head = D.yU - G.lv[1];
-      G.lv[1] += G.FILL_K * G.valve * Math.sqrt(Math.max(0, head)) * dt;
-      if (D.yU - G.lv[1] < 0.03) { G.lv[1] = D.yU; G.valve = 0; go('top'); }
+      G.lv[1] += G.FILL_K * G.fillValve * Math.sqrt(Math.max(0, head)) * dt;
+      if (D.yU - G.lv[1] < 0.03) { G.lv[1] = D.yU; go('top'); }
     } else if (ph === 'top') {
+      G.fillValve = Math.max(0, G.fillValve - dt / 1.5);
       if (G.pt > 2.5) go('openUp');
     } else if (ph === 'openUp') {
       GU.open = U.smooth(G.pt / G.GATE_T);
@@ -68,13 +69,15 @@
       GU.open = 1 - U.smooth(G.pt / G.GATE_T);
       if (G.pt >= G.GATE_T) go('drain');
     } else if (ph === 'drain') {
-      G.valve = U.smooth(G.pt / 3);
+      G.drainValve = U.smooth(G.pt / 2.5);
       var hd = G.lv[1] - D.yL;
-      G.lv[1] -= G.FILL_K * 1.15 * G.valve * Math.sqrt(Math.max(0, hd)) * dt;
-      if (G.lv[1] - D.yL < 0.03) { G.lv[1] = D.yL; G.valve = 0; G.newShip(); go('arrive'); }
+      G.lv[1] -= G.FILL_K * 1.15 * G.drainValve * Math.sqrt(Math.max(0, hd)) * dt;
+      LK.world.wetA = 1;
+      if (G.lv[1] - D.yL < 0.03) { G.lv[1] = D.yL; G.drainValve = 0; G.newShip(); go('arrive'); }
     } else if (ph === 'arrive') {
       if (sail(G.XWAIT - S.L, 7, 0.9, dt)) go('wait');
     }
+    if (ph !== 'drain') LK.world.wetA = Math.max(0, LK.world.wetA - dtReal / 25);
     /* 船は水に浮かぶ */
     var bow = S.x + S.L, lvl = bow < D.apex + 2 ? G.lv[0] : (S.x > D.Lc + 4 ? G.lv[2] : G.lv[1]);
     S.y = lvl; S.wl = lvl;
