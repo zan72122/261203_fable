@@ -41,6 +41,11 @@
   };
   var WAVES = [1, 1, 2, 2, 3, 2, 3, 4, 3, 4];
 
+  function openLeaves() {
+    var n = 0;
+    for (var i = 0; i < P.leaves.length; i++) if (P.leaves[i].scale >= 1.1 && P.leaves[i].hop === 0 && P.leafOpen(P.leaves[i])) n++;
+    return n;
+  }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
   function spawnWave(now) {
@@ -117,7 +122,7 @@
 
   function updateGame(now, dt) {
     if (G.bloomAt > 0 && now >= G.bloomAt) { G.bloomAt = -1; bloom(now); }
-    if (V.active() === 0 && now >= G.nextSpawn && P.stimuli.length === 0 && (G.round === 0 || P.openness() > 0.93)) {
+    if (V.active() === 0 && now >= G.nextSpawn && P.stimuli.length === 0 && (G.round === 0 || openLeaves() >= Math.max(5, WAVES[Math.min(G.round, WAVES.length - 1)] + 3))) {
       if (spawnWave(now)) G.nextSpawn = 1e9;
       else G.nextSpawn = now + 1;
     }

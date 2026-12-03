@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var OJ = window.OJ, D = OJ.DEG, Sc = OJ.Scene, P = OJ.Plant, S = OJ.Sprites;
-  var R = OJ.Render = { stats: { leaflets: 0 } };
+  var R = OJ.Render = { stats: { leaflets: 0 }, skip: {} };
 
   var items = [];
   var chunks = [];
@@ -183,11 +183,13 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.strokeStyle = 'rgb(92,118,52)';
       ctx.lineWidth = Math.max(0.7, 0.06 * lf.scale * kr);
-      ctx.beginPath();
-      ctx.moveTo(T[0], T[1]);
-      var midp = P.pairs[pn.p0 + (pn.n >> 1)];
-      ctx.quadraticCurveTo(2 * midp.sx - (T[0] + last.sx) / 2, 2 * midp.sy - (T[1] + last.sy) / 2, last.sx, last.sy);
-      ctx.stroke();
+      var cached = pn.maxFold < 0.002 && !R.noCache;
+      if (!cached) {
+        ctx.beginPath();
+        ctx.moveTo(T[0], T[1]);
+        ctx.lineTo(last.sx, last.sy);
+        ctx.stroke();
+      }
       // 副葉枕
       ctx.fillStyle = 'rgb(140,150,80)';
       ctx.beginPath(); ctx.arc(T[0], T[1], Math.max(0.8, 0.09 * lf.scale * kt), 0, 6.283); ctx.fill();
@@ -202,7 +204,9 @@
       var rL = r[0] * L[0] + r[1] * L[1] + r[2] * L[2], sL = s[0] * L[0] + s[1] * L[1] + s[2] * L[2], nL = n[0] * L[0] + n[1] * L[1] + n[2] * L[2];
       var sV = s[0] * vx + s[1] * vy + s[2] * vz, nV = n[0] * vx + n[1] * vy + n[2] * vz;
 
-      for (var k = 0; k < pn.n; k++) {
+      if (cached) {
+        count += drawPinnaCached(ctx, pn, lf, T, rcx, rcy, scx, scy, sV, nV, sL, nL, ao);
+      } else for (var k = 0; k < pn.n; k++) {
         var pr = P.pairs[pn.p0 + k];
         var f = pr.fold.v;
         f += (1 - f) * 0.035 * Math.sin(now * 2.7 + pr.ph + P.wind);
@@ -214,7 +218,7 @@
         var dA = (-sw * cph + nw * sph) * cps + rw * sps;
         var dB = (sw * cph + nw * sph) * cps + rw * sps;
         var s0 = dA > dB ? -1 : 1;
-        for (var e = 0; e < 2; e++) {
+        for (var e = (f > 0.9 ? 1 : 0); e < 2; e++) {
           var sg = e === 0 ? s0 : -s0;
           // u1 = σ s cph + n sph ; n1 = n cph - σ s sph ; u2 = u1 cps + r sps
           // 画面上の u2, v を基底の画面ベクトルの線形結合で求める
@@ -237,7 +241,7 @@
           if (fl >= 0) spr = leafSpr[pr.var][under][0][Math.round(OJ.clamp(fl * ao * 1.05 + jt, 0, 1) * ND1)];
           else spr = leafSpr[pr.var][under][1][Math.round(OJ.clamp(-fl * ao + jt, 0, 1) * NT1)];
           ctx.setTransform(ux * len, uy * len, vxs * wid, vys * wid, pr.sx + sg * scx * 0.05 * kk, pr.sy + sg * scy * 0.05 * kk);
-          ctx.drawImage(spr, 0, -0.5, 1, 1);
+          if (!R.skip.lf) ctx.drawImage(spr, 0, -0.5, 1, 1);
           count++;
         }
       }
@@ -273,6 +277,73 @@
     }
     if (anyp) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
     R.stats.leaflets += count;
+  }
+
+  // ---- 動いていない羽片は、羽片の平面に描いた絵を 1 回で描く ----
+  // (開いた小葉は羽片の平面にほぼ並ぶので、平面の絵をアフィン変換すれば同じ見え方になる)
+  var cph0 = Math.cos(PH0), sph0 = Math.sin(PH0), cps0 = Math.cos(PS0), sps0 = Math.sin(PS0);
+  function toneFor(sg, sV, nV, sL, nL, ao) {
+    var bs = -sg * sph0, bn = cph0;
+    var fv = bs * sV + bn * nV, fl = bs * sL + bn * nL, under = 0;
+    if (fv < 0) { under = 1; fl = -fl; }
+    return { under: under, fl: fl };
+  }
+  function renderPinnaCache(pn, lf, k, ta, tb, ao) {
+    var maxL = 0, i;
+    for (i = 0; i < pn.n; i++) maxL = Math.max(maxL, P.pairs[pn.p0 + i].len);
+    var cs = k;
+    var W = Math.ceil((pn.len + 0.9) * cs) + 4, H = Math.ceil((2 * maxL + 0.5) * cs) + 4;
+    var c = pn.cache;
+    if (!c || c.width < W || c.height < H || c.width > W * 1.5) { c = pn.cache = OJ.mkCanvas(W, H); }
+    var g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    var X0 = 2, Y0 = c.height / 2;
+    pn.cX0 = X0; pn.cY0 = Y0; pn.cacheK = k;
+    // 軸
+    g.strokeStyle = 'rgb(92,118,52)';
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(0.7, 0.06 * lf.scale * k);
+    g.beginPath(); g.moveTo(X0, Y0); g.lineTo(X0 + P.pairs[pn.p0 + pn.n - 1].x * cs, Y0); g.stroke();
+    var ND1 = S.ND - 1, NT1 = S.NT - 1, spr = S.leaf;
+    for (i = 0; i < pn.n; i++) {
+      var pr = P.pairs[pn.p0 + i];
+      var len = pr.len * cs, wid = pr.wid * cs;
+      for (var e = 0; e < 2; e++) {
+        var sg = e === 0 ? -1 : 1, t = sg < 0 ? ta : tb;
+        var a1 = sg * cph0 * cps0, a2 = sph0 * cps0, a3 = sps0;
+        var bs = -sg * sph0, bn = cph0;
+        var cr_r = -bs * a2 + bn * a1, cr_s = -bn * a3;
+        var fl = t.fl, jt = pr.jit, sp;
+        if (fl >= 0) sp = spr[pr.var][t.under][0][Math.round(OJ.clamp(fl * ao * 1.05 + jt, 0, 1) * ND1)];
+        else sp = spr[pr.var][t.under][1][Math.round(OJ.clamp(-fl * ao + jt, 0, 1) * NT1)];
+        // 局所座標: x = 羽片の軸方向 (r), y = 横方向 (s)
+        g.setTransform(a3 * len, a1 * len, -sg * cr_r * wid, -sg * cr_s * wid, X0 + pr.x * cs, Y0 + sg * 0.05 * cs);
+        g.drawImage(sp, 0, -0.5, 1, 1);
+      }
+    }
+  }
+  function drawPinnaCached(ctx, pn, lf, T, rcx, rcy, scx, scy, sV, nV, sL, nL, ao) {
+    var k = Sc.f / pn.depth;
+    var ta = toneFor(-1, sV, nV, sL, nL, ao), tb = toneFor(1, sV, nV, sL, nL, ao);
+    var ND1 = S.ND - 1;
+    var key = ta.under * 4000 + tb.under * 2000 + Math.round(OJ.clamp(ta.fl, -1, 1) * ND1 + 20) * 40 + Math.round(OJ.clamp(tb.fl, -1, 1) * ND1 + 20);
+    var ratio = pn.cacheK ? k / pn.cacheK : 0;
+    if (!pn.cache || key !== pn.cacheKey || ratio > 1.12 || ratio < 0.8) {
+      renderPinnaCache(pn, lf, k, ta, tb, ao);
+      pn.cacheKey = key;
+    }
+    var cs = pn.cacheK;
+    // 羽片の軸の画面上の向き (根もと→先端の実際の投影から求めて、端のずれを防ぐ)
+    var last = P.pairs[pn.p0 + pn.n - 1];
+    var ex = last.sx - T[0], ey = last.sy - T[1], el = Math.hypot(ex, ey) || 1;
+    var rl = Math.hypot(rcx, rcy) || 1e-6;
+    var kr = el / (last.x * rl) || k;   // 実際の長さに合わせた倍率
+    var ax = rcx * kr / cs, ay = rcy * kr / cs, bx = scx * k / cs, by = scy * k / cs;
+    ctx.setTransform(ax, ay, bx, by, T[0] - pn.cX0 * ax - pn.cY0 * bx, T[1] - pn.cX0 * ay - pn.cY0 * by);
+    ctx.drawImage(pn.cache, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return 1;
   }
 
   function drawFlower(ctx, fw, now) {
@@ -355,8 +426,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(Sc.bg, 0, 0);
-    drawShadows(ctx, now);
+    if (!R.skip.bg) ctx.drawImage(Sc.bg, 0, 0); else { ctx.fillStyle = '#433'; ctx.fillRect(0, 0, Sc.BW, Sc.BH); }
+    if (!R.skip.sh) drawShadows(ctx, now);
     // 地面から出ている所の根もと
     var g0 = P.branches[0], last = g0.n - 1, kk = Sc.f / g0.sz[last];
     var gr = ctx.createRadialGradient(g0.sx[last], g0.sy[last], 0, g0.sx[last], g0.sy[last], 2.2 * kk);

@@ -107,7 +107,7 @@
         id: P.pinnae.length, leaf: leaf, i: i,
         gam: (defs[i][0] + (rnd() - 0.5) * 6) * D,
         len: len, conv: new Act(), p0: P.pairs.length, n: 0,
-        elOpen: (1 + rnd() * 5) * D,
+        elOpen: (-3 + rnd() * 5) * D, maxFold: 0, cache: null, cacheKey: -1, cacheK: 0,
         r: [1, 0, 0], s: [0, 0, 1], nrm: [0, 1, 0], T: [0, 0, 0], arch: 0.010,
         depth: 0, tipW: [0, 0, 0], midS: [0, 0, 0], open: 1, glowT: -99, glowA: 0
       };
@@ -263,16 +263,16 @@
     var r = tg.ref, hold;
     switch (tg.kind) {
       case 0:
-        hold = 4.6 + r.k * 0.035 + (r.ph % 1) * 0.6;
-        r.fold.trigger(a, now, 0.30, hold, 0.04, 10.5 + (r.ph % 1.3));
+        hold = 4.0 + r.k * 0.03 + (r.ph % 1) * 0.6;
+        r.fold.trigger(a, now, 0.30, hold, 0.04, 8.5 + (r.ph % 1.3));
         r.glowT = now; r.glowA = Math.max(a, r.glowA * 0.5);
         break;
       case 1:
-        if (r.conv.trigger(a, now, 0.55, 4.9, 0.06, 10.5) && P.onPinnaClose) P.onPinnaClose(r, a);
+        if (r.conv.trigger(a, now, 0.55, 4.3, 0.06, 8.5) && P.onPinnaClose) P.onPinnaClose(r, a);
         r.glowT = now; r.glowA = a;
         break;
       case 2:
-        if (r.drop.trigger(a, now, 0.10, 3.9, 0.08, 9.5) && P.onLeafDrop) P.onLeafDrop(r, a, now);
+        if (r.drop.trigger(a, now, 0.10, 3.4, 0.08, 8.0) && P.onLeafDrop) P.onLeafDrop(r, a, now);
         break;
       case 3:
         r.glowT = now; r.glowA = a;
@@ -392,16 +392,17 @@
         pn.s[0] = sx; pn.s[1] = sy; pn.s[2] = sz;
         pn.nrm[0] = nx; pn.nrm[1] = ny; pn.nrm[2] = nz;
         pn.T[0] = tx; pn.T[1] = ty; pn.T[2] = tz;
-        pn.arch = 0.011 * (1 - 0.6 * c) * (0.6 + 0.4 * cp);
-        var p0 = pn.p0, n = pn.n, open = 0;
+        var p0 = pn.p0, n = pn.n, open = 0, mf = 0;
         for (k = 0; k < n; k++) {
-          var pr = P.pairs[p0 + k], x = pr.x, ar = pn.arch * x * x;
-          pr.wx = tx + rx * x; pr.wy = ty + ry * x - ar; pr.wz = tz + rz * x;
+          var pr = P.pairs[p0 + k], x = pr.x;
+          pr.wx = tx + rx * x; pr.wy = ty + ry * x; pr.wz = tz + rz * x;
           proj(pr.wx, pr.wy, pr.wz, tmp);
           pr.sx = tmp[0]; pr.sy = tmp[1]; pr.sz = tmp[2];
           open += 1 - pr.fold.v;
+          if (pr.fold.v > mf) mf = pr.fold.v;
         }
         pn.open = open / n;
+        pn.maxFold = mf;
         var mid = P.pairs[p0 + (n >> 1)], last = P.pairs[p0 + n - 1];
         pn.depth = mid.sz;
         pn.midS[0] = mid.sx; pn.midS[1] = mid.sy;

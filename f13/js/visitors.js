@@ -318,44 +318,72 @@
       }
     }
   }
+  // 上から見たチョウ (頭は +x)。翅の幅ははばたきで変わる
+  function wingPaths(g, side, open, fore) {
+    var o = side * open;
+    g.beginPath();
+    if (fore) {
+      g.moveTo(1.5, 0.6 * side);
+      g.bezierCurveTo(3.5, 4 * o, 7.5, 9.5 * o, 9.0, 11.5 * o);
+      g.bezierCurveTo(7.0, 12.8 * o, 2.0, 12.0 * o, -1.2, 9.0 * o);
+      g.quadraticCurveTo(-1.6, 4.5 * o, -0.6, 0.6 * side);
+    } else {
+      g.moveTo(-0.4, 0.6 * side);
+      g.bezierCurveTo(1.0, 5.5 * o, 0.2, 9.0 * o, -2.5, 9.2 * o);
+      g.bezierCurveTo(-5.8, 9.4 * o, -8.2, 6.0 * o, -7.6, 3.0 * o);
+      g.quadraticCurveTo(-5.5, 1.0 * side, -1.8, 0.5 * side);
+    }
+    g.closePath();
+  }
   function drawButterfly(g, b) {
-    var s = b.size * Sc.pxPerCm / 10;
-    var open = b.state === 2 ? 0.35 + 0.65 * Math.abs(Math.sin(b.ph * 0.5)) : Math.abs(Math.sin(b.ph));
-    var dirx = b.vx < 0 ? -1 : 1;
+    var s = 2.1 * Sc.pxPerCm / 11;
+    var open = b.state === 2 ? 0.45 + 0.55 * Math.abs(Math.sin(b.ph * 0.5)) : 0.12 + 0.88 * Math.abs(Math.sin(b.ph));
+    var ang = b.state === 2 ? -0.4 : Math.atan2(b.vy, b.vx);
     g.save();
     g.translate(b.x, b.y);
-    g.scale(s * dirx, s);
-    var w1 = b.yellow ? [250, 232, 120] : [248, 248, 240], w2 = b.yellow ? [235, 205, 80] : [225, 228, 220];
-    // 影
-    // はね (上から見たかたち、はばたきで幅が変わる)
+    g.rotate(ang);
+    g.scale(s, s * 0.8);
+    var Y = b.yellow;
+    var base = Y ? 'rgb(246,226,110)' : 'rgb(246,246,236)';
+    var inner = Y ? 'rgb(232,208,84)' : 'rgb(232,234,218)';
     for (var side = -1; side <= 1; side += 2) {
+      // 後ろばね
+      wingPaths(g, side, open, false);
+      g.fillStyle = Y ? 'rgb(240,216,96)' : 'rgb(240,240,222)';
+      g.fill();
+      g.strokeStyle = 'rgba(120,110,80,0.35)'; g.lineWidth = 0.35; g.stroke();
+      // 前ばね
+      wingPaths(g, side, open, true);
+      var gr = g.createLinearGradient(0, 0, 6, 11 * side * open);
+      gr.addColorStop(0, inner); gr.addColorStop(0.4, base); gr.addColorStop(1, base);
+      g.fillStyle = gr;
+      g.fill();
+      g.strokeStyle = 'rgba(120,110,80,0.35)'; g.lineWidth = 0.35; g.stroke();
+      // 模様
       g.save();
-      g.scale(1, 1);
-      g.transform(1, 0, 0, 1, 0, 0);
-      var ox = 0;
-      g.fillStyle = OJ.rgb(w2);
-      g.beginPath();
-      g.ellipse(ox - 1, side * 5 * open, 5.5, 4.5 * open + 0.6, side * 0.5, 0, 6.283);
-      g.fill();
-      g.fillStyle = OJ.rgb(w1);
-      g.beginPath();
-      g.ellipse(ox + 3, side * 6.5 * open, 7, 5.5 * open + 0.6, -side * 0.35, 0, 6.283);
-      g.fill();
-      if (!b.yellow) {
-        g.fillStyle = 'rgba(90,90,90,0.75)';
-        g.beginPath(); g.ellipse(ox + 7.5, side * 9 * open, 2.4, 1.8 * open + 0.3, 0, 0, 6.283); g.fill();
-        g.fillStyle = 'rgba(80,80,80,0.6)';
-        g.beginPath(); g.arc(ox + 3.5, side * 6 * open, 1.1 * Math.max(0.3, open), 0, 6.283); g.fill();
+      wingPaths(g, side, open, true);
+      g.clip();
+      if (!Y) {
+        g.fillStyle = 'rgba(70,70,70,0.8)';
+        g.beginPath(); g.ellipse(8.2, 11.0 * side * open, 2.6, 2.4 * Math.max(0.3, open), 0.5 * side, 0, 6.283); g.fill();
+        g.beginPath(); g.ellipse(3.6, 6.6 * side * open, 0.9, 0.9 * Math.max(0.3, open), 0, 0, 6.283); g.fill();
+        g.beginPath(); g.ellipse(1.6, 8.6 * side * open, 0.8, 0.8 * Math.max(0.3, open), 0, 0, 6.283); g.fill();
       } else {
-        g.fillStyle = 'rgba(200,120,60,0.6)';
-        g.beginPath(); g.arc(ox + 4, side * 6 * open, 0.9 * Math.max(0.3, open), 0, 6.283); g.fill();
+        g.fillStyle = 'rgba(150,110,40,0.7)';
+        g.beginPath(); g.ellipse(4.2, 6.4 * side * open, 0.6, 0.6 * Math.max(0.3, open), 0, 0, 6.283); g.fill();
+        g.strokeStyle = 'rgba(120,90,30,0.6)'; g.lineWidth = 0.6;
+        g.beginPath(); g.moveTo(9.0, 11.5 * side * open); g.lineTo(7.0, 12.6 * side * open); g.stroke();
       }
       g.restore();
     }
+    // からだ
+    g.fillStyle = Y ? 'rgb(90,84,50)' : 'rgb(56,56,52)';
+    g.beginPath(); g.ellipse(-0.6, 0, 4.6, 0.9, 0, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(4.1, 0, 1.0, 0, 6.283); g.fill();
+    g.strokeStyle = 'rgba(60,58,50,0.9)'; g.lineWidth = 0.35;
+    g.beginPath(); g.moveTo(4.6, -0.4); g.quadraticCurveTo(7, -1.5, 8.4, -2.6); g.moveTo(4.6, 0.4); g.quadraticCurveTo(7, 1.5, 8.4, 2.6); g.stroke();
     g.fillStyle = 'rgb(60,58,50)';
-    g.beginPath(); g.ellipse(0, 0, 6, 1.4, 0, 0, 6.283); g.fill();
-    g.strokeStyle = 'rgb(70,68,60)'; g.lineWidth = 0.6;
-    g.beginPath(); g.moveTo(5, -0.5); g.quadraticCurveTo(9, -3, 10.5, -4); g.moveTo(5, 0.5); g.quadraticCurveTo(9, 3, 10.5, 4); g.stroke();
+    g.beginPath(); g.arc(8.4, -2.6, 0.45, 0, 6.283); g.arc(8.4, 2.6, 0.45, 0, 6.283); g.fill();
     g.restore();
   }
 
