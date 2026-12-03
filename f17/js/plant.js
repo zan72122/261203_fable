@@ -239,7 +239,7 @@
     var az = rnd() * TAU;
     while (s < vine.maxL + 20 && k < 60) {
       var idx = first ? k : k + 3;
-      var blade = Math.min(10.8, 4.2 + idx * 1.25) * (0.92 + rnd() * 0.16);
+      var blade = Math.min(12.4, 4.6 + idx * 1.4) * (0.92 + rnd() * 0.16);
       var node = {
         vine: vine, s: s, k: k, side: side, az: az, set: idx < 2 ? 0 : 1 + Math.floor(rnd() * 4),
         blade: blade, leafG: 0, leafT: 0, born: false, pos: V3(0, 0, 0), out: V3(0, 0, 1),
@@ -296,7 +296,7 @@
   PP.addBud = function (node) {
     var fl = {
       node: node, state: 'bud', b: 0.02, e: 0, t: 0, w: 0, pod: 0, dry: 0, split: 0,
-      ph: this.rnd() * TAU, seed: (this.rnd() * 1000) | 0, spr: null, key: '', R: 4.6 + this.rnd() * 0.8,
+      ph: this.rnd() * TAU, seed: (this.rnd() * 1000) | 0, spr: null, key: '', R: 5.2 + this.rnd() * 0.9,
       axis: V3(0, 1, 0), base: V3(0, 0, 0), sx: 0, sy: 0, scr: 0, openDelay: 0, pick: 0, tapT: 0, nod: 0,
       variety: this.variety, seeds: 4 + Math.floor(this.rnd() * 3), fall: null
     };
@@ -375,13 +375,15 @@
   PP.rootDepth = function () { return 2 + Math.min(14, this.rootGrow); };
 
   PP.updateFlowers = function (dt, env) {
-    var fl = this.flowers, i, light = AG.light.amount, ok = this.water > 0.2 ? 1 : 0.3;
+    var fl = this.flowers, i, light = AG.light.amount, ok = this.water > 0.15 ? 1 : 0.4;
     for (i = 0; i < fl.length; i++) {
       var f = fl[i];
       if (f.tapT > 0) f.tapT -= dt;
       switch (f.state) {
         case 'bud':
           f.b = Math.min(1, f.b + dt * 0.07 * ok * (0.4 + light) * (env.budBoost || 1));
+          /* 夜のあいだに、大きくなったつぼみはぐっと伸びる（朝に咲く準備） */
+          if (this.nightK > 0.6 && f.b > 0.5) f.b = Math.min(1, f.b + dt * 0.09);
           if (this.nightK > 0.6 && f.b > 0.92) f.state = 'night';
           break;
         case 'night':

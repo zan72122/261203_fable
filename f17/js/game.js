@@ -85,7 +85,8 @@
     var waterOK = p.water > 0.22, lightOK = AG.light.sunny > 0.45;
     if (!(waterOK && lightOK)) return;
     this.careCD = 1.1;
-    var got = p.grow(this.captured ? 15 : 5);
+    /* つるが何本もあるとき（おうぎ形）は、それぞれがしっかり伸びるように */
+    var got = p.grow((this.captured ? 15 : 5) * (1 + 0.6 * (p.vines.length - 1)));
     var i, f;
     for (i = 0; i < p.flowers.length; i++) {
       f = p.flowers[i];
@@ -176,7 +177,7 @@
     if (!p.splitPod(f)) return;
     AG.audio.play('split');
     var P = AG.packs, ci = this.ci, n = f.seeds, self = this;
-    P.target = 1;
+    P.setMode(1); P.target = 1;
     for (var k = 0; k < n; k++) {
       var sp = Math.random() < 0.12;
       (function (special, idx) {
@@ -227,7 +228,7 @@
       var sd = p.seed.y * cT - p.seed.z * sT;
       var e = U.smooth(p.gm.emerge), r = U.smooth(p.gm.root);
       var yA = U.lerp(U.lerp(sd - 3.2, sd - 5.6, r), soilYp - 5, e), yB = U.lerp(U.lerp(sd + 3.0, sd + 2.6, r), soilYp + 7, e);
-      cam.frame(-6, 6, yA, yB, 0.8, 0.8);
+      cam.frame(-8, 8, yA, yB, 0.8, 0.8);
     } else if (ph === 'germ' || (ph === 'young' && p.vines.length && p.vines[0].L < 4)) {
       cam.frame(-10, 10, soilYp - 4.5, soilYp + p.hypH + 9, 0.8, 0.8);
     } else {
@@ -236,15 +237,19 @@
       var y1 = Math.max(b.y1 + 4, soilYp + 16);
       /* 支柱の先も少し見せる（つるの行き先） */
       if (this.support && this.support.ins > 0.3) y1 = Math.max(y1, Math.min(this.support.height * cT + 4, b.y1 + 34));
-      var y0 = Math.min(b.y0, deckYp - 3);
+      /* 背が高くなったら鉢の下を少し切って、株を大きく見せる */
+      var tallK = U.sstep(48, 84, b.y1 - soilYp);
+      var y0 = Math.min(b.y0, U.lerp(deckYp - 3, soilYp - 11, tallK));
       if (ph === 'support' || (ph === 'young')) y0 = Math.min(b.y0, soilYp - 8);
+      /* 種袋（左下）や色水（右下）が出ているときは、株を少し左寄りのまん中へ */
+      if ((AG.packs.show > 0.3 && AG.packs.modeT === 1) || AG.cup.show > 0.3) this.axT = 0.43;
       var x0 = Math.min(b.x0, -12), x1 = Math.max(b.x1, 12);
       if (ph === 'bloom' || ph === 'night' || ph === 'dawn') {
         /* 咲く花のまわりへ寄る */
         var fb = this.flowerBox();
         if (fb) { x0 = fb.x0 - 14; x1 = fb.x1 + 14; y0 = fb.y0 - 12; y1 = fb.y1 + 12; if (y1 - y0 < 50) { var my = (y0 + y1) / 2; y0 = my - 25; y1 = my + 25; } }
       }
-      cam.frame(x0, x1, y0, y1, 0.74, 0.8);
+      cam.frame(x0, x1, y0, y1, 0.74, U.lerp(0.8, 0.95, tallK));
       if (cam.ts > 34) cam.ts = 34;
     }
     if (snap) { cam.ax = this.axT; cam.ay = this.ayT; cam.snap(); }
@@ -286,7 +291,7 @@
 
     switch (ph) {
       case 'intro':
-        AG.packs.target = 1;
+        AG.packs.setMode(0); AG.packs.target = 1;
         if (this.idle > 3) AG.packs.hint = 0.5;
         if (this.idle > 7 && this.time > 6) this.choosePacket((Math.random() * 5) | 0);
         break;
@@ -396,8 +401,8 @@
 
   G.passiveGrow = function (dt, rate) {
     var p = this.plant;
-    var ok = p.water > 0.22 ? 1 : 0.1, li = AG.light.sunny > 0.45 ? 1 : 0.2;
-    p.grow(rate * ok * li * (1 + AG.sky.beam) * dt);
+    var ok = p.water > 0.22 ? 1 : p.water > 0.14 ? 0.35 : 0.1, li = AG.light.sunny > 0.45 ? 1 : 0.2;
+    p.grow(rate * ok * li * (1 + AG.sky.beam) * (1 + 0.6 * Math.max(0, p.vines.length - 1)) * dt);
     if (p.water < 0.2) { this.dryT += dt; if (this.dryT > 1.5) AG.can.hint = 0.5; if (this.dryT > 9 && this.idle > 6) { AG.can.start(true); this.dryT = 0; } } else this.dryT = 0;
   };
 
@@ -425,15 +430,15 @@
       if (this.darkT > 12 && this.idle > 8) { sky.blowCloud(sky.blockerActive(), 0); AG.audio.play('cloud'); this.darkT = 0; }
     }
     /* つぼみがそろったら夕方へ */
-    var ready = p.countState('bud', function (f) { return f.b > 0.9; });
+    var ready = p.countState('bud', function (f) { return f.b > 0.9; }), half = p.countState('bud', function (f) { return f.b > 0.55; });
     var busy = p.countState('opening') + p.countState('open') + p.countState('wilting');
-    if (busy === 0 && (ready >= 3 || (ready >= 1 && this.pt > 30) || (ready >= 1 && p.growthRoom() < 1 && this.pt > 12))) {
+    if (busy === 0 && (ready >= 3 || (ready >= 1 && half >= 3 && this.pt > 16) || (ready >= 2 && this.pt > 26) || (ready >= 1 && this.pt > 40) || (ready >= 1 && p.growthRoom() < 1 && this.pt > 12))) {
       AG.audio.play('dusk');
       this.animDay(sky.dayT, 0.88, 6);
       setPhase('dusk');
     }
     /* 花が終わったら種袋を出す（次の種をえらべる） */
-    if (this.bloomedOnce && busy === 0) AG.packs.target = 1;
+    if (this.bloomedOnce && busy === 0) { AG.packs.setMode(1); AG.packs.target = 1; }
   };
 
   /* ---------- 植えつけ ---------- */

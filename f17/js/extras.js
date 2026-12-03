@@ -13,7 +13,7 @@
 
   var Cup = AG.cup = {
     show: 0, n: 0, pig: [0, 0, 0], pigW: 0, conc: 0, concT: 0, ph: 0, phT: 0, items: [], fly: [], t: 0, squish: 0, hint: 0,
-    pos: function () { return { x: V.W * 0.665, y: V.H * 0.885, h: V.H * 0.13 }; },
+    pos: function () { return { x: V.W * 0.65, y: V.H * 0.885, h: Math.min(V.H * 0.13, V.W * 0.1) }; },
     reset: function () { this.n = 0; this.pig = [0, 0, 0]; this.pigW = 0; this.conc = 0; this.concT = 0; this.ph = 0; this.phT = 0; this.items.length = 0; this.fly.length = 0; this.show = 0; },
     add: function (f, ci) {
       var C = AG.FLOWER_COLORS[ci];
@@ -31,8 +31,8 @@
       var p = this.pos();
       if (Math.abs(x - p.x) < p.h * 0.55 && y > p.y - p.h * 1.1 && y < p.y + p.h * 0.3) return 'cup';
       if (this.conc > 0.15) {
-        if (U.dist(x, y, p.x - p.h * 0.95, p.y - p.h * 0.05) < p.h * 0.45) return 'lemon';
-        if (U.dist(x, y, p.x + p.h * 0.95, p.y - p.h * 0.05) < p.h * 0.45) return 'soap';
+        if (U.dist(x, y, p.x - p.h * 0.88, p.y - p.h * 0.05) < p.h * 0.42) return 'lemon';
+        if (U.dist(x, y, p.x + p.h * 0.78, p.y - p.h * 0.05) < p.h * 0.36) return 'soap';
       }
       return null;
     },
@@ -61,8 +61,8 @@
         var showPh = U.sstep(0.1, 0.3, this.conc);
         if (showPh > 0.01) {
           ctx.globalAlpha = showPh;
-          this.drawLemon(ctx, x - h * 0.95, y - h * 0.05 - (this.lemonT || 0) * 8, h * 0.3);
-          this.drawSoap(ctx, x + h * 0.95, y - h * 0.05 - (this.soapT || 0) * 8, h * 0.3);
+          this.drawLemon(ctx, x - h * 0.88, y - h * 0.05 - (this.lemonT || 0) * 8, h * 0.3);
+          this.drawSoap(ctx, x + h * 0.78, y - h * 0.05 - (this.soapT || 0) * 8, h * 0.26);
           ctx.globalAlpha = 1;
         }
         ctx.fillStyle = 'rgba(40,26,14,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, w * 0.6, h * 0.06, 0, 0, TAU); ctx.fill();

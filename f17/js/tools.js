@@ -169,14 +169,27 @@
       this.build();
     },
     save: function () { try { g.localStorage.setItem('f17_seeds', JSON.stringify({ c: this.counts, sp: this.special })); } catch (e) {} },
+    /* 2つの並べ方：mode 0 = はじめに大きく横一列、mode 1 = 左下の角に小さく扇形に重ねる */
+    mode: 0, modeT: 0,
     layout: function () {
       var W = V.W, H = V.H, pw = Math.min(W * 0.1, H * 0.13), ph = pw * 1.42, gap = pw * 0.22;
-      var total = 5 * pw + 4 * gap, x0 = W * 0.04;
+      var x0 = W * 0.04;
       var y = H - ph * 0.62 - H * 0.025;
       this.pw = pw; this.ph = ph;
+      var ms = 0.7, mpw = pw * ms, mph = ph * ms, mx0 = W * 0.03 + mpw * 0.55, my = H - mph * 0.56 - H * 0.02;
       for (var i = 0; i < 5; i++) {
         var it = this.items[i] || (this.items[i] = { i: i, bob: 0, press: 0 });
-        it.x = x0 + pw / 2 + i * (pw + gap); it.y = y;
+        it.bx = x0 + pw / 2 + i * (pw + gap); it.by = y;
+        it.mx = mx0 + i * mpw * 0.66; it.my = my + Math.abs(i - 2) * mph * 0.03; it.mr = (i - 2) * 0.07;
+      }
+      this.place();
+    },
+    place: function () {
+      var k = U.easeInOut(this.mode);
+      for (var i = 0; i < 5; i++) {
+        var it = this.items[i];
+        it.x = U.lerp(it.bx, it.mx, k); it.y = U.lerp(it.by, it.my, k);
+        it.s = U.lerp(1, 0.7, k); it.rot = U.lerp((i - 2) * 0.03, it.mr, k);
       }
     },
     build: function () {
@@ -213,15 +226,23 @@
     hit: function (x, y) {
       if (this.show < 0.6) return -1;
       var best = -1, bd = 1e9;
-      for (var i = 0; i < 5; i++) {
+      /* 重なっているときは上（右）にあるものを優先 */
+      for (var i = 4; i >= 0; i--) {
         var it = this.items[i], dx = Math.abs(x - it.x), dy = Math.abs(y - (it.y + this.off()));
-        if (dx < this.pw * 0.75 && dy < this.ph * 0.7) { var d = dx + dy; if (d < bd) { bd = d; best = i; } }
+        var hw = this.pw * it.s * (this.mode > 0.5 ? 0.5 : 0.75), hh = this.ph * it.s * 0.7;
+        if (dx < hw && dy < hh) {
+          if (this.mode > 0.5) return i;
+          var d = dx + dy; if (d < bd) { bd = d; best = i; }
+        }
       }
       return best;
     },
     off: function () { return (1 - U.easeOut(this.show)) * this.ph * 1.4; },
+    /* 位置の切りかえは、かくれているあいだに */
+    setMode: function (m) { this.modeT = m; },
     update: function (dt) {
       this.t += dt; this.show = U.approach(this.show, this.target, 5, dt); this.hint = Math.max(0, this.hint - dt);
+      if (this.mode !== this.modeT) { this.mode = this.show < 0.05 ? this.modeT : U.approach(this.mode, this.modeT, 4, dt); if (Math.abs(this.mode - this.modeT) < 0.002) this.mode = this.modeT; this.place(); }
       for (var i = 0; i < this.items.length; i++) { var it = this.items[i]; it.press = Math.max(0, it.press - dt * 2); }
       for (var j = this.flyers.length - 1; j >= 0; j--) {
         var f = this.flyers[j]; f.t += dt / f.dur;
@@ -240,8 +261,8 @@
         var it = this.items[i], x = it.x, y = it.y + off + it.press * 6;
         if (this.show < 0.02) continue;
         var bob = this.hint > 0 ? Math.sin(this.t * 5 + i * 0.9) * 4 : 0;
-        ctx.fillStyle = 'rgba(30,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(x + 4, y + ph * 0.5, pw * 0.55, ph * 0.06, 0, 0, TAU); ctx.fill();
-        ctx.save(); ctx.translate(x, y + bob); ctx.rotate((i - 2) * 0.03);
+        ctx.fillStyle = 'rgba(30,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(x + 4, y + ph * 0.5 * it.s, pw * 0.55 * it.s, ph * 0.06 * it.s, 0, 0, TAU); ctx.fill();
+        ctx.save(); ctx.translate(x, y + bob); ctx.rotate(it.rot); ctx.scale(it.s, it.s);
         ctx.drawImage(this.imgs[i], -pw / 2, -ph / 2, pw, ph);
         /* 小窓の種 */
         var n = Math.min(12, this.counts[i]);
@@ -255,13 +276,13 @@
           AG.drawSparkle(ctx, pw * 0.36, ph * 0.33, pw * 0.09 * (0.7 + tw * 0.3));
         }
         ctx.restore();
-        if (this.hint > 0) AG.drawHint(ctx, x, y + bob, pw * 0.85, this.t + i * 0.2);
+        if (this.hint > 0) AG.drawHint(ctx, x, y + bob, pw * 0.85 * it.s, this.t + i * 0.2);
       }
       /* 飛んでいる種 */
       for (var j = 0; j < this.flyers.length; j++) {
         var f = this.flyers[j]; if (f.t < 0) continue;
         var t = U.easeInOut(f.t), tt = this.items[f.ci];
-        var tx = tt.x, ty = tt.y + off + ph * 0.3;
+        var tx = tt.x, ty = tt.y + off + ph * 0.3 * tt.s;
         var fx = U.lerp(f.x0, tx, t), fy = U.lerp(f.y0, ty, t) - Math.sin(t * PI) * V.H * 0.18;
         AG.drawSeedShape(ctx, fx, fy, Math.max(5, pw * 0.06), f.rot + t * 8, 0, 0, null);
         if (f.sp) { ctx.fillStyle = 'rgba(255,240,160,0.9)'; AG.drawSparkle(ctx, fx, fy, pw * 0.12); }

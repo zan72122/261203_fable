@@ -259,6 +259,9 @@
       ctx.drawImage(this.texFront, cx - 14 * s, y0, 28 * s, Math.max(4, y1 - y0 + rS * s * cam.sinT));
       /* 湿り具合（上から下へ） */
       var gtop = cam.py(ys, rS), gbot = cam.py(this.yBot, this.Rb);
+      /* 大きく寄ったときは粒をおちつかせる（ガラス越しのうす膜） */
+      var film = U.sstep(26, 80, s) * 0.34;
+      if (film > 0.01) { ctx.fillStyle = 'rgba(84,60,42,' + film.toFixed(3) + ')'; ctx.fillRect(cx - 14 * s, gtop - rS * s * cam.sinT, 28 * s, gbot - gtop + 2 * rS * s * cam.sinT); }
       var gr = ctx.createLinearGradient(0, gtop, 0, gbot), i;
       for (i = 0; i < NB; i++) {
         var a = U.sstep(0.18, 0.75, this.wet[i]) * 0.72;

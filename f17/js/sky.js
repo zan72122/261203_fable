@@ -1,6 +1,23 @@
 /* アサガオ — 空・太陽・雲・遠景（画面に固定。ピントの外なのでぼかす） */
 (function (g) {
   'use strict';
+  /* 縮めては広げる をくり返すぼかし（ctx.filter を使わない） */
+  function blurCanvas(src, steps) {
+    var w = src.width, h = src.height, cur = src, list = [], i;
+    for (i = 0; i < steps; i++) {
+      w = Math.max(2, Math.round(w / 2)); h = Math.max(2, Math.round(h / 2));
+      var d = AG.U.makeCanvas(w, h), dx = d.getContext('2d');
+      dx.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in dx) dx.imageSmoothingQuality = 'high';
+      dx.drawImage(cur, 0, 0, w, h); list.push(d); cur = d;
+    }
+    for (i = list.length - 2; i >= -1; i--) {
+      var tw = i >= 0 ? list[i].width : src.width, th = i >= 0 ? list[i].height : src.height;
+      var e = AG.U.makeCanvas(tw, th), ex = e.getContext('2d');
+      ex.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in ex) ex.imageSmoothingQuality = 'high';
+      ex.drawImage(cur, 0, 0, tw, th); cur = e;
+    }
+    return cur;
+  }
   var AG = g.AG, U = AG.U, V = AG.view;
 
   /* 一日の時刻 dayT: 0 夜明け / 0.12 朝 / 0.45 昼 / 0.78 夕方 / 0.86〜0.98 夜 */
@@ -48,53 +65,70 @@
       return { x: fx * V.W, y: fy * V.H, k: k % 4, sc: sc, vx: U.rand(4, 9) * (Math.random() < 0.5 ? -1 : 1), push: 0, blocker: false, a: 1 };
     },
 
-    /* 遠景：低い解像度で描いてから引き伸ばす（自然なぼけ） */
+    /* 遠景：半分の解像度で描き、縮小と拡大をくり返してやわらかくぼかす（レンズの被写界深度） */
     buildLand: function () {
-      var W = V.W, H = V.H, q = 0.14;
+      var W = V.W, H = V.H, q = 0.5;
       var c = U.makeCanvas(W * q, H * q), x = c.getContext('2d');
       x.scale(q, q);
       var rnd = U.rng(7);
-      var hor = H * 0.6;
-      /* 遠い木々（青みがかる） */
-      var i, j;
+      var hor = H * 0.6, i, j, k;
+      /* 木々：小さな葉のかたまりを重ねて樹冠をつくる（上が明るく、下が暗い） */
+      function crown(tx, ty, r, far) {
+        var n = far ? 16 : 26;
+        var dark = far ? [96, 128, 132] : [34, 70, 44], mid = far ? [122, 154, 152] : [62, 108, 64], lit = far ? [156, 184, 176] : [122, 166, 96];
+        x.fillStyle = U.rgb(dark);
+        x.beginPath(); x.ellipse(tx, ty + r * 0.1, r * 1.05, r * 0.92, 0, 0, U.TAU); x.fill();
+        x.fillRect(tx - r * 1.05, ty + r * 0.1, r * 2.1, hor - ty + 8);
+        for (k = 0; k < n; k++) {
+          var a = rnd() * U.TAU, d = Math.sqrt(rnd()) * r * 0.8;
+          var bx = tx + Math.cos(a) * d * 1.1, by = ty + Math.sin(a) * d * 0.9 - r * 0.08;
+          var br = r * (0.22 + rnd() * 0.22);
+          var up = U.clamp(0.5 - (by - ty) / (r * 1.6) + (tx - bx) / (r * 4), 0, 1);
+          var col = up > 0.5 ? U.mix(mid, lit, (up - 0.5) * 2) : U.mix(dark, mid, up * 2);
+          col = U.mul(col, 0.92 + rnd() * 0.16);
+          x.fillStyle = U.rgb(col);
+          x.beginPath(); x.arc(bx, by, br, 0, U.TAU); x.fill();
+        }
+      }
       for (j = 0; j < 2; j++) {
         var far = j === 0;
-        x.fillStyle = far ? 'rgb(118,150,150)' : 'rgb(62,104,70)';
-        for (i = 0; i < 26; i++) {
-          var tx = rnd() * W * 1.1 - W * 0.05, ty = hor - (far ? rnd() * H * 0.16 + H * 0.06 : rnd() * H * 0.12 + H * 0.02);
-          var r = (far ? 40 : 55) + rnd() * (far ? 70 : 90);
-          var gr = x.createRadialGradient(tx - r * 0.3, ty - r * 0.4, r * 0.1, tx, ty, r);
-          if (far) { gr.addColorStop(0, 'rgba(160,190,180,1)'); gr.addColorStop(1, 'rgba(104,140,140,1)'); }
-          else { gr.addColorStop(0, 'rgba(110,160,90,1)'); gr.addColorStop(0.7, 'rgba(56,100,60,1)'); gr.addColorStop(1, 'rgba(40,78,50,1)'); }
-          x.fillStyle = gr;
-          x.beginPath(); x.ellipse(tx, ty, r * 1.2, r, 0, 0, U.TAU); x.fill();
-          x.fillRect(tx - r * 1.2, ty, r * 2.4, hor - ty + 4);
+        for (i = 0; i < (far ? 14 : 12); i++) {
+          var tx = (i + rnd() * 0.8) / (far ? 14 : 12) * W * 1.1 - W * 0.05;
+          var ty = hor - (far ? rnd() * H * 0.14 + H * 0.12 : rnd() * H * 0.1 + H * 0.07);
+          var r = (far ? 50 : 70) + rnd() * (far ? 50 : 60);
+          crown(tx, ty, r, far);
         }
       }
       /* 生け垣と庭 */
       var gl = x.createLinearGradient(0, hor - 30, 0, H);
       gl.addColorStop(0, 'rgb(70,120,66)'); gl.addColorStop(0.25, 'rgb(98,150,80)'); gl.addColorStop(1, 'rgb(120,160,92)');
       x.fillStyle = gl; x.fillRect(0, hor - 6, W, H - hor + 6);
-      for (i = 0; i < 40; i++) {
-        var hx = rnd() * W, hy = hor - 4 + rnd() * 18, hr = 30 + rnd() * 50;
-        var hg = x.createRadialGradient(hx - hr * 0.3, hy - hr * 0.5, 2, hx, hy, hr);
-        hg.addColorStop(0, 'rgba(130,180,96,0.9)'); hg.addColorStop(1, 'rgba(50,96,56,0)');
-        x.fillStyle = hg; x.beginPath(); x.arc(hx, hy, hr, 0, U.TAU); x.fill();
+      for (i = 0; i < 60; i++) {
+        var hx = rnd() * W, hy = hor - 6 + rnd() * 16, hr = 16 + rnd() * 26;
+        var up2 = rnd();
+        x.fillStyle = U.rgb(U.mix([52, 98, 56], [118, 164, 92], up2 * 0.8));
+        x.beginPath(); x.arc(hx, hy - hr * 0.3, hr, 0, U.TAU); x.fill();
+      }
+      /* 芝のむら */
+      for (i = 0; i < 50; i++) {
+        var lx = rnd() * W, ly = hor + 20 + rnd() * (H - hor), lr = 30 + rnd() * 70;
+        x.fillStyle = rnd() < 0.5 ? 'rgba(140,180,100,0.18)' : 'rgba(60,100,50,0.15)';
+        x.beginPath(); x.ellipse(lx, ly, lr * 2, lr * 0.5, 0, 0, U.TAU); x.fill();
       }
       /* 遠くの花（ぼけた色の点） */
       var fl = [[240, 120, 140], [250, 220, 120], [255, 255, 255], [200, 120, 220]];
       for (i = 0; i < 30; i++) {
         var fx = rnd() * W, fy = hor + 10 + rnd() * H * 0.2, fc = fl[i % 4];
-        x.fillStyle = U.rgb(fc, 0.55); x.beginPath(); x.arc(fx, fy, 8 + rnd() * 10, 0, U.TAU); x.fill();
+        x.fillStyle = U.rgb(fc, 0.5); x.beginPath(); x.arc(fx, fy, 6 + rnd() * 8, 0, U.TAU); x.fill();
       }
-      this.land = c;
-      /* 木もれ日の玉ぼけ（そのままの解像度で、加算） */
+      this.land = blurCanvas(c, 4);
+      /* 木もれ日の玉ぼけ（ごく控えめに、木の上だけ） */
       var b = U.makeCanvas(W * 0.5, H * 0.5), bx = b.getContext('2d');
       bx.scale(0.5, 0.5);
-      for (i = 0; i < 34; i++) {
-        var px = rnd() * W, py = hor - H * 0.2 + rnd() * H * 0.25, pr = 10 + rnd() * 26;
-        var bg = bx.createRadialGradient(px, py, pr * 0.6, px, py, pr);
-        bg.addColorStop(0, 'rgba(255,250,220,0.08)'); bg.addColorStop(0.7, 'rgba(255,250,220,0.11)'); bg.addColorStop(1, 'rgba(255,250,220,0)');
+      for (i = 0; i < 16; i++) {
+        var px = rnd() * W, py = hor - H * 0.2 + rnd() * H * 0.16, pr = 8 + rnd() * 16;
+        var bg = bx.createRadialGradient(px, py, 0, px, py, pr);
+        bg.addColorStop(0, 'rgba(255,250,220,0.10)'); bg.addColorStop(0.8, 'rgba(255,250,220,0.12)'); bg.addColorStop(1, 'rgba(255,250,220,0)');
         bx.fillStyle = bg; bx.beginPath(); bx.arc(px, py, pr, 0, U.TAU); bx.fill();
       }
       this.bokeh = b;
@@ -262,13 +296,21 @@
       /* 遠景 */
       ctx.drawImage(this.land, 0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.8 * (1 - this.nightK) * (1 - this.cover * 0.6);
+      ctx.globalAlpha = 0.7 * (1 - this.nightK) * (1 - this.cover * 0.6);
       ctx.drawImage(this.bokeh, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       /* 遠景の明るさ */
       var dark = 1 - this.amb;
-      if (dark > 0.01) { ctx.fillStyle = 'rgba(14,22,56,' + (dark * 0.85).toFixed(3) + ')'; ctx.fillRect(0, H * 0.3, W, H * 0.7); }
-      if (s.warm > 0.05) { ctx.fillStyle = 'rgba(255,150,90,' + (s.warm * 0.12).toFixed(3) + ')'; ctx.fillRect(0, H * 0.3, W, H * 0.7); }
+      if (dark > 0.01) {
+        var dg = ctx.createLinearGradient(0, H * 0.3, 0, H * 0.46);
+        dg.addColorStop(0, 'rgba(14,22,56,0)'); dg.addColorStop(1, 'rgba(14,22,56,' + (dark * 0.85).toFixed(3) + ')');
+        ctx.fillStyle = dg; ctx.fillRect(0, H * 0.3, W, H * 0.7);
+      }
+      if (s.warm > 0.05) {
+        var wg = ctx.createLinearGradient(0, H * 0.3, 0, H * 0.46);
+        wg.addColorStop(0, 'rgba(255,150,90,0)'); wg.addColorStop(1, 'rgba(255,150,90,' + (s.warm * 0.12).toFixed(3) + ')');
+        ctx.fillStyle = wg; ctx.fillRect(0, H * 0.3, W, H * 0.7);
+      }
     },
 
     drawSun: function (ctx) {

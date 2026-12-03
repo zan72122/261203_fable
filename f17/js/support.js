@@ -106,7 +106,7 @@
     var soilY = AG.pot.soilY, bot = AG.pot.yBot + 3, i;
     var seedZ = AG.SEED_Z;
     if (this.type === 'pole') {
-      var px = 1.3, pz = seedZ - 2.6, top = 112;
+      var px = 1.3, pz = seedZ - 2.6, top = 96;
       this.addRod(v3(px, bot, pz), v3(px, top, pz), 0.55, 'green', 5);
       this.height = top; this.width = 30;
       this.guides.push({ poly: [v3(px, soilY + 4, pz), v3(px, top - 2, pz)], r: 0.8, pitch: 9.5, capY: 7 });
@@ -127,21 +127,21 @@
       this.guides.push({ poly: poly, r: 0.62, pitch: 8, capY: 7, round: 3 });
     } else {
       /* おうぎ形（竹） */
-      var bx = 0, bz = seedZ - 2.4, by = soilY - 2, Lr = 104, deg2 = [-40, -20, 0, 20, 40];
+      var bx = 0, bz = seedZ - 2.4, by = soilY - 2, Lr = 92, deg2 = [-36, -18, 0, 18, 36];
       this.rods = [];
       for (i = 0; i < 5; i++) {
         var ang = deg2[i] * PI / 180, tip = v3(bx + Math.sin(ang) * Lr, by + Math.cos(ang) * Lr, bz);
         this.addRod(v3(bx + Math.sin(ang) * 1.5, bot, bz), tip, 0.45, 'bamboo', 6);
         this.rods.push({ ang: ang, tip: tip });
       }
-      var arcs = [46, 88];
+      var arcs = [42, 80];
       for (var k = 0; k < arcs.length; k++) {
         for (i = 0; i < 16; i++) {
-          var t0 = -40 + 80 * i / 16, t1 = -40 + 80 * (i + 1) / 16, ra = arcs[k];
+          var t0 = -36 + 72 * i / 16, t1 = -36 + 72 * (i + 1) / 16, ra = arcs[k];
           this.pieces.push({ a: v3(bx + Math.sin(t0 * PI / 180) * ra, by + Math.cos(t0 * PI / 180) * ra, bz - 0.6), b: v3(bx + Math.sin(t1 * PI / 180) * ra, by + Math.cos(t1 * PI / 180) * ra, bz - 0.6), r: 0.3, m: 'bamboo' });
         }
       }
-      this.height = by + Lr; this.width = 150;
+      this.height = by + Lr; this.width = 120;
       var order = [2, 0, 4, 1, 3];
       for (i = 0; i < 5; i++) {
         var rd = this.rods[order[i]], an = rd.ang, s0 = 6 + Math.abs(Math.sin(an)) * 4;

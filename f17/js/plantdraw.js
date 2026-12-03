@@ -13,7 +13,7 @@
   /* ---------- 種（くさび形、黒褐色、細かい毛） ---------- */
   function drawSeedShape(ctx, x, y, size, rot, swell, crack, col) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    var r = size * (1 + 0.35 * swell);
+    var r = size * (1 + 0.5 * swell);
     var c = col || U.mix([44, 32, 26], [92, 70, 52], swell * 0.6);
     var gr = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.1);
     gr.addColorStop(0, U.rgb(U.mix(c, [200, 180, 160], 0.35))); gr.addColorStop(0.5, U.rgb(c)); gr.addColorStop(1, U.rgb(U.mul(c, 0.5)));
@@ -86,7 +86,7 @@
     var cn = this.stage === 'seed' || this.stage === 'swell' || this.stage === 'root' ? S : this.cotNode;
     if (this.gm.plant >= 1 && cn.y < soil + 0.1 && this.coat.on) {
       var rot = this.stage === 'emerge' || this.stage === 'straight' ? Math.atan2(-this.cotDir.y, this.cotDir.x) - PI / 2 + PI : 0.4;
-      drawSeedShape(ctx, sx(cn.x, cn.z + 1.6), sy(cn.y, cn.z + 1.6), 0.34 * s, rot, gm.swell, U.sstep(0.6, 1, gm.swell), null);
+      drawSeedShape(ctx, sx(cn.x, cn.z + 1.6), sy(cn.y, cn.z + 1.6), 0.44 * s, rot, gm.swell, U.sstep(0.6, 1, gm.swell), null);
     }
   };
 
