@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const KR = g.KR, U = KR.U;
-  const V = KR.view = { dpr: 1, W: 1, H: 1, quality: 1, maxPix: 3.0e6, land: 1 };
+  const V = KR.view = { dpr: 1, W: 1, H: 1, quality: 1, maxPix: 2.7e6, land: 1 };
 
   /* 世界の大きさ（m）。カメラは原点、+z が前、y が上 */
   KR.world = {

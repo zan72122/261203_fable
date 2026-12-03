@@ -65,8 +65,11 @@
   G.tap = function (x, y) {
     G.taps++;
     if (G.rings.length > 6) G.rings.shift();
-    G.rings.push({ x: x, y: y, t: 0 });
-    const ng = WH.nearest(x, y);
+    /* 池をさわったら波紋（輪の合図のかわり） */
+    if (!KR.water.ripple(x, y, G.t)) G.rings.push({ x: x, y: y, t: 0 });
+    /* ゴンドラが反応するのは観覧車のあたりをさわったときだけ（どこをさわっても進み方は同じ） */
+    const hb = WH.hub(), inWheel = Math.hypot(x - hb.x, y - hb.y) < hb.r * 1.15;
+    const ng = inWheel ? WH.nearest(x, y) : { i: -1 };
     const V = KR.view;
     if (G.phase === 'still') {
       G.start();

@@ -213,7 +213,6 @@
     ctx.stroke();
   };
   WH.hub = function () { Pr(0, 0, -HUB); return { x: o.x, y: o.y, s: o.s, r: R * o.s }; };
-  WH.gpos = function (i) { return { x: GP.x[i], y: GP.y[i] + GP.s[i] * 2, s: GP.s[i] }; };
 
   /* ---------- 線をまとめて描く ---------- */
   let simple = false;
@@ -234,7 +233,7 @@
   }
 
   function drawRim(ctx, side, cols) {
-    const O = side ? BO : FO, I = side ? BI : FI, s = O.s[0] * 0 + cam.f / CZ;
+    const O = side ? BO : FO, I = side ? BI : FI, s = cam.f / CZ;
     const lit = cols.lit, dark = cols.dark;
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     /* トラスのななめ材 */
@@ -246,7 +245,9 @@
     }
     ctx.stroke();
     /* 内側と外側の弦材 */
-    strokeTube(ctx, poly(I, K, true), lit, dark, Math.max(0.9, 0.3 * s), Math.max(0.5, 0.12 * s));
+    /* 内側の弦材は1本で、外側の弦材だけ日の当たる明るい線を重ねる（線を描く回数を減らす） */
+    ctx.lineWidth = Math.max(0.9, 0.3 * s); ctx.strokeStyle = cols.mid;
+    ctx.beginPath(); poly(I, K, true)(); ctx.stroke();
     strokeTube(ctx, poly(O, K, true), lit, dark, Math.max(1.1, 0.42 * s), Math.max(0.6, 0.16 * s));
   }
   function drawSpokes(ctx, side, col) {
@@ -357,11 +358,9 @@
   /* ---------- 乗り場（箱を組み合わせる） ---------- */
   function box(ctx, u0, u1, y0, y1, a0, a1, cF, cS, cT) {
     /* 見える面：手前（a0）、右（u1）、上（目より低いとき） */
-    const pts = [];
     const corner = (u, y, a) => { P(u, y, a); return [o.x, o.y]; };
     const A = corner(u0, y0, a0), B = corner(u1, y0, a0), Cc = corner(u1, y1, a0), D = corner(u0, y1, a0);
     const E = corner(u1, y0, a1), F = corner(u1, y1, a1), G = corner(u0, y1, a1);
-    pts.length = 0;
     /* 右の面が見えるか（カメラが右の面の外側にいるか） */
     const fx = (u1 * UX + ((a0 + a1) / 2) * NX), fz = CZ + u1 * UZ + ((a0 + a1) / 2) * NZ;
     if (cS && (-fx) * UX + (-fz) * UZ > 0) { ctx.fillStyle = cS; quad(ctx, B, E, F, Cc); }
@@ -387,7 +386,7 @@
     ctx.fillStyle = cF(deck, 0.9);
     for (let i = 0; i < 5; i++) box(ctx, 8.5 + i * 0.7, 9.2 + i * 0.7, 0, 1.35 - i * 0.27, -4.2, -1.2, cF(deck, 0.95 - i * 0.02), cS(deck), null);
     /* 切符売り場の建物（左） */
-    const f = box(ctx, -16.5, -8.8, 0, 3.6, -4.2, 3.0, cF(wall), cS(wall), null);
+    box(ctx, -16.5, -8.8, 0, 3.6, -4.2, 3.0, cF(wall), cS(wall), null);
     /* 屋根 */
     box(ctx, -17.1, -8.3, 3.6, 4.15, -4.8, 3.4, cF(roof), cS(roof), null);
     /* 窓（夜は明るい） */
@@ -408,7 +407,6 @@
       ctx.fillStyle = U.rgb(shade(fl[i], 0.7));
       ctx.beginPath(); ctx.moveTo(px, py - 2.6 * ps); ctx.lineTo(px + 1.2 * ps, py - (2.35 + wv) * ps); ctx.lineTo(px, py - 2.05 * ps); ctx.closePath(); ctx.fill();
     }
-    return f;
   }
 
   /* ---------- 夜の明かり ---------- */

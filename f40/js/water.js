@@ -3,6 +3,7 @@
   'use strict';
   const KR = g.KR, U = KR.U, V = KR.view, cam = KR.cam, w = KR.world;
   const WT = KR.water = {};
+  const rip = [];
   let refl = null, rctx = null, rsc = 0.5, yW = 0, axis = 0, rh = 0;
   const WCOL = [[0, [34, 44, 70]], [0.4, [30, 32, 62]], [0.75, [10, 14, 34]], [1, [4, 7, 18]]];
 
@@ -15,6 +16,7 @@
     refl = U.canvas(V.W * rsc, rh * rsc);
     rctx = refl.getContext('2d');
     WT.yW = yW;
+    rip.length = 0;
     makeGlints();
   };
 
@@ -28,6 +30,31 @@
     }
   }
 
+  /* さわったところの波紋 */
+  WT.ripple = function (x, y, t) {
+    if (y < yW + 2) return false;
+    if (rip.length > 8) rip.shift();
+    rip.push({ x: x, y: y, t0: t });
+    return true;
+  };
+  function drawRipples(ctx, S, t) {
+    if (!rip.length) return;
+    const night = U.sstep(0.6, 1, S);
+    for (let i = rip.length - 1; i >= 0; i--) {
+      const r = rip[i], a = t - r.t0;
+      if (a > 3) { rip.splice(i, 1); continue; }
+      /* 遠いほど小さく平たい */
+      const k = U.clamp((r.y - yW) / rh, 0, 1.3), sc = 0.35 + 0.9 * k, flat = 0.12 + 0.22 * k;
+      for (let j = 0; j < 3; j++) {
+        const aj = a - j * 0.35; if (aj <= 0) continue;
+        const rr = (8 + aj * 46) * sc, al = 0.45 * (1 - aj / 2.6) * (1 - j * 0.25);
+        if (al <= 0) continue;
+        ctx.strokeStyle = night > 0.5 ? 'rgba(200,190,255,' + (al * 0.7).toFixed(3) + ')' : 'rgba(255,240,230,' + al.toFixed(3) + ')';
+        ctx.lineWidth = Math.max(1, 2.2 * sc);
+        ctx.beginPath(); ctx.ellipse(r.x, r.y, rr, rr * flat, 0, 0, U.TAU); ctx.stroke();
+      }
+    }
+  }
   WT.draw = function (ctx, src, S, t, pal) {
     const dpr = V.dpr, W = V.W, H = V.H;
     const srcBot = 2 * axis - yW, srcTop = Math.max(0, 2 * axis - H);
@@ -75,6 +102,7 @@
       }
       ctx.fill();
     }
+    drawRipples(ctx, S, t);
     /* 岸のすぐ下の影 */
     const sg = ctx.createLinearGradient(0, yW, 0, yW + 6);
     sg.addColorStop(0, 'rgba(0,0,0,0.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
