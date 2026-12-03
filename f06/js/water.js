@@ -33,9 +33,9 @@
   function Water() {
     this.jet = new Pool(1200);
     this.veil = new Pool(420);
-    this.splash = new Pool(260);
+    this.splash = new Pool(340);
     this.foam = new Pool(240);
-    this.mist = new Pool(420);
+    this.mist = new Pool(330);
     this.drop = new Pool(420);
     this.accB = [0, 0]; this.accC = [0, 0]; this.accS = [0, 0];
     this.accMist = 0;
@@ -44,6 +44,7 @@
     this.flow = 0;           // 放水口での流れ 0..1
     this.t = 0;
     this.wind = [-0.55, 0.2, -0.7];
+    this.bb = [0, 0, 0, 0];      // 直近の描画で触った範囲（バッファ座標）
   }
 
   Water.prototype.active = function () {
@@ -74,8 +75,8 @@
     const edge = Math.abs(uo) / 5.3;
     if (core) {
       P.kind[i] = 1;
-      P.life[i] = 0.9 + 0.8 * rnd();
-      P.s0[i] = (2.3 + 2.4 * gate) * (0.8 + 0.4 * rnd());
+      P.life[i] = 0.8 + 0.6 * rnd();
+      P.s0[i] = (2.5 + 2.6 * gate) * (0.8 + 0.4 * rnd());
       P.gr[i] = 2.4 + rnd();
       P.k[i] = 0.004 + 0.003 * rnd();
       P.a0[i] = 1;
@@ -123,10 +124,10 @@
     /* --- 噴出 --- */
     this.flow += ((gate > 0.01 ? 0.25 + 0.75 * gate : 0) - this.flow) * Math.min(1, dt * 8);
     if (gate > 0.012) {
-      const rb = 44 * q * (0.40 + 0.60 * gate), rc = 58 * q * (0.45 + 0.55 * gate);
+      const rb = 44 * q * (0.40 + 0.60 * gate), rc = 44 * q * (0.45 + 0.55 * gate);
       for (let k = 0; k < 2; k++) {
         this.accB[k] += rb * dt; this.accC[k] += rc * dt;
-        this.accS[k] += 26 * q * (0.3 + 0.7 * gate) * dt;
+        this.accS[k] += 20 * q * (0.3 + 0.7 * gate) * dt;
         while (this.accB[k] >= 1) { this.accB[k] -= 1; this._emit(k, gate, 0, rnd() * dt); }
         while (this.accC[k] >= 1) { this.accC[k] -= 1; this._emit(k, gate, 1, rnd() * dt); }
         while (this.accS[k] >= 1) { this.accS[k] -= 1; this._emit(k, gate, 2, rnd() * dt); }
@@ -171,7 +172,7 @@
         landed++;
         const x = J.x[i], z = J.z[i], y0 = floorAt(x, z);
         const hitWater = y0 <= S.POOL + 0.01;
-        if (rnd() < 0.6 * q) {
+        if (rnd() < 0.75 * q) {
           const j = SP.add();
           if (j >= 0) {
             SP.x[j] = x; SP.y[j] = y0 + 1; SP.z[j] = z;
@@ -180,7 +181,7 @@
             SP.k[j] = 0.018 + 0.02 * rnd(); SP.sd[j] = rnd(); SP.ln[j] = rnd() * 2 - 1; SP.a0[j] = 0.72;
           }
         }
-        if (hitWater && rnd() < 0.40 * q) {
+        if (hitWater && rnd() < 0.30 * q) {
           const j = FO.add();
           if (j >= 0) {
             const a = rnd() * 6.283, s = 3 + 5 * rnd();
@@ -190,8 +191,8 @@
             FO.sd[j] = rnd(); FO.a0[j] = 0.62 + 0.25 * rnd();
           }
         }
-        if (rnd() < 0.14 * q) this._mist(x, y0 + 3, z, (rnd() - 0.5) * 14, 2 + 6 * rnd(), -2 + (rnd() - 0.5) * 14, 1.0, 0);
-        if (rnd() < 0.085 * q) this._mist(x, y0 + 6, z, (rnd() - 0.5) * 18, 5 + 7 * rnd(), -1 + (rnd() - 0.5) * 18, 1.0, 1);
+        if (rnd() < 0.16 * q) this._mist(x, y0 + 3, z, (rnd() - 0.5) * 16, 2 + 7 * rnd(), -2 + (rnd() - 0.5) * 16, 1.0, 0);
+        if (rnd() < 0.07 * q) this._mist(x, y0 + 6, z, (rnd() - 0.5) * 18, 5 + 7 * rnd(), -1 + (rnd() - 0.5) * 18, 1.0, 1);
         J.kill(i);
         continue;
       }
@@ -202,7 +203,7 @@
 
     // 本流の途中からも霧が剥がれる
     if (J.n > 20) {
-      this.accMist += 7 * q * this.flow * dt;
+      this.accMist += 5 * q * this.flow * dt;
       while (this.accMist >= 1) {
         this.accMist -= 1;
         const i = (rnd() * J.n) | 0;
@@ -263,10 +264,10 @@
     M.x[j] = x; M.y[j] = y; M.z[j] = z; M.vx[j] = vx; M.vy[j] = vy; M.vz[j] = vz;
     M.age[j] = 0; M.sd[j] = rnd(); M.kind[j] = thin;
     if (thin) {
-      M.life[j] = 15 + 9 * rnd(); M.s0[j] = 20 + 14 * rnd(); M.gr[j] = 3.4 + 2.0 * rnd();
+      M.life[j] = 15 + 9 * rnd(); M.s0[j] = 22 + 15 * rnd(); M.gr[j] = 3.6 + 2.0 * rnd();
       M.a0[j] = (0.085 + 0.06 * rnd()) * amt; M.k[j] = 3.8 + 2.6 * rnd();          // k: 上昇の強さ
     } else {
-      M.life[j] = 8 + 5 * rnd(); M.s0[j] = 13 + 10 * rnd(); M.gr[j] = 2.6 + 1.6 * rnd();
+      M.life[j] = 8 + 5 * rnd(); M.s0[j] = 15 + 11 * rnd(); M.gr[j] = 2.8 + 1.6 * rnd();
       M.a0[j] = (0.13 + 0.11 * rnd()) * amt; M.k[j] = 2.2 + 1.0 * rnd();
     }
   };
@@ -280,6 +281,8 @@
     const F = cam.F * fs, cx = cam.cx * fs, hy = cam.hy * fs;
     const px = cam.px, py = cam.py, pz = cam.pz, fx = cam.fx, fz = cam.fz, rx = cam.rx, rz = cam.rz;
     const NV = SPR.NV;
+    const bb = this.bb;
+    bb[0] = 1e9; bb[1] = 1e9; bb[2] = -1e9; bb[3] = -1e9;
 
     // 泡（水面に寝ている。見下ろし角ぶん縦につぶす）
     const FO = this.foam;
@@ -290,7 +293,10 @@
       const d = (FO.s0[i] + FO.gr[i] * age) * F / zc;
       const a = FO.a0[i] * U.sstep(0, 0.5, age) * (1 - u) * (1 - u * 0.5);
       const sq = (py - FO.y[i]) / zc;                     // 俯角の tan → 縦のつぶれ
-      ctx.setTransform(d, 0, 0, d * (0.25 + sq * 0.6), cx + F * xc / zc, hy - F * (FO.y[i] - py) / zc);
+      const fxp = cx + F * xc / zc, fyp = hy - F * (FO.y[i] - py) / zc;
+      if (fxp - d < bb[0]) bb[0] = fxp - d; if (fxp + d > bb[2]) bb[2] = fxp + d;
+      if (fyp - d < bb[1]) bb[1] = fyp - d; if (fyp + d > bb[3]) bb[3] = fyp + d;
+      ctx.setTransform(d, 0, 0, d * (0.25 + sq * 0.6), fxp, fyp);
       ctx.globalAlpha = a;
       ctx.drawImage(SPR.foam[(FO.sd[i] * NV) | 0], -0.5, -0.5, 1, 1);
     }
@@ -308,6 +314,7 @@
   /* 速度方向へ引き伸ばして描く。mode: 0 幕, 1 本流の陰, 2 本流の光, 3 芯, 4 はね */
   Water.prototype._drawAligned = function (ctx, P, spr, NV, F, cx, hy, cam, mode) {
     const px = cam.px, py = cam.py, pz = cam.pz, fx = cam.fx, fz = cam.fz, rx = cam.rx, rz = cam.rz;
+    const bb = this.bb;
     for (let i = 0; i < P.n; i++) {
       const kind = P.kind[i], ln = P.ln[i];
       if (mode === 1) { if (kind !== 0 || ln >= 0.0) continue; }
@@ -354,10 +361,43 @@
       if (mode === 5) { if (st > 9) st = 9; } else if (st > 3.2) st = 3.2;
       const c = svx / sp, s = svy / sp;
       const w = d * st, h = P.sd[i] > 0.5 ? d : -d;
-      ctx.setTransform(c * w, s * w, -s * h, c * h, cx + F * xc * iz, hy - F * dy * iz);
+      const sxp = cx + F * xc * iz, syp = hy - F * dy * iz, ext = w * 0.75;
+      if (sxp - ext < bb[0]) bb[0] = sxp - ext; if (sxp + ext > bb[2]) bb[2] = sxp + ext;
+      if (syp - ext < bb[1]) bb[1] = syp - ext; if (syp + ext > bb[3]) bb[3] = syp + ext;
+      ctx.setTransform(c * w, s * w, -s * h, c * h, sxp, syp);
       ctx.globalAlpha = a;
       ctx.drawImage(spr[(P.sd[i] * 97 % 1 * NV) | 0], -0.5, -0.5, 1, 1);
     }
+  };
+
+  /* 落水が壁に落とす影（太陽方向へ粒を壁面まで延ばした位置に、淡い暗がりを重ねる） */
+  Water.prototype.drawShadows = function (ctx, cam, SPR) {
+    const J = this.jet;
+    const F = cam.F, cx = cam.cx, hy = cam.hy;
+    const dx = -S.Lx, dy = -S.Ly, dz = -S.Lz, a = dx * dx + dz * dz;
+    for (let i = 0; i < J.n; i += 2) {
+      const kind = J.kind[i], age = J.age[i];
+      if (kind === 2 || age > (kind === 1 ? 1.0 : 2.0)) continue;
+      const x = J.x[i], y = J.y[i], z = J.z[i];
+      let r = 236, s = 0, ys = 0;
+      for (let it = 0; it < 2; it++) {
+        const b = 2 * (x * dx + z * dz), c = x * x + z * z - r * r;
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) { s = -1; break; }
+        s = (-b + Math.sqrt(disc)) / (2 * a);
+        ys = y + dy * s;
+        r = S.faceR(ys < 0 ? 0 : ys);
+      }
+      if (s <= 0 || ys < 6) continue;
+      const xs = x + dx * s, zs = z + dz * s;
+      const ex = xs - cam.px, ez = zs - cam.pz;
+      const zc = ex * cam.fx + ez * cam.fz, xc = ex * cam.rx + ez * cam.rz;
+      const d = (J.s0[i] + J.gr[i] * age) * 1.35 * F / zc;
+      const u = age / (kind === 1 ? 1.0 : 2.0);
+      ctx.globalAlpha = 0.15 * (1 - u * u) * (age < 0.1 ? age / 0.1 : 1);
+      ctx.drawImage(SPR.shadow[i & 3], cx + F * xc / zc - d * 0.5, hy - F * (ys - cam.py) / zc - d * 1.1, d, d * 2.2);
+    }
+    ctx.globalAlpha = 1;
   };
 
   /* 水煙を低解像度バッファへ */
@@ -365,6 +405,8 @@
     const F = cam.F * ms, cx = cam.cx * ms, hy = cam.hy * ms;
     const px = cam.px, py = cam.py, pz = cam.pz, fx = cam.fx, fz = cam.fz, rx = cam.rx, rz = cam.rz;
     const M = this.mist;
+    const bb = this.bbM || (this.bbM = [0, 0, 0, 0]);
+    bb[0] = 1e9; bb[1] = 1e9; bb[2] = -1e9; bb[3] = -1e9;
     for (let i = 0; i < M.n; i++) {
       const dx = M.x[i] - px, dz = M.z[i] - pz;
       const zc = dx * fx + dz * fz, xc = dx * rx + dz * rz;
@@ -374,7 +416,10 @@
       const a = M.a0[i] * U.sstep(0, 1.3, age) * (1 - U.sstep(0.5, 1, u));
       const rot = M.sd[i] * 6.283 + age * (M.sd[i] - 0.5) * 0.25;
       const c = Math.cos(rot) * d, s = Math.sin(rot) * d;
-      ctx.setTransform(c, s, -s, c, cx + F * xc / zc, hy - F * (M.y[i] - py) / zc);
+      const mxp = cx + F * xc / zc, myp = hy - F * (M.y[i] - py) / zc, ext = d * 0.72;
+      if (mxp - ext < bb[0]) bb[0] = mxp - ext; if (mxp + ext > bb[2]) bb[2] = mxp + ext;
+      if (myp - ext < bb[1]) bb[1] = myp - ext; if (myp + ext > bb[3]) bb[3] = myp + ext;
+      ctx.setTransform(c, s, -s, c, mxp, myp);
       ctx.globalAlpha = a;
       ctx.drawImage(SPR.mist[(M.sd[i] * 4) | 0], -0.5, -0.5, 1, 1);
     }

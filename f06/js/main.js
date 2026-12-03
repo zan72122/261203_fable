@@ -54,7 +54,7 @@
     canvas.width = W; canvas.height = H;
     cam = S.makeCamera(W, H);
     setupBuffers();
-    wetC = null; fgBox = null;
+    wetC = null; fgBox = null; fxBox[2] = 0; miBox[2] = 0;
     bg.start(W, H);
   }
   function setupBuffers() {
@@ -108,6 +108,12 @@
       }
     }
     c2.putImageData(img, 0, 0);
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (d[(j * w + i) * 4 + 3] > 0) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    }
+    if (x1 < 0) return;
+    wetBox = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
     wetC = cv;
   }
 
@@ -185,6 +191,70 @@
       ctx.fillStyle = 'rgba(8,10,14,0.46)'; ctx.fill();
       quad(t1 - 0.85 / S.UA, t1, Y0, Y1 - 6.6, 1.0);
       ctx.fillStyle = 'rgba(8,10,14,0.34)'; ctx.fill();
+    }
+  }
+
+  /* ---------------- 天端の見物客とトビ（大きさの手がかり） ---------------- */
+  const people = [];
+  (function () {
+    const r = U.mulberry32(77);
+    const cols = ['#d94f4f', '#f2c94c', '#3f7fd9', '#f4f1ea', '#e58fb0', '#58b889', '#f08a3c', '#7d6fd0', '#2f3a48'];
+    for (let i = 0; i < 34; i++) {
+      // 中央（放水の真上）に多く、ところどころに家族連れ
+      const u = (r() + r() + r() - 1.5) * 190 + (i % 3 === 0 ? 0 : (r() - 0.5) * 6);
+      people.push({ u: u, v: r() < 0.3 ? (r() < 0.5 ? 0.55 : -0.55) * (0.6 + 0.6 * r()) : 0, ph: r() * 6.28, c: cols[(r() * cols.length) | 0], h: 0.9 + 0.75 * (r() < 0.3 ? 0.35 : 1) * (0.85 + 0.3 * r()), rr: 253.2 + r() * 4.2 });
+    }
+  })();
+  function drawPeople(t) {
+    const k = cam.F / 470;       // 1m あたりの画素（天端中央）
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i];
+      let u = p.u + p.v * t;
+      u = ((u + 230) % 460 + 460) % 460 - 230;
+      const th = u / S.UA;
+      S.project(cam, p.rr * Math.sin(th), S.CREST, p.rr * Math.cos(th), P3);
+      const m = cam.F / P3[2];
+      const hgt = p.h * m, w = Math.max(1.2, 0.46 * m);
+      const bob = p.v ? Math.abs(Math.sin(t * 5 + p.ph)) * 0.05 * m : 0;
+      const x = P3[0], y = P3[1] - bob;
+      ctx.fillStyle = '#2b3038';
+      ctx.fillRect(x - w * 0.36, y - hgt * 0.46, w * 0.72, hgt * 0.46);            // 脚
+      ctx.fillStyle = p.c;
+      ctx.fillRect(x - w * 0.5, y - hgt * 0.86, w, hgt * 0.44);                     // 服
+      ctx.fillStyle = '#e9c9a8';
+      ctx.fillRect(x - w * 0.3, y - hgt * 1.02, w * 0.6, hgt * 0.19);               // 頭
+      ctx.fillStyle = '#3a2c22';
+      ctx.fillRect(x - w * 0.3, y - hgt * 1.06, w * 0.6, hgt * 0.07);               // 髪
+    }
+    void k;
+  }
+  const birds = [
+    { cx: -40, cy: 150, cz: 120, rx: 95, rz: 60, ry: 22, sp: 0.115, ph: 0.0 },
+    { cx: 30, cy: 128, cz: 100, rx: 70, rz: 75, ry: 16, sp: -0.14, ph: 2.1 },
+    { cx: -10, cy: 172, cz: 150, rx: 120, rz: 50, ry: 12, sp: 0.09, ph: 4.0 }
+  ];
+  function drawBirds(t) {
+    ctx.strokeStyle = 'rgba(38,30,26,0.9)';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      const a = t * b.sp + b.ph;
+      const x = b.cx + Math.cos(a) * b.rx, z = b.cz + Math.sin(a) * b.rz;
+      const y = b.cy + Math.sin(a * 2.3 + b.ph) * b.ry;
+      S.project(cam, x, y, z, P3);
+      const m = cam.F / P3[2];
+      const span = 1.25 * m;                               // 片翼
+      // 進行方向（画面上）
+      const dxw = -Math.sin(a) * b.rx * b.sp, dzw = Math.cos(a) * b.rz * b.sp;
+      const hx = (dxw * cam.rx + dzw * cam.rz) >= 0 ? 1 : -1;
+      const flap = Math.sin(t * 2.2 + b.ph * 3) > 0.72 ? Math.sin(t * 13) * 0.5 : 0.12 * Math.sin(t * 1.3 + b.ph);   // たまに羽ばたき、あとは滑空
+      const bank = Math.cos(a) * 0.25 * hx;
+      ctx.lineWidth = Math.max(1, 0.22 * m);
+      ctx.beginPath();
+      ctx.moveTo(P3[0] - span, P3[1] - span * (flap + bank) * 0.9);
+      ctx.quadraticCurveTo(P3[0] - span * 0.4, P3[1] - span * 0.25, P3[0], P3[1]);
+      ctx.quadraticCurveTo(P3[0] + span * 0.4, P3[1] - span * 0.25, P3[0] + span, P3[1] - span * (flap - bank) * 0.9);
+      ctx.stroke();
     }
   }
 
@@ -295,6 +365,26 @@
   }
 
   /* ---------------- 合成 ---------------- */
+  const fxBox = [0, 0, 0, 0], miBox = [0, 0, 0, 0];
+  let wetBox = null;
+  /* 粒子の外接範囲 bb → バッファ内の整数矩形 box。空なら false */
+  function boxOf(bb, cv, box) {
+    let x0 = Math.floor(bb[0]) - 2, y0 = Math.floor(bb[1]) - 2, x1 = Math.ceil(bb[2]) + 2, y1 = Math.ceil(bb[3]) + 2;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > cv.width) x1 = cv.width; if (y1 > cv.height) y1 = cv.height;
+    if (x1 <= x0 || y1 <= y0) { box[2] = 0; return false; }
+    box[0] = x0; box[1] = y0; box[2] = x1 - x0; box[3] = y1 - y0;
+    return true;
+  }
+  /* 低解像度バッファの矩形を本画面の同じ場所へ拡大して重ねる */
+  function blit(cv, box) {
+    const kx = W / cv.width, ky = H / cv.height;
+    ctx.drawImage(cv, box[0], box[1], box[2], box[3], box[0] * kx, box[1] * ky, box[2] * kx, box[3] * ky);
+  }
+  const NO = params.get('no') || '';
+  const prof = params.get('prof') ? new Float64Array(8) : null;
+  let tmLast = 0;
+  function tm(i) { if (!prof) return; const n = performance.now(); prof[i] += (n - tmLast - prof[i]) * 0.05; tmLast = n; }
+  if (prof) window.__prof = prof;
   function render(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -305,40 +395,54 @@
       ctx.fillStyle = gsk; ctx.fillRect(0, 0, W, H);
       return;
     }
+    tmLast = performance.now();
     ctx.drawImage(bg.canvas, 0, 0);
+    tm(0);
     if (wetC && st.wet > 0.01) {
       ctx.globalAlpha = st.wet;
-      ctx.drawImage(wetC, 0, 0, W, H);
+      blit(wetC, wetBox);
       ctx.globalAlpha = 1;
     }
+    tm(1);
+    drawPeople(t);
+    if (water.jet.n > 0 && NO.indexOf('s') < 0) water.drawShadows(ctx, cam, SPR);
     drawGates(t);
+    drawBirds(t);
+    tm(2);
 
     if (water.active()) {
-      // 本流・しぶき
+      // 本流・しぶき（半分の解像度のバッファに描き、触った範囲だけ拡大して重ねる）
       fxX.setTransform(1, 0, 0, 1, 0, 0);
-      fxX.clearRect(0, 0, fxC.width, fxC.height);
-      water.drawFx(fxX, cam, fs, SPR);
-      ctx.drawImage(fxC, 0, 0, W, H);
-      // 水煙
-      if (water.mist.n > 0) {
-        miX.setTransform(1, 0, 0, 1, 0, 0);
-        miX.clearRect(0, 0, miC.width, miC.height);
+      if (fxBox[2] > 0) fxX.clearRect(fxBox[0], fxBox[1], fxBox[2], fxBox[3]);
+      if (NO.indexOf('f') < 0) water.drawFx(fxX, cam, fs, SPR);
+      if (NO.indexOf('f') < 0 && boxOf(water.bb, fxC, fxBox)) blit(fxC, fxBox);
+      tm(3);
+      // 水煙（1/4 解像度）
+      miX.setTransform(1, 0, 0, 1, 0, 0);
+      if (miBox[2] > 0) miX.clearRect(miBox[0], miBox[1], miBox[2], miBox[3]);
+      if (water.mist.n > 0 && NO.indexOf('m') < 0) {
         water.drawMist(miX, cam, ms, SPR);
-        ctx.drawImage(miC, 0, 0, W, H);
-        // 虹：水煙のある所にだけ、対日点から 42°の輪が浮かぶ
-        mkX.clearRect(0, 0, mkC.width, mkC.height);
-        mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0);
-        rbX.globalCompositeOperation = 'source-over';
-        rbX.clearRect(0, 0, rbC.width, rbC.height);
-        rbX.drawImage(rbImg, 0, 0);
-        rbX.globalCompositeOperation = 'destination-in';
-        rbX.drawImage(mkC, 0, 0);
-        ctx.globalCompositeOperation = 'screen';
-        ctx.drawImage(rbC, 0, 0, W, H);
-        ctx.globalCompositeOperation = 'source-over';
-      }
+        if (boxOf(water.bbM, miC, miBox)) {
+          blit(miC, miBox);
+          // 虹：水煙のある所にだけ、対日点から 42°（主虹）と 51°（副虹）の輪が浮かぶ
+          const x = miBox[0], y = miBox[1], w = miBox[2], h = miBox[3];
+          if (NO.indexOf('r') < 0) {
+          mkX.clearRect(x, y, w, h);
+          mkX.drawImage(miC, x, y, w, h, x, y, w, h); mkX.drawImage(miC, x, y, w, h, x, y, w, h); mkX.drawImage(miC, x, y, w, h, x, y, w, h);
+          rbX.globalCompositeOperation = 'copy';
+          rbX.drawImage(rbImg, x, y, w, h, x, y, w, h);
+          rbX.globalCompositeOperation = 'destination-in';
+          rbX.drawImage(mkC, x, y, w, h, x, y, w, h);
+          ctx.globalCompositeOperation = 'screen';
+          blit(rbC, miBox);
+          ctx.globalCompositeOperation = 'source-over';
+          }
+        }
+      } else miBox[2] = 0;
+      tm(4);
       if (fgBox) ctx.drawImage(bg.fg, fgBox[0], fgBox[1], fgBox[2], fgBox[3], fgBox[0], fgBox[1], fgBox[2], fgBox[3]);
-      water.drawDrops(ctx, cam);
+      if (NO.indexOf('d') < 0) water.drawDrops(ctx, cam);
+      tm(5);
     }
 
     // 触った所の小さな波紋
@@ -358,20 +462,28 @@
 
   /* ---------------- ループと品質の自動調整 ---------------- */
   let last = performance.now(), ema = 16, slow = 0, fast = 0;
+  const perf = { step: 0, draw: 0, frame: 16, n: 0 };
+  const qLock = !!params.get('q');
+  if (qLock) st.q = parseFloat(params.get('q')) || 1;
+  window.__perf = perf;
   function frame(now) {
     let dt = (now - last) / 1000;
     last = now;
     if (dt > 0.25) dt = 0.016;            // 復帰直後などは飛ばす
     if (dt > 0.05) dt = 0.05;
     ema += (dt * 1000 - ema) * 0.05;
-    if (water.active()) {
+    if (water.active() && !qLock) {
       if (ema > 21) { slow += dt; fast = 0; } else if (ema < 17.5) { fast += dt; slow = 0; }
       if (slow > 1.2 && st.q > 0.4) { st.q = Math.max(0.4, st.q - 0.15); slow = 0; }
       if (fast > 8 && st.q < 1) { st.q = Math.min(1, st.q + 0.05); fast = 0; }
     }
     for (const tp of st.taps) tp.t += dt;
+    const c0 = performance.now();
     step(dt, now);
+    const c1 = performance.now();
     render(now / 1000);
+    const c2 = performance.now();
+    perf.step += (c1 - c0 - perf.step) * 0.05; perf.draw += (c2 - c1 - perf.draw) * 0.05; perf.frame = ema; perf.n++;
     requestAnimationFrame(frame);
   }
 
