@@ -43,7 +43,7 @@
     this.Y0 = this.ly - c.closeH - Math.abs(BB.persp(this.ly - c.closeH)) * this.R - 4 * U;
     var botPad = BB.persp(this.ly) * this.Rc + 3 * U;
     this.film = new BB.RevFilm(Math.ceil(halfW * 2 / U), Math.ceil((this.ly + botPad - this.Y0) / U));
-    this.geo = { H: 0, rTop: this.R, Rb: this.R, open: true, tube: 1, w: 0, hn: 0, c: 0 };
+    this.geo = { H: 0, rTop: this.R, Rb: this.R, open: true, tube: 1, w: 0, hn: 0, c: 0, pin: 0 };
     if (!glint) { glint = BB.makeGlint(); flatTex = BB.makeFlatFilm(5); }
   }
 
@@ -53,7 +53,7 @@
     var st = this.state;
     if (st === 'ready' || st === 'pull') {
       var hn = this.h / c.closeH;
-      g.tube = 1; g.c = 0; g.open = true;
+      g.tube = 1; g.c = 0; g.open = true; g.pin = 0;
       g.H = Math.max(0.01, this.h);
       g.hn = hn;
       g.w = 0.26 * BB.smooth(0.12, 1.0, hn);
@@ -63,10 +63,13 @@
       var cc = BB.ease(this.cl);
       g.c = cc; g.tube = 1 - cc; g.hn = 1;
       g.w = 0.26;
-      g.open = cc < 0.999;
+      // まず輪っかのすぐ下がすぼまって切れ、そのあと表面張力で丸くなる
+      var pin = BB.ease(Math.min(1, this.cl / 0.42));
+      g.pin = pin;
+      g.open = pin < 0.999;
       g.H = BB.lerp(c.closeH, this.hd * (1 + this.wob), cc);
       g.Rb = BB.lerp(this.R * 0.95, this.Rc, cc);
-      g.rTop = this.R * (1 - cc);
+      g.rTop = this.R * (1 - pin) * (1 - cc);
     }
   };
   // u: 0=水面 … 1=てっぺん
@@ -76,6 +79,7 @@
     if (g.tube > 0) {
       var rt = (this.R * (1 - 0.05 * g.hn) * (1 - u) + this.R * u) * (1 - g.w * 4 * u * (1 - u));
       if (this.rip > 0.001) rt *= 1 + this.rip * 0.035 * Math.sin(u * 9 - this.time * 14) * Math.sin(PI * u);
+      if (g.pin > 0) rt *= 1 - g.pin * BB.smooth(0.7, 1, u);
       r = rt * g.tube;
     }
     if (g.c > 0) {

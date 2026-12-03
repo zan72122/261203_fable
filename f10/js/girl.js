@@ -103,18 +103,17 @@
     ctx.beginPath(); ctx.ellipse(sx + side * 1, sy + 4, 17, 15, 0, 0, TAU); ctx.fill();
   }
 
-  /* noShadow: 足もとの影をはぶく（重ね描き用） */
-  Girl.prototype.draw = function (ctx, noShadow) {
+  // 足もとの影
+  Girl.prototype.drawShadow = function (ctx) {
+    ctx.fillStyle = 'rgba(90,60,30,' + (0.28 - this.jump * 0.008) + ')';
+    ctx.beginPath(); ctx.ellipse(this.x + 4, this.footY + 1, 44 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
+  };
+
+  Girl.prototype.draw = function (ctx) {
     var t = this.time;
     var breath = Math.sin(t * 1.9) * 1.4;
     ctx.save();
-    ctx.translate(this.x, this.footY);
-    // 足もとの影
-    if (!noShadow) {
-      ctx.fillStyle = 'rgba(90,60,30,' + (0.28 - this.jump * 0.008) + ')';
-      ctx.beginPath(); ctx.ellipse(4, 1, 44 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
-    }
-    ctx.translate(0, -this.jump);
+    ctx.translate(this.x, this.footY - this.jump);
 
     // --- 後ろ髪 ---
     var hx = this.lookX * 5, hy = -318 - breath + this.lookY * 3;

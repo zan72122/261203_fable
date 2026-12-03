@@ -27,6 +27,7 @@
 
   /* worldW: 画面に入る世界の幅, ppu: 1単位あたりのピクセル数 */
   Scene.build = function (worldW, ppu) {
+    if (bg) { bg.width = 1; bg.height = 1; }        // 前の背景のメモリをすぐ返す
     bgW = worldW; bgPPU = ppu;
     var W = Math.round(worldW * ppu), H = Math.round(1000 * ppu);
     var rnd = BB.rng(20261203);
@@ -89,7 +90,6 @@
     var lawn = g.createLinearGradient(0, 468, 0, 1000);
     lawn.addColorStop(0, '#2c6a34'); lawn.addColorStop(0.10, '#4f9242'); lawn.addColorStop(0.45, '#4c8f3d'); lawn.addColorStop(1, '#2f6f31');
     g.fillStyle = lawn; g.fillRect(-hw, 468, worldW, 540);
-    softBlob(g, 0, 470, 10, '0,0,0', 0);              // (no-op: 位置合わせ用)
     var shd = g.createLinearGradient(0, 462, 0, 560);
     shd.addColorStop(0, 'rgba(12,40,22,0.95)'); shd.addColorStop(1, 'rgba(12,40,22,0)');
     g.fillStyle = shd; g.fillRect(-hw, 462, worldW, 100);
@@ -209,7 +209,8 @@
     return out;
   }
 
-  Scene.drawTrayBack = function (ctx, time) {
+  /* reflect(ctx): 水面に映るものを描く関数（水面の形に切り抜いた状態で呼ぶ） */
+  Scene.drawTrayBack = function (ctx, time, reflect) {
     var T = Scene.TRAY, k = BB.persp(T.y);
     var rimY = T.y - 9, rimRx = T.rx + 24, rimK = BB.persp(rimY);
     var baseY = T.y + 24, baseRx = T.rx + 15, baseK = BB.persp(baseY);
@@ -244,6 +245,7 @@
     // 太陽側のかがやき
     ctx.save(); ctx.translate(T.x - 150, T.y + 20); ctx.scale(1, k);
     softBlob(ctx, 0, 0, 150, '255,255,245', 0.42); ctx.restore();
+    if (reflect) reflect(ctx);
     drawRipples(ctx, T.y - 120, T.y + 120);
     ctx.restore();
     // ふちの泡

@@ -249,7 +249,7 @@
     var active = (phase === 'small' || phase === 'beat') ? small : giant;
     if (phase === 'free') active = (small.state === 'pull' || (lastTouch[0] < -300 && !giant.hasBubble() && giant.state !== 'pull')) ? small : giant;
     if (moodT <= 0) {
-      if (active.state === 'pull') girl.setMood(active === giant && giant.frac() > 0.42 ? 'wow' : 'watch');
+      if (active.state === 'pull' || active.state === 'close') girl.setMood(active === giant && giant.frac() > 0.42 ? 'wow' : 'watch');
       else if (giant.hasBubble()) girl.setMood('peek');
       else girl.setMood('idle');
     }
@@ -298,8 +298,8 @@
     var u = (T % 2.3) / 2.3;
     var a = BB.smooth(0, 0.12, u) * (1 - BB.smooth(0.72, 0.92, u));
     var m = BB.ease(BB.clamp((u - 0.1) / 0.6, 0, 1));
-    var x = rig.x + (big ? 400 : 84), y0 = big ? 800 : rig.ly - 2, y1 = big ? 360 : rig.ly - 150;
-    var y = BB.lerp(y0, y1, m), sc = big ? 1.25 : 0.62;
+    var x = rig.x + (big ? 400 : 104), y0 = big ? 800 : rig.ly + 6, y1 = big ? 360 : rig.ly - 150;
+    var y = BB.lerp(y0, y1, m), sc = big ? 1.3 : 0.9;
     // 上向きの点々の道すじ
     ctx.fillStyle = '#ffffff';
     for (var i = 0; i < 7; i++) {
@@ -362,6 +362,7 @@
     if (FX.sats.length && frame % 3 === 0) satFilm.render({ time: T * 1.4, turb: 0.2, rot: T * 0.4, gain: 1.1 });
 
     var k = cam.z * S * dpr;
+    renderGirlSprite(k);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (viewH > 1000.5) {
       // 縦長の画面では上下に空と芝の色をのばす
@@ -371,16 +372,17 @@
     }
     ctx.setTransform(k, 0, 0, k, canvas.width / 2 - cam.x * k, canvas.height / 2 - cam.y * k);
     Scene.drawBackground(ctx);
-    Scene.drawTrayBack(ctx, T);
+    Scene.drawTrayBack(ctx, T, reflectGirl);
     Scene.drawTableBack(ctx, T);
     giant.drawBack(ctx);
     small.drawBack(ctx);
-    girl.draw(ctx);
+    girl.drawShadow(ctx);
+    drawGirlSprite(ctx);
     small.drawFilm(ctx);
     Scene.drawTableFront(ctx);
     small.drawFront(ctx);
     giant.drawFilm(ctx);
-    drawGirlThroughFilm(k);
+    drawGirlThroughFilm();
     giant.drawFront(ctx);
     Scene.drawTrayFront(ctx);
     FX.drawSats(ctx, satFilm.canvas, SAT_R, glintSprite, T);
@@ -406,23 +408,40 @@
     ctx.beginPath(); ctx.roundRect(-s * 0.34, -s * 0.5, s * 0.68, s * 1.0, s * 0.05); ctx.fill();
   }
 
-  /* 膜の裏側の面は女の子より奥にある。1枚のテクスチャに表裏をまとめて塗っているぶん
-     手前に重なりすぎるので、女の子をうすく重ね描きして補う（膜がなければ何も変わらない） */
-  function drawGirlThroughFilm(k) {
-    if (giant.filmA <= 0.01 || giant.state === 'ready' || giant.state === 'return') return;
-    var gw = 300, gh = 500;
+  /* 女の子は1フレームに1回だけ小さなキャンバスへ描き、
+     本体・水面の映り込み・膜ごしの補正の3か所で使い回す */
+  var GW = 300, GH = 500, GFOOT = 22;
+  function renderGirlSprite(k) {
     var kk = Math.min(k, 2.6);
     if (!girlCv || Math.abs(kk - girlK) > 0.01) {
+      if (girlCv) { girlCv.width = 1; girlCv.height = 1; }
       girlK = kk;
-      girlCv = BB.makeCanvas(gw * kk, gh * kk);
+      girlCv = BB.makeCanvas(GW * kk, GH * kk);
       girlCtx = girlCv.getContext('2d');
     }
     girlCtx.setTransform(1, 0, 0, 1, 0, 0);
     girlCtx.clearRect(0, 0, girlCv.width, girlCv.height);
-    girlCtx.setTransform(kk, 0, 0, kk, (gw / 2 - girl.x) * kk, (gh - 22 - girl.footY) * kk);
-    girl.draw(girlCtx, true);
+    girlCtx.setTransform(kk, 0, 0, kk, (GW / 2 - girl.x) * kk, (GH - GFOOT - girl.footY) * kk);
+    girl.draw(girlCtx);
+  }
+  function drawGirlSprite(c) {
+    c.drawImage(girlCv, girl.x - GW / 2, girl.footY - GH + GFOOT, GW, GH);
+  }
+  // 石けん水の面は鏡のように映す（足もとが上下さかさまに映る）
+  function reflectGirl(c) {
+    var my = Scene.TRAY.y + 3;
+    c.save();
+    c.globalAlpha = 0.2;
+    c.translate(0, 2 * my); c.scale(1, -1);
+    drawGirlSprite(c);
+    c.restore();
+  }
+  /* 膜の裏側の面は女の子より奥にある。1枚のテクスチャに表裏をまとめて塗っているぶん
+     手前に重なりすぎるので、女の子をうすく重ね描きして補う（膜がなければ何も変わらない） */
+  function drawGirlThroughFilm() {
+    if (giant.filmA <= 0.01 || giant.state === 'ready' || giant.state === 'return') return;
     ctx.globalAlpha = 0.45 * giant.filmA;
-    ctx.drawImage(girlCv, girl.x - gw / 2, girl.footY - gh + 22, gw, gh);
+    drawGirlSprite(ctx);
     ctx.globalAlpha = 1;
   }
 
