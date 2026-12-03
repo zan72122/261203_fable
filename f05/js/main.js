@@ -1250,6 +1250,7 @@
         px += ly.work.w * ly.work.h;
         for (const k in ly.lv) px += ly.lv[k].c.width * ly.lv[k].c.height;
       }
+      if (S.Close && S.Close.canvas) px += S.Close.canvas.width * S.Close.canvas.height;
       return Math.round((px * 4) / 1048576) + 'MB';
     },
     bench: function (n) {

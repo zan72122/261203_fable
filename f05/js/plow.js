@@ -91,6 +91,7 @@
     lastCut = zStart + 0.01;
   };
   P.active = () => on;
+  P.moving = () => on && !out && t > 2.0;
   P.done = () => on && out;
   // 進み具合 0..1(雪の降り方を弱めるのに使う)
   P.prog = () => (on ? clamp((zStart - z) / (zStart - Z_END), 0, 1) : 0);
@@ -168,9 +169,8 @@
     for (let i = b; i >= a; i--) c.lineTo(slices[i][k2][0], slices[i][k2][1]);
     c.closePath();
   }
-  function lookBack(s) {
-    return Math.min(96, Math.ceil((1.2 * s.D) / (S.EYE * 0.011)) + 6);
-  }
+  // 口から見える床は、奥のほうが深いともっと先になる → いちばん深い場合で決めておく
+  const LOOK = Math.ceil((1.2 * 1.7) / (2.1 * 0.011)) + 6;
   // 新しく切った slices[i0-1..i1] の口に、見える中身を描く
   function paintNew(c, i0, i1) {
     const qN = slices[i1];
@@ -183,7 +183,7 @@
     c.beginPath();
     strip(c, i0 - 1, i1, 'T2', 'T1');
     c.fill();
-    const j0 = Math.max(0, i0 - 1 - lookBack(qN));
+    const j0 = Math.max(0, i0 - 1 - LOOK);
     const CH = 12;
     for (let a = j0; a < i1; a += CH) {
       const b = Math.min(i1, a + CH);
@@ -320,11 +320,11 @@
     const zz = f.z;
     const k = ppm(zz);
     const p = S.P(f.x, -f.D, zz);
-    const rx = Math.max(0.8, 0.07 * k),
+    const rx = Math.max(0.9, 0.085 * k),
       ry = Math.max(0.5, rx * clamp((S.EYE + f.D) / zz, 0.15, 0.8));
     c.save();
     clipOpening(c, z, zz + 0.3);
-    c.fillStyle = 'rgba(104,120,154,0.5)';
+    c.fillStyle = 'rgba(96,112,148,0.6)';
     c.beginPath();
     c.ellipse(p[0], p[1], rx, ry * 1.6, 0, 0, S.TAU);
     c.fill();
@@ -344,9 +344,19 @@
       if (s.z <= z1 && i0 < 0) i0 = i;
       if (s.z >= z0) i1 = i;
     }
-    if (i0 < 0 || i1 <= i0) return false;
+    if (i0 < 0 || i1 <= i0) return 0;
     strip(c, i0, i1, 'T2', 'T1');
-    return true;
+    // 向き(ほかの形と合わせて「足す」ため。逆向きだと重なりが穴になる)
+    let a = 0;
+    const ring = [];
+    for (let i = i0; i <= i1; i++) ring.push(slices[i].T2);
+    for (let i = i1; i >= i0; i--) ring.push(slices[i].T1);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i],
+        q = ring[(i + 1) % ring.length];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a >= 0 ? 1 : -1;
   }
   function clipOpening(c, z0, z1) {
     c.beginPath();
@@ -813,12 +823,19 @@
       const xl = Math.min(s.T1[0], s.T2[0]) - 0.6 * k,
         xr = Math.max(s.T1[0], s.T2[0]) + 0.6 * k;
       const yy = Math.max(s.T1[1], s.T2[1]);
-      c.moveTo(xl, -2000);
-      c.lineTo(xr, -2000);
-      c.lineTo(xr, yy);
-      c.lineTo(xl, yy);
+      const dir = addOpening(c, Math.max(out ? 0 : z, zz * 0.5), zz + 0.3);
+      if (dir >= 0) {
+        c.moveTo(xl, -2000);
+        c.lineTo(xr, -2000);
+        c.lineTo(xr, yy);
+        c.lineTo(xl, yy);
+      } else {
+        c.moveTo(xl, -2000);
+        c.lineTo(xl, yy);
+        c.lineTo(xr, yy);
+        c.lineTo(xr, -2000);
+      }
       c.closePath();
-      addOpening(c, out ? 0 : z, zz + 0.3);
     } else c.rect(-1e4, -1e4, 2e4, 2e4);
     c.clip();
     const u = k / 100; // 1 = 1m あたり 100px の時の大きさ
@@ -904,6 +921,7 @@
     kidBox = { x0: x - 30 * u - 10, x1: x + 30 * u + 10, y0: y - 115 * u - 10, y1: y + 10 };
   };
   P.kidZ = () => (kid.on ? kid.z : -1);
+  P.info = () => ({ wave, horn, kidWave: kid.wave, hit: hitBox, kidHit: kidBox });
 
   // 触った: 除雪車ならクラクションと手をふる、子どもなら手をふる
   P.tap = function (x, y) {
