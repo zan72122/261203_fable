@@ -43,10 +43,10 @@
     S.drawSunDisk(ctx);
     if (TR.ready && C.ready) {
       compose(now);
-      if (fadeIn < 1) ctx.globalAlpha = U.smooth(fadeIn);
       ctx.drawImage(TR.cache, 0, 0);
       Lf.drawLights(ctx, G.P, G.time);
       C.draw(ctx);
+      if (TR.island) ctx.drawImage(TR.island, 0, 0);
       ctx.globalAlpha = 1;
       Lf.drawPuffs(ctx, dt);
       Lf.drawBirds(ctx, dt);
@@ -54,6 +54,7 @@
       var vis = S.sunVisible();
       S.drawGlare(ctx, vis, G.flash * 0.6);
       G.drawHint(ctx);
+      if (fadeIn < 1) { ctx.fillStyle = 'rgba(5,7,12,' + (1 - U.smooth(fadeIn)).toFixed(3) + ')'; ctx.fillRect(0, V.hy - V.H * 0.02, V.W, V.H); }
     } else {
       /* 起動中：夜明け前の山の影だけ */
       ctx.fillStyle = '#05070c';
@@ -135,7 +136,7 @@
 
   /* 確かめ用：時刻を指定して、そのときの1枚を描く */
   UK.renderAt = function (T) {
-    G.T = T; G.update(0); C.render(G.P, true); lastCompose = -1; render(g.performance.now(), 0);
+    fadeIn = 1; G.T = T; G.update(0); C.render(G.P, true); lastCompose = -1; render(g.performance.now(), 0);
   };
   UK.isReady = function () { return C.ready; };
 })(window);

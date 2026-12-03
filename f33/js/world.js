@@ -101,8 +101,7 @@
 
   /* 谷底の高さ（遠くへ行くほど少し上がる） */
   function floorAt(x, z) {
-    var f = W.FLOOR + Math.max(0, z - 6000) * 0.007;
-    if (z > 30000) f -= (z - 30000) * 0.004;
+    var f = W.FLOOR + Math.min(Math.max(0, z - 6000), 22000) * 0.003;
     return f;
   }
   W.floorAt = floorAt;
@@ -110,7 +109,7 @@
   /* 遠くの山脈（30〜55km）と火山 */
   var MASSIF = [ /* x, 高さ, 幅, 奥行きの中心 */
     [-30000, 2500, 7000, 44000], [-21000, 2850, 6500, 41000], [-4000, 2950, 6500, 39000], [3500, 2750, 5000, 36000],
-    [8500, 2050, 3500, 40000], [15500, 2650, 6000, 42000], [24000, 2900, 7000, 47000], [33000, 2400, 7000, 45000]
+    [8500, 2050, 3500, 40000], [20500, 2650, 5500, 43000], [24000, 2900, 7000, 47000], [33000, 2400, 7000, 45000]
   ];
   W.VOLC = [-10500, 35500, 3560];
   function farRange(x, z, oct) {
@@ -129,16 +128,16 @@
       }
     }
     /* 低い山なみ（ずっと続く） */
-    var bz = (z - 41000) / 9000;
+    var bz = (z - 42000) / 5200;
     if (bz > -2.5 && bz < 2.5) {
-      var lo = Math.exp(-bz * bz) * (650 + 450 * N.ridged(x / 3000 + 1.1, z / 3000, Math.min(oct, 5), 0.5));
+      var lo = Math.exp(-bz * bz) * (520 + 420 * N.ridged(x / 3000 + 1.1, z / 3000, Math.min(oct, 5), 0.5));
       if (lo > h) h = lo + h * 0.2;
     }
     /* 火山（左奥）：すそ野の広い円すい */
     var vx = x - W.VOLC[0], vz = z - W.VOLC[1], rr = Math.sqrt(vx * vx + vz * vz);
     if (rr < 20000) {
       var top = W.VOLC[2], rc = 480;
-      var cone = top - (top - 700) * Math.pow(Math.max(rr, rc) / 19000, 0.62);
+      var cone = 640 + (top - 640) * Math.exp(-Math.max(rr, rc) / 4300) / Math.exp(-rc / 4300);
       if (rr < rc) cone -= 25 * (1 - rr / rc);
       var gul = N.ridged(Math.atan2(vz, vx) * 11, rr / 1500, Math.min(oct, 4), 0.5);
       cone += (gul - 0.5) * 110 * U.sstep(500, 5000, rr) * (1 - rr / 20000);

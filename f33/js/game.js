@@ -7,7 +7,7 @@
     time: 0,       /* 実際の経過時間 */
     boost: 0,      /* さわると少し早く進む */
     idle: 0,
-    P: { T: 0, L: 560, base: -800, riseRate: 42, wamp: 6, gap: 0, drift: [0, 0], tWave: 0, mist: 22 },
+    P: { T: 0, L: 560, base: -800, riseRate: 42, wamp: 6, gap: 0, gaps: [], drift: [0, 0], tWave: 0, mist: 22 },
     sunriseDone: false, seaDone: false,
     flash: 0
   };
@@ -15,12 +15,14 @@
   G.T_FOG = 6;        /* 霧が流れこみはじめる */
   G.T_SEA = 40;       /* 谷全体が雲海になる */
   G.T_SUN = 47;       /* 日の出（太陽の高さ0度） */
+  /* 雲の切れ間（谷の上）：x, z, 半径, 最初に開く時刻, 開いて閉じるまでの秒 */
+  var GAPS = [[300, 3000, 330, 72, 48], [-1500, 5200, 460, 88, 58], [1500, 4200, 380, 104, 52], [0, 8600, 560, 122, 64], [-700, 3800, 340, 150, 50]];
 
   /* 太陽の高さ（度） */
   G.sunElev = function (T) {
     if (T < G.T_SUN) return -8.6 + 8.6 * Math.pow(T / G.T_SUN, 1.08);
     var x = T - G.T_SUN;
-    return 6.4 * (1 - Math.exp(-x / 120)) + x * 0.0015;
+    return 4.6 * (1 - Math.exp(-x / 100)) + x * 0.0015;
   };
   /* 霧の上面 */
   G.fogTop = function (T) {
@@ -46,6 +48,15 @@
     P.wamp = U.lerp(5, 30, U.sstep(38, 70, T));
     var gs = U.sstep(74, 105, T);
     P.gap = gs * (0.62 + 0.38 * Math.sin(T * 0.045 + 1.2));
+    /* 余韻：ときどき雲が切れて、下の谷の緑がのぞく（開いて、また閉じる） */
+    P.gaps.length = 0;
+    for (var gi = 0; gi < GAPS.length; gi++) {
+      var gq = GAPS[gi], ph = (T - gq[3]) / gq[4];
+      if (ph <= 0) continue;
+      var o = Math.sin((ph % 1) * Math.PI);
+      o = o * o * U.sstep(0, 0.3, ph);
+      if (o > 0.01) P.gaps.push(gq[0] + T * 1.5, gq[1] - T * 0.4, gq[2], o);
+    }
     P.drift[0] = T * 5.5; P.drift[1] = -T * 1.6;
     P.tWave = T;
     UK.sky.update(G.sunElev(T));

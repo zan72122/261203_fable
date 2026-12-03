@@ -99,6 +99,7 @@
   }
 
   /* ---------- 画面の小さな格子 ---------- */
+  var gradH = null, rimA = [], rimB = [];
   var lw = 0, lh = 0, LR = 1, G = null, rowS = null, colX = null, colZ = null, colQ2 = null, mipF = null;
   var canvas = null, cctx = null, img = null, buf = null, hazeR = null, hazeG = null, hazeB = null, colSun = null;
   C.canvas = null;
@@ -130,6 +131,35 @@
         mipF[k] = m < 0 ? 0 : m > MIPS - 1.01 ? MIPS - 1.01 : m;
       }
     }
+    /* 地面の高さの変わり方（境目をなめらかにするため） */
+    gradH = new Float32Array(lw * lh);
+    for (j = 0; j < lh; j++) for (i = 0; i < lw; i++) {
+      var kk = j * lw + i, h0 = G.gh[kk], z0 = G.gz[kk], mx = 6;
+      if (!isFinite(z0)) { gradH[kk] = 6; continue; }
+      var nb = [kk - 1, kk + 1, kk - lw, kk + lw];
+      for (var t = 0; t < 4; t++) {
+        var n2 = nb[t];
+        if (n2 < 0 || n2 >= lw * lh || (t < 2 && ((n2 / lw) | 0) !== j)) continue;
+        if (Math.abs(G.gz[n2] - z0) > z0 * 0.15) continue;
+        var dd = Math.abs(G.gh[n2] - h0); if (dd > mx) mx = dd;
+      }
+      gradH[kk] = mx;
+    }
+    /* 島（雲海よりはっきり高い所）のふち：雲の色を島の内側へ少し広げる（島は上から細かく描く） */
+    var hM = Wd.SEA + 85, isl = new Uint8Array(lw * lh), r1 = [], r2 = [];
+    for (kk = 0; kk < lw * lh; kk++) isl[kk] = isFinite(G.gz[kk]) && G.gh[kk] > hM ? 1 : 0;
+    function nbr(kk, test) {
+      var x = kk % lw, out = [];
+      if (x > 0 && test(kk - 1)) out.push(kk - 1);
+      if (x < lw - 1 && test(kk + 1)) out.push(kk + 1);
+      if (kk >= lw && test(kk - lw)) out.push(kk - lw);
+      if (kk < lw * (lh - 1) && test(kk + lw)) out.push(kk + lw);
+      return out;
+    }
+    var ring = new Uint8Array(lw * lh);
+    for (kk = 0; kk < lw * lh; kk++) if (isl[kk]) { var o1 = nbr(kk, function (q) { return !isl[q]; }); if (o1.length) { ring[kk] = 1; r1.push(kk, o1); } }
+    for (kk = 0; kk < lw * lh; kk++) if (isl[kk] && !ring[kk]) { var o2 = nbr(kk, function (q) { return ring[q] === 1; }); if (o2.length) { ring[kk] = 2; r2.push(kk, o2); } }
+    rimA = r1; rimB = r2;
     canvas = U.makeCanvas(lw, lh); cctx = canvas.getContext('2d');
     img = cctx.createImageData(lw, lh); buf = new Uint32Array(img.data.buffer);
     C.canvas = canvas; C.lw = lw; C.lh = lh; C.LR = LR; C.G = G;
@@ -185,7 +215,10 @@
     var dX = P.drift[0], dZ = P.drift[1], tw = P.tWave;
     var gz = G.gz, gh = G.gh, gA = G.gA, gR = G.gR;
     var SIG = 1 / 95, g1 = 0.72, gg1 = 1 - g1 * g1, gg2 = 1 + g1 * g1, gg3 = 2 * g1;
-    var mist = P.mist;
+    var gps = P.gaps || [], ngp = gps.length;
+    var mist = P.mist, hMk = Wd.SEA + 85, seaPh = Lnow > Wd.SEA - 40;
+    /* 雲海ができあがるほど、雲は濃く（中は数十mしか見えない） */
+    var sig = SIG * (1 + 1.6 * U.sstep(Wd.SEA - 200, Wd.SEA, Lnow));
     /* さわった所（世界の点） */
     var tc = C.touches, nt = tc.length, tx = [], tzz = [], tA = [], tR = [], tK = [], tRad = [];
     for (i = 0; i < nt; i++) {
@@ -265,10 +298,20 @@
           sh += wl * (sA[a00] * w00 + sA[a10] * w10 + sA[a01] * w01 + sA[a11] * w11);
           bh += wl * (hA[a00] * w00 + hA[a10] * w10 + hA[a01] * w01 + hA[a11] * w11);
         }
+        /* 決まった所の切れ間（ふちは もこもこで ぎざぎざに） */
+        if (ngp) {
+          for (var gq = 0; gq < ngp; gq += 4) {
+            var gx = X - gps[gq], gz2 = Z - gps[gq + 1], gr2 = (gx * gx + gz2 * gz2) / (gps[gq + 2] * gps[gq + 2]);
+            if (gr2 < 4) { var gv = gps[gq + 3] * U.sstep(0.12, 0.85, Math.exp(-gr2) + (bh - 0.5) * 0.6); if (gv > gp) gp = gv; }
+          }
+        }
         /* 本当の上面 */
         var top = Lnow + wh + (bh - 0.55) * HB - gp * 300;
         if (topL < Lnow) top = topL + (bh - 0.5) * HB * U.sstep(0, 80, topL - th) * 0.6;
         else if (topL > Lnow + 1 && tb > 0) top = Math.max(top, topL + (bh - 0.5) * 20);
+        /* 雲海のとき、島のすそ（雲のすぐ上）は雲でおおう：島は上から細かい絵で重ねる */
+        var forced = false;
+        if (seaPh && gp < 0.05 && th < hMk && th > top - 160) { th = top - 50; tz = 1e12; forced = true; }
         if (top <= th) { buf[k] = 0; continue; }
         var dh = camH - top; disc = s2 - q2 * dh * R2;
         if (disc <= 0) { buf[k] = 0; continue; }
@@ -280,7 +323,10 @@
         var pathH = zb - ze;
         if (pathH <= 0) { buf[k] = 0; continue; }
         var len = Math.sqrt(q2 + s2);
-        var al = 1 - Math.exp(-pathH * len * SIG);
+        var al = 1 - Math.exp(-pathH * len * sig);
+        /* 切れ間の奥は、うすい もやごしに谷が見える */
+        if (gp > 0.4) al *= 1 - 0.8 * U.sstep(0.4, 1, gp);
+        if (!forced) al *= U.sat(0.5 + (top - th) / (gradH[k] * 1.2));
         if (al < 0.004) { buf[k] = 0; continue; }
         /* 光 */
         var shw = sh - (wgx * lx + wgz * lz) * 9;
@@ -289,13 +335,14 @@
         var lit = 1;
         if (kc > 0.001) {
           var hor = TR.horizon(colX[i] * ze, colZ[i] * ze, true);
-          if (hor > -0.5) lit = U.sstep(hor - 0.003, hor + 0.005, tanE);
+          if (hor > -0.5) lit = 0.56 + 0.44 * U.sstep(hor - 0.02, hor + 0.01, tanE + (bh - 0.5) * 0.026 + wh * 0.0003);
         }
-        var amb = 0.7 + 0.3 * bh;
-        var thin = 1 - al;
-        var r = cA0 * amb + cG0 * shw * 0.95 + cS0 * lit * (shw * 0.95 + ph * (0.05 + 0.08 * thin));
-        var gr = cA1 * amb + cG1 * shw * 0.95 + cS1 * lit * (shw * 0.95 + ph * (0.05 + 0.08 * thin));
-        var b = cA2 * amb + cG2 * shw * 0.95 + cS2 * lit * (shw * 0.95 + ph * (0.05 + 0.08 * thin));
+        var amb = (0.66 + 0.34 * bh) * 0.85 * (1 - 0.3 * gp);
+        var thin = 1 - al, fs = ph * (0.025 + 0.04 * thin), sl = lit * (shw * 0.62 + fs);
+        var gl = shw * 0.75 * (1 - 0.35 * gp);
+        var r = cA0 * amb + cG0 * gl + cS0 * sl;
+        var gr = cA1 * amb + cG1 * gl + cS1 * sl;
+        var b = cA2 * amb + cG2 * gl + cS2 * sl;
         /* 遠くは空の色にとける */
         var hf = 1 - Math.exp(-ze * 1.2e-5 * Math.sqrt(q2));
         r += (hazeR[i] - r) * hf; gr += (hazeG[i] - gr) * hf; b += (hazeB[i] - b) * hf;
@@ -303,13 +350,23 @@
         if (r > 0.8) r = 0.8 + 0.2 * (1 - Math.exp(-(r - 0.8) * 5));
         if (gr > 0.8) gr = 0.8 + 0.2 * (1 - Math.exp(-(gr - 0.8) * 5));
         if (b > 0.8) b = 0.8 + 0.2 * (1 - Math.exp(-(b - 0.8) * 5));
+        if (UK.debug && UK.debug.viz) { var vz = UK.debug.viz; if (vz === 1) { r = forced ? 1 : 0; gr = al; b = gp; al = 1; } else if (vz === 2) { r = lit; gr = lit; b = lit; al = 1; } }
         var ri = (r * 255) | 0, gi = (gr * 255) | 0, bi = (b * 255) | 0, ai = (al * 255) | 0;
         if (ri > 255) ri = 255; if (gi > 255) gi = 255; if (bi > 255) bi = 255;
         buf[k] = (ai << 24) | (bi << 16) | (gi << 8) | ri;
       }
     }
+    /* 島のふちの内側へ雲を2画素ぶん広げる */
+    if (seaPh) { spread(rimA); spread(rimB); }
     cctx.putImageData(img, 0, 0);
   };
+  function spread(list) {
+    for (var n = 0; n < list.length; n += 2) {
+      var k = list[n], nb = list[n + 1], best = 0, ba = -1;
+      for (var t = 0; t < nb.length; t++) { var v = buf[nb[t]], a = v >>> 24; if (a > ba) { ba = a; best = v; } }
+      if (ba > (buf[k] >>> 24)) buf[k] = best;
+    }
+  }
   C.draw = function (ctx) {
     if (!C.ready) return;
     ctx.imageSmoothingEnabled = true;

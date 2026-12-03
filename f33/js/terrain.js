@@ -38,7 +38,16 @@
       }
     }
     this.row = end;
+    if (end >= n) this.blur(this.hC, 2);
     return end >= n;
+  };
+  /* 雲にうつる影のふちをやわらかく */
+  HorGrid.prototype.blur = function (a, passes) {
+    var n = this.n, t = new Float32Array(n * n), i, j;
+    for (var p = 0; p < passes; p++) {
+      for (j = 0; j < n; j++) for (i = 0; i < n; i++) { var k = j * n + i; t[k] = (a[i > 0 ? k - 1 : k] + a[k] * 2 + a[i < n - 1 ? k + 1 : k]) * 0.25; }
+      for (j = 0; j < n; j++) for (i = 0; i < n; i++) { var k2 = j * n + i; a[k2] = (t[j > 0 ? k2 - n : k2] + t[k2] * 2 + t[j < n - 1 ? k2 + n : k2]) * 0.25; }
+    }
   };
   HorGrid.prototype.inside = function (x, z) { return x > this.x0 && x < this.x1 && z > this.z0 && z < this.z1; };
   HorGrid.prototype.sample = function (arr, x, z) {
@@ -91,7 +100,7 @@
   T.busy = function () { return jobI < jobs.length; };
 
   /* ---------- 描きこみ ---------- */
-  var bw = 0, bh = 0, imA, imS, imSh, imHz, colX = 0, shY1 = 0;
+  var bw = 0, bh = 0, imA, imS, imSh, imHz, imM, colX = 0, shY1 = 0;
   T.skyline = null;   /* 列ごとの地形のいちばん上（画素） */
   T.canvA = null; T.canvS = null; T.canvSh = null; T.canvHz = null; T.cache = null; T.tmp = null;
   T.begin = function () {
@@ -100,6 +109,7 @@
     imA = ctx.createImageData(bw, bh);
     imS = ctx.createImageData(bw, bh);
     imHz = ctx.createImageData(bw, bh);
+    imM = ctx.createImageData(bw, bh);
     shY1 = Math.min(bh, Math.round(V.hy + bh * 0.06));
     imSh = ctx.createImageData(bw, shY1);
     T.skyline = new Float32Array(bw);
@@ -120,10 +130,10 @@
     var dX = kx * V.cyw + V.syw, dZ = V.cyw - kx * V.syw;
     var sX = Math.sin(T.SUN_AZ) * Math.cos(T.SUN_EL_BAKE), sY = Math.sin(T.SUN_EL_BAKE), sZ = Math.cos(T.SUN_AZ) * Math.cos(T.SUN_EL_BAKE);
     var tanE = Math.tan(T.SUN_EL_BAKE);
-    var A = imA.data, S = imS.data, Hz = imHz.data, Sh = imSh.data;
+    var A = imA.data, S = imS.data, Hz = imHz.data, Sh = imSh.data, M = imM.data, hM = Wd.SEA + 85;
     var ybF = bh, prevVis = false;
     /* 前の見えた点の値（縦方向になめらかにつなぐ） */
-    var pa0 = 0, pa1 = 0, pa2 = 0, ps0 = 0, ps1 = 0, ps2 = 0, phz = 0, pwh = 0;
+    var pa0 = 0, pa1 = 0, pa2 = 0, ps0 = 0, ps1 = 0, ps2 = 0, phz = 0, pwh = 0, phh = 0, lastH = 0;
     var z = Z_NEAR;
     while (z < Z_FAR) {
       var X = dX * z, Z = dZ * z;
@@ -139,7 +149,7 @@
         /* 空の光（上向きほど明るい。東を向く斜面は明るい東の空を見る） */
         var amb = 0.42 + 0.4 * ny + 0.3 * (nz > 0 ? nz : 0) - 0.08 * (nz < 0 ? -nz : 0);
         /* 谷は空が狭い */
-        var a0 = alb[0] * amb * 2.4, a1 = alb[1] * amb * 2.4, a2 = alb[2] * amb * 2.4;
+        var a0 = alb[0] * amb * 3.0, a1 = alb[1] * amb * 3.0, a2 = alb[2] * amb * 3.0;
         /* 太陽 */
         var sd = nx * sX + ny * sY + nz * sZ, s0 = 0, s1 = 0, s2 = 0;
         if (sd > 0) {
@@ -149,10 +159,10 @@
         }
         /* かすみ（高い所の空気は澄んでいる） */
         var havg = (camH + h) * 0.5;
-        var dens = 1 / 140000 + Math.exp(-(havg - 400) / 700) / 26000;
+        var dens = 1 / 85000 + Math.exp(-(havg - 400) / 700) / 22000;
         var hzv = 1 - Math.exp(-d * dens);
         var wh = U.sstep(1950, 2600, h);
-        if (!prevVis) { pa0 = a0; pa1 = a1; pa2 = a2; ps0 = s0; ps1 = s1; ps2 = s2; phz = hzv; pwh = wh; }
+        if (!prevVis) { pa0 = a0; pa1 = a1; pa2 = a2; ps0 = s0; ps1 = s1; ps2 = s2; phz = hzv; pwh = wh; phh = lastH; }
         /* 行を埋める（上の行 = 今の点、下の行 = 前の点） */
         var rTop = Math.ceil(yS); if (rTop < 0) rTop = 0;
         var rBot = Math.ceil(ybF) - 1, span = ybF - yS;
@@ -163,15 +173,17 @@
           var v0 = (ps0 + (s0 - ps0) * t) * 255, v1 = (ps1 + (s1 - ps1) * t) * 255, v2 = (ps2 + (s2 - ps2) * t) * 255;
           S[o] = v0; S[o + 1] = v1; S[o + 2] = v2; S[o + 3] = 255;
           Hz[o] = 255; Hz[o + 1] = 255; Hz[o + 2] = 255; Hz[o + 3] = (phz + (hzv - phz) * t) * 255;
+          if (phh + (h - phh) * t > hM) M[o + 3] = 255;
           if (r < shY1) {
             var w = pwh + (wh - pwh) * t;
             Sh[o] = v0 * w; Sh[o + 1] = v1 * w; Sh[o + 2] = v2 * w; Sh[o + 3] = 255;
           }
         }
-        pa0 = a0; pa1 = a1; pa2 = a2; ps0 = s0; ps1 = s1; ps2 = s2; phz = hzv; pwh = wh;
+        pa0 = a0; pa1 = a1; pa2 = a2; ps0 = s0; ps1 = s1; ps2 = s2; phz = hzv; pwh = wh; phh = h;
         ybF = yS; prevVis = true;
         if (ybF <= 0) break;
       } else prevVis = false;
+      lastH = h;
       var dz = z * STEP; if (dz < 1.2) dz = 1.2;
       z += dz;
     }
@@ -180,8 +192,8 @@
 
   function finish() {
     function mk(im) { var c = U.makeCanvas(im.width, im.height); c.getContext('2d').putImageData(im, 0, 0); return c; }
-    T.canvA = mk(imA); T.canvS = mk(imS); T.canvSh = mk(imSh); T.canvHz = mk(imHz);
-    imA = imS = imSh = imHz = null;
+    T.canvA = mk(imA); T.canvS = mk(imS); T.canvSh = mk(imSh); T.canvHz = mk(imHz); T.canvM = mk(imM);
+    imA = imS = imSh = imHz = imM = null;
     T.cache = U.makeCanvas(bw, bh); T.tmp = U.makeCanvas(bw, bh);
     T.shY1 = shY1;
     T.ready = true; T.worldReady = true;
@@ -217,6 +229,11 @@
     c.globalCompositeOperation = 'source-over'; c.drawImage(T.tmp, 0, 0);
     c.globalCompositeOperation = 'destination-in'; c.drawImage(T.canvA, 0, 0);
     c.globalCompositeOperation = 'source-over';
+    /* 雲海より確かに高い所（島の頭）だけの絵：雲の上に重ねて、ふちをくっきりさせる */
+    d.globalCompositeOperation = 'copy'; d.drawImage(T.cache, 0, 0);
+    d.globalCompositeOperation = 'destination-in'; d.drawImage(T.canvM, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    T.island = T.tmp;
   };
 
   /* ---------- 雲の計算用の小さな格子（低い解像度で同じようにたどる） ----------
@@ -230,7 +247,7 @@
     for (i = 0; i < lw; i++) {
       var sx = (i + 0.5) * LR, kx = (sx - V.cx) / f, q = Math.sqrt(1 + kx * kx);
       var dX = kx * V.cyw + V.syw, dZ = V.cyw - kx * V.syw;
-      var ybF = lh, z = Z_NEAR;
+      var ybF = lh, z = Z_NEAR, pz = z, ph = Wd.h(dX * z, dZ * z), pyl = lh;
       while (z < Z_FAR) {
         var X = dX * z, Z = dZ * z, h = Wd.h(X, Z), d = z * q;
         var yS = hy + (camH - h + d * d * inv2R) * f / z;
@@ -238,13 +255,18 @@
         if (yl < ybF) {
           var r0 = Math.ceil(yl); if (r0 < 0) r0 = 0;
           var A = Wd.arrival(X, Z), RD = Wd.riverDist(X, Z);
+          /* 前の点と今の点のあいだを、行ごとに補間（急な斜面で高さを大きく見積もらない） */
+          var span = pyl - yl;
           for (j = Math.ceil(ybF) - 1; j >= r0; j--) {
-            var k = j * lw + i;
-            o.gz[k] = z; o.gh[k] = h; o.gA[k] = A; o.gX[k] = X; o.gZ[k] = Z; o.gR[k] = RD;
+            var k = j * lw + i, t = span > 1e-6 ? (pyl - j) / span : 1;
+            if (t > 1) t = 1; if (t < 0) t = 0;
+            var zz = pz + (z - pz) * t;
+            o.gz[k] = zz; o.gh[k] = ph + (h - ph) * t; o.gA[k] = A; o.gX[k] = dX * zz; o.gZ[k] = dZ * zz; o.gR[k] = RD;
           }
           ybF = yl;
           if (ybF <= 0) break;
         }
+        pz = z; ph = h; pyl = yl;
         var dz = z * STEP * 1.5; if (dz < 2) dz = 2;
         z += dz;
       }
