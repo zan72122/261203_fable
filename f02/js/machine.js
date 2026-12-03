@@ -179,27 +179,29 @@
 
   // ---- 池の中を通ってノズルへ向かう管と、押し出された水のかたまり ----
   M.drawUnderwater = function (ctx, L) {
-    var S = FS.show, cx = L.cx, y0 = M.entryY, y1 = L.base + 7, w0 = 11 * k, w1 = 2.6 * k;
+    var dy = L.deckDy || 0, C = FS.water.center;
+    if (dy > 40 || C.ss <= 0) return;                 // カメラが上がっている間は見えない
+    var S = FS.show, cx = C.sx, y0 = M.entryY + dy, y1 = C.sy + 7, w0 = 11 * k, w1 = 2.6 * k, mx = L.cx;
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = 'rgba(140,190,255,0.075)';
-    ctx.beginPath(); ctx.moveTo(cx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.lineTo(cx + w1, y1); ctx.lineTo(cx + w0, y0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(mx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.lineTo(cx + w1, y1); ctx.lineTo(mx + w0, y0); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(170,215,255,0.13)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.moveTo(cx + w0, y0); ctx.lineTo(cx + w1, y1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.moveTo(mx + w0, y0); ctx.lineTo(cx + w1, y1); ctx.stroke();
     var P = FS.PAL[FS.hueIdx(190)], pl = S.pulses;
     for (var i = 0; i < pl.length; i++) {
       var p = (pl[i] - 0.3) / 0.7;
       if (p <= 0 || p >= 1) continue;
-      var y = y0 + (y1 - y0) * p, w = (w0 + (w1 - w0) * p) * 2.6;
+      var y = y0 + (y1 - y0) * p, w = (w0 + (w1 - w0) * p) * 2.6, xp = mx + (cx - mx) * p;
       ctx.globalAlpha = 0.75 * (1 - p * 0.5) * Math.min(1, p * 8);
-      ctx.drawImage(P.glow, cx - w, y - w * 1.3, w * 2, w * 2.6);
+      ctx.drawImage(P.glow, xp - w, y - w * 1.3, w * 2, w * 2.6);
     }
     // 管が水に入るところ
     var a = 0.25 + 0.2 * S.strokeFlash;
     ctx.globalAlpha = 1;
     ctx.strokeStyle = 'rgba(190,225,255,' + a.toFixed(3) + ')'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.ellipse(cx, y0 + 1, 17 * k, 4 * k, 0, 0, 6.2832); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(mx, y0 + 1, 17 * k, 4 * k, 0, 0, 6.2832); ctx.stroke();
     ctx.strokeStyle = 'rgba(190,225,255,' + (a * 0.5).toFixed(3) + ')';
-    ctx.beginPath(); ctx.ellipse(cx, y0 + 1, (24 + 8 * (1 - S.strokeFlash)) * k, (5.5 + 2 * (1 - S.strokeFlash)) * k, 0, 0, 6.2832); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(mx, y0 + 1, (24 + 8 * (1 - S.strokeFlash)) * k, (5.5 + 2 * (1 - S.strokeFlash)) * k, 0, 0, 6.2832); ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
   };
 
@@ -219,8 +221,9 @@
   }
 
   M.draw = function (ctx, L, t) {
-    var S = FS.show, ms = L.ms, i;
-    ctx.setTransform(ms * k, 0, 0, ms * k, ms * ox, ms * oy);
+    var S = FS.show, ms = L.ms, i, dy = L.deckDy || 0;
+    if (oy + SY * k + dy > L.H) return;               // カメラが上がっている間は画面の外
+    ctx.setTransform(ms * k, 0, 0, ms * k, ms * ox, ms * (oy + dy));
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     if (!grads) mkGrads(ctx);
     ctx.drawImage(back, SX, SY, SW, SH);
