@@ -45,24 +45,43 @@
       c.lineWidth = Math.max(0.6, cam.k(cam.depth(0, 0, 0)) * 0.08);
       c.beginPath(); cr.shadowLines(c); c.stroke();
     }
-    /* 立体物を奥から */
+    /* 立体物：ビルより奥のもの → ビル → ビルより手前のもの（それぞれ奥から） */
     list.length = 0;
     BL.city.items(list, w);
     w.site.items(list, w.t);
     const load = w.load;
     const hookOut = !inFoot(cr.hookX, cr.hookZ) || cr.hookY > Math.max(bld.topY, 0) + 1.5;
-    list.push({ d: cam.depth(0, Math.max(10, bld.topY) * 0.5, 0), f: drawBuilding, o: { w, hookOut } });
     if (hookOut) {
       const hd = cam.depth(cr.hookX, cr.hookY, cr.hookZ);
-      list.push({ d: load ? Math.max(load.d, hd) : hd, f: (cc) => { cr.drawHook(cc); if (load) load.draw(cc); }, o: null });
+      list.push({ d: load ? Math.min(load.d, hd) : hd, f: (cc) => { cr.drawHook(cc); if (load) load.draw(cc); }, o: null, x: cr.hookX, z: cr.hookZ, after: inFoot(cr.hookX, cr.hookZ) });
     }
-    list.sort((a, b) => b.d - a.d);
-    for (const it of list) it.f(c, it.o);
+    back.length = 0; front.length = 0; inner.length = 0;
+    for (const it of list) {
+      if (it.after) { front.push(it); continue; }
+      if (it.x === undefined) { back.push(it); continue; }
+      if (inFoot(it.x, it.z)) { if (it.worker) inner.push(it); else back.push(it); continue; }
+      (inFrontOfBuilding(it.x, it.z) ? front : back).push(it);
+    }
+    back.sort(byD); front.sort(byD);
+    for (const it of back) it.f(c, it.o);
+    drawBuilding(c, { w, hookOut });
+    for (const it of front) it.f(c, it.o);
     /* 明かり */
     BL.city.drawLights(c, w);
     bld.drawGlow(c);
     cr.drawLights(c, w.t);
     w.site.drawSparks(c);
+  }
+  const back = [], front = [], inner = [];
+  const byD = (a, b) => b.d - a.d;
+  /* ビルの箱の、カメラに向いた面より外側にあるものは手前 */
+  function inFrontOfBuilding(x, z) {
+    const m = 0.3;
+    if (cam.z < B.Z0 && z < B.Z0 - m) return true;
+    if (cam.x > B.X1 && x > B.X1 + m) return true;
+    if (cam.x < B.X0 && x < B.X0 - m) return true;
+    if (cam.z > B.Z1 && z > B.Z1 + m) return true;
+    return false;
   }
   const extras = [];
   function drawBuilding(c, o) {
@@ -70,6 +89,8 @@
     extras.length = 0;
     extras.push({ s: 0, d: cam.depth(0, 0.5, 0), draw: (cc) => cr.drawFoundation(cc) });
     cr.mastExtras(extras, B.SH, B.NS, B.NS - 1);
+    /* ビルの中にいる作業員は、その階といっしょに描く */
+    for (const it of inner) extras.push({ s: Math.max(0, Math.min(B.NS - 1, Math.floor((it.y + 0.3) / B.SH))), d: it.d, draw: (cc) => it.f(cc, it.o) });
     let loadIn = false;
     if (!o.hookOut && load) {
       const p = load.p, cy = (p.e1[1] + p.e2[1]) / 2;

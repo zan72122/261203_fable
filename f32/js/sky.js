@@ -4,7 +4,7 @@
   const BL = g.BL, U = BL.U, cam = BL.cam, light = BL.light, D = U.DEG;
 
   /* パノラマの中心の方位（定点カメラが向く方角）と広さ */
-  const PAN_AZ = 322 * D, PAN_W = 150 * D, PAN_PX_DEG = 15, PAN_EL0 = -2.2, PAN_EL1 = 7.5;
+  const PAN_AZ = 322 * D, PAN_W = 150 * D, PAN_PX_DEG = 15, PAN_EL0 = -5.5, PAN_EL1 = 7.5;
 
   /* ---- 時刻ごとの色 ---- */
   const K = {
@@ -136,8 +136,25 @@
         px += bw + r.range(0, 3);
       }
     }
+    /* 手前の屋根の海（見下ろしたときに見える低い街） */
+    for (let el = -1.0; el > PAN_EL0 - 0.5; ) {
+      const rowH = (0.35 + (-el) * 0.22) * PAN_PX_DEG;
+      const y0 = yEl(el);
+      let px = -r.range(0, 30);
+      while (px < W) {
+        const bw = r.range(10, 34) * (1 + (-el) * 0.25);
+        const v = r.range(-14, 14);
+        const top = night ? [34 + v * 0.4, 36 + v * 0.4, 52 + v * 0.4] : [150 + v, 156 + v, 164 + v];
+        const side = night ? [22, 24, 38] : [118 + v, 124 + v, 134 + v];
+        x.fillStyle = U.css(side); x.fillRect(px, y0 - rowH * 0.2, bw, rowH * 1.2);
+        x.fillStyle = U.css(top); x.fillRect(px, y0 - rowH * 0.2, bw, rowH * 0.45);
+        if (night && r() < 0.6) { x.fillStyle = 'rgba(255,214,150,0.8)'; x.fillRect(px + r() * bw, y0 + rowH * 0.4, 1.6, 1.3); }
+        px += bw + r.range(1, 6);
+      }
+      el -= rowH / PAN_PX_DEG * 0.8;
+    }
     /* 霞 */
-    const hz = x.createLinearGradient(0, yEl(PAN_EL0 + 4), 0, H);
+    const hz = x.createLinearGradient(0, yEl(PAN_EL0 + 6), 0, yEl(-1.5));
     if (night) { hz.addColorStop(0, 'rgba(60,56,96,0)'); hz.addColorStop(1, 'rgba(60,56,96,0.55)'); }
     else { hz.addColorStop(0, 'rgba(196,214,234,0)'); hz.addColorStop(1, 'rgba(196,214,234,0.6)'); }
     x.fillStyle = hz; x.fillRect(0, 0, W, H);
@@ -257,7 +274,7 @@
     if (pano) {
       const strips = 10, camAz = cam.yaw, halfH = Math.atan((W * 0.5) / f) + 4 * D;
       const pxDeg = PAN_PX_DEG, pw = pano.width, ph = pano.height;
-      const ny = sky.night;
+      const ny = Math.max(sky.night, sky.dusk * 0.55);
       for (let i = 0; i < strips; i++) {
         const a0 = camAz - halfH + (2 * halfH) * i / strips, a1 = a0 + (2 * halfH) / strips;
         const u0 = (U.wrapAngle(a0 - PAN_AZ) + PAN_W / 2) / D * pxDeg, u1 = (U.wrapAngle(a1 - PAN_AZ) + PAN_W / 2) / D * pxDeg;

@@ -138,16 +138,17 @@
   }
 
   Site.prototype.items = function (list, time) {
-    list.push({ d: cam.depth(-8, 0.2, -16), f: drawTimbers, o: null });
+    list.push({ d: cam.depth(-8, 0.2, -16), f: drawTimbers, o: null, x: -8, z: -16 });
     for (const s of this.stock) {
       if (!s.vis) continue;
-      list.push({ d: cam.depth((s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, (s.z1 + s.z2) / 2), f: drawStockItem, o: s });
+      const x = (s.x1 + s.x2) / 2, z = (s.z1 + s.z2) / 2;
+      list.push({ d: cam.depth(x, (s.y1 + s.y2) / 2, z), f: drawStockItem, o: s, x, z });
     }
     for (const w of this.workers) {
       if (w.hide) continue;
-      list.push({ d: cam.depth(w.x, w.y + 0.9, w.z) - 0.3, f: (c, o) => BL.drawWorker(c, o, time), o: w, w });
+      list.push({ d: cam.depth(w.x, w.y + 0.9, w.z) - 0.3, f: (c, o) => BL.drawWorker(c, o, time), o: w, x: w.x, z: w.z, y: w.y, worker: 1 });
     }
-    if (this.truck.state !== 'off') list.push({ d: cam.depth(this.truck.x, 1.5, TRUCK_Z), f: drawTruck, o: this.truck });
+    if (this.truck.state !== 'off') list.push({ d: cam.depth(this.truck.x, 1.5, TRUCK_Z), f: drawTruck, o: this.truck, x: this.truck.x, z: TRUCK_Z });
   };
   Site.prototype.drawSparks = function (ctx) {
     if (!this.sparks.length) return;

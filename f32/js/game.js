@@ -7,7 +7,7 @@
   /* ---------- カメラの構図 ---------- */
   const SHOT = {
     wide: { tx: 0, ty: 41, tz: 2, yaw: -33 * D, pitch: 1.2 * D, dist: 142 },
-    play: { tx: -4, ty: 12, tz: -9, yaw: -29 * D, pitch: -12 * D, dist: 74 }
+    play: { tx: -4, ty: 17, tz: -8, yaw: -29 * D, pitch: -9 * D, dist: 86 }
   };
   const FOV = 48 * D;
 
@@ -46,9 +46,9 @@
     const cols0 = B.secCols[0];
     const colA = cols0[2 * 4 + 0], colB = cols0[3 * 4 + 0];
     const beamAB = B.lvlBeams[0][2];
-    P.push({ k: 'lift', lead: colA.id, batch: [], src: 'c1', dur: 9.0, manual: 1 });
-    P.push({ k: 'lift', lead: colB.id, batch: [], src: 'c2', dur: 6.5, manual: 1 });
-    P.push({ k: 'lift', lead: beamAB.id, batch: [], src: 'b1', dur: 6.0, manual: 1 });
+    P.push({ k: 'lift', lead: colA.id, batch: [], src: 'c1', dur: 8.5, manual: 1 });
+    P.push({ k: 'lift', lead: colB.id, batch: [], src: 'c2', dur: 6.0, manual: 1 });
+    P.push({ k: 'lift', lead: beamAB.id, batch: [], src: 'b1', dur: 5.5, manual: 1 });
     let n = 0;
     const durOf = () => Math.max(1.7, 3.2 - n++ * 0.13);
     for (let k = 0; k < B.NSEC; k++) {
@@ -133,8 +133,14 @@
       L.attached = true; s.vis = 0; phase('hoist', d * (L.col ? 0.2 : 0.16))(); w.site.workers[0].act = 0;
       if (st.manual) A.clank(0.4);
     });
-    cr.goXYZ(px, travelY, pz, d * (L.col ? 0.2 : 0.16), phase('travel', d * 0.19));
-    cr.goXYZ(tx, travelY, tz, d * 0.19, () => { phase('lower', d * 0.14)(); cr.calm = 3.5; });
+    if (L.col && st.manual) {
+      /* 建て起こし：ゆっくり立ててから持ち上げる */
+      const upY = m.len + SLING_C + 0.6;
+      L.ph2 = true;
+      cr.goXYZ(px, upY, pz, d * 0.2, phase('hoist2', d * 0.08));
+      cr.goXYZ(px, travelY, pz, d * 0.08, phase('travel', d * 0.17));
+    } else cr.goXYZ(px, travelY, pz, d * (L.col ? 0.2 : 0.16), phase('travel', d * 0.19));
+    cr.goXYZ(tx, travelY, tz, d * (L.ph2 ? 0.17 : 0.19), () => { phase('lower', d * 0.14)(); cr.calm = 3.5; });
     cr.goXYZ(tx, instY, tz, d * 0.14, () => land(L));
     cr.goXYZ(tx, instY, tz, d * 0.05, () => { L.attached = false; cr.calm = 0; phase('up', d * 0.06)(); });
     cr.goXYZ(tx, instY + 2.5, tz, d * 0.06, () => { L.ph = 'done'; });
@@ -198,7 +204,7 @@
       const cy = hy - SLING_B - m.d / 2 + 0.35;
       let yaw = L.yaw1;
       if (L.ph === 'travel') yaw = U.lerp(L.yaw0, L.yaw1, U.smooth(L.pt / L.pd));
-      else if (L.ph === 'reach' || L.ph === 'down' || L.ph === 'attach' || L.ph === 'hoist') yaw = L.yaw0;
+      else if (L.ph === 'reach' || L.ph === 'down' || L.ph === 'attach' || L.ph === 'hoist' || L.ph === 'hoist2') yaw = L.yaw0;
       const hl = m.len / 2, cx = Math.cos(yaw) * hl, cz = Math.sin(yaw) * hl;
       let mx = hx, mz = hz;
       if (L.ph === 'lower') { const u = U.smooth(L.pt / L.pd); mx = U.lerp(hx, m.cx, u); mz = U.lerp(hz, m.cz, u); }
@@ -319,7 +325,7 @@
       if (!G.lift) {
         G.wait += dt;
         const first = G.pi === 0;
-        const autoAt = first ? 4.2 : 2.4;
+        const autoAt = first ? 3.8 : 2.2;
         G.hint = G.wait > (first ? 1.8 : 0.7) ? G.plan[G.pi] : null;
         if (G.wait >= autoAt) { G.hint = null; nextStep(); }
       } else G.hint = null;
@@ -369,7 +375,7 @@
       const frameTop = Math.floor(bld.topY / SH + 0.01);
       for (let s = 0; s < NS; s++) {
         if (bld.wall[s] >= NP) continue;
-        const ok = bld.conc[s + 1] >= 1 && (frameTop - s >= 4 || G.topOutT >= 0) && (s === 0 || bld.wall[s - 1] >= NP * 0.6);
+        const ok = bld.conc[s + 1] >= 1 && (frameTop - s >= 3 || G.topOutT >= 0) && (s === 0 || bld.wall[s - 1] >= NP * 0.6);
         if (ok) bld.wall[s] = Math.min(NP, bld.wall[s] + rate * NP / (G.phase === 'finish' ? 0.7 : 1.5));
         break;
       }
@@ -390,14 +396,14 @@
       for (let s = 0; s < NS; s++) if (bld.wall[s] < NP) { done = false; break; }
       if (!cr.busy()) {
         /* クレーンはジブを起こして休む */
-        if (!G.parked) { G.parked = true; cr.go(-40 * D, 9, cr.topY() - 6, 3.0); }
+        if (!G.parked) { G.parked = true; cr.go(-35 * D, 15, cr.topY() - 4, 3.0); }
       }
       if (done && bld.roof >= 1 && G.finishT > 2) { G.phase = 'evening'; G.eveT = 0; Object.assign(G.rigT, SHOT.wide); A.evening(); }
     }
     if (G.phase === 'evening') {
       G.eveT += dt;
       /* 窓の明かりが少しずつ */
-      if (sky.night > 0.25) {
+      if (w.tod > 0.83) {
         G.lightT -= dt;
         if (G.lightT <= 0) {
           G.lightT = 0.09;
@@ -409,8 +415,8 @@
         }
       }
       /* 見比べ（自動で一度） */
-      if (!G.cmp.shown && G.eveT > 13) { G.cmp.shown = true; G.cmp.on = 1; G.cmp.auto = true; G.cmp.t = 0; }
-      if (G.cmp.shown && G.eveT > 17) G.replay.a = Math.min(1, G.replay.a + dt * 1.5);
+      if (!G.cmp.shown && G.eveT > 21) { G.cmp.shown = true; G.cmp.on = 1; G.cmp.auto = true; G.cmp.t = 0; }
+      if (G.cmp.shown && G.eveT > 25) G.replay.a = Math.min(1, G.replay.a + dt * 1.5);
     }
 
     /* --- 時刻と雲 --- */
@@ -422,7 +428,11 @@
       G.progress = placed / bld.mp.length;
       w.tod = U.approach(w.tod, 0.12 + 0.55 * G.progress, 1.5, dt);
     } else if (G.phase === 'finish') w.tod = U.approach(w.tod, 0.74, 0.6, dt);
-    else if (G.phase === 'evening') w.tod = Math.min(1, Math.max(w.tod, 0.74) + dt / 17);
+    else if (G.phase === 'evening') {
+      /* 夕焼けはゆっくり、最後は宵の口で止まる */
+      const t0 = Math.max(w.tod, 0.74), rate = t0 < 0.84 ? 1 / 70 : t0 < 0.9 ? 1 / 90 : 1 / 160;
+      w.tod = Math.min(0.955, t0 + dt * rate);
+    }
     const lapse = (G.phase === 'build' || G.phase === 'climb') ? 1 : 0;
     w.cloudT += dt * (lapse ? 14 : (G.phase === 'finish' ? 5 : 1)) * (0.6 + 0.4 * ts);
     w.t += dt * (lapse ? 2.2 : 1);
@@ -450,13 +460,20 @@
       const top = Math.max(bld.topY, 12), ct = cr.topY();
       const u = U.sat((top - 12) / 36);
       G.rigT.tx = -3 + 2 * u; G.rigT.tz = -8 + 8 * u;
-      G.rigT.ty = Math.max(10, (top * 0.5 + ct * 0.45) * 0.62);
-      G.rigT.dist = 64 + ct * 1.25;
-      G.rigT.pitch = (-13 + 9 * u) * D;
+      G.rigT.ty = Math.max(14, top * 0.45 + ct * 0.3);
+      G.rigT.dist = 70 + ct * 0.75;
+      G.rigT.pitch = (-10 + 9 * u) * D;
       G.rigT.yaw = (-29 - 10 * Math.sin(u * Math.PI)) * D;
     }
+    if (G.phase === 'manual') {
+      /* フックの高さに合わせて、少し引いたり寄ったり */
+      const hy = U.clamp(cr.hookY, 0, 30);
+      G.rigT.ty = 6 + hy * 0.45; G.rigT.dist = 50 + hy * 0.85;
+      G.rigT.tx = U.lerp(-5, -1, U.sat(hy / 20)); G.rigT.tz = -10 + hy * 0.08;
+      G.rigT.pitch = (-11 + hy * 0.12) * D;
+    }
     if (G.phase === 'finish') Object.assign(G.rigT, SHOT.wide);
-    const rate = G.phase === 'intro' ? 0 : (G.phase === 'manual' ? 1.3 : 0.9);
+    const rate = G.phase === 'intro' ? 0 : (G.phase === 'manual' ? 0.9 : 0.8);
     for (const k of ['tx', 'ty', 'tz', 'dist', 'pitch', 'yaw']) G.rig[k] = U.approach(G.rig[k], G.rigT[k], rate, dt);
 
     /* --- 写真・見比べ・合図 --- */

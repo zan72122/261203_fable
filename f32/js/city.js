@@ -85,8 +85,8 @@
   const FILL = [];
   (function () {
     const r = U.rng(808);
-    for (let i = 0; i < 140; i++) {
-      const a = r.range(-1.25, 1.6), d = r.range(95, 330);
+    for (let i = 0; i < 190; i++) {
+      const a = r.range(-1.3, 1.7), d = r.range(80, 300);
       const x = Math.sin(a) * d, z = Math.cos(a) * d + 10;
       if (z < 60 && Math.abs(x) < 95) continue;
       const w = r.range(12, 30), dd = r.range(12, 30), h = r.range(6, 22) + (r() < 0.12 ? r.range(15, 40) : 0);
@@ -111,7 +111,7 @@
     return c;
   }
   const TREES = [];
-  for (let x = -46; x <= 50; x += 9.5) if (x < SITE.gate0 - 2 || x > SITE.gate1 + 2) TREES.push([x, -22.2, 7 + U.hash(x) * 1.5, (x * 7) & 3]);
+  for (let x = -46; x <= 50; x += 9.5) if (x < SITE.gate0 - 2 || x > 7) TREES.push([x, -22.2, 7 + U.hash(x) * 1.5, (x * 7) & 3]);
   for (let i = 0; i < 16; i++) TREES.push([-60 + i * 9 + U.hash(i) * 4, -44 - U.hash(i + 9) * 18, 8 + U.hash(i + 3) * 3, i & 3]);
   for (let z = -14; z <= 20; z += 9) TREES.push([33, z, 6.5, (z & 3)]);
   const LAMPS = [];
@@ -169,7 +169,7 @@
   }
   city.drawGround = function (ctx, w) {
     const up = M.city.c[2];
-    gquad(ctx, -260, -220, 260, 320, 0, up);
+    gquad(ctx, -230, -200, 230, 300, 0, up);
     /* 手前の公園の芝生 */
     gquad(ctx, -120, -110, 110, WALK2.z0, 0.01, M.lawn.c[2]);
     gquad(ctx, -120, WALK2.z0, 120, WALK2.z1, 0.02, M.walk.c[2]);
@@ -242,6 +242,7 @@
     for (let i = 0; i < hp.length; i++) { HP[i * 3] = hp[i][0]; HP[i * 3 + 1] = 0.1; HP[i * 3 + 2] = hp[i][1]; }
     BL.poly(ctx, HP, hp.length);
   };
+  const OCT = new Float64Array(24);
   city.shadows = function (ctx) {
     for (const b of NB) BL.boxShadow(ctx, b.x0, b.z0, b.x1, b.z1, 0, b.h);
     BL.boxShadow(ctx, OFFICE.x0, OFFICE.z0, OFFICE.x1, OFFICE.z1, 0, OFFICE.h);
@@ -255,8 +256,9 @@
     if (L[1] > 0.03) {
       const kx = -L[0] / L[1], kz = -L[2] / L[1];
       for (const t of TREES) {
-        const cy = t[2] * 0.62, cx = t[0] + kx * cy, cz = t[1] + kz * cy, r = t[2] * 0.32;
-        BL.quad(ctx, cx - r, 0.1, cz - r, cx + r, 0.1, cz - r, cx + r, 0.1, cz + r, cx - r, 0.1, cz + r);
+        const cy = t[2] * 0.62, cx = t[0] + kx * cy, cz = t[1] + kz * cy, r = t[2] * 0.3;
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; OCT[i * 3] = cx + Math.cos(a) * r; OCT[i * 3 + 1] = 0.1; OCT[i * 3 + 2] = cz + Math.sin(a) * r; }
+        BL.poly(ctx, OCT, 8);
       }
     }
   };
@@ -305,8 +307,8 @@
     ctx.fillStyle = M.stair.c[5]; ctx.beginPath();
     BL.quad(ctx, o.x0 - 1.4, 0, o.z0 - 0.05, o.x0, 2.9, o.z0 - 0.05, o.x0, 3.2, o.z0 - 0.05, o.x0 - 1.4, 0.3, o.z0 - 0.05); ctx.fill();
     BL.aabb(ctx, o.x0 - 0.1, o.h, o.z0 - 0.1, o.x1 + 0.1, o.h + 0.35, o.z1 + 0.1, M.stair);
-    BL.aabb(ctx, -21, 0, 12, -19.6, 2.3, 13.4, M.toilet);
   }
+  function drawToilet(ctx) { BL.aabb(ctx, -21, 0, 12, -19.6, 2.3, 13.4, M.toilet); }
   function drawFence(ctx, seg) {
     const [x0, z0, x1, z1] = seg, H = SITE.fenceH;
     const nx = z1 === z0 ? 0 : 1, nz = z1 === z0 ? 1 : 0;
@@ -373,15 +375,16 @@
 
   city.items = function (list, w) {
     const ny = sky.night;
-    for (const b of NB) list.push({ d: cam.depth((b.x0 + b.x1) / 2, b.h / 2, (b.z0 + b.z1) / 2), f: drawNB, o: b });
-    list.push({ d: cam.depth(19, 3, 13), f: drawOffice, o: null });
-    for (const s of FENCE) list.push({ d: cam.depth((s[0] + s[2]) / 2, 1.5, (s[1] + s[3]) / 2), f: drawFence, o: s });
-    for (const t of TREES) list.push({ d: cam.depth(t[0], 3, t[1]), f: (c, o) => drawTree(c, o, ny), o: t });
-    for (const l of LAMPS) list.push({ d: cam.depth(l[0], 3, l[1]), f: drawLamp, o: l });
+    for (const b of NB) list.push({ d: cam.depth((b.x0 + b.x1) / 2, b.h / 2, (b.z0 + b.z1) / 2), f: drawNB, o: b, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
+    list.push({ d: cam.depth(19, 3, 13), f: drawOffice, o: null, x: 19, z: 13 });
+    list.push({ d: cam.depth(-20.3, 1, 12.7), f: drawToilet, o: null, x: -20.3, z: 12.7 });
+    for (const s of FENCE) list.push({ d: cam.depth((s[0] + s[2]) / 2, 1.5, (s[1] + s[3]) / 2), f: drawFence, o: s, x: (s[0] + s[2]) / 2, z: (s[1] + s[3]) / 2 });
+    for (const t of TREES) list.push({ d: cam.depth(t[0], 3, t[1]), f: (c, o) => drawTree(c, o, ny), o: t, x: t[0], z: t[1] });
+    for (const l of LAMPS) list.push({ d: cam.depth(l[0], 3, l[1]), f: drawLamp, o: l, x: l[0], z: l[1] });
     for (const c of CARS) {
       const x = carX(c, w.t);
       if (Math.abs(x) > 140) continue;
-      list.push({ d: cam.depth(x, 1, c.z), f: (cx, o) => drawCar(cx, o, x), o: c });
+      list.push({ d: cam.depth(x, 1, c.z), f: (cx, o) => drawCar(cx, o, x), o: c, x, z: c.z });
     }
   };
 
