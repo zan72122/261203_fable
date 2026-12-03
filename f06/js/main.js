@@ -535,12 +535,12 @@
     const m = Math.min(W, H) * 0.08;
     return px > x0 - m && px < x1 + m && py > y0 - m && py < y1 + m;
   }
+  function atDamView() { return cv.b < 0.35 && cv.sig < SIG.dam + 25; }
   function onTap(px, py) {
     if (Snd) Snd.unlock();
     st.lastAct = st.clock;
     // はじまりの構図ではどこを触ってもよい。引いた絵や下流ではダムのあたりを触る
-    const atDam = cv.b < 0.35 && cv.sig < SIG.dam + 25;
-    if (atDam || onDam(px, py)) {
+    if (atDamView() || onDam(px, py)) {
       const ok = toggle(false);
       st.taps.push({ x: px, y: py, t: 0, ok: ok });
       if (Snd && !ok) Snd.tick();
@@ -560,8 +560,10 @@
     if (Snd) Snd.unlock();
     const p = ptr(e);
     if (cv.touch) return;               // 2 本目の指は無視
-    cv.touch = { id: e.pointerId, x0: p[0], y0: p[1], x: p[0], y: p[1], sx: p[0], sy: p[1], t0: st.clock, drag: false, steer: false, sig0: cv.sig };
+    cv.touch = { id: e.pointerId, x0: p[0], y0: p[1], x: p[0], y: p[1], sx: p[0], sy: p[1], t0: st.clock, drag: false, steer: false, sig0: cv.sig, done: false };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+    // ゲートが閉じている時にダムを触ったら、触れた瞬間に開く（長押しでも、指がずれても開く）
+    if (st.target < 0.5 && !st.moving && (atDamView() || onDam(p[0], p[1]))) { cv.touch.done = true; onTap(p[0], p[1]); }
   }, { passive: false });
   canvas.addEventListener('pointermove', function (e) {
     const T = cv.touch;
@@ -574,7 +576,9 @@
     const T = cv.touch;
     if (!T || e.pointerId !== T.id) return;
     cv.touch = null;
-    if (!T.drag && !T.steer && st.clock - T.t0 < 0.8) onTap(T.x0, T.y0);
+    if (T.done) return;
+    // 短く触った時、またはなぞりにならなかった時（長押しなど）はタップとして扱う
+    if (!T.steer && (!T.drag || atDamView() || onDam(T.x0, T.y0))) onTap(T.x0, T.y0);
     else if (T.steer) {
       // 離したら、なぞって向かっていた先にいちばん近い停留所へ。少しでも下流へなぞったら一つは進む
       const cap = sigCap();
