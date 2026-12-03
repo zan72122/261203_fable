@@ -25,7 +25,7 @@
     try {
       var AC = g.AudioContext || g.webkitAudioContext; if (!AC) return;
       ac = new AC();
-      master = ac.createGain(); master.gain.value = 0.55;
+      master = ac.createGain(); master.gain.value = 1.0;
       var comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 3;
       master.connect(comp); comp.connect(ac.destination);
       noiseBuf = noise(3);
@@ -36,10 +36,10 @@
       s.connect(f); f.connect(wg); wg.connect(master); s.start();
       /* 虫：スズムシ（リーン）とコオロギ（コロコロ） */
       bugs = [
-        bug(4300, 46, -0.55, 0.0065, 'suzu'),
-        bug(4650, 52, 0.6, 0.005, 'suzu'),
-        bug(3900, 17, 0.2, 0.0055, 'koro'),
-        bug(3600, 15, -0.3, 0.004, 'koro')
+        bug(4300, 46, -0.55, 0.008, 'suzu'),
+        bug(4650, 52, 0.6, 0.006, 'suzu'),
+        bug(3900, 17, 0.2, 0.007, 'koro'),
+        bug(3600, 15, -0.3, 0.005, 'koro')
       ];
       this.ok = true;
       if (ac.state === 'suspended') ac.resume();

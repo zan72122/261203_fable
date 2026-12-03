@@ -115,7 +115,9 @@
   sky.build = function (seed) {
     var t0 = g.performance.now();
     var W = V.W, H = V.H, dpr = V.dpr, hy = V.hy, cw = V.canvas.width, ch = V.canvas.height;
-    var r = U.rng(seed || 2408);
+    var sd = seed || 2408;
+    /* 層ごとに別の乱数（解像度を変えて作り直しても、星や林の位置が変わらないように） */
+    var r = U.rng(sd), rB = U.rng(sd * 3 + 1), rM = U.rng(sd * 5 + 2), rT = U.rng(sd * 7 + 3);
     bandSetup();
     if (!spr.length) makeSprites();
     /* 放射点：天の川の上のほう（ペルセウス座のあたり）、画面の右上のすこし外 */
@@ -184,17 +186,17 @@
     var tries = 0, placed = 0;
     while (placed < nBand && tries < nBand * 12) {
       tries++;
-      var bx = r() * W, by = r() * hy, I2 = mwAt(bx, by);
-      if (r() * 1.3 > I2) continue;
+      var bx = rB() * W, by = rB() * hy, I2 = mwAt(bx, by);
+      if (rB() * 1.3 > I2) continue;
       placed++;
-      dot(bx, by, 0.06 + 0.36 * Math.pow(r(), 3.2), COLS[pickCol(r)]);
+      dot(bx, by, 0.06 + 0.36 * Math.pow(rB(), 3.2), COLS[pickCol(rB)]);
     }
     /* すこし明るい星（またたきはほとんど見えないので止めて描く） */
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.globalCompositeOperation = 'lighter';
     var nMid = Math.round(380 * area);
     for (n = 0; n < nMid; n++) {
-      var mx2 = r() * W, my = r() * (hy - 4), c = pickCol(r), b2 = 0.25 + 0.2 * r();
+      var mx2 = rM() * W, my = rM() * (hy - 4), c = pickCol(rM), b2 = 0.25 + 0.2 * rM();
       var e2 = 0.3 + 0.7 * U.sstep(0, H * 0.2, hy - my);
       var sz = 2.2 + 2.4 * b2;
       x.globalAlpha = b2 * e2;
@@ -212,17 +214,17 @@
         x: sx, y: sy, b: b, c: c,
         amp: 0.05 + 0.42 * Math.pow(1 - alt, 2.2),
         ext: 0.35 + 0.65 * U.sstep(0, H * 0.18, hy - sy),
-        w1: 5 + r() * 6, w2: 12 + r() * 9, w3: 0.6 + r() * 1.2,
-        p1: r() * 6.28, p2: r() * 6.28, p3: r() * 100,
+        w1: 5 + rT() * 6, w2: 12 + rT() * 9, w3: 0.6 + rT() * 1.2,
+        p1: rT() * 6.28, p2: rT() * 6.28, p3: rT() * 100,
         ct: alt < 0.35 && b > 0.8   /* 低い明るい星は色もちらつく */
       });
     }
     var nTw = Math.round(300 * area);
     for (n = 0; n < nTw; n++) {
-      var ty = r() * hy, tx2 = r() * W;
+      var ty = rT() * hy, tx2 = rT() * W;
       /* 天の川のあたりに少し多く */
-      if (r() < 0.35) { var tries2 = 0; while (tries2++ < 6 && mwAt(tx2, ty) < 0.4) { tx2 = r() * W; ty = r() * hy; } }
-      addStar(tx2, ty, 0.42 + 0.55 * Math.pow(r(), 2.2), pickCol(r));
+      if (rT() < 0.35) { var tries2 = 0; while (tries2++ < 6 && mwAt(tx2, ty) < 0.4) { tx2 = rT() * W; ty = rT() * hy; } }
+      addStar(tx2, ty, 0.42 + 0.55 * Math.pow(rT(), 2.2), pickCol(rT));
     }
     /* 夏の大三角とそのまわり（はくちょう座・わし座・こと座） */
     var named = [
@@ -252,7 +254,7 @@
     if (jp.y > hy - H * 0.12 || jp.x > W * 0.95) jp = { x: W * 0.62, y: hy * 0.55 };
     sky.planet = { x: jp.x, y: jp.y };
 
-    buildLand(r);
+    buildLand(U.rng(sd * 11 + 4));
     sky.built = true;
     sky.buildMs = g.performance.now() - t0;
   };
@@ -299,25 +301,32 @@
     x.lineTo(W, H); x.closePath(); x.fill();
     /* 木：杉のような三角と、丸い広葉樹。左右に林、まんなかは開けて空が広い */
     function cedar(cx, by, h) {
-      var w = h * (0.26 + r() * 0.08), n = 9 + (r() * 4 | 0);
+      var w = h * (0.24 + r() * 0.1), n = 10 + (r() * 6 | 0), lean = (r() - 0.5) * h * 0.06;
       x.beginPath(); x.moveTo(cx - w * 0.08, by + 2);
       for (var k = 0; k <= n; k++) {
-        var t = k / n, yy = by - h * t, hw = w * 0.5 * Math.pow(1 - t, 0.95) * (k % 2 ? 0.72 : 1);
-        x.lineTo(cx - hw - r() * w * 0.05, yy);
+        var t = k / n, yy = by - h * t, hw = w * 0.5 * Math.pow(1 - t, 0.95) * (k % 2 ? 0.55 + r() * 0.25 : 0.85 + r() * 0.3);
+        x.lineTo(cx - hw - r() * w * 0.05 + lean * t, yy);
       }
-      x.lineTo(cx, by - h * 1.03);
+      x.lineTo(cx + lean, by - h * 1.03);
       for (k = n; k >= 0; k--) {
-        var t2 = k / n, yy2 = by - h * t2, hw2 = w * 0.5 * Math.pow(1 - t2, 0.95) * (k % 2 ? 0.72 : 1);
-        x.lineTo(cx + hw2 + r() * w * 0.05, yy2);
+        var t2 = k / n, yy2 = by - h * t2 - (k % 2 ? 0 : h * 0.015), hw2 = w * 0.5 * Math.pow(1 - t2, 0.95) * (k % 2 ? 0.55 + r() * 0.25 : 0.85 + r() * 0.3);
+        x.lineTo(cx + hw2 + r() * w * 0.05 + lean * t2, yy2);
       }
       x.lineTo(cx + w * 0.08, by + 2); x.closePath(); x.fill();
     }
     function broad(cx, by, h) {
-      var w = h * (0.7 + r() * 0.4);
-      x.fillRect(cx - h * 0.03, by - h * 0.4, h * 0.06, h * 0.42);
-      for (var k = 0; k < 9; k++) {
-        var a = r() * Math.PI, rr = w * (0.2 + r() * 0.16);
-        var ex = cx + Math.cos(a) * w * 0.32 * (r() * 2 - 1), ey = by - h * 0.55 - Math.sin(a) * h * 0.28;
+      /* 広葉樹：小さな葉のかたまりをたくさん重ねて、ふちがでこぼこの樹冠に */
+      var w = h * (0.75 + r() * 0.5), cy = by - h * 0.6;
+      x.fillRect(cx - h * 0.025, by - h * 0.4, h * 0.05, h * 0.42);
+      /* 中は塗りつぶし、ふちに小さな葉のかたまりをたくさん（細かいでこぼこ） */
+      var rx = w * 0.4, ry = h * 0.3;
+      x.beginPath(); x.ellipse(cx, cy, rx * 0.85, ry * 0.85, 0, 0, Math.PI * 2); x.fill();
+      for (var k = 0; k < 70; k++) {
+        var a = r() * Math.PI * 2, rad = 0.72 + 0.3 * r();
+        var bump = 1 + 0.18 * Math.sin(a * 3 + cx) + 0.1 * Math.sin(a * 7 + cy);
+        var ex = cx + Math.cos(a) * rx * rad * bump, ey = cy + Math.sin(a) * ry * rad * bump;
+        if (ey > by - h * 0.28) continue;
+        var rr = h * (0.022 + r() * 0.035);
         x.beginPath(); x.arc(ex, ey, rr, 0, Math.PI * 2); x.fill();
       }
     }
@@ -328,6 +337,13 @@
         if (r() < 0.7) cedar(px2, nearY(px2), hh); else broad(px2, nearY(px2), hh * 0.8);
         px2 += hh * (0.16 + r() * 0.22) / dens;
       }
+      /* 木の根もとのやぶ（木と木をつなぐ） */
+      x.beginPath(); x.moveTo(x0, nearY(x0) + 2);
+      for (var q = 0; q <= 40; q++) {
+        var bx2 = x0 + (x1 - x0) * q / 40;
+        x.lineTo(bx2, nearY(bx2) - H * hmin * (0.25 + 0.35 * U.fbm(bx2 * 0.05 + sd, 2.2, 3)));
+      }
+      x.lineTo(x1, nearY(x1) + 2); x.closePath(); x.fill();
     }
     forest(-20, W * 0.2, 0.05, 0.11, 1);
     forest(W * 0.2, W * 0.3, 0.02, 0.05, 0.8);

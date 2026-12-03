@@ -3,7 +3,7 @@
 (function (g) {
   'use strict';
   var RS = g.RS, U = RS.U, V = RS.view;
-  var MAX = 150;
+  var MAX = 100;
 
   var T = RS.tally = {
     items: [], flyers: [], frames: [], mode: 'play', zoom: 0,

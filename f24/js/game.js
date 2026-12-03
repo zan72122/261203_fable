@@ -13,6 +13,7 @@
   G.SHOWER_AT = 38;
   G.SHOWER_EARLY = 14;   /* 流れ星を 5 つ流したら、この時刻からはじまる */
   G.SHOWER_LEN = 68;
+  G.BUDGET = 46;         /* 流星群のあいだに流れる数（自動＋タップ）。連打で使いきると早めに静かになる */
 
   G.init = function (seed) {
     G.r = U.rng(seed || ((Date.now() & 0xffff) + 7));
@@ -64,7 +65,7 @@
 
   G.startShower = function () {
     if (G.phase !== 'calm') return;
-    G.phase = 'shower'; G.showerT = 0; G.acc = 0.6;
+    G.phase = 'shower'; G.showerT = 0; G.acc = 0.6; G.budget = G.BUDGET;
     /* 合図：つづけて 3 つ */
     G.burst = [0.15, 0.6, 1.0];
     if (RS.audio) RS.audio.play('shower');
@@ -85,13 +86,16 @@
       var st = G.showerT;
       if (G.burst && G.burst.length && st >= G.burst[0]) { G.burst.shift(); spawnAuto('m', { B: 0.9 + 0.5 * r() }); }
       G.acc += rate(st) * dt;
-      if (G.acc >= 1 && aliveSmall() < 8) {
+      if (G.acc >= 1 && aliveSmall() < 8 && G.budget > 0) {
         G.acc -= 0.55 + 0.9 * r();
         spawnAuto('m');
+        G.budget--;
       }
+      /* 使いきったら、しずかになっていくところへ */
+      if (G.budget <= 0 && G.showerT < 50) G.showerT = 50;
       if (G.fbPlan.length && st >= G.fbPlan[0]) {
         G.fbPlan.shift();
-        if (!aliveFb() && G.T - G.lastFb > 6) spawnAuto('fb');
+        if (!aliveFb() && G.T - G.lastFb > 6) { spawnAuto('fb'); G.budget--; }
       }
       if (st >= G.SHOWER_LEN) {
         G.phase = 'after'; G.afterT = 0;
@@ -119,9 +123,10 @@
   /* さわった場所の近くから流れ星が 1 つ（正確でなくてよい：地面をさわっても空に出る） */
   G.tap = function (x, y) {
     var since = G.T - G.lastTap;
-    var cool = G.phase === 'calm' ? 0.4 : G.phase === 'shower' ? 0.28 : 0.7;
+    var cool = G.phase === 'calm' ? 0.55 : G.phase === 'shower' ? (G.budget > 0 ? 0.28 : 1.6) : 1.5;
     if (since < cool) return false;
-    if (G.phase !== 'shower' && aliveSmall() >= 3) return false;
+    if (G.phase === 'calm' && aliveSmall() >= 2) return false;
+    if (G.phase === 'after' && aliveSmall() >= 1) return false;
     if (G.phase === 'shower' && aliveSmall() >= 9) return false;
     G.lastTap = G.T;
     var hy = V.hy;
@@ -139,7 +144,7 @@
     if (kind === 'fb') G.lastFb = G.T;
     G.lastSpawn = G.T;
     G.tapMeteors++;
-    if (G.phase === 'shower') G.acc = Math.max(-1.5, G.acc - 0.6);
+    if (G.phase === 'shower') { G.acc = Math.max(-1.5, G.acc - 0.6); G.budget--; }
     return true;
   };
 })(window);
