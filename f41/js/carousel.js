@@ -42,7 +42,7 @@
         v++;
       }
     }
-    poleImg[0] = makePole([0.42, 0.33, 0.26], [0.75, 0.6, 0.5], 0.35);
+    poleImg[0] = makePole([0.2, 0.17, 0.2], [0.46, 0.39, 0.42], 0.1);
     poleImg[1] = makePole([0.62, 0.42, 0.14], [1.0, 0.92, 0.62], 1);
   };
   /* ねじれた真ちゅうの柱の絵（たて長） */
@@ -86,7 +86,7 @@
   function level(grp, a) {
     if (L.onT < 0) return 0;
     var aa = ((a % U.TAU) + U.TAU) % U.TAU;
-    var dl = grp * 0.07 + aa / U.TAU * 0.85, t = (L.onT - dl) / 0.14;
+    var dl = grp * 0.12 + aa / U.TAU * 1.5, t = (L.onT - dl) / 0.16;
     if (t <= 0) return 0;
     if (t >= 1.6) return 1;
     var f = t < 1 ? t * (0.55 + 0.45 * Math.abs(Math.sin(t * 23 + aa * 7))) : 1 - 0.25 * Math.sin((t - 1) * 12) * (1.6 - t);
@@ -143,13 +143,24 @@
   }
 
   /* 面の明るさ：dusk（夕方の空の光）と、明かり lit（電球の光）をまぜる */
+  /* 毎フレーム同じ色の文字列を作りなおさないように、できた文字列をとっておく */
+  var cssCache = new Map(), T0 = 1, T1 = 1, T2 = 1;
+  function setTint() {
+    /* 夕方は少し赤むらさき、夜は青く */
+    T0 = 1.0 - 0.1 * L.dusk * (1 - L.lit); T1 = 0.9 + 0.1 * L.lit - 0.06 * (1 - L.lit); T2 = 0.95 + 0.05 * L.dusk * (1 - L.lit) - 0.12 * L.lit;
+  }
   function shade(col, faceK, litK, extra) {
     var dk = (0.3 - 0.2 * L.dusk) * (0.55 + 0.45 * faceK);
     var lk = litK * (0.75 + 0.25 * faceK) * (1 + 0.12 * L.party) + (extra || 0);
     var k = dk + (lk - dk) * L.lit;
-    /* 夕方は少し赤むらさき、夜は青く */
-    var tint = [1.0 - 0.1 * L.dusk * (1 - L.lit), 0.9 + 0.1 * L.lit - 0.06 * (1 - L.lit), 0.95 + 0.05 * L.dusk * (1 - L.lit) - 0.12 * L.lit];
-    return U.css([col[0] * k * tint[0], col[1] * k * tint[1], col[2] * k * tint[2]]);
+    var r = col[0] * k * T0 * 255, gg = col[1] * k * T1 * 255, b = col[2] * k * T2 * 255;
+    r = r < 0 ? 0 : r > 255 ? 255 : r | 0; gg = gg < 0 ? 0 : gg > 255 ? 255 : gg | 0; b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    var key = (r << 16) | (gg << 8) | b, c = cssCache.get(key);
+    if (!c) {
+      if (cssCache.size > 6000) cssCache.clear();
+      c = 'rgb(' + r + ',' + gg + ',' + b + ')'; cssCache.set(key, c);
+    }
+    return c;
   }
 
   /* ---------- 更新：木馬の位置 ---------- */
@@ -165,7 +176,7 @@
 
   /* ---------- 描く ---------- */
   C.draw = function (ctx, state) {
-    L = state;
+    L = state; setTint();
     var rot = state.rot;
     var pm = MG.profMark || function () {};
     drawCeiling(ctx, rot); pm('ceiling');
@@ -427,11 +438,11 @@
     ctx.fill();
     if (L.lit > 0.05) {
       ctx.save(); ctx.clip();
-      ctx.fillStyle = 'rgba(255,226,170,' + (0.85 * L.lit).toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(255,226,170,' + (0.6 * L.lit).toFixed(3) + ')';
       var off = (am * 2.2) % 1; if (off < 0) off += 1;
-      for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++) {
-        var px = x + w * (((c + off + r * 0.37) % 4) / 4 + 0.1), py = y + h * (0.2 + r * 0.3);
-        ctx.beginPath(); ctx.ellipse(px, py, 0.022, 0.022 * (oval ? 1.2 : 0.35), 0, 0, U.TAU); ctx.fill();
+      for (var r = 0; r < 2; r++) for (var c = 0; c < 4; c++) {
+        var px = x + w * (((c + off + r * 0.5) % 4) / 4 + 0.06), py = y + h * (0.3 + r * 0.42);
+        ctx.beginPath(); ctx.ellipse(px, py, 0.014, 0.014 * (oval ? 1.3 : 0.35), 0, 0, U.TAU); ctx.fill();
       }
       ctx.restore();
     }
@@ -639,12 +650,33 @@
     ctx.quadraticCurveTo(Q.x + fw * 0.5, Q.y + fh * 0.1 * wv, Q.x + fw, Q.y + fh * (0.45 + 0.12 * wv2));
     ctx.quadraticCurveTo(Q.x + fw * 0.5, Q.y + fh * (0.8 + 0.1 * wv), Q.x, Q.y + fh);
     ctx.closePath(); ctx.fill();
-    addBulb(0, DMY + 0.12, 0, 0.45, level(6, 0) * L.lit * (L.party > 0.1 ? 0.75 + 0.25 * Math.sin(t * 9) : 1), 0);
+    var top = level(6, 0) * L.lit * (L.party > 0.1 ? 0.75 + 0.25 * Math.sin(t * 9) : 1);
+    /* さわる前の合図：てっぺんの電球がゆっくり息をするように光る */
+    if (L.hint > 0.01) top = Math.max(top, L.hint * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.6), 2)));
+    addBulb(0, DMY + 0.12, 0, 0.45, top, 0);
     flushBulbs(ctx);
+    if (L.hint > 0.01) {
+      ctx.globalCompositeOperation = 'lighter';
+      pw(0, DMY + 0.12, 0, P);
+      var rr = 1.6 * P.s * (1 + 0.15 * Math.sin(t * 2.6));
+      ctx.globalAlpha = L.hint * 0.35 * (0.5 + 0.5 * Math.sin(t * 2.6));
+      ctx.drawImage(GL.warm, P.x - rr, P.y - rr, rr * 2, rr * 2);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
   }
 
   /* 全体の光のにじみ（電球がたくさん集まったところ） */
   function drawBloom(ctx) {
+    if (L.hint > 0.01) {
+      /* 中のほうが、ふわっと明るくなったり暗くなったり（動き出しそうな気配） */
+      var hb = L.hint * (0.5 + 0.5 * Math.sin(L.t * 2.6 - 0.8));
+      pw(0, 2.4, 0, P);
+      var hr = 4.2 * P.s;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.16 * hb;
+      ctx.drawImage(GL.warm, P.x - hr * 1.3, P.y - hr, hr * 2.6, hr * 2);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
     var a = L.lit * (0.26 + 0.18 * L.party);
     if (a < 0.01) return;
     /* にぎやかなときは拍に合わせて、もも色・むらさきの光がふくらむ */

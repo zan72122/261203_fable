@@ -33,7 +33,7 @@
   G.update = function (dt) {
     G.t += dt; G.phT += dt;
     if (G.onT >= 0) G.onT += dt;
-    G.lit = G.onT < 0 ? 0 : U.smooth(G.onT / 1.5);
+    G.lit = G.onT < 0 ? 0 : U.smooth(G.onT / 2.2);
     var ph = G.phase, k, dTarget = 0.1;
     if (ph === 'idle') {
       if (G.t > G.AUTO_START) G.start();

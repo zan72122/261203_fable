@@ -40,7 +40,7 @@
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     state.rot = G.rot; state.lit = G.lit; state.onT = G.onT; state.party = G.party; state.dusk = G.dusk; state.t = t;
     state.beat = MG.audio.playing ? MG.audio.beat : t * 2.4;
-    state.step = Math.floor(state.beat); state.w = G.w; state.dt = lastDt;
+    state.step = Math.floor(state.beat); state.w = G.w; state.dt = lastDt; state.hint = G.hint;
     var parkLit = U.sstep(0.25, 0.6, G.dusk) * 0.6 + 0.4 * G.party + (G.rounds > 0 && G.phase !== 'climax' ? 0.25 * U.sat(G.onT / 3) : 0);
     var pm = MG.profMark || function () {};
     pm(null);
@@ -65,13 +65,14 @@
   var P = { x: 0, y: 0, d: 0, s: 0 };
   function drawUI() {
     var t = G.t, i;
+    /* さわる前の合図：まんなかから、やわらかな光の輪がひとつずつ広がる */
     if (G.hint > 0.01) {
-      cam.proj(0, 2.2, 0, P);
-      var rr = 2.6 * P.s;
-      for (i = 0; i < 2; i++) {
-        var u = ((t * 0.5 + i * 0.5) % 1);
-        ring(P.x, P.y, rr * (0.8 + u * 0.7), 0.42 * (1 - u) * G.hint, 3.5);
-      }
+      cam.proj(0, 2.0, 0, P);
+      var rr = 1.6 * P.s, u = (t * 0.42) % 1;
+      ctx.globalCompositeOperation = 'lighter';
+      ring(P.x, P.y, rr * (0.7 + u * 1.1), 0.22 * Math.sin(Math.PI * u) * G.hint, 7);
+      ring(P.x, P.y, rr * (0.7 + u * 1.1), 0.3 * Math.sin(Math.PI * u) * G.hint, 2.5);
+      ctx.globalCompositeOperation = 'source-over';
     }
     for (i = 0; i < G.rings.length; i++) {
       var q = G.rings[i], k = q.t / 0.9;

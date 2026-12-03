@@ -251,9 +251,9 @@
     }
     /* 音楽を始める（さわる前に動き出していたら、さわったときから） */
     if (wantMusic && !seq && (G.phase === 'start' || G.phase === 'ride' || G.phase === 'climax')) {
-      if (musicOnAt < 0 || lastPhase !== 'start') musicOnAt = now + 0.3;
+      if (musicOnAt < 0) musicOnAt = now + 0.3;
       if (now >= musicOnAt - 0.05) {
-        seq = 'main'; bar = 0; bt = 0; nextT = Math.max(now + 0.05, musicOnAt); beatsDone = 0;
+        seq = 'main'; bar = 0; bt = 0; nextT = Math.max(now + 0.05, musicOnAt); beatsDone = 0; musicOnAt = -1;
         key = G.phase === 'climax' ? 2 : 0;
         musicBus.gain.cancelScheduledValues(now); musicBus.gain.setValueAtTime(musicBus.gain.value, now);
         musicBus.gain.linearRampToValueAtTime(1, now + 0.6);
