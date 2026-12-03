@@ -334,6 +334,7 @@
         cnt += this.drawCurtain(c, x);
       }
       x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
+      var P = this.prof; if (P) P('curtains');
       this.quads = cnt;
       /* 描く本数が多すぎたら次のフレームは間かくを広げる */
       if (cnt > this.maxQuads) this.stepPx = Math.min(5, this.stepPx * 1.08);
@@ -365,6 +366,7 @@
       /* 光の柱の上の部分を重ねる */
       x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
       x.drawImage(this.OH, 0, 0, Wo, Ho);
+      if (P) P('upper');
       /* 空のにじみ（大気で散らばる光） */
       var s1 = this.S1x, s2 = this.S2x, s3 = this.S3x;
       s1.globalCompositeOperation = 'copy'; s1.drawImage(this.O, 0, 0, this.S1.width, this.S1.height);
@@ -382,6 +384,7 @@
       x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
       x.drawImage(this.G, 0, 0, Wo, Ho);
       x.globalCompositeOperation = 'source-over';
+      if (P) P('bloom');
 
       bx.clearRect(0, 0, B.width, B.height);
       bx.drawImage(this.O, 0, 0);
@@ -399,6 +402,7 @@
         bx.drawImage(this.O, 0, sy, Wo, hs, dxr, y, Wo, hs);
       }
       bx.globalAlpha = 1;
+      if (P) P('refl');
     },
 
     /* 雪に当たる光の色と強さ（左右の位置ごと） */
