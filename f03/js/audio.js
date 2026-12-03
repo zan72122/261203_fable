@@ -63,14 +63,15 @@
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
-  function bell(freq, vel, when, long) {
+  function bell(freq, vel, when, long, np) {
     if (!ac) return;
     const t = ac.currentTime + (when || 0);
     const out = ac.createGain(); out.gain.value = vel;
     out.connect(master);
     const send = ac.createGain(); send.gain.value = 0.7; out.connect(send); send.connect(revIn);
     const P = [[1, 1, 2.0], [2.76, 0.26, 1.0], [5.4, 0.1, 0.5], [8.93, 0.04, 0.28]];
-    for (let i = 0; i < P.length; i++) {
+    const n = np || P.length;
+    for (let i = 0; i < n; i++) {
       const f = freq * P[i][0];
       if (f > 14000) continue;
       const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = f;
@@ -118,11 +119,11 @@
     charge: function (dur) {
       tone(0.1, 'sine', 150, 600, dur, 0.05, dur * 0.75);
       tone(0.1, 'triangle', 300, 1200, dur, 0.016, dur * 0.8);
-      for (let i = 0; i < 11; i++) bell(freqOf(5 + i), 0.028 + i * 0.002, 0.12 + (i * dur) / 11.5);
+      for (let i = 0; i < 11; i++) bell(freqOf(5 + i), 0.028 + i * 0.002, 0.12 + (i * dur) / 11.5, 1, 2);
     },
     ignite: function () {
       bell(freqOf(0), 0.15, 0, 1.6); bell(freqOf(3), 0.12, 0.01, 1.6); bell(freqOf(7), 0.11, 0.02, 1.6); bell(freqOf(10), 0.09, 0.03, 1.6);
-      for (let i = 0; i < 17; i++) bell(freqOf(6 + i), 0.04, 0.05 + i * 0.045);
+      for (let i = 0; i < 17; i++) bell(freqOf(6 + i), 0.04, 0.05 + i * 0.045, 1, 2);
       tone(0, 'sine', 84, 52, 0.8, 0.15, 0.02);
       noise(0, 1.8, 'highpass', 6500, 9000, 0.5, 0.014, 0.25, 0.8);
       this.setLit(true);

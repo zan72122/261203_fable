@@ -162,11 +162,17 @@
       const off = (w.t * 60) | 0;
       for (let j = off % w.step; j < bl.length; j += w.step) {
         const b = bl[j];
-        if (b.k === 3 || b.k === 1) continue;
+        if (b.k === 3) continue;
         const d = Math.hypot(b.x - w.x, b.y - w.y) - front;
         if (d > wd * 1.6 || d < -wd * 2.2) continue;
         const e = Math.exp(-(d * d) / (wd * wd * (d < 0 ? 1.6 : 0.5)));
         if (e < 0.05) continue;
+        if (b.k === 1) { // 玉ボケはふくらんで明るく
+          const D = b.d * (1 + 0.25 * e);
+          ctx.globalAlpha = Math.min(1, e * 0.7);
+          ctx.drawImage(G.bokeh(b.c), b.x - D / 2, b.y - D / 2, D, D);
+          continue;
+        }
         const D = b.d * (1.4 + 1.5 * e) * (b.k === 2 ? 0.8 : 1);
         ctx.globalAlpha = Math.min(1, e * (b.k === 2 ? 0.5 : 1));
         ctx.drawImage(b.k === 2 ? G.soft(b.c) : G.glow(b.c), b.x - D / 2, b.y - D / 2, D, D);
@@ -285,6 +291,16 @@
     for (const p of P) p.t = 0;
   }
   fx.fwFade = 1;
+  const strokeCache = {};
+  function strokeCols(name) { // 文字列生成を毎フレームしないよう、不透明度17段階ぶんを用意
+    let a = strokeCache[name];
+    if (!a) {
+      const c = G.COL[name];
+      a = strokeCache[name] = [];
+      for (let i = 0; i <= 16; i++) a.push('rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (i / 16).toFixed(3) + ')');
+    }
+    return a;
+  }
   fx.drawFireworks = function (ctx, dt, onBurst) {
     const a = fx.shells, F = fx.fwFade;
     ctx.lineCap = 'round';
@@ -326,12 +342,12 @@
         let al = Math.pow(1 - k, 1.1) * F;
         if (k > 0.5) al *= 0.5 + 0.5 * Math.sin(p.t * 36 + j * 2.1);
         if (al < 0.02) continue;
-        const c = G.COL[p.c], cs = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',';
+        const cs = strokeCols(p.c);
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = cs + Math.min(1, al * 0.4).toFixed(3) + ')';
+        ctx.strokeStyle = cs[Math.min(16, (al * 6.4) | 0)];
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(p.x - p.vx * tl * 2.4, p.y - p.vy * tl * 2.4); ctx.lineTo(p.x, p.y); ctx.stroke();
-        ctx.strokeStyle = cs + Math.min(1, al).toFixed(3) + ')';
+        ctx.strokeStyle = cs[Math.min(16, (al * 16) | 0)];
         ctx.lineWidth = 2.8;
         ctx.beginPath(); ctx.moveTo(p.x - p.vx * tl, p.y - p.vy * tl); ctx.lineTo(p.x, p.y); ctx.stroke();
         ctx.globalAlpha = Math.min(1, al * 1.15);

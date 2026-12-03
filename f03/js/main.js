@@ -267,7 +267,7 @@
         if (ph >= 0.3 && st._lastPh < 0.3) fx.ring(k.x, k.y, 'spark', 1.25);
         st._lastPh = ph;
       }
-      SW.drawMitten(ctx, k.x + 66 + d * 64, k.y + 98 + d * 70, 2.05, -0.55, al);
+      SW.drawMitten(ctx, k.x + 128 + d * 92, k.y + 28 + d * 18, 2.05, -1.37, al);
     }
     // 目が暗さに慣れるまで / 始まりのフェード
     const dark = Math.max(st.adapt, st.intro);
@@ -282,29 +282,39 @@
     const r = canvas.getBoundingClientRect();
     return { x: ((cx - r.left) * cssScale - view.ox) / view.S, y: ((cy - r.top) * cssScale - view.oy) / view.S };
   }
+  // 当たり判定: 0(中心)〜1(ふち) を返す。外れは -1。重なったら軸に近いものを選ぶ
   function hitObj(o, x, y) {
+    let d = -1;
     if (o.kind === 'conifer') {
       const v = (o.y - y) / o.H;
-      if (v < -0.04 || v > 1.05) return false;
-      return Math.abs(x - o.x) < o.W * Math.pow(1 - G.clamp(v, 0, 1), 0.86) * 1.1 + 22;
-    }
-    if (o.kind === 'birch') return Math.abs(x - o.x) < o.H * 0.2 + 16 && y < o.y + 12 && y > o.y - o.H * 1.02;
-    if (o.kind === 'shrub') { const dx = (x - o.x) / (o.W + 22), dy = (y - (o.y - o.H * 0.4)) / (o.H + 20); return dx * dx + dy * dy < 1; }
-    if (o.kind === 'house') return x > o.g.x0 - 24 && x < o.g.x1 + 24 && y > o.g.peakY - 16 && y < o.y + 14;
-    if (o.kind === 'deer') return Math.abs(x - o.x) < o.W + 22 && y < o.y + 14 && y > o.y - o.H - 12;
-    if (o.kind === 'tunnel') {
+      if (v < -0.04 || v > 1.05) return -1;
+      d = Math.abs(x - o.x) / (o.W * Math.pow(1 - G.clamp(v, 0, 1), 0.86) * 1.1 + 22);
+    } else if (o.kind === 'birch') {
+      if (y > o.y + 12 || y < o.y - o.H * 1.02) return -1;
+      d = Math.abs(x - o.x) / (o.H * 0.15 + 16);
+    } else if (o.kind === 'shrub') {
+      const dx = (x - o.x) / (o.W + 22), dy = (y - (o.y - o.H * 0.4)) / (o.H + 20);
+      d = Math.sqrt(dx * dx + dy * dy);
+    } else if (o.kind === 'house') {
+      if (y < o.g.peakY - 16 || y > o.y + 14) return -1;
+      d = Math.abs(x - o.x) / (o.W + 26);
+      if (d < 1) d = 0.6;
+    } else if (o.kind === 'deer') {
+      if (y > o.y + 14 || y < o.y - o.H - 12) return -1;
+      d = Math.abs(x - o.x) / (o.W + 22);
+    } else if (o.kind === 'tunnel') {
       const p = o.hitPoly; let inside = false;
       for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
         if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
       }
-      return inside;
+      d = inside ? 0.5 : -1;
     }
-    return false;
+    return d >= 0 && d < 1 ? d : -1;
   }
   function tap(x, y) {
     st.sinceInput = 0;
-    if (SW.hit(x, y)) { pressLever(); return; }
     const isLit = st.mode === 'lit' || (st.mode === 'ignite' && st.env > 0.9);
+    if (SW.hit(x, y, !isLit)) { pressLever(); return; }
     if (isLit) {
       // 星
       if (Math.hypot(x - S.star.x, y - S.star.y) < 60) {
@@ -314,9 +324,13 @@
         fx.wave(S.main, sb.x, sb.y);
         return;
       }
+      let best = null, bd = 9;
       for (let i = S.order.length - 1; i >= 0; i--) {
-        const o = S.order[i];
-        if (!hitObj(o, x, y)) continue;
+        const d = hitObj(S.order[i], x, y);
+        if (d >= 0 && d < bd - 0.08) { bd = d; best = S.order[i]; }
+      }
+      if (best) {
+        const o = best;
         fx.wave(o, x, y); AU.note(o.note, S.order.length);
         fx.ring(x, y, o.bulbs.length ? o.bulbs[0].c : 'warm', 1);
         if (o.kind === 'deer') fx.twinkle({ x: o.nose.x, y: o.nose.y, d: o.nose.d * 0.6, c: 'red' }, 1, 1.1, true);

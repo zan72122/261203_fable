@@ -16,11 +16,18 @@
     const l = local();
     return { x: SW.bx + (l.x - SW.bx) * SW.K, y: 1000 + (l.y - 1000) * SW.K, r: SW.kr * SW.K };
   };
-  SW.hit = function (x, y) {
+  // 消灯中は「だいたいこのへん」で反応。点灯中はレバーそのものだけ（木をさわる邪魔をしない）
+  SW.hit = function (x, y, generous) {
     const k = SW.knob();
-    if (Math.hypot(x - SW.bx, y - 800) < 232) return true;
-    if (Math.hypot(x - k.x, y - k.y) < k.r + 62) return true;
-    return x > SW.bx - 215 && x < SW.bx + 215 && y > 840;
+    if (Math.hypot(x - k.x, y - k.y) < k.r + (generous ? 70 : 34)) return true;
+    if (x > SW.bx - 200 && x < SW.bx + 200 && y > 848) return true;
+    // 軸のまわり
+    const px = SW.bx, py = 1000 + (SW.py - 1000) * SW.K;
+    const dx = k.x - px, dy = k.y - py;
+    let t = ((x - px) * dx + (y - py) * dy) / (dx * dx + dy * dy);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    if (Math.hypot(x - px - dx * t, y - py - dy * t) < (generous ? 80 : 40)) return true;
+    return generous && Math.hypot(x - SW.bx, y - 800) < 236;
   };
   SW.set = function (on) { SW.isOn = on; SW.target = on ? SW.on : SW.off; SW.pressT = 0; };
   SW.update = function (dt) {
@@ -113,7 +120,7 @@
     // 握り玉
     const r = SW.kr;
     g = ctx.createRadialGradient(k.x - r * 0.35, k.y - r * 0.4, r * 0.08, k.x, k.y, r);
-    const glowIn = invite * (0.55 + 0.4 * Math.sin(t * 2.4));
+    const glowIn = invite * (0.72 + 0.28 * Math.sin(t * 2.4));
     g.addColorStop(0, C(mixc([150, 80, 90], [255, 190, 150], glowIn), [255, 214, 204], L));
     g.addColorStop(0.42, C(mixc([108, 22, 34], [230, 70, 50], glowIn), [240, 48, 60], L));
     g.addColorStop(1, C(mixc([40, 6, 14], [110, 20, 20], glowIn), [132, 12, 30], L));

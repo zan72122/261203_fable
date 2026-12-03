@@ -117,7 +117,7 @@
       }
       o.tint = G.COL[cols[0]];
       const I = opt.I || 4.5 + H * 0.014;
-      addLight(x, y + 6, H * 0.07, o.tint, I * 0.55);
+      addLight(x, y + 6, H * 0.07, o.tint, I * 0.85);
       addLight(x, y, H * 0.22, o.tint, I);
       addLight(x, y, H * 0.6, o.tint, I * 0.4);
       S.shadows.push({ x: x, y: y, w: W, h: H });
@@ -295,7 +295,7 @@
           }
         }
         const t = i / (NA - 1);
-        S.lights.push({ X: A0.X + dX * len * t, Y: 1.7, Z: A0.Z + dZ * len * t, c: [1, 0.6, 0.22], I: 2.6 });
+        S.lights.push({ X: A0.X + dX * len * t, Y: 1.7, Z: A0.Z + dZ * len * t, c: [1, 0.6, 0.22], I: 3.8 });
       }
       o.lanterns.sort((a, b) => a.s - b.s);
       for (const l of o.lanterns) {
@@ -376,7 +376,7 @@
     // 低木
     shrub(-118, 762, 40, 26, ['pink', 'warm'], seed + 21);
     shrub(128, 766, 36, 23, ['cyan', 'ice'], seed + 22);
-    shrub(-352, 742, 34, 22, ['gold', 'warm'], seed + 23);
+    shrub(-236, 752, 32, 21, ['gold', 'warm'], seed + 23);
     shrub(-700, 800, 60, 38, ['purple', 'pink'], seed + 24);
     shrub(600, 800, 52, 34, ['gold', 'red'], seed + 25);
     shrub(780, 850, 72, 46, ['pink', 'ice'], seed + 26);

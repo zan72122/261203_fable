@@ -302,7 +302,7 @@
         const k = 0.6 + 0.5 * t.sh, q = 0.05 * (0.4 + t.sh);
         fc = [5 * k + T[0] * q, 15 * k + T[1] * q, 11 * k + T[2] * q];
         nc = [9 * k + T[0] * q * 2.1, 26 * k + T[1] * q * 2.1, 18 * k + T[2] * q * 2.1];
-        const sq = 0.3 * (0.5 + 0.55 * t.sh);
+        const sq = 0.25 * (0.5 + 0.55 * t.sh);
         sc = [30 + T[0] * sq, 34 + T[1] * sq, 44 + T[2] * sq];
         sh2 = [44 + T[0] * sq * 1.5, 48 + T[1] * sq * 1.5, 58 + T[2] * sq * 1.5];
       } else {
@@ -334,7 +334,15 @@
         }
       }
       ctx.stroke();
-      // 枝に積もった雪（影側と光側の2階調）
+      t._sc = sc; t._sh2 = sh2;
+    }
+    // 枝に積もった雪（影側と光側の2階調）。下の段ほど後ろなので、上から順に重ねる
+    for (let i = 0; i < tf.length; i++) {
+      const t = tf[i];
+      if (t.sh < 0.3 && Math.abs(t.fx) < 0.75) continue;
+      const c = Math.cos(t.tilt), s = Math.sin(t.tilt), a = t.a, h = t.h;
+      const X = (u, w) => t.x + u * a * c - w * h * s, Y = (u, w) => t.y + u * a * s + w * h * c;
+      const sc = t._sc, sh2 = t._sh2;
       const sn = 0.35 + 0.75 * t.sh;
       ctx.fillStyle = rgb(sc);
       ctx.beginPath();
