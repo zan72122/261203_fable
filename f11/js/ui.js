@@ -15,13 +15,15 @@
   };
 
   /* ---------- 操作盤（静的レイヤー）---------- */
-  UI.buildConsole = function (P) {
+  UI.buildConsole = function (P, boxOnly) {
     const v = HB.view, cx = UI.bx, cy = UI.by, L = HB.layer(cx - 300, cy - 210, v.x1 + 2, v.y1 + 2), ctx = L.ctx;
     const k = lerp(0.85, 0.45, P.back), y1 = v.y1 + 2, x1 = v.x1 + 2;
+    let g;
+    if (!boxOnly) {
     /* 手前の岸壁の角（石） */
     const top = y1 - 66, lip = y1 - 44;
     ctx.fillStyle = css(tone(P, hex('#c9c2b2'), k)); HB.poly(ctx, [[cx - 232, lip], [cx - 196, top], [x1, top], [x1, lip]]); ctx.fill();
-    let g = ctx.createLinearGradient(0, lip, 0, y1);
+    g = ctx.createLinearGradient(0, lip, 0, y1);
     g.addColorStop(0, css(tone(P, hex('#a39c8e'), k * 0.8))); g.addColorStop(1, css(tone(P, hex('#6f695e'), k * 0.6)));
     ctx.fillStyle = g; HB.poly(ctx, [[cx - 232, lip], [x1, lip], [x1, y1], [cx - 268, y1]]); ctx.fill();
     ctx.fillStyle = css([255, 255, 255], 0.22); ctx.fillRect(cx - 232, lip - 1, x1 - cx + 232, 2);
@@ -34,6 +36,7 @@
     ctx.strokeStyle = css(tone(P, hex('#d7c9a4'), k)); ctx.lineWidth = 4.5; ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(bxp, byp - 8 - i * 6, 14.5, 4.2, 0, 0, Math.PI); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(bxp - 14, byp - 6); ctx.quadraticCurveTo(bxp - 60, byp + 26, bxp - 84, y1 + 6); ctx.stroke();
+    }
     /* 箱（機械の黄色）: 側面 → 正面 */
     const bx0 = cx - 128, bw = 256, bt = cy - 190;
     ctx.fillStyle = css(tone(P, MAT.yellowDark, k * 0.7)); HB.poly(ctx, [[bx0 - 20, bt + 30], [bx0, bt + 6], [bx0, y1], [bx0 - 20, y1]]); ctx.fill();

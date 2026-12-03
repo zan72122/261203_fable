@@ -2,9 +2,12 @@
 (function () {
   'use strict';
   const HB = window.HB, css = HB.css, cam = HB.cam, lerp = HB.lerp, clamp = HB.clamp, sstep = HB.sstep;
-  const W = HB.water = {};
   const MARGIN = 34, TEXW = 1024, TEXH = 256, TEXPAD = 80;
-  let refl = null, rctx = null, rsx = 1, rsy = 1, strips = [], rstrips = [], spark = null;
+  /* 水面は「カメラ」ごとに1つ作る（岸壁の固定カメラ用と、船・歩く人の視点用）。
+     spec: { f, h, top, frame } … f=焦点距離(設計px), h=目の高さ[m], top=水面の描きはじめ(設計y), frame=画面の範囲 */
+  function makeWater(getSpec) {
+  const W = {};
+  let refl = null, rctx = null, rsx = 1, rsy = 1, strips = [], rstrips = [], spark = null, SP = null;
 
   /* さざ波テクスチャの段階（近→遠）。tw,td = 1枚が表す水面の広さ[m] */
   const LOD = [
@@ -15,12 +18,12 @@
   ];
 
   W.init = function () {
-    const v = HB.view, px = v.px;
+    SP = getSpec(); const v = SP.frame, px = v.px, cam = SP;
     rsx = px * 0.5; rsy = px * 0.34;
     if (refl) HB.free(refl);
     refl = HB.mk((v.dw + 2 * MARGIN) * rsx, (v.y1 + 4) * rsy);
     rctx = refl.getContext('2d');
-    const yTop = Math.round((HB.FAR_WL - v.y0) * px), fh = cam.f * cam.h;
+    const yTop = Math.round((SP.top - v.y0) * px), fh = cam.f * cam.h;
     /* 映り込みの帯（デバイスpxに整列・重なりなし） */
     strips = [];
     for (let yd = yTop; yd < v.ch;) {
@@ -53,6 +56,7 @@
   };
 
   /* さざ波テクスチャ: 暗い谷と明るい峰のレンズ形を敷きつめる（上下左右につながる） */
+  W.spec = () => SP;
   W.buildGlint = function (P) {
     const out = [];
     for (let l = 0; l < LOD.length; l++) {
@@ -91,16 +95,22 @@
     return rctx;
   };
   W.reflFlip = function (yw) {
-    rctx.setTransform(rsx, 0, 0, -rsy, -(HB.view.x0 - MARGIN) * rsx, 2 * yw * rsy);
+    rctx.setTransform(rsx, 0, 0, -rsy, -(SP.frame.x0 - MARGIN) * rsx, 2 * yw * rsy);
+  };
+  /* 反転済みの絵をそのまま描くとき（3Dの視点: 鏡像の形を直接描く） */
+  W.reflPlain = function () {
+    rctx.setTransform(rsx, 0, 0, rsy, -(SP.frame.x0 - MARGIN) * rsx, 0);
   };
 
   /* --- 水面本体 --- */
-  W.draw = function (ctx, P, t, sets) {
-    const v = HB.view, TAU = HB.TAU;
-    HB.setDesign(ctx);
-    const g = ctx.createLinearGradient(0, HB.FAR_WL, 0, v.y1);
+  /* off: 3Dの視点でカメラが動くとき、さざ波をカメラの前後・左右の移動に合わせてずらす [m] */
+  W.draw = function (ctx, P, t, sets, offF, offL) {
+    const v = SP.frame, TAU = HB.TAU, top = SP.top;
+    offF = offF || 0; offL = offL || 0;
+    SP.setT(ctx);
+    const g = ctx.createLinearGradient(0, top, 0, v.y1);
     g.addColorStop(0, css(HB.mix(P.waterFar, P.skyHor, 0.35))); g.addColorStop(0.18, css(P.waterFar)); g.addColorStop(1, css(P.waterNear));
-    ctx.fillStyle = g; ctx.fillRect(v.x0, HB.FAR_WL - 1, v.dw, v.y1 - HB.FAR_WL + 2);
+    ctx.fillStyle = g; ctx.fillRect(v.x0, top - 1, v.dw, v.y1 - top + 2);
 
     /* 映り込み: 行ごとに左右・上下へずらしてゆらめかせる */
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -124,25 +134,26 @@
       for (let i = 0; i < rstrips.length; i++) {
         const r = rstrips[i], L = LOD[r.lod], tex = set.tex[r.lod];
         if (r.dV > TEXPAD - 1) continue;
-        let vt = (-(r.zf + t * 0.42) * r.k) % TEXH; if (vt < 0) vt += TEXH;
-        const uo = ((t * 0.22) % L.tw) * r.s;
+        let vt = (-(r.zf + offF + t * 0.42) * r.k) % TEXH; if (vt < 0) vt += TEXH;
+        let uo = ((t * 0.22 + offL) % L.tw); if (uo < 0) uo += L.tw; uo *= r.s;
         let x = v.cw / 2 - uo; x -= r.Tw * Math.ceil(x / r.Tw);
         ctx.globalAlpha = r.a * amp;
         for (; x < v.cw; x += r.Tw) ctx.drawImage(tex, 0, vt, TEXW, r.dV, x, r.yd, r.Tw + 0.5, r.hd);
       }
     }
     ctx.globalAlpha = 1;
-    HB.setDesign(ctx);
+    SP.setT(ctx);
 
     /* 太陽・月の光の道（きらきら） */
-    const sv = Math.max(P.sunVis, P.moonVis * 0.55);
+    const sv = Math.max(P.sunVis, P.moonVis * 0.55) * (SP.sunK === undefined ? 1 : SP.sunK);
     if (sv > 0.03) {
+      const sunX = SP.sunX === undefined ? P.sunX : SP.sunX;
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 80; i++) {
         const h1 = HB.hash(i * 7.31), h2 = HB.hash(i * 3.17 + 5), h3 = HB.hash(i * 11.9 + 2);
-        const y = HB.FAR_WL + 3 + Math.pow(h1, 1.7) * (v.y1 - HB.FAR_WL - 6);
+        const y = top + 3 + Math.pow(h1, 1.7) * (v.y1 - top - 6);
         const fl = Math.sin(t * (2.2 + 4 * h3) + h2 * 40); if (fl < 0.2) continue;
-        const spread = 10 + y * 0.16, x = P.sunX + (h2 - 0.5) * 2 * spread + Math.sin(t * 0.7 + i) * 3;
+        const spread = 10 + y * 0.16, x = sunX + (h2 - 0.5) * 2 * spread + Math.sin(t * 0.7 + i) * 3;
         const w = 10 + y * 0.09, hh = 1.6 + y * 0.012;
         ctx.globalAlpha = sv * (fl - 0.2) * 0.9 * (1 - Math.abs(h2 - 0.5) * 1.3);
         ctx.drawImage(spark, x - w / 2, y - hh / 2, w, hh);
@@ -153,6 +164,7 @@
 
   /* --- 波紋（さわった所・しずく）--- */
   const rip = [];
+  W.ripples = rip;
   W.addRipple = function (X, Z, size, life) {
     if (rip.length > 30) rip.shift();
     rip.push({ X: X, Z: Z, t: 0, size: size || 1, life: life || 2.6 });
@@ -179,17 +191,22 @@
   };
 
   /* --- 航跡（船が残す泡の帯と、ハの字に広がる波）--- */
-  W.drawWake = function (ctx, P, wk) {
+  /* proj(X, Z, side) → [x, y]（なければ岸壁カメラ）。side: 帯の横方向のずれ[m]。船の進む向きに直角にずらす */
+  const projQ = (X, Z, d) => { const sc = cam.f / Z; return [(X + d) * sc, cam.h * sc]; };
+  W.drawWake = function (ctx, P, wk, proj) {
     const pts = wk.pts, n = pts.length; if (n < 2) return;
-    const foam = HB.mix(P.shade([255, 255, 255], 0.9), P.glint, 0.3), dark = HB.mix(P.waterNear, [0, 8, 16], 0.35), h = cam.h, B = 6;
+    const foam = HB.mix(P.shade([255, 255, 255], 0.9), P.glint, 0.3), dark = HB.mix(P.waterNear, [0, 8, 16], 0.35), B = 6;
+    const pj = proj || projQ;
     /* in(p) 〜 out(p) の帯を、年齢ごとにまとめて塗る（継ぎ目を作らない） */
     function band(fin, fout, col, alpha, life) {
       for (let i0 = 0; i0 < n - 1; i0 += B) {
         const i1 = Math.min(n - 1, i0 + B), age = (pts[i0].age + pts[i1].age) / 2; if (age >= life) break;
         const k = 1 - age / life, a = alpha * k * k * pts[i0].str; if (a < 0.012) continue;
         ctx.fillStyle = css(col, a); ctx.beginPath();
-        for (let i = i0; i <= i1; i++) { const p = pts[i], sc = cam.f / p.Z, x = (p.X + fin(p)) * sc, y = h * sc; if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        for (let i = i1; i >= i0; i--) { const p = pts[i], sc = cam.f / p.Z; ctx.lineTo((p.X + fout(p)) * sc, h * sc); }
+        let ok = true;
+        for (let i = i0; i <= i1 && ok; i++) { const p = pts[i], q = pj(p.X, p.Z, fin(p)); if (!q) { ok = false; break; } if (i === i0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }
+        for (let i = i1; i >= i0 && ok; i--) { const p = pts[i], q = pj(p.X, p.Z, fout(p)); if (!q) { ok = false; break; } ctx.lineTo(q[0], q[1]); }
+        if (!ok) continue;
         ctx.closePath(); ctx.fill();
       }
     }
@@ -200,4 +217,10 @@
       band(off, p => off(p) + sd * (0.16 + p.age * 0.09), foam, 0.62, 7);                    // 波の峰（しろい）
     }
   };
+  return W;
+  }
+  HB.makeWater = makeWater;
+  /* 岸壁の固定カメラ用 */
+  HB.water = makeWater(() => ({ f: cam.f, h: cam.h, top: HB.FAR_WL, frame: HB.view, setT: HB.setDesign }));
+  HB.water.buildGlint = HB.water.buildGlint;
 })();
