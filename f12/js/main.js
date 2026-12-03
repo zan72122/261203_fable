@@ -17,7 +17,14 @@
     excite: 0, cheer: 0
   };
 
-  function setMode(m) { G.mode = m; G.modeT = 0; }
+  function setMode(m) {
+    var prev = G.mode; G.mode = m; G.modeT = 0;
+    var Au = PB.Audio;
+    if (m === 'lift') { Au.event(G.autoHold && G.pointers === 0 ? 'whistle' : 'lift'); if (G.autoHold && G.pointers === 0) Au.event('lift'); }
+    else if (m === 'show') Au.event('giant');
+    else if (m === 'idle' && prev === 'seal') Au.event('seal');
+    else if (m === 'reset') Au.event('reset');
+  }
 
   /* 1コマぶんの進行（dt は固定 1/60） */
   function tick(dt) {
@@ -42,6 +49,7 @@
       case 'lift':
         G.zT = W.zUp; ctrl.Pext = 12;
         G.A = Math.min(1, G.A + dt / 3.2 * PB.smooth(0.5, 1.2, G.rimZ));
+        G.thumped = false;
         if (G.A >= 1) {
           G.fullT += dt;
           if (cloth.P > 7.5 || G.fullT > 1.2) { G.giant = true; setMode('seal'); }
@@ -49,6 +57,7 @@
         break;
       case 'seal':
         G.zT = W.zDown; ctrl.Pext = 14; ctrl.Pkeep = 11; G.fullT = 0;
+        if (!G.thumped && G.rimZ < 0.16) { G.thumped = true; PB.Audio.event('thump'); PB.Fx.burstDust(kids.meanR, 26, 1); }
         if (G.rimZ < 0.1 && G.modeT > 0.5) {
           if (G.giant) {
             setMode('show'); G.autoHold = false; G.everGiant = true; G.idle = 0;
@@ -71,12 +80,15 @@
     /* 子どもたちの手が布の縁を動かす */
     var rT = W.Rc * PB.lerp(W.rFlat, W.rDome, PB.ease(G.A));
     kids.update(dt, G.zT, rT, G.time);
+    G.rimSpeed = (kids.meanZ - G.rimZ) / dt;
     G.rimZ = kids.meanZ;
     ctrl.rimZ = kids.meanZ; ctrl.rimR = kids.meanR;
     cloth.step(dt, ctrl);
     var ex = (G.mode === 'lift') ? 1 : 0, ch = (G.mode === 'show' && G.modeT < 6) ? 1 : 0;
     G.excite += (ex - G.excite) * (1 - Math.exp(-dt * 4));
     G.cheer += (ch - G.cheer) * (1 - Math.exp(-dt * 3));
+    PB.Fx.update(dt, cloth, G);
+    PB.Audio.update(dt, cloth, G);
     var zt = 1 + 0.24 * PB.ease(cloth.apex / 5.4);
     G.zoom += (zt - G.zoom) * (1 - Math.exp(-dt * 1.6));
   }
@@ -110,10 +122,18 @@
     ren.update(G.time);
     kids.pose(G.time, G);
     ren.drawShadow(ctx);
+    ren.drawContact(ctx);
     kids.drawShadows(ctx);
+    var Fx = PB.Fx;
+    Fx.drawDust(ctx, true); Fx.drawStreaks(ctx, true);
     kids.draw(ctx, true, G);
     ren.draw(ctx);
+    Fx.drawGlints(ctx, ren);
+    Fx.drawStreaks(ctx, false);
     kids.draw(ctx, false, G);
+    Fx.drawDust(ctx, false);
+    ctx.setTransform(PR, 0, 0, PR, 0, 0);
+    Fx.drawHint(ctx, VW, VH);
   }
 
   var last = 0, acc = 0, STEP = 1 / 60;
@@ -135,10 +155,13 @@
     e.preventDefault();
     if (active[e.pointerId]) return;
     active[e.pointerId] = 1; G.pointers++;
-    G.tapLatch = 1.5; G.idle = 0; G.px = e.clientX; G.py = e.clientY;
+    G.tapLatch = 1.8; G.idle = 0; G.px = e.clientX; G.py = e.clientY;
     if (G.mode === 'idle' || G.mode === 'reset') kids.setOrigin(e.clientX, e.clientY);
     if (PB.Audio) PB.Audio.unlock();
-    if (G.mode === 'show' || G.mode === 'seal') cloth.poke((e.clientX / VW - 0.5) * -2, 0.6, 1.4);
+    if (G.mode === 'show' || G.mode === 'seal') {
+      cloth.poke((e.clientX / VW - 0.5) * -2, 0.6, 1.4);
+      PB.Audio.event('poke', e.clientX / VW);
+    }
   }
   function up(e) {
     if (!active[e.pointerId]) return;
@@ -156,7 +179,7 @@
   /* 検証用 */
   PB.debug = {
     advance: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) tick(STEP); render(); },
-    press: function () { G.pointers = 1; G.tapLatch = 1.5; G.idle = 0; },
+    press: function () { G.pointers = 1; G.tapLatch = 1.8; G.idle = 0; },
     release: function () { G.pointers = 0; },
     cloth: cloth, ren: ren, kids: kids, render: render
   };
