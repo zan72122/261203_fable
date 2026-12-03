@@ -376,9 +376,11 @@
       if (w > 0 && spent) c = TP.mix(c, WILT, w * (0.45 + 0.55 * (1 - g.t)));
       var kk = 0.80 + 0.30 * Math.max(0, lit) + (!front && E > 0.3 ? 0.06 : 0);
       c = [Math.min(255, c[0] * kk), Math.min(255, c[1] * kk), Math.min(255, c[2] * kk)];
+      var cDeep = TP.rgb([c[0] * 0.93, c[1] * 0.80, c[2] * 0.55]);
+      var cTip = TP.rgb([Math.min(255, c[0] * 1.03), Math.min(255, c[1] * 1.04), Math.min(255, c[2] * 1.1 + 8)]);
       els.push({ k: 0, d: (-my * ct + mz * st) + 0.02 * g.t, g: g,
         bx: bx, by: by, bz: bz, mx: mx, my: my, mz: mz, tx: tx, ty: ty, tz: tz, wx: wx, wy: wy,
-        dx: ce * ca, dy: ce * sa, dz: se, c: TP.rgb(c), front: front });
+        dx: ce * ca, dy: ce * sa, dz: se, c: TP.rgb(c), cd: cDeep, ct: cTip, front: front });
     }
     // 内側の総苞片：閉じると花を包む
     var ib = p.ib;
@@ -466,7 +468,12 @@
         ctx.lineTo(PX(e.tx + wx0 * 0.92), PY(0, e.ty + wy0 * 0.92, e.tz));
         ctx.quadraticCurveTo(PX(e.mx + wx0 * 1.05), PY(0, e.my + wy0 * 1.05, e.mz), PX(bx0 + wx0 * 0.35), PY(0, by0 + wy0 * 0.35, bz0));
         ctx.closePath();
-        ctx.fillStyle = e.c;
+        if (lod === 2 && S > 40) {
+          // 花びらごとに、根元は濃く先は明るく
+          var lgr = ctx.createLinearGradient(PX(bx0), PY(0, by0, bz0), PX(e.tx), PY(0, e.ty, e.tz));
+          lgr.addColorStop(0, e.cd); lgr.addColorStop(0.45, e.c); lgr.addColorStop(1, e.ct);
+          ctx.fillStyle = lgr;
+        } else ctx.fillStyle = e.c;
         ctx.fill();
         if (lod === 2 && S > 40) {
           ctx.strokeStyle = col.edge; ctx.lineWidth = lw * 0.8; ctx.stroke();
@@ -563,8 +570,9 @@
         var ux = dx * cp + (e1x * cps + e2x * sps) * sp;
         var uy = dy * cp + (e1y * cps + e2y * sps) * sp;
         B.moveTo(sx0, sy0);
-        // 先がすこし上へそる
-        B.quadraticCurveTo(sx0 + ux * L * 0.55, sy0 - uy * L * 0.55, sx0 + (ux + dx * 0.12) * L, sy0 - (uy + dy * 0.12) * L);
+        // 先がすこし上へそる（遠い株は直線で軽く）
+        if (lod === 2) B.quadraticCurveTo(sx0 + ux * L * 0.55, sy0 - uy * L * 0.55, sx0 + (ux + dx * 0.12) * L, sy0 - (uy + dy * 0.12) * L);
+        else B.lineTo(sx0 + (ux + dx * 0.1) * L, sy0 - (uy + dy * 0.1) * L);
       }
     }
     // 総苞片（閉じた筒 → 反りかえって垂れる）
@@ -740,7 +748,12 @@
     var m = this.headMode();
     if (m === 1) return '1|' + Math.round(this.o * 40) + '|' + Math.round(this.bud * 20);
     if (m === 2) return '2|' + Math.round(this.o * 40) + '|' + Math.round(this.w * 20);
-    if (m === 3) return '3|' + Math.round(this.e * 50) + '|' + this.nOn + '|' + Math.round(this.brown * 10);
+    if (m === 3) {
+      // 種が減るたびに毎回描きなおすと重いので、少しずつまとめて
+      var step = this.lod === 2 ? Math.max(1, Math.round(this.nSeeds / 60)) : Math.max(2, Math.round(this.nSeeds / 24));
+      var q = this.nOn === 0 ? -1 : Math.ceil(this.nOn / step);
+      return '3|' + Math.round(this.e * 50) + '|' + q + '|' + Math.round(this.brown * 10);
+    }
     if (m === 4) return '4|' + Math.round(this.brown * 12);
     return '0';
   };
@@ -1041,7 +1054,7 @@
         // ふわっとした光のにじみ
         var fr = this.nOn / this.nSeeds;
         var R = this.Rb / this.z * (0.4 + 0.6 * this.e) * (0.6 + 0.4 * fr);
-        ctx.globalAlpha = this.alpha * 0.4 * Math.min(1, (this.e - 0.3) / 0.4) * fr;
+        ctx.globalAlpha = this.alpha * 0.3 * Math.min(1, (this.e - 0.3) / 0.4) * fr;
         ctx.drawImage(glowSpr, -S.ax / d - R * 1.45, -S.ay / d - R * 1.45, R * 2.9, R * 2.9);
         ctx.globalAlpha = this.alpha;
       }

@@ -403,6 +403,7 @@
   }
 
   function onUp(e) {
+    if (e.type === 'pointerup') TP.audio.unlock();
     var q = pointers[e.pointerId];
     if (q) releaseCaught(q);
     delete pointers[e.pointerId];
@@ -414,6 +415,7 @@
   cv.addEventListener('pointercancel', onUp);
   cv.addEventListener('pointerleave', onUp);
   document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchend', function () { TP.audio.unlock(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('resize', function () { resize(false); });

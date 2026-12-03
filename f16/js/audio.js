@@ -14,7 +14,8 @@
 
     unlock: function () {
       if (this.ctx) {
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        // iPad の Safari は 'interrupted' になることもある
+        if (this.ctx.state !== 'running' && this.ctx.state !== 'closed' && !document.hidden) this.ctx.resume();
         return;
       }
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -52,6 +53,10 @@
       this.hissG = c.createGain(); this.hissG.gain.value = 0;
       src2.connect(this.hissF); this.hissF.connect(this.hissG); this.hissG.connect(this.master);
       src2.start();
+      // 無音を一度鳴らして確実に音の出口を開く（古い iOS 対策）
+      var sil = c.createBufferSource(); sil.buffer = c.createBuffer(1, 1, c.sampleRate);
+      sil.connect(c.destination); sil.start(0);
+      if (c.state !== 'running') c.resume();
       this.ok = true;
     },
 
@@ -99,7 +104,7 @@
     breath: function (vol, dur, f0, f1, pan) {
       if (!this.ok) return;
       var c = this.ctx, t = c.currentTime + 0.005;
-      var s = c.createBufferSource(); s.buffer = this.noiseBuf;
+      var s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
       s.playbackRate.value = 1.2;
       var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
       bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
