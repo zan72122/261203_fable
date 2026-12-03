@@ -23,8 +23,8 @@
 
   Z.init = function (Lx, rsx, cw, ch) {
     L = Lx; rs = rsx; CW = cw; CH = ch; sx = CW / L.W; sy = CH / L.skyH;
-    glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext('2d');
-    blob = makeBlob(128, '196,210,255', '120,140,255');
+    glowCv = G.makeCanvas(CW, CH); gctx = glowCv.getContext("2d"); Z._glow = glowCv;
+    blob = makeBlob(128, '176,194,255', '112,132,255');
     blobBig = makeBlob(192, '232,236,255', '160,176,255');
     cells = []; fil = []; bolt = null; Z.flash = 0; Z.active = false;
   };
@@ -35,24 +35,35 @@
     return L.H * (0.13 + rnd() * 0.22);
   }
 
-  // 触れた場所（または自然に）電気がたまる
+  function newCell(x, y) {
+    var c = { x: G.clamp(x, L.W * 0.06, L.W * 0.94), y: cloudY(y), l: 0, t: 0, kick: 0, ph: rnd() * 6.28, om: 2.0 + rnd() * 1.6, dx: (rnd() - 0.5) * 6, fz: rnd() * 2 };
+    cells.push(c);
+    return c;
+  }
+  // 触れた場所（または自然に）電気がたまる。いっぱいになった所からは、となりへ広がっていく
   Z.addCharge = function (x, y, amt, kick) {
+    var i, best = null, bd = 1e9;
     if (x === undefined || x === null) {
-      if (cells.length >= 3 && rnd() < 0.75) { var pc = cells[(rnd() * cells.length) | 0]; pc.t = Math.min(1, pc.t + amt * 3.2); return pc; }
-      x = L.W * (0.12 + rnd() * 0.76); y = -1;
+      var cand = [];
+      for (i = 0; i < cells.length; i++) if (cells[i].t < 1) cand.push(cells[i]);
+      if (cand.length && cells.length >= 2 && rnd() < 0.8) best = cand[(rnd() * cand.length) | 0];
+      else { x = L.W * (0.12 + rnd() * 0.76); y = -1; }
     }
-    x = G.clamp(x, L.W * 0.06, L.W * 0.94);
-    var best = null, bd = 1e9, i;
-    for (i = 0; i < cells.length; i++) {
-      var d = Math.abs(cells[i].x - x) + Math.abs(cells[i].y - y) * (y < 0 ? 0 : 0.6);
-      if (d < bd) { bd = d; best = cells[i]; }
+    if (!best) {
+      for (i = 0; i < cells.length; i++) {
+        var d = Math.abs(cells[i].x - x) + (y < 0 ? 0 : Math.abs(cells[i].y - y) * 0.6);
+        if (d < bd) { bd = d; best = cells[i]; }
+      }
+      if (!best || (bd > L.W * 0.13 && cells.length < 9)) best = newCell(x, y);
     }
-    if (!best || (bd > L.W * 0.13 && cells.length < 8)) {
-      best = { x: x, y: cloudY(y), l: 0, t: 0, kick: 0, ph: rnd() * 6.28, om: 2.0 + rnd() * 1.6, dx: (rnd() - 0.5) * 6, fz: rnd() * 2 };
-      cells.push(best);
-    }
-    best.t = Math.min(1, best.t + amt * 3.2);
+    best.t += amt * 2.3;
     if (kick) best.kick = 1;
+    if (best.t > 1) {
+      var over = best.t - 1, n = null; best.t = 1;
+      if (cells.length < 9) n = newCell(best.x + (rnd() < 0.5 ? -1 : 1) * L.W * (0.09 + rnd() * 0.08), best.y + (rnd() - 0.5) * L.H * 0.12);
+      else { for (i = 0; i < cells.length; i++) if (cells[i].t < 1 && (!n || rnd() < 0.5)) n = cells[i]; }
+      if (n) n.t = Math.min(1, n.t + over);
+    }
     return best;
   };
   Z.clearCharge = function () { for (var i = 0; i < cells.length; i++) cells[i].t = 0; };
@@ -144,7 +155,7 @@
       if (c.fz <= 0 && c.l > 0.15 && fil.length < 10) {
         c.fz = 0.5 + rnd() * 1.0;
         var ga = rnd() * 6.28, gd = L.W * (0.02 + rnd() * 0.07);
-        fil.push({ x: c.x + Math.cos(ga) * gd, y: c.y + Math.sin(ga) * gd * 0.55, r: L.W * (0.018 + rnd() * 0.022), t: 0, life: 0.7 + rnd() * 0.6, a: 0.35 + 0.45 * c.l });
+        fil.push({ x: c.x + Math.cos(ga) * gd, y: c.y + Math.sin(ga) * gd * 0.55, r: L.W * (0.018 + rnd() * 0.022), t: 0, life: 0.7 + rnd() * 0.6, a: 0.16 + 0.22 * c.l });
       }
     }
     for (i = fil.length - 1; i >= 0; i--) { fil[i].t += dt; if (fil[i].t > fil[i].life) fil.splice(i, 1); }
@@ -170,13 +181,13 @@
     gctx.globalCompositeOperation = 'lighter';
     for (i = 0; i < cells.length; i++) {
       c = cells[i];
-      var sh = 0.74 + 0.26 * Math.sin(t * c.om + c.ph) * Math.sin(t * c.om * 0.37 + c.ph * 2);
-      var a = (0.16 + 0.84 * c.l) * (c.l > 0.02 ? 1 : c.l * 50) * sh + c.kick * 0.30;
+      var sh = 0.80 + 0.20 * Math.sin(t * c.om + c.ph) * Math.sin(t * c.om * 0.37 + c.ph * 2);
+      var a = ((0.14 + 0.86 * c.l) * (c.l > 0.02 ? 1 : c.l * 50) * sh) * 0.84 + c.kick * 0.20;
       if (a < 0.004) continue;
       var r = L.W * (0.085 + 0.085 * c.l + 0.02 * c.kick);
       gctx.globalAlpha = a > 1 ? 1 : a;
       gctx.drawImage(blob, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
-      gctx.globalAlpha = (a > 1 ? 1 : a) * 0.6; r *= 0.5;
+      gctx.globalAlpha = (a > 1 ? 1 : a) * 0.30; r *= 0.5;
       gctx.drawImage(blobBig, (c.x - r) * sx, (c.y - r * 0.72) * sy, r * 2 * sx, r * 1.44 * sy);
     }
     for (i = 0; i < fil.length; i++) {

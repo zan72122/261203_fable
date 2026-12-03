@@ -110,9 +110,8 @@
     var rim = 'rgba(' + Math.round(150 + 60 * st.flash) + ',' + Math.round(160 + 60 * st.flash) + ',' + Math.round(182 + 60 * st.flash) + ',' + Math.min(1, light).toFixed(3) + ')';
     tailPath(ctx, sway); ctx.strokeStyle = rim; ctx.lineWidth = 17; ctx.stroke();
     ctx.translate(0, 2.2); tailPath(ctx, sway); ctx.strokeStyle = 'rgb(50,45,48)'; ctx.lineWidth = 15; ctx.stroke(); ctx.translate(0, -2.2);
-    catPath(ctx, headX, er, sway); ctx.fillStyle = rim; ctx.fill();
-    ctx.translate(0, 2.6); ctx.scale(0.975, 0.985);
-    catPath(ctx, headX, er, sway); ctx.fillStyle = 'rgb(50,45,48)'; ctx.fill();
+    catPath(ctx, headX, er, sway); ctx.strokeStyle = rim; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = 'rgb(50,45,48)'; ctx.fill();
     // 首輪
     ctx.strokeStyle = 'rgb(214,74,78)'; ctx.lineWidth = 5.5;
     ctx.beginPath(); ctx.moveTo(-18 + headX * 0.4, -90); ctx.quadraticCurveTo(headX * 0.4, -85, 18 + headX * 0.4, -90); ctx.stroke();

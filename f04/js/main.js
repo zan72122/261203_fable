@@ -128,6 +128,7 @@
     if (G.room) G.room.update(dt, S);
     if (G.audio) G.audio.update(dt, S);
     for (var i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t > 0.6) rings.splice(i, 1); }
+    updateHint(dt);
   }
 
   // ---- 入力 ----
@@ -250,14 +251,14 @@
 
   // 文字のかわりの合図（さわってね）
   var hintA = 0, hintX = 0, hintY = 0;
-  function drawHint() {
+  function updateHint(dt) {
     var want = 0;
     if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
       if (!S.touchedEver && S.time > 2.2) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
     } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
-    hintA = G.approach(hintA, want, want ? 2.5 : 7, 1 / 60);
-    if (G.room) G.room.drawHint(ctx, hintX, hintY, hintA, S.time);
+    hintA = G.approach(hintA, want, want ? 2.5 : 7, dt);
   }
+  function drawHint() { if (G.room) G.room.drawHint(ctx, hintX, hintY, hintA, S.time); }
 
   // ---- ループ ----
   var last = 0, acc = [], slowT = 0, downgrades = 0;
