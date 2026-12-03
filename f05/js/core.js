@@ -177,7 +177,8 @@
 
   // 地面のパターンを遠近つきで敷く(帯ごとのアフィン近似)
   // pat: CanvasPattern, tilePx: タイルの1辺px, tileM: タイル1辺が何mか
-  S.groundFill = function (ctx, pat, tilePx, tileM, alpha, zNear, zFar, op) {
+  S.groundFill = function (ctx, pat, tilePx, tileM, alpha, zNear, zFar, op, tileMz) {
+    tileMz = tileMz || tileM;
     const n = 110;
     const W = S.W,
       cx = W * 0.5;
@@ -193,13 +194,13 @@
         y1 = S.gy(zn);
       const zm = 2 / (1 / zf + 1 / zn);
       const kx = (S.F / zm) * (tileM / tilePx);
-      const ky = ((y1 - y0) / (zn - zf)) * (tileM / tilePx); // 負(奥ほど上)
+      const ky = ((y1 - y0) / (zn - zf)) * (tileMz / tilePx); // 負(奥ほど上)
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, y0 - 0.3, W, y1 - y0 + 0.8);
       ctx.clip();
       // world(m)→pattern px: u = X/tileM*tilePx, v = Z/tileM*tilePx
-      ctx.transform(kx, 0, 0, ky, cx, y0 - (zf / tileM) * tilePx * ky);
+      ctx.transform(kx, 0, 0, ky, cx, y0 - (zf / tileMz) * tilePx * ky);
       ctx.fillRect(-60000, -60000, 120000, 120000);
       ctx.restore();
       zf = zn;
@@ -220,6 +221,36 @@
     }
     if (!close) ctx.lineTo(pts[n - 1][0], pts[n - 1][1]);
     else ctx.closePath();
+  };
+
+  // 白タイルを色つきにする
+  S.tint = function (tile, color) {
+    const m = S.mk(tile.width, tile.height);
+    m.ctx.drawImage(tile, 0, 0);
+    m.ctx.globalCompositeOperation = 'source-in';
+    m.ctx.fillStyle = color;
+    m.ctx.fillRect(0, 0, tile.width, tile.height);
+    return m.c;
+  };
+
+  // 凸包(画面座標の点列)
+  S.hull = function (pts) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [];
+    for (const q of p) {
+      while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
+      lo.push(q);
+    }
+    const up = [];
+    for (let i = p.length - 1; i >= 0; i--) {
+      const q = p[i];
+      while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
+      up.push(q);
+    }
+    lo.pop();
+    up.pop();
+    return lo.concat(up);
   };
 
   S.poly = function (ctx, pts) {
