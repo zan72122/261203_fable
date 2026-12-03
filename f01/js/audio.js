@@ -57,12 +57,12 @@
   }
 
   function init() {
-    var AC = window.AudioContext || window.webkitAudioContext;
+    var AC = AU._AC || window.AudioContext || window.webkitAudioContext;
     if (!AC) { failed = true; return; }
     try {
       ctx = new AC();
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* なくてもよい */ }
-      master = ctx.createGain(); master.gain.value = 0.8;
+      master = ctx.createGain(); master.gain.value = 0.62;
       var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 8500;
       var comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -18; comp.knee.value = 20; comp.ratio.value = 5; comp.attack.value = 0.005; comp.release.value = 0.3;
@@ -90,7 +90,8 @@
   };
   AU.suspend = function () { if (ctx && ctx.state === 'running') { try { ctx.suspend(); } catch (e) { /* 無視 */ } } };
   AU.resume = function () { if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) { /* 無視 */ } } };
-  function ok() { return ctx && ctx.state === 'running'; }
+  function ok() { return ctx && (ctx.state === 'running' || AU._AC); }
+  AU._ctx = function () { return ctx; };
   AU.ready = ok;
 
   function noise(t, dur, type, f0, f1, q, peak, attack, send) {
@@ -106,8 +107,8 @@
     if (send) { var s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(revIn); }
     src.start(t, Math.random() * 2); src.stop(t + dur + 0.05);
   }
-  function tone(t, dur, f0, f1, peak, attack, send) {
-    var o = ctx.createOscillator(); o.type = 'sine';
+  function tone(t, dur, f0, f1, peak, attack, send, type) {
+    var o = ctx.createOscillator(); o.type = type || 'sine';
     o.frequency.setValueAtTime(f0, t);
     o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
     var g = ctx.createGain();
@@ -123,7 +124,8 @@
   AU.pon = function (size) {
     if (!ok()) return;
     var t = ctx.currentTime + 0.01;
-    tone(t, 0.3, 150 - 30 * size, 52, 0.34 + 0.12 * size, 0.008, 0.25);
+    tone(t, 0.3, 150 - 30 * size, 52, 0.3 + 0.14 * size, 0.008, 0.25);
+    tone(t, 0.2, 290 - 50 * size, 110, 0.07 + 0.04 * size, 0.006, 0.25, 'triangle');   /* 小さなスピーカーでも聞こえる帯域 */
     noise(t, 0.2, 'lowpass', 900, 220, 0.5, 0.2, 0.006, 0.2);
   };
 
@@ -163,8 +165,9 @@
   AU.boom = function (size, delay) {
     if (!ok()) return;
     var t = ctx.currentTime + (delay || 0);
-    tone(t, 1.0 + 0.7 * size, 104 - 26 * size, 36, 0.46 + 0.3 * size, 0.012, 0.5);
-    noise(t, 0.9 + 0.7 * size, 'lowpass', 1100, 110, 0.4, 0.2 + 0.14 * size, 0.012, 0.6);
+    tone(t, 1.0 + 0.7 * size, 104 - 26 * size, 36, 0.3 + 0.42 * size, 0.012, 0.5);
+    tone(t, 0.6 + 0.4 * size, 215 - 50 * size, 78, 0.06 + 0.1 * size, 0.012, 0.5, 'triangle');
+    noise(t, 0.9 + 0.7 * size, 'lowpass', 1100, 110, 0.4, 0.12 + 0.22 * size, 0.012, 0.6);
     noise(t, 0.08, 'bandpass', 1700, 1700, 0.7, 0.05 + 0.04 * size, 0.004, 0.4);
     /* 山からのこだま */
     noise(t + 0.62, 1.1, 'lowpass', 300, 90, 0.4, 0.05 + 0.05 * size, 0.08, 0.5);

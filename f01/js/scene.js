@@ -56,6 +56,18 @@
     g.fillStyle = hzg;
     g.fillRect(0, hz - H * 0.2, W, H * 0.2);
 
+    /* 暗いグラデーションに出る縞（バンディング）を、ごく細かいざらつきで散らす */
+    var nz = HB.canvas(96, 96), ng = nz.getContext('2d'), nd = ng.createImageData(96, 96);
+    for (var q = 0; q < nd.data.length; q += 4) {
+      var v = rnd() < 0.5 ? 0 : 255;
+      nd.data[q] = nd.data[q + 1] = nd.data[q + 2] = v; nd.data[q + 3] = 5 + rnd() * 5;
+    }
+    ng.putImageData(nd, 0, 0);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = g.createPattern(nz, 'repeat');
+    g.fillRect(0, 0, bg.width, Math.ceil((hz + 2) * S));
+    g.restore();
+
     /* 星 */
     twinkles = [];
     var nStars = Math.round(280 * (W * H) / (1194 * 834));
@@ -233,9 +245,9 @@
       var x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d;
       var r = n * (0.18 + rnd() * 0.12);
       var gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(196,200,220,0.1)');
-      gr.addColorStop(0.5, 'rgba(196,200,220,0.045)');
-      gr.addColorStop(1, 'rgba(196,200,220,0)');
+      gr.addColorStop(0, 'rgba(255,255,255,0.1)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,0.045)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr;
       g.fillRect(0, 0, n, n);
     }
@@ -292,28 +304,28 @@
       p.r += p.gr * dt / (1 + p.age * 0.6);
     }
   };
-  SC.drawSmoke = function (ctx, light) {
+  /* 煙は自分では光らず、花火に照らされて初めて見える。にじみ用の低解像度キャンバスへ淡く重ねる */
+  SC.smokeGlow = function (g, GS, light, mark) {
     if (!puffs.length) return;
-    var lv = 0.05 + 0.95 * clamp(light.level * 1.1, 0, 1);
-    /* 煙は花火の色に照らされる：白い煙の絵を、今の光の色に染めてから使う */
+    var lv = clamp(light.level * 1.1, 0, 1);
+    if (lv < 0.03) return;
     smokeTintCtx.globalCompositeOperation = 'copy';
     smokeTintCtx.drawImage(smokeSpr, 0, 0);
     smokeTintCtx.globalCompositeOperation = 'source-atop';
-    var k = clamp(light.level * 1.4, 0, 1) * 0.8;
-    smokeTintCtx.fillStyle = css([190 + (light.r * 255 - 190) * k, 196 + (light.g * 255 - 196) * k, 216 + (light.b * 255 - 216) * k], 0.9);
+    smokeTintCtx.fillStyle = css([150 + light.r * 105, 150 + light.g * 105, 160 + light.b * 95], 0.75);
     smokeTintCtx.fillRect(0, 0, smokeTint.width, smokeTint.height);
-    ctx.globalCompositeOperation = 'source-over';
     for (var i = 0; i < puffs.length; i++) {
       var p = puffs[i];
       if (p.delay > 0) continue;
       var u = p.age / p.life;
       var env = (u < 0.12 ? u / 0.12 : 1) * (1 - u) * (1 - u);
       var a = p.a * env * lv;
-      if (a < 0.01) continue;
-      ctx.globalAlpha = a > 1 ? 1 : a;
-      ctx.drawImage(smokeTint, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      if (a < 0.03) continue;
+      g.globalAlpha = a * 0.16;
+      g.drawImage(smokeTint, (p.x - p.r) * GS, (p.y - p.r) * GS, p.r * 2 * GS, p.r * 2 * GS);
+      mark(p.x - p.r * 0.7, p.y - p.r * 0.7); mark(p.x + p.r * 0.7, p.y + p.r * 0.7);
     }
-    ctx.globalAlpha = 1;
+    g.globalAlpha = 1;
   };
 
   /* 水面への映りこみ：にじんだ光のキャンバスを上下反転し、さざ波でゆらして重ねる */

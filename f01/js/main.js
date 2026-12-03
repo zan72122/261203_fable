@@ -16,7 +16,7 @@
   var time = 0, idle = 0, autoT = 0, launches = 0;
   var queued = null;
   var ripples = [];
-  var hintA = 0;
+  var hintA = 0, quiet = 0;
   var loader = { def: null, art: null, phase: 'none', t: 0, x: 0, y: 0, rot: 0, sc: 1, win: 0, behind: false, target: null, readyT: 0 };
 
   /* ---------------- 画面の割りつけ ---------------- */
@@ -35,7 +35,7 @@
     L.tubes = [];
     for (var i = 0; i < td.length; i++) L.tubes.push({ x: cx + td[i].dx * U, w: td[i].w * U, h: td[i].h * U, top: L.bankTop - td[i].h * U });
     L.stand = { x: cx + 176 * U, y: L.bankTop + 6 * U };
-    L.Rmax = Math.min(0.31 * W, 0.485 * L.horizon);
+    L.Rmax = Math.min(0.31 * W, 0.475 * L.horizon);
     SC.build(L);
     FW.build(L);
     if (loader.def) { loader.art = SH.buildArt(loader.def, U, S); placeAtStand(); }
@@ -62,7 +62,7 @@
     var W = L.W, H = L.H, R = L.Rmax * def.size.R, tx, ty;
     if (y > L.horizon - 0.05 * H) { tx = W * (0.5 + rand(-0.2, 0.2)); ty = H * rand(0.22, 0.34); }
     else { tx = x; ty = y; }
-    var mx = Math.max(R * 0.72, W * 0.1), top = Math.max(R * 0.9, H * 0.12), bot = Math.min(L.horizon - R * 0.95, H * 0.5);
+    var mx = Math.max(R * 0.72, W * 0.1), top = Math.max(R * 0.98, H * 0.12), bot = Math.min(L.horizon - R * 0.95, H * 0.5);
     if (bot < top) bot = top;
     return { x: clamp(tx, mx, W - mx), y: clamp(ty, top, bot) };
   }
@@ -80,8 +80,8 @@
     var sh = FW.launch(def, tube.x, tube.top + 2 * U, loader.target.x, loader.target.y, L.Rmax * def.size.R);
     AU.pon(def.boom);
     AU.rise(sh.T, !!def.rise.whistle);
-    SC.puff(tube.x, tube.top - 12 * U, 15 * U, { vy: -26 * U, life: 3.6, a: 0.9, grow: 30 * U });
-    SC.puff(tube.x + 6 * U, tube.top - 30 * U, 11 * U, { vy: -40 * U, life: 3.0, a: 0.7, grow: 26 * U, delay: 0.08 });
+    SC.puff(tube.x, tube.top - 12 * U, 18 * U, { vy: -26 * U, life: 3.6, a: 1, grow: 30 * U });
+    SC.puff(tube.x + 6 * U, tube.top - 30 * U, 14 * U, { vy: -40 * U, life: 3.0, a: 1, grow: 26 * U, delay: 0.08 });
     launches++;
   }
 
@@ -91,7 +91,7 @@
     if (d.crackle) AU.crackle(d.crackle, d.id === 'kamuro' ? 1.0 : 0.45, d.id === 'kamuro' ? 3.8 : 2.2);
     for (var i = 0; i < 5; i++) {
       SC.puff(sh.x + rand(-0.36, 0.36) * R, sh.y + rand(-0.3, 0.3) * R, R * rand(0.34, 0.52),
-        { delay: 0.6 + Math.random() * 0.9, life: 9 + Math.random() * 3, a: 0.2, grow: R * 0.14, vy: 2 * L.U });
+        { delay: 0.5 + Math.random() * 0.9, life: 9 + Math.random() * 3, a: 0.5, grow: R * 0.14, vy: 2 * L.U });
     }
   };
   FW.onMini = function (n) { AU.pops(n); };
@@ -208,7 +208,9 @@
   }
 
   function drawHint(dt) {
-    var show = canFire() && !queued && loader.readyT > 0.7 && idle > (launches === 0 ? 1.0 : 6.5);
+    /* 空が静かなときだけ出す（花火を見ているあいだは邪魔をしない） */
+    quiet = FW.count() === 0 ? quiet + dt : 0;
+    var show = canFire() && !queued && loader.readyT > 0.7 && (launches === 0 ? idle > 1.0 : (idle > 6.5 && quiet > 1.2));
     hintA += ((show ? 1 : 0) - hintA) * Math.min(1, dt * (show ? 3 : 9));
     if (hintA < 0.02 || !loader.art) return;
     var U = L.U, r = loader.art.r;
@@ -301,7 +303,6 @@
 
   function render(dt) {
     SC.drawBack(ctx, time);
-    SC.drawSmoke(ctx, FW.light);
     FW.render(ctx, dt);
     if (FW.glowOn) SC.drawReflection(ctx, FW.bloom, FW.GS, time);
     if (loader.behind) drawBall();
@@ -315,19 +316,33 @@
     }
   }
 
-  /* 重いときは内部解像度を一段ずつ下げる（iPad でカクつかないための保険） */
-  var gAcc = 0, gN = 0, gCool = 3, relayout = false, cpuAcc = 0, cpuN = 0;
+  /* 重いときは内部解像度を一段ずつ下げる（iPad でカクつかないための保険）。
+     起動直後の暗転中に、いちばん重い重ね描きを空打ちして測り、最初の花火より前に決めてしまう */
+  var gBuf = [], gCool = 0.35, relayout = false, cpuAcc = 0, cpuN = 0, calib = !fixedS;
+  function stepDown() {
+    qualityCap = qualityCap > 1.5 ? 1.5 : (qualityCap > 1.25 ? 1.25 : 1);
+    relayout = true;
+  }
+  function median() {
+    gBuf.sort(function (a, b) { return a - b; });
+    var m = gBuf[gBuf.length >> 1];
+    gBuf.length = 0;
+    return m;
+  }
   function governor(dtRaw) {
     if (fixedS) return;
+    FW.stress = calib;
     if (gCool > 0) { gCool -= dtRaw; return; }
-    gAcc += dtRaw; gN++;
-    if (gN >= 90) {
-      var avg = gAcc / gN; gAcc = 0; gN = 0;
-      if (avg > 0.024 && qualityCap > 1) {
-        qualityCap = qualityCap > 1.5 ? 1.5 : (qualityCap > 1.25 ? 1.25 : 1);
-        relayout = true; gCool = 4;
+    gBuf.push(dtRaw);
+    if (calib) {
+      if (gBuf.length >= 24) {
+        /* 中央値で見る（読みこみ直後の一瞬のひっかかりに惑わされない） */
+        if (median() > 0.0195 && L.S > 1) { stepDown(); gCool = 0.3; }
+        else { calib = false; FW.stress = false; gCool = 2; }
       }
+      return;
     }
+    if (gBuf.length >= 90 && median() > 0.021 && L.S > 1) { stepDown(); gCool = 4; }
   }
 
   var last = 0, raf = 0, running = false;
@@ -338,7 +353,7 @@
     var dt = Math.min(dtRaw, 1 / 24);
     time += dt;
     governor(dtRaw);
-    if (relayout && FW.count() === 0) { relayout = false; layout(); }
+    if (relayout && FW.count() === 0) { relayout = false; layout(); last = performance.now(); }
     var t0 = performance.now();
     update(dt);
     render(dt);

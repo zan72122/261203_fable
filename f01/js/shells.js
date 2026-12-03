@@ -271,7 +271,7 @@
         return {
           rise: { tail: 1 }, boom: 0.8, crackle: 0.3,
           layers: [
-            LY({ n: 170, life: 3.6, lifeVar: 0.3, fade: 0.5, k1: 1.0, k2: 2.0, grav: 0.8, size: 2.5, glow: 0.9, glowStep: 1, twinkle: 1, seq: [[0, C.GOLD], [0.12, C.SILVER]] })
+            LY({ n: 170, life: 3.6, lifeVar: 0.3, fade: 0.5, k1: 1.0, k2: 2.0, grav: 0.8, size: 2.5, glow: 0.5, glowStep: 1, twinkle: 1, seq: [[0, C.GOLD], [0.12, C.SILVER]] })
           ]
         };
       }
@@ -300,7 +300,7 @@
         return {
           rise: { tail: 2 }, boom: 0.85, crackle: 0.25,
           layers: [
-            LY({ n: 13, life: 2.8, lifeVar: 0.1, fade: 0.6, k1: 0.85, k2: 1.1, grav: 1.5, calibT: 1.7, size: 3.8, halo: 6.5, glow: 1.0, glowR: 6, glowStep: 1, groups: 3, tail: { c: [255, 170, 80], a: 0.85, w: 4.4, tau: 0.8 }, sparks: 62, seq: [[0, C.GOLD]] }),
+            LY({ n: 13, life: 2.8, lifeVar: 0.1, fade: 0.6, k1: 0.85, k2: 1.1, grav: 1.5, calibT: 1.7, size: 3.8, halo: 6.5, glow: 1.0, glowR: 6, glowStep: 1, groups: 3, tail: { c: [255, 176, 86], a: 1, w: 5, tau: 0.95 }, sparks: 70, seq: [[0, C.GOLD]] }),
             LY({ n: 46, spread: 0.26, life: 1.5, fade: 0.4, size: 1.8, glow: 0.6, twinkle: 1, seq: [[0, C.SILVER]] })
           ]
         };

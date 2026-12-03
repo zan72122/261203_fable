@@ -43,6 +43,12 @@
     if (y < by0) by0 = y; if (y > by1) by1 = y;
     fxEmpty = false; fxIdle = 0;
   }
+  /* にじみを描く範囲（毎フレーム求める） */
+  var qx0 = 1e9, qy0 = 1e9, qx1 = -1e9, qy1 = -1e9, pq = [1e9, 1e9, -1e9, -1e9];
+  function gbox(x, y) {
+    if (x < qx0) qx0 = x; if (x > qx1) qx1 = x;
+    if (y < qy0) qy0 = y; if (y > qy1) qy1 = y;
+  }
   var _r = [0, 0, 0, 0];
   function devRect() {
     var x0 = Math.max(0, Math.floor((bx0 - 4) * S)), y0 = Math.max(0, Math.floor((by0 - 4) * S));
@@ -236,8 +242,9 @@
       if (tail) {
         /* 引き：星が通ったあとに残る炭火の尾。残光レイヤに描いてゆっくり消す */
         fxc.beginPath();
+        var skip = tail.w > 2 ? 0 : 0.14;                  /* 細い尾は粒の集まりなので、少しまだらに */
         for (i = s; i < e; i++) {
-          if (Math.random() < 0.14) continue;              /* 尾は粒の集まりなので、少しまだらに */
+          if (skip && Math.random() < skip) continue;
           fxc.moveTo(px[i], py[i]); fxc.lineTo(x[i], y[i]);
         }
         fxc.lineWidth = tail.w * U;
@@ -257,8 +264,10 @@
       ctx.lineWidth = sizeU; ctx.strokeStyle = css(mix(col, C.WHITE, 0.55), a); ctx.stroke();
 
       /* 星のまわりの光 */
+      /* 開いた直後は星が密集しているので、光を重ねすぎない（白い円盤に見えないように） */
+      var ramp = age < 0.3 ? 0.12 + 0.88 * (age / 0.3) * (age / 0.3) : 1;
       var hs = sizeU * def.halo, hd = hs * 2, sprA = halo(cA), sprB = cB ? halo(cB) : null;
-      var aA = a * (cB ? 1 - cu : 1), aB = a * cu;
+      var aA = a * ramp * (cB ? 1 - cu : 1), aB = a * ramp * cu;
       ctx.globalAlpha = aA > 1 ? 1 : aA;
       for (i = s; i < e; i++) {
         if (tw) { q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
@@ -272,7 +281,7 @@
 
       /* 空と水面を染める広い光（低解像度にやわらかい光の玉を置き、あとでぼかして重ねる） */
       var gsp = soft(cB && cu > 0.5 ? cB : cA), gq = def.glowR, gq2 = gq * 2, st = def.glowStep;
-      var gal = a * def.glow;
+      var gal = a * def.glow * ramp * 2.4;
       ga.globalAlpha = gal > 1 ? 1 : gal;
       for (i = s; i < e; i += st) {
         if (tw) { q = tph + seed[i] * 17; if (q - Math.floor(q) > 0.36) continue; }
@@ -284,6 +293,7 @@
       lr += col[0] * w; lg += col[1] * w; lb += col[2] * w;
     }
     glowIdle = 0;
+    gbox(ly.minx, ly.miny); gbox(ly.maxx, ly.maxy);
   }
 
   /* ---------------- 千輪の小玉 ---------------- */
@@ -349,7 +359,7 @@
     /* 玉の中心で割薬が爆ぜ、まわりに並んだ星が一気に外へ飛ぶ */
     for (var i = 0; i < def.layers.length; i++) sh.layers.push(makeLayer(def.layers[i], sh.x, sh.y, sh.R, 0, vy0));
     if (def.senrin) makeCarriers(sh);
-    flashes.push({ x: sh.x, y: sh.y, r: sh.R * 0.85, t: 0, dur: 0.22, c: [255, 244, 226], k: 1.0 });
+    flashes.push({ x: sh.x, y: sh.y, r: sh.R * 0.6, t: 0, dur: 0.2, c: [255, 240, 220], k: 0.85 });
     if (FW.onBurst) FW.onBurst(sh);
   }
 
@@ -395,6 +405,7 @@
     ga.globalAlpha = 0.8 * dim;
     ga.drawImage(soft(C.GOLD), sh.x * GS - 4, sh.y * GS - 4, 8, 8);
     ga.globalAlpha = 1;
+    gbox(sh.x, sh.y);
     glowIdle = 0;
     var w = 0.05 * dim;
     lr += 255 * w; lg += 190 * w; lb += 120 * w;
@@ -474,12 +485,14 @@
     var glowOn = glowIdle < 0.6 || flashes.length > 0;
     if (glowOn) {
       ga.globalCompositeOperation = 'source-over';
-      ga.fillStyle = 'rgba(0,0,0,' + (1 - Math.exp(-dt / 0.04)).toFixed(3) + ')';
+      ga.globalAlpha = 1;
+      ga.fillStyle = '#000';
       ga.fillRect(0, 0, glowA.width, glowA.height);
       ga.globalCompositeOperation = 'lighter';
     }
 
     lr = lg = lb = 0;
+    qx0 = qy0 = 1e9; qx1 = qy1 = -1e9;
     ctx.setTransform(S, 0, 0, S, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 1;
@@ -513,16 +526,24 @@
       ctx.fillRect(f.x - r, f.y - r, r * 2, r * 2);
       var q = r * 0.6 * GS, gx = f.x * GS, gy = f.y * GS;
       var g2 = ga.createRadialGradient(gx, gy, 0, gx, gy, q);
-      g2.addColorStop(0, css(f.c, a * 0.9));
-      g2.addColorStop(0.4, css(f.c, a * 0.35));
+      g2.addColorStop(0, css(f.c, a));
+      g2.addColorStop(0.4, css(f.c, a * 0.4));
       g2.addColorStop(1, css(f.c, 0));
       ga.fillStyle = g2;
       ga.fillRect(gx - q, gy - q, q * 2, q * 2);
+      gbox(f.x - r * 0.6, f.y - r * 0.6); gbox(f.x + r * 0.6, f.y + r * 0.6);
       lr += f.c[0] * a * 0.9; lg += f.c[1] * a * 0.9; lb += f.c[2] * a * 0.9;
     }
 
+    /* 起動直後の負荷計測：真っ黒な残光・にじみを画面いっぱいに重ねて（見た目は変わらない）実機の速さを測る */
+    if (FW.stress) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(fx, 0, 0);
+      ctx.setTransform(S, 0, 0, S, 0, 0);
+      glowIdle = 0;
+    }
     /* 残光を空へ */
-    if (!fxEmpty && devRect()) {
+    if (!FW.stress && !fxEmpty && devRect()) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(fx, _r[0], _r[1], _r[2], _r[3], _r[0], _r[1], _r[2], _r[3]);
       ctx.setTransform(S, 0, 0, S, 0, 0);
@@ -530,6 +551,7 @@
 
     /* 広いにじみ：空気が花火の色に染まる。段階的に縮めて戻すことで、なめらかにぼかす。水面の映りこみにも使う */
     if (glowOn) {
+      HB.scene.smokeGlow(ga, GS, light, gbox);
       gb.globalCompositeOperation = 'copy';
       gb.drawImage(glowA, 0, 0, glowB.width, glowB.height);
       gc.globalCompositeOperation = 'copy';
@@ -538,14 +560,23 @@
       bc.globalAlpha = 1;
       bc.drawImage(glowA, 0, 0);
       bc.globalCompositeOperation = 'lighter';
-      bc.globalAlpha = 0.7;
+      bc.globalAlpha = 0.9;
       bc.drawImage(glowB, 0, 0, bloom.width, bloom.height);
-      bc.globalAlpha = 0.8;
+      bc.globalAlpha = 1;
       bc.drawImage(glowC, 0, 0, bloom.width, bloom.height);
-      ctx.globalAlpha = 0.9;
-      ctx.drawImage(bloom, 0, 0, L.W, L.H);
-      ctx.globalAlpha = 1;
+      /* 光っているあたりだけを重ねる（画面全体を毎回ぬらない） */
+      var m = 96 * U;
+      var ux0 = Math.min(qx0, pq[0]) - m, uy0 = Math.min(qy0, pq[1]) - m, ux1 = Math.max(qx1, pq[2]) + m, uy1 = Math.max(qy1, pq[3]) + m;
+      if (FW.stress) { ux0 = 0; uy0 = 0; ux1 = L.W; uy1 = L.H; }
+      var sx0 = Math.max(0, Math.floor(ux0 * GS)), sy0 = Math.max(0, Math.floor(uy0 * GS));
+      var sx1 = Math.min(bloom.width, Math.ceil(ux1 * GS)), sy1 = Math.min(bloom.height, Math.ceil(uy1 * GS));
+      if (sx1 > sx0 && sy1 > sy0) {
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(bloom, sx0, sy0, sx1 - sx0, sy1 - sy0, sx0 / GS, sy0 / GS, (sx1 - sx0) / GS, (sy1 - sy0) / GS);
+        ctx.globalAlpha = 1;
+      }
     }
+    pq[0] = qx0; pq[1] = qy0; pq[2] = qx1; pq[3] = qy1;
     FW.glowOn = glowOn;
 
     var m = Math.max(lr, lg, lb);
@@ -555,4 +586,14 @@
   };
 
   FW.stats = function () { return { shells: shells.length, sparks: sn, fxEmpty: fxEmpty }; };
+  /* 動作確認用：残光レイヤに残っている明るさの最大値と、0でない画素の割合 */
+  FW.fxResidue = function () {
+    var d = fxc.getImageData(0, 0, fx.width, fx.height).data, mx = 0, nz = 0;
+    for (var i = 0; i < d.length; i += 4) {
+      var v = Math.max(d[i], d[i + 1], d[i + 2]);
+      if (v > mx) mx = v;
+      if (v > 0) nz++;
+    }
+    return { max: mx, nonzero: nz / (d.length / 4) };
+  };
 })();
