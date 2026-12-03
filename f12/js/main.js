@@ -100,7 +100,7 @@
   }
 
   /* ---- 画面 ---- */
-  var VW = 0, VH = 0, PR = 1, quality = 1, slowN = 0, fastN = 0, settle = 120;
+  var VW = 0, VH = 0, PR = 1, quality = 1, slowN = 0, settle = 120;
   function resize() {
     VW = Math.max(320, window.innerWidth); VH = Math.max(240, window.innerHeight);
     PR = Math.min(window.devicePixelRatio || 1, 2);
@@ -147,22 +147,33 @@
     }
   }
 
-  var last = 0, acc = 0, STEP = 1 / 60;
+  var last = 0, acc = 0, STEP = 1 / 60, emaDt = STEP, qStage = 0, qRef = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     if (!last) last = now;
     var dt = (now - last) / 1000; last = now;
-    /* 重い端末では解像度を一段ずつ下げて、なめらかさを優先する */
+    /* 重い端末では解像度を下げて、なめらかさを優先する。
+       下げても速くならないとき（省電力で30fpsに固定されている等）は元の解像度に戻す */
     if (settle > 0) settle--;
-    else if (dt < 0.2) {
+    else if (dt < 0.2 && qStage < 2) {
+      emaDt += (dt - emaDt) * 0.05;
       if (dt > 0.024) slowN++; else if (slowN > 0) slowN -= 0.25;
-      if (slowN > 45 && quality > 0.62) { quality *= 0.85; slowN = 0; resize(); }
+      if (slowN > 45) {
+        slowN = 0;
+        if (qStage === 0) { qRef = emaDt; quality = 0.72; qStage = 1; }
+        else { quality = emaDt > qRef * 0.9 ? 1 : 0.6; qStage = 2; }
+        resize();
+      }
     }
     if (dt > 0.1) dt = 0.1;
+    /* 画面の更新間隔のわずかなゆらぎで、コマが飛んだり重なったりしないようにそろえる */
+    if (Math.abs(dt - STEP) < 0.0025) dt = STEP;
+    else if (Math.abs(dt - STEP * 0.5) < 0.0015) dt = STEP * 0.5;
+    else if (Math.abs(dt - STEP * 2) < 0.003) dt = STEP * 2;
     acc += dt;
     var stepped = false, n = 0;
     while (acc >= STEP - 0.0005 && n < 3) { tick(STEP); acc -= STEP; stepped = true; n++; }
-    if (n === 3) acc = 0;
+    if (n === 3 || acc < 0) acc = 0;
     if (stepped) render();
   }
 
