@@ -29,7 +29,11 @@
   }
   function setup() {
     var c = A.ctx;
-    master = c.createGain(); master.gain.value = 0.85; master.connect(c.destination);
+    /* 全体の音量。大きな音（警笛・メロディ）が割れないように、最後にコンプレッサーを通す */
+    var comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
+    comp.connect(c.destination);
+    master = c.createGain(); master.gain.value = 3.4; master.connect(comp);
     var n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     noiseBuf = b;
@@ -125,8 +129,8 @@
     if (t - hornT < 0.5) return;
     hornT = t;
     var fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1800; fl.Q.value = 1.2;
-    var gn = c.createGain(); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.06, t + 0.04);
-    gn.gain.setValueAtTime(0.06, t + 0.55); gn.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
+    var gn = c.createGain(); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.085, t + 0.04);
+    gn.gain.setValueAtTime(0.085, t + 0.55); gn.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
     fl.connect(gn); gn.connect(master);
     [[587.3, 'square', 0.5], [740, 'square', 0.4], [880, 'sawtooth', 0.15]].forEach(function (v) {
       var o = c.createOscillator(), og = c.createGain(); o.type = v[1]; o.frequency.value = v[0]; og.gain.value = v[2];
@@ -167,10 +171,10 @@
     var f1 = 160 + v * 38 + (v < 4 ? 40 * (1 - v / 4) : 0);
     motor1.frequency.setTargetAtTime(f1, now, 0.08);
     motor2.frequency.setTargetAtTime(f1 * 2.01, now, 0.08);
-    var loud = mv * (acc > 0.05 ? 0.035 : acc < -0.05 ? 0.024 : 0.012) * U.clamp(0.4 + v / 10, 0, 1);
+    var loud = mv * (acc > 0.05 ? 0.026 : acc < -0.05 ? 0.018 : 0.009) * U.clamp(0.4 + v / 10, 0, 1);
     motorG.gain.setTargetAtTime(loud, now, 0.25);
     motorF.frequency.setTargetAtTime(900 + v * 60, now, 0.2);
-    rumbleG.gain.setTargetAtTime(0.06 * U.clamp(v / 18, 0, 1), now, 0.3);
+    rumbleG.gain.setTargetAtTime(0.034 * U.clamp(v / 18, 0, 1), now, 0.3);
     rumbleF.frequency.setTargetAtTime(150 + v * 14, now, 0.3);
     windG.gain.setTargetAtTime(0.022 * U.clamp(v / 20, 0, 1) * U.clamp(v / 20, 0, 1) + 0.006, now, 0.4);
     var sea = G.d > 380 && G.d < 1400 ? 1 : 0;

@@ -147,12 +147,13 @@
   function drawUI() {
     var t = G.t, i;
     if (G.phase === 'wait' && G.t > 2.5 && G.taps === 0) {
-      TR.center(G.tr, pc);
-      if (cam.p(pc.x, R.BT + 1.5, pc.z)) {
-        var rr = 26 * cam.f / cam.sz;
+      /* 先頭の車両のあたりに、ゆっくり広がる白い輪 */
+      R.at(G.tr.s - G.tr.dir * 8, G.tr.n, pc);
+      if (cam.p(pc.x, R.BT + 1.6, pc.z)) {
+        var rr = U.clamp(6 * cam.f / cam.sz, 36, 110);
         for (i = 0; i < 2; i++) {
-          var u = ((t * 0.5 + i * 0.5) % 1);
-          ring(cam.sx, cam.sy, rr * (0.7 + u * 0.5), 0.4 * (1 - u) * U.sstep(2.5, 3.5, t), 3);
+          var u = ((t * 0.45 + i * 0.5) % 1);
+          ring(cam.sx, cam.sy, rr * (0.55 + u * 0.75), 0.65 * (1 - u) * U.sstep(2.5, 3.5, t), 3.5);
         }
       }
     }
