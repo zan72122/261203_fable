@@ -37,9 +37,12 @@
     A.ok = true;
   };
 
+  var lastWind = 0;
   A.update = function (now, windV) {
     if (!A.ok || !wind) return;
     var t = A.ctx.currentTime;
+    if (t - lastWind < 0.3) return;
+    lastWind = t;
     wind.g.gain.setTargetAtTime(0.035 + 0.025 * (windV * 0.5 + 0.5), t, 0.5);
     wind.lp.frequency.setTargetAtTime(330 + 180 * (windV * 0.5 + 0.5), t, 0.5);
   };
