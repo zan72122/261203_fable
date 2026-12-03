@@ -88,7 +88,7 @@
   var Ex = 0, Ey = 0.066, Ez = -0.998;  /* 目の向き（少し見下ろす） */
   function buildGeo() {
     var n = sw * sh;
-    geo = { nx: new Float32Array(n), ny: new Float32Array(n), nz: new Float32Array(n), alb: new Float32Array(n), gl: new Float32Array(n), a: new Uint8Array(n), ao: new Float32Array(n) };
+    geo = { nx: new Float32Array(n), ny: new Float32Array(n), nz: new Float32Array(n), alb: new Float32Array(n), gl: new Float32Array(n), a: new Uint8Array(n), ao: new Float32Array(n), rim: new Float32Array(n) };
     var noise = U.makeNoise(77), i, j, k = 0;
     for (j = 0; j < sh; j++) {
       var w = W1 - (j + 0.5) / ppm;
@@ -172,6 +172,16 @@
         geo.a[k] = Math.round(255 * cov);
       }
     }
+    /* 上のふち（空に接する所）：細く明るい線になる（ぬれた丸いふちが空を映す） */
+    var rw = Math.max(1.5, 0.32 * ppm);
+    for (i = 0; i < sw; i++) {
+      var inside = 0;
+      for (j = 0; j < sh; j++) {
+        var kk = j * sw + i;
+        if (geo.a[kk] > 40) { inside++; if (inside <= rw + 1) geo.rim[kk] = Math.max(geo.rim[kk], 1 - (inside - 1) / rw); }
+        else inside = 0;
+      }
+    }
   }
 
   function bakeRows(key, j0, j1) {
@@ -198,13 +208,18 @@
         var rx = 2 * ne * nx - Ex, ry = 2 * ne * ny - Ey, rz = 2 * ne * nz - Ez;
         envAt(rx, ry, rz, tmp);
         var m = 1 - ne, F = 0.04 + 0.96 * m * m * m * m * m;
-        var ek = F * gl * ao;
+        var ek = (F * gl + 0.035) * ao;
         r += tmp[0] * ek; gg += tmp[1] * ek; b += tmp[2] * ek;
         /* 太陽のてかり */
         var nh = nx * Hx + ny * Hy + nz * Hz;
         if (nh > 0.9) {
           var s = Math.pow(nh, 90) * 2.2 * sI * (0.3 + F) * gl;
           r += s * sun[0]; gg += s * sun[1]; b += s * sun[2];
+        }
+        var rm = geo.rim[k];
+        if (rm > 0) {
+          var rk = rm * (0.16 + 0.42 * sp.S);
+          r += (P.glow[0] * 0.5 + P.hor[0] * 0.5) * rk; gg += (P.glow[1] * 0.5 + P.hor[1] * 0.5) * rk; b += (P.glow[2] * 0.5 + P.hor[2] * 0.5) * rk;
         }
         /* 180m 先の空気のかすみ（ほんの少し） */
         r += (hz[0] - r) * 0.05; gg += (hz[1] - gg) * 0.05; b += (hz[2] - b) * 0.05;

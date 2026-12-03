@@ -15,22 +15,26 @@
   var blobImgs = [], foamImgs = [], mistImg = null, bubImg = null;
   var tBlob = [], tFoam = [], tMist = null, tBub = null;
   function makeBlob(seed) {
-    /* 白い水のかたまり：丸を重ねたもこもこ。上は明るく下は青灰色（下の白さは tint でそまる） */
+    /* 白い水のかたまり：ふちは細かいしぶきの指のようにほどけ、中は明るく少し透ける。
+       下側だけ少し青みの影（tint でそまる） */
     var N = 128, c = U.canvas(N, N), x = c.getContext('2d'), r = U.rng(seed);
     var img = x.createImageData(N, N), d = img.data, nz = U.makeNoise(seed * 7 + 1);
     var cs = [];
-    for (var k = 0; k < 9; k++) cs.push([0.5 + (r() - 0.5) * 0.42, 0.55 + (r() - 0.5) * 0.36, 0.16 + r() * 0.16]);
+    for (var k = 0; k < 7; k++) cs.push([0.5 + (r() - 0.5) * 0.36, 0.55 + (r() - 0.5) * 0.3, 0.13 + r() * 0.13]);
     for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) {
       var u = i / N, v = j / N, best = 0, ny = 0;
       for (k = 0; k < cs.length; k++) {
         var dx = (u - cs[k][0]) / cs[k][2], dy = (v - cs[k][1]) / cs[k][2], q = 1 - dx * dx - dy * dy;
         if (q > best) { best = q; ny = -dy; }
       }
-      var n = nz.fbm(u * 9, v * 9, 3);
-      var a = U.sstep(0.0, 0.35, best + n * 0.25);
-      var L = U.clamp(0.62 + 0.38 * ny + n * 0.25, 0.35, 1);
+      var ang = Math.atan2(v - 0.55, u - 0.5);
+      var n = nz.fbm(u * 10, v * 10, 3), streak = nz(ang * 9 + 50, 3) * 0.5 + nz(ang * 23, 7) * 0.35;
+      var edge = best + n * 0.22 + streak * 0.28 * (1 - U.sat(best * 3));
+      var a = U.sstep(0.0, 0.42, edge);
+      var L = U.clamp(0.86 + 0.16 * ny + n * 0.12, 0.72, 1);
       var o = (j * N + i) * 4;
-      d[o] = 255 * L; d[o + 1] = 255 * L; d[o + 2] = 255 * Math.min(1, L * 1.04); d[o + 3] = 255 * a * (0.75 + 0.25 * n + 0.15);
+      d[o] = 255 * L; d[o + 1] = 255 * L; d[o + 2] = 255 * Math.min(1, L * 1.03);
+      d[o + 3] = 255 * a * (0.72 + 0.3 * U.sat(best * 2.5) + 0.1 * n);
     }
     x.putImageData(img, 0, 0);
     return c;
@@ -130,8 +134,8 @@
     }
     for (k = blobs.length - 1; k >= 0; k--) {
       var b = blobs[k];
-      b.age += dt; b.vy -= GRAV * 0.75 * dt;
-      var bd = Math.exp(-0.9 * dt); b.vx *= bd; b.vz *= bd;
+      b.age += dt; b.vy -= GRAV * 0.95 * dt;
+      var bd = Math.exp(-0.7 * dt); b.vx *= bd; b.vz *= bd;
       b.X += b.vx * dt; b.Y += b.vy * dt; b.Z += b.vz * dt; b.r += b.dr * dt;
       if (b.Y < -b.r * 0.6 && b.vy < 0) { b.age = Math.max(b.age, b.life - 0.25); b.vy *= 0.3; }
       if (b.age > b.life) {
@@ -217,9 +221,9 @@
     for (k = 0; k < blobs.length; k++) {
       var b = blobs[k];
       if ((b.Z > Zs) !== back) continue;
-      var u = b.age / b.life, a = Math.min(1, b.age * 6) * (1 - u * u);
+      var u = b.age / b.life, a = Math.min(1, b.age * 8) * (1 - u) * (1 - 0.4 * u);
       var sc = cam.f / b.Z, x = cam.px(b.X, b.Z), y = cam.py(b.Y, b.Z), r = b.r * sc;
-      ctx.globalAlpha = a * 0.92;
+      ctx.globalAlpha = a > 1 ? 1 : a;
       if (b.flip) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(bimgs[b.v], -r, -r, r * 2, r * 2); ctx.restore(); }
       else ctx.drawImage(bimgs[b.v], x - r, y - r, r * 2, r * 2);
     }
@@ -231,8 +235,8 @@
       var w = d.s * cam.f / d.Z, bi = w < 1.2 ? 0 : w < 2.2 ? 1 : w < 3.5 ? 2 : 3;
       buckets[bi].push(d);
     }
-    ctx.lineCap = 'round';
-    var widths = [0.9, 1.6, 2.6, 4];
+    ctx.lineCap = 'butt';
+    var widths = [0.6, 1.0, 1.6, 2.4];
     for (var bb = 0; bb < 4; bb++) {
       var L = buckets[bb];
       if (!L.length) continue;
@@ -242,7 +246,7 @@
       ctx.beginPath();
       for (k = 0; k < L.length; k++) {
         var q = L[k], x0 = cam.px(q.X, q.Z), y0 = cam.py(q.Y, q.Z);
-        var x1 = cam.px(q.X - q.vx * 0.035, q.Z - q.vz * 0.035), y1 = cam.py(q.Y - q.vy * 0.035, q.Z - q.vz * 0.035);
+        var x1 = cam.px(q.X - q.vx * 0.05, q.Z - q.vz * 0.05), y1 = cam.py(q.Y - q.vy * 0.05 - 0.15, q.Z - q.vz * 0.05);
         ctx.moveTo(x0, y0); ctx.lineTo(x1 + 0.01, y1);
       }
       ctx.stroke();
@@ -259,7 +263,7 @@
     for (var k = 0; k < mists.length; k++) {
       var m = mists[k], u = m.age / m.life, a = Math.min(1, m.age * 1.5) * (1 - u) * (1 - u);
       var sc = cam.f / m.Z, r = m.r * sc;
-      ctx.globalAlpha = a * 0.55;
+      ctx.globalAlpha = a * 0.3;
       ctx.drawImage(img, cam.px(m.X, m.Z) - r, cam.py(m.Y, m.Z) - r, r * 2, r * 2);
     }
     ctx.restore();
@@ -289,54 +293,62 @@
           var x = cam.px(wp.X, Z), y0 = cam.py(wp.Y, Z), y1 = cam.py(0, Z) + 1;
           ctx.moveTo(x + 0.15 * sc, y0); ctx.lineTo(x + 0.15 * sc + Math.sin(t * 7 + k) * 0.3, y1);
         }
-        ctx.globalAlpha = F.cascade * (pass ? 0.55 : 0.85);
-        ctx.lineWidth = Math.max(0.8, 0.32 * sc);
+        ctx.globalAlpha = F.cascade * (pass ? 0.45 : 0.7);
+        ctx.lineWidth = Math.max(0.7, 0.24 * sc);
         ctx.stroke();
       }
     }
-    /* 甲板のふちから流れ落ちる水の幕（浮上した直後） */
+    /* 甲板のふちから流れ落ちる水（浮上した直後）。すじの長さはばらばらで、途中でしずくにほどける */
     if (F.sheet > 0.01) {
-      ctx.lineWidth = Math.max(0.6, 0.18 * sc);
+      ctx.lineWidth = Math.max(0.6, 0.16 * sc);
       ctx.strokeStyle = U.css(colLit);
       ctx.beginPath();
-      var n = 0;
-      for (var uu = 4; uu < 66; uu += 0.55) {
+      for (var uu = 4; uu < 66; uu += 1.05) {
         var top2 = S.deckTop(uu);
         if (top2 <= 0) continue;
-        S.toWorld(uu, top2, wp);
+        var j1 = uu * 13.7 + Math.floor(t * 3 + uu) * 7.1, rr = (Math.sin(j1) * 43758.5453) % 1;
+        rr = rr < 0 ? -rr : rr;
+        if (rr > 0.25 + F.sheet * 0.55) continue;
+        S.toWorld(uu + rr * 0.6, top2, wp);
         if (wp.Y < 0.05) continue;
-        var flick = Math.sin(uu * 7.3 + t * 9) * Math.sin(uu * 2.1 - t * 5);
-        if (flick < 0.1 - F.sheet * 0.6) continue;
         var xx = cam.px(wp.X, Z), yy0 = cam.py(wp.Y, Z), yy1 = cam.py(0, Z);
-        ctx.moveTo(xx, yy0); ctx.lineTo(xx + 0.2, yy1);
-        n++;
+        var len = 0.35 + 0.65 * ((rr * 7.3) % 1);
+        ctx.moveTo(xx, yy0); ctx.lineTo(xx + 0.2, yy0 + (yy1 - yy0) * len);
       }
       /* セイルのふちからも */
       var ed = S.sailEdges(S.SAIL.top - 0.3);
-      for (uu = ed[0] + 0.3; uu < ed[1] - 0.2; uu += 0.5) {
+      for (uu = ed[0] + 0.4; uu < ed[1] - 0.2; uu += 0.9) {
         var fl2 = Math.sin(uu * 5.1 + t * 8);
-        if (fl2 < 0.3 - F.sheet * 0.7) continue;
+        if (fl2 < 0.2 - F.sheet * 0.7) continue;
         S.toWorld(uu, S.SAIL.top, wp); var xa = cam.px(wp.X, Z), ya = cam.py(wp.Y, Z);
-        S.toWorld(uu, S.DECK, wp); var yb = cam.py(wp.Y, Z), xb = cam.px(wp.X, Z);
+        S.toWorld(uu, S.DECK + (S.SAIL.top - S.DECK) * (0.2 + 0.5 * (0.5 + 0.5 * fl2)), wp); var yb = cam.py(wp.Y, Z), xb = cam.px(wp.X, Z);
         ctx.moveTo(xa, ya); ctx.lineTo(xb, yb);
       }
-      ctx.globalAlpha = 0.45 * F.sheet;
+      ctx.globalAlpha = 0.28 * F.sheet;
       ctx.stroke();
     }
-    /* 喫水線の白い波（船体が水を押しのける所） */
+    /* 喫水線の白い波（船体が水を押しのける所）：とぎれとぎれの泡の線を2本、ゆっくり流す */
     if (F.wash > 0.01 && S.clipPts.length) {
       var bx0 = cam.px(S.toWorld(2.5, 0, wp).X, Z), bx1 = cam.px(S.toWorld(70, 0, wp).X, Z);
       var rx0 = cam.px(S.toWorld(74.5, 0, wp).X, Z), rx1 = cam.px(S.toWorld(82, 0, wp).X, Z);
       var P = S.clipPts;
-      ctx.fillStyle = U.css(colFoam);
-      for (k = 0; k < P.length; k += 2) {
-        var x2 = P[k];
-        if (!((x2 > bx0 && x2 < bx1) || (x2 > rx0 && x2 < rx1))) continue;
-        var ww = 0.55 + 0.45 * Math.sin(x2 * 0.37 + t * 4.1) * Math.sin(x2 * 0.11 - t * 2.3);
-        var hgt = (0.3 + 0.45 * ww) * sc * F.wash;
-        ctx.globalAlpha = 0.55 * F.wash * (0.6 + 0.4 * ww);
-        ctx.fillRect(x2 - 4, P[k + 1] - hgt * 0.7, 8, hgt);
+      ctx.strokeStyle = U.css(colFoam); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      for (var ps = 0; ps < 2; ps++) {
+        ctx.beginPath();
+        var on = false;
+        for (k = 0; k < P.length; k += 2) {
+          var x2 = P[k], inside = (x2 > bx0 && x2 < bx1) || (x2 > rx0 && x2 < rx1);
+          if (!inside) { on = false; continue; }
+          var yy2 = P[k + 1] - (ps ? 0.2 : 0.05) * sc;
+          if (!on) { ctx.moveTo(x2, yy2); on = true; } else ctx.lineTo(x2, yy2);
+        }
+        ctx.setLineDash(ps ? [0.6 * sc, 1.7 * sc, 2.2 * sc, 0.9 * sc] : [2.5 * sc, 0.8 * sc, 1.1 * sc, 1.3 * sc]);
+        ctx.lineDashOffset = (ps ? -1 : 1) * t * 0.9 * sc;
+        ctx.lineWidth = Math.max(1, (ps ? 0.28 : 0.42) * sc);
+        ctx.globalAlpha = F.wash * (ps ? 0.45 : 0.65);
+        ctx.stroke();
       }
+      ctx.setLineDash([]);
     }
     ctx.restore();
   }

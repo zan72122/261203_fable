@@ -80,7 +80,7 @@
   /* 船体が水面を横切る所から、白い水を投げ上げる */
   var wpA = {}, wpB = {};
   function emergeSpray(dt, T) {
-    var k, n = Math.round(60 * dt * U.sstep(0.35, 0.7, T) * (1 - U.sstep(2.0, 2.6, T)));
+    var k, n = Math.round(110 * dt * U.sstep(0.35, 0.7, T) * (1 - U.sstep(2.1, 2.8, T)));
     var Z = SUB.Z;
     for (k = 0; k < n; k++) {
       /* 船体の下のふちで水面の近く：水が持ち上げられてくずれ落ちる */
@@ -91,12 +91,12 @@
       if (wpB.Y > 0.5 && wpA.Y > 0.2) {
         /* 水面より上の船体から、水が流れ落ちる */
         var yy = wpA.Y + rnd() * (wpB.Y - wpA.Y) * 0.5;
-        F.drop(wpA.X + (rnd() - 0.5) * 1.5, yy, Z - R0() * (0.6 + rnd() * 0.4), (rnd() - 0.5) * 1.2, -rnd() * 1.5, -rnd() * 1.5, 0.12 + rnd() * 0.2, 2.5);
+        F.drop(wpA.X + (rnd() - 0.5) * 1.5, yy, Z - R0() * (0.6 + rnd() * 0.4), (rnd() - 0.5) * 1.2, -rnd() * 1.5, -rnd() * 1.5, 0.16 + rnd() * 0.3, 2.5);
       }
       if (near || (wpA.Y < 0 && wpB.Y > -0.5)) {
         var side = rnd() < 0.6 ? -1 : 1, vy = 3 + rnd() * 6 * (1 - T / 2.6);
-        F.blob(wpA.X + (rnd() - 0.5) * 3, Math.max(0, wpA.Y), Z + side * (SUB.R + 0.5), (rnd() - 0.6) * 3, vy, side * (1 + rnd() * 2), 1.2 + rnd() * 1.8, 1.6 + rnd() * 1.2, 1.2);
-        for (var q = 0; q < 3; q++) F.drop(wpA.X + (rnd() - 0.5) * 3, Math.max(0.2, wpA.Y), Z + side * SUB.R, (rnd() - 0.6) * 4, vy + rnd() * 4, side * rnd() * 3, 0.1 + rnd() * 0.25, 3);
+        if (rnd() < 0.45) F.blob(wpA.X + (rnd() - 0.5) * 3, Math.max(0, wpA.Y), Z + side * (SUB.R + 0.5), (rnd() - 0.6) * 3, vy, side * (1 + rnd() * 2), 0.9 + rnd() * 1.3, 1.1 + rnd() * 0.8, 1.0);
+        for (var q = 0; q < 5; q++) F.drop(wpA.X + (rnd() - 0.5) * 3, Math.max(0.2, wpA.Y), Z + side * SUB.R, (rnd() - 0.6) * 4, vy + rnd() * 4, side * rnd() * 3, 0.1 + rnd() * 0.25, 3);
       }
     }
   }
@@ -105,21 +105,23 @@
   /* へさきが落ちて海面をたたく：大きな水しぶき */
   function slam() {
     var Z = SUB.Z, k;
-    for (k = 0; k < 34; k++) {
-      var u = 2 + rnd() * 36, side = rnd() < 0.55 ? -1 : 1;
+    /* 船の両わきに白い水のかべが立ち上がる（へさきに近いほど高い） */
+    for (k = 0; k < 52; k++) {
+      var u = 1 + rnd() * 40, side = rnd() < 0.55 ? -1 : 1;
       SUB.toWorld(u, 0, wpA);
-      var power = 1 - u / 45;
-      var vy = (6 + rnd() * 9) * power + 2;
-      F.blob(wpA.X + (rnd() - 0.5) * 2, 0.5, Z + side * (SUB.R + 0.5 + rnd()), (rnd() - 0.55) * 5, vy, side * (2 + rnd() * 4), 1.8 + rnd() * 2.4 * power, 2.2 + rnd() * 1.6, 1.6);
+      var power = 1 - u / 46;
+      var vy = (7 + rnd() * 8) * power + 2.5;
+      F.blob(wpA.X + (rnd() - 0.5) * 2, 0.3 + rnd(), Z + side * (SUB.R + 0.3 + rnd()), (rnd() - 0.55) * 5, vy, side * (1.5 + rnd() * 3.5),
+        2.0 + rnd() * 2.6 * power, 1.5 + rnd() * 1.0, 2.2);
     }
-    for (k = 0; k < 420; k++) {
-      var u2 = rnd() * 40, side2 = rnd() < 0.5 ? -1 : 1, pw = 1 - u2 / 48;
+    for (k = 0; k < 620; k++) {
+      var u2 = rnd() * 42, side2 = rnd() < 0.5 ? -1 : 1, pw = 1 - u2 / 50;
       SUB.toWorld(u2, 0, wpA);
-      F.drop(wpA.X, 0.5 + rnd() * 2, Z + side2 * (SUB.R + rnd() * 1.5), (rnd() - 0.6) * 7, (5 + rnd() * 12) * pw + 2, side2 * (1 + rnd() * 6), 0.08 + rnd() * 0.3, 4);
+      F.drop(wpA.X + (rnd() - 0.5) * 2, 0.5 + rnd() * 3, Z + side2 * (SUB.R + rnd() * 1.5), (rnd() - 0.6) * 8, (6 + rnd() * 13) * pw + 2, side2 * (1 + rnd() * 6), 0.12 + rnd() * 0.38, 4);
     }
-    for (k = 0; k < 10; k++) {
-      SUB.toWorld(4 + rnd() * 30, 0, wpA);
-      F.mist(wpA.X, 2 + rnd() * 5, Z - 6 - rnd() * 4, 4 + rnd() * 5, 5 + rnd() * 3);
+    for (k = 0; k < 9; k++) {
+      SUB.toWorld(2 + rnd() * 32, 0, wpA);
+      F.mist(wpA.X, 2 + rnd() * 5, Z - 6 - rnd() * 4, 5 + rnd() * 5, 4 + rnd() * 2.5);
     }
     SUB.toWorld(14, 0, wpA);
     SE.addRing(wpA.X, Z, { r0: 8, v: 7, lam: 11, amp: 0.55, w: 5, life: 14, grow: 0.5 });
@@ -189,7 +191,7 @@
       SUB.shadowA = U.approach(SUB.shadowA, T < 2 ? 0.55 : 0.25, 1, dt);
       if (T < 0.9 && rnd() < dt * 18) F.burst(d.X + (rnd() - 0.5) * d.Rx, d.Z + (rnd() - 0.5) * d.Rz * 0.7, 1.5 + rnd() * 2.5);
       if (T < 0.7 && rnd() < dt * 10) {
-        F.blob(d.X + (rnd() - 0.5) * 16, 0, Z0 + (rnd() - 0.7) * 6, (rnd() - 0.5) * 2, 2 + rnd() * 4, -rnd() * 2, 2 + rnd() * 2, 1.4, 1.2);
+        F.blob(d.X + (rnd() - 0.5) * 16, 0, Z0 + (rnd() - 0.7) * 6, (rnd() - 0.5) * 2, 2 + rnd() * 3.5, -rnd() * 2, 1.4 + rnd() * 1.4, 1.1, 1.0);
       }
       emergeSpray(dt, T);
       if (!G.sailOut && T > 1.0) {
@@ -197,7 +199,7 @@
         /* セイルが水を割る */
         for (k = 0; k < 8; k++) {
           SUB.toWorld(19 + rnd() * 12, 6 + rnd() * 3, wpA);
-          F.blob(wpA.X, Math.max(0.5, wpA.Y), SUB.Z - SUB.R * 0.4, (rnd() - 0.5) * 3, 3 + rnd() * 4, -1 - rnd() * 2, 1.5 + rnd() * 1.5, 1.8, 1);
+          F.blob(wpA.X, Math.max(0.5, wpA.Y), SUB.Z - SUB.R * 0.4, (rnd() - 0.5) * 3, 3 + rnd() * 4, -1 - rnd() * 2, 1.1 + rnd() * 1.2, 1.3, 0.9);
         }
       }
       if (!G.slammed && T > 3.18) { G.slammed = true; slam(); }
