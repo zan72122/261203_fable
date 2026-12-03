@@ -114,6 +114,7 @@
         S[o] = Math.min(255, r * sun * 1.6 * 255); S[o + 1] = Math.min(255, gg * sun * 1.6 * 255); S[o + 2] = Math.min(255, bb * sun * 1.6 * 255); S[o + 3] = 255;
       }
     }
+    [canvA, canvS, cache, tmp].forEach(function (c) { if (c) { c.width = 1; c.height = 1; } });
     canvA = U.makeCanvas(W, h); canvA.getContext('2d').putImageData(imA, 0, 0);
     canvS = U.makeCanvas(W, h); canvS.getContext('2d').putImageData(imS, 0, 0);
     cache = U.makeCanvas(W, h); tmp = U.makeCanvas(W, h);

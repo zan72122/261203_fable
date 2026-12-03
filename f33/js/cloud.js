@@ -99,7 +99,7 @@
   }
 
   /* ---------- 画面の小さな格子 ---------- */
-  var gradH = null, rimA = [], rimB = [];
+  var gradH = null, rimA = [], rimB = [], needFull = true;
   var lw = 0, lh = 0, LR = 1, G = null, rowS = null, colX = null, colZ = null, colQ2 = null, mipF = null;
   var canvas = null, cctx = null, img = null, buf = null, hazeR = null, hazeG = null, hazeB = null, colSun = null;
   C.canvas = null;
@@ -162,6 +162,7 @@
     rimA = r1; rimB = r2;
     canvas = U.makeCanvas(lw, lh); cctx = canvas.getContext('2d');
     img = cctx.createImageData(lw, lh); buf = new Uint32Array(img.data.buffer);
+    needFull = true;   /* 作りなおした直後は全部の行を計算（半分だけだと縞になる） */
     C.canvas = canvas; C.lw = lw; C.lh = lh; C.LR = LR; C.G = G;
     shKey = 1e9;
     C.ready = true;
@@ -170,7 +171,13 @@
   /* ---------- さわったところ ---------- */
   C.touches = [];   /* {x, z, t0, kind:'fog'|'ripple'} */
   C.addTouch = function (x, z, t, kind) {
-    C.touches.push({ x: x, z: z, t0: t, kind: kind });
+    var h0 = 0;
+    if (kind === 'fog') {
+      /* その谷の底の高さ（まわりでいちばん低い所）から霧の湖がわきあがる */
+      h0 = Wd.h(x, z);
+      for (var a = 0; a < 8; a++) for (var rr = 120; rr <= 360; rr += 120) { var hh = Wd.h(x + Math.cos(a * 0.785) * rr, z + Math.sin(a * 0.785) * rr); if (hh < h0) h0 = hh; }
+    }
+    C.touches.push({ x: x, z: z, t0: t, kind: kind, h0: h0 });
     if (C.touches.length > 10) C.touches.shift();
   };
   /* 画面の位置 → 地形か雲の上の世界の点 */
@@ -220,19 +227,20 @@
     /* 雲海ができあがるほど、雲は濃く（中は数十mしか見えない） */
     var sig = SIG * (1 + 1.6 * U.sstep(Wd.SEA - 200, Wd.SEA, Lnow));
     /* さわった所（世界の点） */
-    var tc = C.touches, nt = tc.length, tx = [], tzz = [], tA = [], tR = [], tK = [], tRad = [];
+    var tc = C.touches, nt = tc.length, tx = [], tzz = [], tA = [], tR = [], tK = [], tRad = [], tH = [];
     for (i = 0; i < nt; i++) {
       var to = tc[i], age = T - to.t0;
-      tx.push(to.x); tzz.push(to.z);
+      tx.push(to.x); tzz.push(to.z); tH.push(to.h0 || 0);
       if (to.kind === 'fog') {
-        tK.push(0); tA.push(150 * U.sstep(0, 1.6, age) * (1 - U.sstep(70, 80, T))); tR.push(260 + 140 * Math.min(age, 6)); tRad.push(0);
+        tK.push(0); tA.push(210 * U.sstep(0, 4, age) * (1 - U.sstep(70, 80, T))); tR.push(420 + 150 * Math.min(age, 6)); tRad.push(0);
       } else {
         tK.push(1); tA.push(Math.exp(-age / 5.5)); tR.push(age * 420); tRad.push(age);
       }
     }
-    var par = frame & 1; frame++;
-    var every = all ? 1 : C.every;
-    for (j = (every === 2 ? par : 0); j < lh; j += every) {
+    var par = frame; frame = (frame + 1) % 6;
+    var every = (all || needFull) ? 1 : C.every;
+    needFull = false;
+    for (j = (every > 1 ? par % every : 0); j < lh; j += every) {
       var s = rowS[j], row = j * lw;
       if (s <= 0.0004) { for (i = 0; i < lw; i++) buf[row + i] = 0; continue; }
       var s2 = s * s;
@@ -249,11 +257,16 @@
             if (tK[t] !== 0) continue;
             /* 霧を呼ぶ：近くの地面だけ調べる */
             var ex = G.gX[k] - tx[t], ez = G.gZ[k] - tzz[t], r2 = (ex * ex + ez * ez) / (tR[t] * tR[t]);
-            if (r2 < 4) { var bb = tA[t] * Math.exp(-r2 * 1.5); if (bb > tb) tb = bb; }
+            if (r2 < 4) {
+              /* 谷底から、ほぼ平らな霧の湖が少しずつわきあがる（尾根にはりつかない） */
+              var q4 = 1 - r2 * 0.25, lvl = tH[t] + tA[t] * q4 * q4;
+              if (lvl > Wd.SEA) lvl = Wd.SEA;
+              if (lvl - th > tb) tb = lvl - th;
+            }
           }
         }
         if (topL > cap) topL = cap;
-        if (th + tb > topL) topL = th + tb;
+        if (tb > 0 && th + tb > topL) topL = th + tb;
         if (topL <= th + 0.5 || topL > camH - 5) { buf[k] = 0; continue; }
         var q2 = colQ2[i];
         /* 平らな面で当たる所 → うねりともこもこを読む */
@@ -367,6 +380,7 @@
       if (ba > (buf[k] >>> 24)) buf[k] = best;
     }
   }
+  C.debugBuf = function () { return { buf: buf, lw: lw, lh: lh, G: G }; };
   C.draw = function (ctx) {
     if (!C.ready) return;
     ctx.imageSmoothingEnabled = true;

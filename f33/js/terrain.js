@@ -192,6 +192,8 @@
 
   function finish() {
     function mk(im) { var c = U.makeCanvas(im.width, im.height); c.getContext('2d').putImageData(im, 0, 0); return c; }
+    /* 画面の向きを変えた時：古い大きな絵のメモリをすぐ返す（iPad の Safari 対策） */
+    [T.canvA, T.canvS, T.canvSh, T.canvHz, T.canvM, T.cache, T.tmp].forEach(function (c) { if (c) { c.width = 1; c.height = 1; } });
     T.canvA = mk(imA); T.canvS = mk(imS); T.canvSh = mk(imSh); T.canvHz = mk(imHz); T.canvM = mk(imM);
     imA = imS = imSh = imHz = imM = null;
     T.cache = U.makeCanvas(bw, bh); T.tmp = U.makeCanvas(bw, bh);

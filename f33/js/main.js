@@ -109,7 +109,11 @@
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;
     lastAdapt = now;
-    if (avg > 21 && C.css < 4.5) { C.css += 0.75; C.setup(); Lf.setup(); ft.length = 0; }
+    /* まず雲の行の更新を間引き（3フレームで1周）、それでも重い時だけ雲を粗くする（約28fps を下回る時） */
+    if (avg > 34) {
+      if (C.every < 3) { C.every = 3; ft.length = 0; }
+      else if (C.css < 4.5) { C.css += 0.75; C.setup(); Lf.setup(); ft.length = 0; }
+    }
   }
 
   var last = 0, acc = 0;
