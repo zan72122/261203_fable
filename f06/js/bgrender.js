@@ -194,6 +194,7 @@
   }
 
   /* ---------- 地面・岩・樹木 ---------- */
+  let wallK = 0;      // 樹冠の側面らしさ（renderCols が画素ごとに設定）
   function shadeTerrain(x, y, z, nx, ny, nz, tree, tid, rock, cav, zc) {
     let rr, gg, bb;
     let dif = nx * S.Lx + ny * S.Ly + nz * S.Lz;
@@ -207,7 +208,14 @@
       else { rr = 0.082 + 0.05 * hv; gg = 0.158 + 0.055 * hv; bb = 0.050 + 0.022 * hv; }
       const top = sstep(0, conifer ? 10 : 7.5, tree);
       const tex = 0.45 + 1.1 * fbm(x * 1.7 + y * 0.9, z * 1.7 + y * 1.3, 3);
-      const k = (0.30 + 0.80 * top) * tex * (0.78 + 0.44 * fbm(x / 70 + 1.9, z / 70 + 6.1, 2));
+      let k = (0.30 + 0.80 * top) * tex * (0.78 + 0.44 * fbm(x / 70 + 1.9, z / 70 + 6.1, 2));
+      if (wallK > 0) {
+        // 側面は枝葉の段（高さ方向のむら）で崩す
+        const lay = 0.50 + 1.0 * fbm((x + z) * 0.45 + tid * 40, y * 0.8 + tid * 17, 2);
+        k *= 1 + (lay - 1) * wallK;
+        // 影の地図は (x,z) の天辺でしか引けず、側面では列ごとに明暗が割れる。高さで決まる穏やかな陰りに置き換える
+        lit += (0.9 * sstep(1.5, 7.5, tree) - lit) * wallK;
+      }
       rr *= k; gg *= k; bb *= k;
       dif = dif * 0.75 + 0.16;                 // 葉は光を通すので少し柔らかく
       amb *= 0.45 + 0.55 * top;
@@ -232,7 +240,7 @@
       // 岩でない所・緩い所は下草と低木
       let veg = (1 - sstep(0.25, 0.7, rock)) + sstep(0.70, 0.90, ny + (n - 0.5) * 0.5) * 0.85;
       if (veg > 1) veg = 1;
-      veg *= sstep(5, 14, y - (z > 262 ? S.LAKE : -2));
+      veg *= sstep(5, 14, y - (-2 + (S.LAKE + 2) * sstep(236, 280, z)));   // 湖岸の裸地（境目は z でなめらかに）
       const vk = 0.6 + 0.8 * fine;
       rr += (0.105 * vk - rr) * veg; gg += (0.185 * vk - gg) * veg; bb += (0.055 * vk - bb) * veg;
       // 高い所に残雪
@@ -363,12 +371,25 @@
               shadeWater(xi, zw, zi, true, pmat === 3 ? pgh + (gh - pgh) * u : gh);
             } else {
               let ax = nx, ay = ny, az = nz, tr = tree;
-              if (pvalid && pmat === 0 && mat === 0) {
+              wallK = 0;
+              if (pmat === 0 && mat === 0) {
                 const w = 1 - u;
-                ax = nx + (pnx - nx) * w; ay = ny + (pny - ny) * w; az = nz + (pnz - nz) * w;
-                const il = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
-                ax *= il; ay *= il; az *= il;
+                if (pvalid) {
+                  ax = nx + (pnx - nx) * w; ay = ny + (pny - ny) * w; az = nz + (pnz - nz) * w;
+                  const il = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
+                  ax *= il; ay *= il; az *= il;
+                }
+                // 手前のサンプルが隠れていても、高さに沿って属性は補間する（樹冠の側面が一色の柱にならない）
                 tr = tree + (ptree - tree) * w;
+                // 樹冠の切り立った側面：高さ場の勾配は列ごとに暴れるので、こちら向きの穏やかな法線へ寄せる
+                if (tr > 0.25 && dh > 2.2 * dzs) {
+                  let wl = (dh / dzs - 2.2) / 3; if (wl > 1) wl = 1;
+                  const dn = Math.sqrt(dirx * dirx + dirz * dirz);
+                  ax += (-dirx / dn * 0.9 - ax) * wl; ay += (0.44 - ay) * wl; az += (-dirz / dn * 0.9 - az) * wl;
+                  const il = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
+                  ax *= il; ay *= il; az *= il;
+                  wallK = wl;
+                }
               } else if (mat !== 0) {
                 ax = pnx; ay = pny; az = pnz; tr = ptree;
               }
