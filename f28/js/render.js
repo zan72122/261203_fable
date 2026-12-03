@@ -9,7 +9,7 @@
   var SD = g.SD, U = SD.U;
   var LUT = SD.tone.lut, LUTN = SD.tone.N - 1;
 
-  var SGC = 4, SR = 0.05, LOGSR = Math.log(1 + SR), EMAX = 16;
+  var SGC = 4, SR = 0.05, LOGSR = Math.log(1 + SR), EMAX = 16, FOGN = 1024;
 
   var R = SD.render = {
     Wi: 0, Hi: 0, F: 1, hy: 0, yaw: 0, camH: 1.6, cx: 0, cy: 0, ch: 0,
@@ -66,6 +66,16 @@
       var chh = Math.sqrt(sky.Lx * sky.Lx + sky.Ly * sky.Ly) || 1;
       this.tanE = sky.Lz / chh; this.lhx = sky.Lx / chh; this.lhy = sky.Ly / chh;
       this.sun = sky.sun; this.amb = sky.amb; this.fogD = fogD;
+      /* 空の明るさは太陽の方ほど強い（日が沈んだ後も、西を向いた斜面と風紋がうっすら見える） */
+      this.ka = 0.3 + 0.55 * U.sat((0.05 - sky.Lz) / 0.1);
+      /* かすみ：見る距離 → かすみの濃さ の表（砂けむりで濃さが変わっても、形を作りなおさなくてよい） */
+      var FL = this.fogLUT || (this.fogLUT = new Float32Array(FOGN + 1)), dMax = this.zFar * 1.3, z0f = this.zFar * 0.55, z1f = this.zFar * 0.97;
+      this.fogK = FOGN / dMax;
+      for (var i = 0; i <= FOGN; i++) {
+        var d = i / this.fogK, fg = 1 - Math.exp(-d * fogD);
+        if (d > z0f) { var tf = (d - z0f) / (z1f - z0f); tf = tf > 1 ? 1 : tf * tf * (3 - 2 * tf); fg += (1 - fg) * tf; }
+        FL[i] = fg;
+      }
       this.ex = sky.expo * SD.tone.S;
       var out = [0, 0, 0];
       for (var c = 0; c < this.Wi; c++) {
@@ -132,7 +142,6 @@
       var pX = this.pX, pY = this.pY, pF = this.pF;
       var tanH = this.tanH, SGW = this.SGW, SGL = this.SGL, cgF = c / SGC, cg0 = Math.min(SGW - 2, cgF | 0), cgf = cgF - cg0;
       var invLog = 1 / LOGSR, z0 = this.z0, zRip = this.zRip, zFar = this.zFar, zLod = 260;
-      var fogD = this.fogD * rl, fogZ0 = zFar * 0.55, fogZ1 = zFar * 0.97;
       var Hm = T.Hmax + 2.2, slopeK = 0.8 * rl;
       var e0 = c * EMAX, eN = 0, eRow = this.eRow, eCov = this.eCov, eGx = this.eGx, eGy = this.eGy, eTh = this.eTh, eFog = this.eFog, eAv = this.eAv, eSky = this.eSky;
       var ytop = Hi, pend = -1, pendCov = 0, ripTop = Hi, lastEnd = -1;
@@ -155,12 +164,10 @@
         var k0 = l0 * SGW + cg0;
         var t00 = tanH[k0], t01 = tanH[k0 + 1], t10 = tanH[k0 + SGW], t11 = tanH[k0 + SGW + 1];
         S.th = (t00 + (t01 - t00) * cgf) * (1 - lf) + (t10 + (t11 - t10) * cgf) * lf;
-        var fog = 1 - Math.exp(-z * fogD);
-        if (z > fogZ0) { var tf = (z - fogZ0) / (fogZ1 - fogZ0); tf = tf > 1 ? 1 : tf * tf * (3 - 2 * tf); fog += (1 - fog) * tf; }
-        S.fog = fog;
+        S.fog = z * rl;   /* 見る距離（かすみは光の時に表から） */
         S.av = 0.93 + 0.09 * (dn > 16 ? 1 : dn * 0.0625);
         var s2 = gx * gx + gy * gy;
-        S.m = (1 - sl) * (s2 < 0.12 ? 1 : s2 > 0.3 ? 0 : (0.3 - s2) * 5.555);
+        S.m = (1 - sl) * (s2 < 0.07 ? 1 : s2 > 0.18 ? 0 : (0.18 - s2) * 9.09);
       }
       function sample(S, z, lod) {
         var x = cx + dx * z, y = cy + dy * z, h = T.height(x, y, lod);
@@ -307,7 +314,7 @@
       var sR = this.sun[0], sG = this.sun[1], sB = this.sun[2];
       var kR = this.alb[0] * sR, kG = this.alb[1] * sG, kB = this.alb[2] * sB;
       var aR = this.alb[0] * this.amb[0], aG = this.alb[1] * this.amb[1], aB = this.alb[2] * this.amb[2];
-      var bnc = 0.10 * U.sat(Lz * 3), ex = this.ex;
+      var bnc = 0.10 * U.sat(Lz * 3), ex = this.ex, FL = this.fogLUT, fK = this.fogK, kax = -this.ka * this.lhx, kay = -this.ka * this.lhy;
       for (var c = phase; c < Wi; c += nph) {
         var col0 = c * Hi, top = this.tTop[c], bot = this.ripTop[c];
         var hR = this.hzR[c], hG = this.hzG[c], hB = this.hzB[c];
@@ -328,7 +335,7 @@
             var q = (th - tanE) / (0.006 + dth * 0.85);
             dir = q <= -1 ? ndl : q >= 1 ? 0 : ndl * (0.5 - q * (0.75 - 0.25 * q * q));
           }
-          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + 0.5 * inv, av = pAv[id], fog = pFog[id];
+          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + (0.5 + gx * kax + gy * kay) * inv, av = pAv[id], fi = pFog[id] * fK, fog = fi >= FOGN ? 1 : FL[fi | 0];
           var r = av * (kR * (dir + bo) + aR * sky), gg = av * (kG * (dir + bo) + aG * sky), b = av * (kB * (dir + bo) + aB * sky);
           r = (r + (hR - r) * fog) * ex; gg = (gg + (hG - gg) * fog) * ex; b = (b + (hB - b) * fog) * ex;
           u32[row * Wi + c] = 0xff000000 | (LUT[b < LUTN ? b | 0 : LUTN] << 16) | (LUT[gg < LUTN ? gg | 0 : LUTN] << 8) | LUT[r < LUTN ? r | 0 : LUTN];
@@ -343,7 +350,7 @@
       var Lx = this.Lx, Ly = this.Ly, Lz = this.Lz, tanE = this.tanE, invPen = 1 / 0.006, eUp = tanE > -0.05;
       var kR = this.alb[0] * this.sun[0], kG = this.alb[1] * this.sun[1], kB = this.alb[2] * this.sun[2];
       var aR = this.alb[0] * this.amb[0], aG = this.alb[1] * this.amb[1], aB = this.alb[2] * this.amb[2];
-      var bnc = 0.10 * U.sat(Lz * 3), ex = this.ex;
+      var bnc = 0.10 * U.sat(Lz * 3), ex = this.ex, FL = this.fogLUT, fK = this.fogK, kax = -this.ka * this.lhx, kay = -this.ka * this.lhy;
       for (var c = 0; c < Wi; c++) {
         var n = this.eCnt[c], hR = this.hzR[c], hG = this.hzG[c], hB = this.hzB[c];
         for (var i = 0; i < n; i++) {
@@ -354,7 +361,7 @@
             var q = (this.eTh[k] - tanE) * invPen;
             dir = q <= -1 ? ndl : q >= 1 ? 0 : ndl * (0.5 - q * (0.75 - 0.25 * q * q));
           }
-          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + 0.5 * inv, av = this.eAv[k], fog = this.eFog[k];
+          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + (0.5 + gx * kax + gy * kay) * inv, av = this.eAv[k], fi = this.eFog[k] * fK, fog = fi >= FOGN ? 1 : FL[fi | 0];
           var r = av * (kR * (dir + bo) + aR * sky), gg = av * (kG * (dir + bo) + aG * sky), b = av * (kB * (dir + bo) + aB * sky);
           r = (r + (hR - r) * fog) * ex; gg = (gg + (hG - gg) * fog) * ex; b = (b + (hB - b) * fog) * ex;
           var r8 = LUT[r < LUTN ? r | 0 : LUTN], g8 = LUT[gg < LUTN ? gg | 0 : LUTN], b8 = LUT[b < LUTN ? b | 0 : LUTN];

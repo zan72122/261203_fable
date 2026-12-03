@@ -63,16 +63,23 @@
       this.Hmax = hmax + 3;
       /* カメラの場所（原点）を、砂丘0 の稜線の少し風上（稜線の上に立つ）に置く */
       /* 稜線0 のいちばん高いあたり（前方へ下っていく所）を探す */
-      var bi = 0, bh = -1;
+      var bi = 0, bh = -1e9, mode = cfg.mode || 1;
       for (var q = 0; q < N; q++) {
-        var ahead = this.Ht[((q + 60) % N)], hq = this.Ht[q];
-        var sc = hq - 0.35 * ahead;
+        var hq = this.Ht[q], sc;
+        if (mode === 1) {
+          /* 前方で稜線が高くなっていく所（稜線を見上げる） */
+          var a1 = this.Ht[(q + 15) % N], a2 = this.Ht[(q + 35) % N];
+          sc = (a1 - hq) * 0.6 + (a2 - hq) * 0.6 + hq * 0.35 - Math.abs(this.Cd[(q + 10) % N]) * 30;
+        } else {
+          var ahead = this.Ht[((q + 60) % N)];
+          sc = hq - 0.35 * ahead;
+        }
         if (sc > bh) { bh = sc; bi = q; }
       }
       if (cfg.vi !== undefined) bi = cfg.vi;
       this.v0 = bi * DV;
       this.camI = bi;
-      var want = cfg.camd !== undefined ? cfg.camd : 3;  /* 稜線0 まで風下へ何m */
+      var want = cfg.camd !== undefined ? cfg.camd : (mode === 1 ? 11 : 0.8);  /* 稜線0 まで風下へ何m */
       this.u0 = want - this.Ct[bi];
     },
 

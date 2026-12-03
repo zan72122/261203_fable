@@ -4,7 +4,7 @@
 (function (g) {
   'use strict';
   var SD = g.SD, U = SD.U;
-  var MAXG = 700, MAXP = 300;
+  var MAXG = 700, MAXP = 520, PUFF_RATE = 260;
 
   var P = SD.particles = {
     grains: [], puffs: [], crest: [], crestT: 0, spr: null, sprT: 0, sprCol: '',
@@ -33,9 +33,10 @@
     /* 砂けむりの色を今の光で作りなおす */
     tint: function () {
       var R = SD.render, S = SD.sky, ex = S.expo;
-      var lit = 0.75, k = [R.alb[0], R.alb[1], R.alb[2]];
+      /* 太陽の方を向くと、舞う砂は光をすかして明るく見える */
+      var k = [R.alb[0], R.alb[1], R.alb[2]];
       var col = [0, 0, 0];
-      for (var i = 0; i < 3; i++) col[i] = k[i] * (S.sun[i] * lit * 0.55 + S.amb[i] * 1.3) * ex;
+      for (var i = 0; i < 3; i++) col[i] = k[i] * (S.sun[i] * 0.95 + S.amb[i] * 1.4) * ex;
       var lut = SD.tone.lut, N = SD.tone.N - 1;
       var cs = 'rgb(' + lut[Math.min(N, (col[0] * 1024) | 0)] + ',' + lut[Math.min(N, (col[1] * 1024) | 0)] + ',' + lut[Math.min(N, (col[2] * 1024) | 0)] + ')';
       if (cs === this.sprCol) return;
@@ -52,15 +53,15 @@
       if (this.grains.length >= MAXG) return;
       this.grains.push({ x: x, y: y, h: gh + 0.01, gh: gh, vx: vx, vy: vy, vh: up, px: 0, py: 0, ok: false, life: 0, br: 0.7 + Math.random() * 0.5 });
     },
-    addPuff: function (x, y, h, vx, vy, vh, size, life, a) {
+    addPuff: function (x, y, h, vx, vy, vh, size, life, a, str) {
       if (this.puffs.length >= MAXP) this.puffs.shift();
-      this.puffs.push({ x: x, y: y, h: h, vx: vx, vy: vy, vh: vh, s: size, s0: size, age: 0, life: life, a: a, v: (Math.random() * 3) | 0, rot: Math.random() * U.TAU });
+      this.puffs.push({ x: x, y: y, h: h, vx: vx, vy: vy, vh: vh, s: size, s0: size, age: 0, life: life, a: a, v: (Math.random() * 3) | 0, str: str || 0 });
     },
 
     /* 見えている稜線の点を集める（ときどき） */
     findCrest: function () {
       var T = SD.terrain, R = SD.render, out = [], cam = { x: R.cx, y: R.cy };
-      var pr = {};
+      var pr = {}, wsum = 0;
       for (var k = -3; k <= 3; k++) {
         var v = -60;
         while (v < 1400) {
@@ -71,15 +72,26 @@
           if (H > 3) {
             var h = T.height(x, y, 1);
             if (R.proj(x, y, h, pr) && pr.x >= -4 && pr.x < R.Wi + 4 && pr.y > 0 && pr.y < R.Hi) {
-              var ix = U.clamp(pr.x | 0, 0, R.Wi - 1), iy = U.clamp((pr.y + 1.5) | 0, 0, R.Hi - 1);
+              var ix = U.clamp(pr.x | 0, 0, R.Wi - 1), iy = U.clamp((pr.y - 0.6) | 0, 0, R.Hi - 1);
               var zt = R.pZ[ix * R.Hi + iy];
-              if (zt > pr.z * 0.97 - 1) out.push({ x: x, y: y, h: h, d: d, H: H, k: k, v: v });
+              if (zt > pr.z * 0.97 - 1) {
+                /* 出す割合：近い稜線ほど多く（遠くは大きな煙を少し） */
+                var wgt = U.sat(H / 10) * step / Math.pow(d + 15, 1.25);
+                wsum += wgt;
+                out.push({ x: x, y: y, h: h, d: d, H: H, k: k, v: v, step: step, cw: wsum });
+              }
             }
           }
           v += step;
         }
       }
-      this.crest = out;
+      this.crest = out; this.crestW = wsum;
+    },
+    /* 重みにしたがって稜線の点を1つ選ぶ */
+    pickCrest: function () {
+      var cr = this.crest, r = Math.random() * this.crestW, lo = 0, hi = cr.length - 1;
+      while (lo < hi) { var m = (lo + hi) >> 1; if (cr[m].cw < r) lo = m + 1; else hi = m; }
+      return cr[lo];
     },
 
     update: function (dt) {
@@ -90,15 +102,17 @@
       if (this.crestT <= 0) { this.crestT = 0.5; if (R.pZ) this.findCrest(); }
       var bS = Rp.baseS, bx = Rp.baseX, by = Rp.baseY;
       var plume = U.sat((bS - 7) / 4.5) * (G.plumeOn || 0);
-      if (plume > 0 && this.crest.length) {
-        var cr = this.crest, perp = Math.max(0, bx * T.wx + by * T.wy);
-        var rate = plume * perp * dt;
-        for (var i = 0; i < cr.length; i++) {
-          var c = cr[i], near = 1 / (1 + c.d / 60);
-          if (Math.random() > rate * (1.2 + 5 * near) * U.sat(c.H / 10)) continue;
-          var sz = 0.5 + c.d * 0.012;
-          var sp = bS * (0.55 + Math.random() * 0.3);
-          this.addPuff(c.x + (Math.random() - 0.5) * 2, c.y + (Math.random() - 0.5) * 2, c.h + 0.2, bx * sp, by * sp, 0.6 + Math.random() * 1.2, sz, 2.4 + Math.random() * 1.6, 0.18 + 0.22 * plume);
+      if (plume > 0 && this.crest.length && this.crestW > 0) {
+        /* 1秒に出す数は決めておく（多すぎると古い煙がすぐ消えてしまう） */
+        var perp = U.sat((bx * T.wx + by * T.wy) * 1.4);
+        var nn = plume * perp * PUFF_RATE * dt;
+        while (nn > 0) {
+          if (nn < 1 && Math.random() > nn) break;
+          nn -= 1;
+          var c = this.pickCrest();
+          var sz = 0.22 + c.d * 0.011;
+          var sp = bS * (0.6 + Math.random() * 0.4), j1 = (Math.random() - 0.5) * c.step;
+          this.addPuff(c.x - T.wy * j1, c.y + T.wx * j1, c.h + 0.05 + Math.random() * 0.3, bx * sp, by * sp, 0.4 + Math.random() * 1.3, sz, 1.1 + Math.random() * 1.3, 0.15 + 0.22 * plume, 1);
         }
       }
       /* 砂粒：近くの地面で、砂が動いている所から */
@@ -141,16 +155,18 @@
         if (p.age >= p.life) { ps.splice(k2, 1); continue; }
         Rp.windAt(p.x, p.y, w);
         var wl = Math.sqrt(w.x * w.x + w.y * w.y);
-        if (wl > 0.1) { p.vx += (w.x * 0.8 - p.vx) * 0.8 * dt; p.vy += (w.y * 0.8 - p.vy) * 0.8 * dt; }
+        /* 稜線をこえた砂は、風下側のよどみで少しおそくなる */
+        var wk = p.str ? 0.5 : 0.8;
+        if (wl > 0.1) { p.vx += (w.x * wk - p.vx) * 0.9 * dt; p.vy += (w.y * wk - p.vy) * 0.9 * dt; }
         else { p.vx *= 1 - dt; p.vy *= 1 - dt; }
-        p.vh += (-0.35 - p.vh) * 0.9 * dt;
+        if (p.str) p.vh -= 0.9 * dt; else p.vh += (-0.35 - p.vh) * 0.9 * dt;
         p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vh * dt;
         p.s += dt * (0.6 + p.s0 * 0.9);
       }
     },
 
     draw: function (ctx, V) {
-      var R = SD.render, k = V.sx, pr = {}, pr2 = {};
+      var R = SD.render, k = V.sx, pr = {}, pr2 = {}, dpr = V.dpr;
       this.sprT -= 1;
       if (this.sprT <= 0) { this.tint(); this.sprT = 10; }
       /* 砂けむり（奥から） */
@@ -167,11 +183,18 @@
           /* 手前の砂丘にかくれる */
           var zt = R.pZ[ix * R.Hi + iy];
           if (zt < pr.z * 0.9 - 2) continue;
-          var t = p.age / p.life, al = p.a * U.sstep(0, 0.15, t) * (1 - U.sstep(0.45, 1, t));
+          var t = p.age / p.life, al = p.a * U.sstep(0, 0.07, p.age) * (1 - U.sstep(0.45, 1, t));
           if (al < 0.01) continue;
           ctx.globalAlpha = al;
           var sx = pr.x * k, sy = pr.y * k;
-          ctx.drawImage(this.sprs[p.v].tint, sx - sz, sy - sz * 0.75, sz * 2, sz * 1.5);
+          if (p.str && R.proj(p.x + p.vx * 0.22, p.y + p.vy * 0.22, p.h + p.vh * 0.22, pr2)) {
+            /* 風の向きに細長くのばす（すじ） */
+            var ddx = (pr2.x - pr.x) * k, ddy = (pr2.y - pr.y) * k, ln = Math.sqrt(ddx * ddx + ddy * ddy) + 1e-3;
+            var ca = ddx / ln, sa = ddy / ln, ww = sz * 1.3 + ln * 1.3, hh = sz * 0.75;
+            ctx.setTransform(dpr * ca, dpr * sa, -dpr * sa, dpr * ca, dpr * (sx + ddx * 0.4), dpr * (sy + ddy * 0.4));
+            ctx.drawImage(this.sprs[p.v].tint, -ww * 0.5, -hh * 0.5, ww, hh);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          } else ctx.drawImage(this.sprs[p.v].tint, sx - sz, sy - sz * 0.75, sz * 2, sz * 1.5);
         }
         ctx.globalAlpha = 1;
       }

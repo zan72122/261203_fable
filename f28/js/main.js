@@ -10,7 +10,7 @@
     alpha: qp('alpha', undefined), camd: qp('camd', undefined), h0: qp('h0', undefined), h1: qp('h1', undefined), vi: qp('vi', undefined),
     e: qp('e', undefined), saz: qp('saz', undefined), yaw: qp('yaw', undefined), hor: qp('hor', 0.40), fov: qp('fov', 34),
     q: qp('q', 0), camH: qp('camh', 1.6), seed: qp('seed', 3), speed: qp('speed', 1), t: qp('t', 0), auto: qp('auto', 0),
-    stat: qp('stat', 0)
+    stat: qp('stat', 0), mode: qp('mode', 2)
   };
   var V = SD.view = { W: 0, H: 0, dpr: 1, q: 0.5, sx: 1, portrait: false };
   T.init(cfg.seed, cfg);
@@ -38,14 +38,14 @@
     var Wi = Math.max(160, Math.round(w * V.q)), Hi = Math.max(120, Math.round(h * V.q));
     V.sx = w / Wi;
     /* 縦向きは少し右を向いて、太陽が画面に入るように */
-    var yaw = cfg.yaw !== undefined ? cfg.yaw : (V.portrait ? -2 : 6);
+    var yaw = cfg.yaw !== undefined ? cfg.yaw : (V.portrait ? -6 : 2);
     R.setup(Wi, Hi, { halfFov: cfg.fov * U.DEG, horizon: V.portrait ? 0.43 : cfg.hor, yaw: yaw * U.DEG });
     R.setCam(cfg.camH);
     lightUp(true);
     var t0 = g.performance.now();
     R.geomAll();               /* 影の表を作る範囲（列ごとの一番奥）を知るため、先に一度 */
     R.sgAll();
-    R.geomAll();
+    R.geomAll(); R.fullLight = 2;
     SD.stats.setup = g.performance.now() - t0;
     S.build(V); skyT = 0;
   }
@@ -66,13 +66,13 @@
     var t0 = g.performance.now();
     if (Math.abs(T.mig - lastMig) > 1e-4) {
       lastMig = T.mig;
-      R.setCam(R.camH);
       R.geomStep(2.2);
       R.sgStep(1.2);
     }
     var t1 = g.performance.now();
     R.lightPhase = (R.lightPhase + 1) & 1;
-    R.lightPass(R.lightPhase, 2);
+    if (R.fullLight > 0) { R.fullLight--; R.lightPass(0, 1); }
+    else R.lightPass(R.lightPhase, 2);
     var t2 = g.performance.now();
     Rp.compose(R);
     var t3 = g.performance.now();
@@ -111,10 +111,10 @@
     var k = V.sx, r = Math.max(4, R.F * k * 0.0095 * 0.75);
     var sun = S.sun, e = S.e;
     /* 地平線ちかくは赤く、少しつぶれて見える */
-    var rr = U.clamp(sun[0] / 3.1, 0, 1), gg = U.clamp(sun[1] / 3.1, 0, 1), bb = U.clamp(sun[2] / 3.1, 0, 1);
-    /* 高いうちはほぼ白、低くなると橙→赤 */
+    /* 高いうちはほぼ白、低くなると橙→赤（いつも空よりは明るい） */
+    var mx = Math.max(sun[0], 1e-4), gg = Math.pow(sun[1] / mx, 0.6), bb = Math.pow(sun[2] / mx, 0.6);
     var wht = U.sstep(4, 12, e);
-    var cr = Math.round(255 * U.lerp(Math.pow(rr, 0.25), 1, wht)), cg = Math.round(255 * U.lerp(Math.pow(gg, 0.5), 0.985, wht)), cb = Math.round(255 * U.lerp(Math.pow(bb, 0.7), 0.93, wht));
+    var cr = 255, cg = Math.round(255 * U.lerp(0.25 + 0.75 * gg, 0.985, wht)), cb = Math.round(255 * U.lerp(0.1 + 0.6 * bb, 0.93, wht));
     var glowA = U.sstep(-1, 3, e);
     ctx.globalCompositeOperation = 'lighter';
     var R1 = r * 9;
@@ -198,7 +198,7 @@
   layout(); V.q = pickQ(V.W, V.H); setupRender();
   SD.stats.Wi = R.Wi; SD.stats.Hi = R.Hi;
   /* 時間を進めた状態から始める（確認用） */
-  if (cfg.t > 0) { var tt = 0; while (tt < cfg.t) { G.update(1 / 30); SD.particles.update(1 / 30); Rp.update(1 / 30); tt += 1 / 30; } R.setCam(R.camH); R.geomAll(); R.sgAll(); R.geomAll(); lastMig = T.mig; }
+  if (cfg.t > 0) { var tt = 0; while (tt < cfg.t) { G.update(1 / 30); SD.particles.update(1 / 30); Rp.update(1 / 30); tt += 1 / 30; } R.geomAll(); R.sgAll(); R.geomAll(); lastMig = T.mig; }
 
   var last = 0;
   function frame(now) {
@@ -217,7 +217,7 @@
   SD.advance = function (sec) {
     var tt = 0, h = 1 / 30;
     while (tt < sec) { G.update(h); Rp.update(h); SD.particles.update(h); tt += h; }
-    R.setCam(R.camH); R.geomAll(); R.sgAll(); R.geomAll(); lastMig = T.mig;
+    lightUp(); R.geomAll(); R.sgAll(); R.geomAll(); lastMig = T.mig; R.fullLight = 2;
     return { t: G.time, e: G.sunE, wind: Rp.baseS, mig: T.mig, turned: G.turned, tTurn: G.tTurn };
   };
   SD.ctx = ctx;

@@ -75,10 +75,10 @@
       Rp.baseX = U.approach(Rp.baseX, wx / wl, 1.2, dt); Rp.baseY = U.approach(Rp.baseY, wy / wl, 1.2, dt);
       var bl = Math.sqrt(Rp.baseX * Rp.baseX + Rp.baseY * Rp.baseY) || 1; Rp.baseX /= bl; Rp.baseY /= bl;
       /* 砂ぼこり・稜線の砂けむり・砂丘の移動 */
-      this.dust = U.approach(this.dust, st * 0.55, 0.6, dt);
+      this.dust = U.approach(this.dust, st * 0.32, 0.6, dt);
       this.plumeOn = st;
       var ex = Math.max(0, Rp.baseS - 6.5);
-      T.mig += ex * ex * 0.0105 * dt;
+      T.mig += ex * ex * 0.0036 * dt;
       /* 合図：なぞったことがない／しばらくさわっていない → 光の指 */
       this.hintT -= dt;
       var idle = t - this.tLastSwipe;
@@ -151,8 +151,8 @@
       this.wish.x = U.lerp(this.wish.x, dx, 0.25); this.wish.y = U.lerp(this.wish.y, dy, 0.25);
       this.swipeAcc += sl;
       this.gustT -= dt;
-      if (this.swipeAcc > 45 || this.gustT <= 0) {
-        this.swipeAcc = 0; this.gustT = 0.09;
+      if (this.swipeAcc > 70 || this.gustT <= 0) {
+        this.swipeAcc = 0; this.gustT = 0.14;
         var str = U.clamp(7.5 + speed / 260, 8, 13.5);
         SD.rip.gust(a.x, a.y, dx, dy, str);
         this.kick(a.x, a.y, dx, dy, str, 10);
@@ -198,7 +198,7 @@
       var d = 4 + Math.random() * 10, side = (Math.random() - 0.5) * 0.8;
       var x = R.cx + R.fx * d + R.rx * (side * d - 4), y = R.cy + R.fy * d + R.ry * (side * d - 4);
       var dx = this.prevail.x * 0.8 + R.rx * 0.6, dy = this.prevail.y * 0.8 + R.ry * 0.6, l = Math.sqrt(dx * dx + dy * dy);
-      Rp.gust(x, y, dx / l, dy / l, 9.5);
+      Rp.gust(x, y, dx / l, dy / l, 8.5);
     },
 
     /* ---------- 合図：光の指が地面をすべる ---------- */
@@ -217,8 +217,8 @@
         h.gusted = h.t;
         var x = U.lerp(h.x0, h.x1, U.smooth(k)), a = this.ground(x, h.y, {}), R = SD.render;
         var dx = R.rx, dy = R.ry;
-        SD.rip.gust(a.x, a.y, dx, dy, 9);
-        this.kick(a.x, a.y, dx, dy, 9, 5);
+        if (h.t - (h.g2 || 0) > 0.35) { h.g2 = h.t; SD.rip.gust(a.x, a.y, dx, dy, 7.2); }
+        this.kick(a.x, a.y, dx, dy, 9, 6);
       }
       if (h.t > h.dur + 1.2) { this.hint = null; this.demoCount++; }
     },

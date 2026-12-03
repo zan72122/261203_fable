@@ -10,7 +10,7 @@
   var NL = 4, WT = 5.0;     /* 層の数、砂が動き出す風速[m/s] */
 
   /* 風紋の断面（非対称：風上側はゆるく長く、風下側は急で短い）の傾き表 */
-  var SL_N = 1024, slopeLUT = new Float32Array(SL_N);
+  var SL_N = 1024, slopeLUT = new Float32Array(SL_N), SL_LV = 5, slopeMip = new Float32Array(SL_N * SL_LV);
   (function () {
     var z = new Float32Array(SL_N), stoss = 0.74;
     for (var i = 0; i < SL_N; i++) {
@@ -23,13 +23,24 @@
     /* 山の上がわずかにとがるように */
     for (var m = 0; m < SL_N; m++) { var v = zz[m]; zz[m] = v * v * (1.6 - 0.6 * v); }
     for (var n = 0; n < SL_N; n++) slopeLUT[n] = (zz[(n + 1) & (SL_N - 1)] - zz[(n + SL_N - 1) & (SL_N - 1)]) * SL_N / 2;
+    /* 遠くの風紋用に、ぼかした表（画素の大きさに合わせて：ギザギザ防止） */
+    for (var lv = 0; lv < SL_LV; lv++) {
+      var src = slopeLUT, hw = Math.round(Math.sqrt(lv / 50) * SL_N * 0.75);
+      for (var pass = 0; pass < 2; pass++) {
+        var dst = new Float32Array(SL_N);
+        if (hw < 1) dst.set(src);
+        else for (var q = 0; q < SL_N; q++) { var sm = 0; for (var d = -hw; d <= hw; d++) sm += src[(q + d + SL_N) & (SL_N - 1)]; dst[q] = sm / (2 * hw + 1); }
+        src = dst;
+      }
+      slopeMip.set(src, lv * SL_N);
+    }
   })();
 
   var Rp = SD.rip = {
     /* グリッド */
     cs: 0.4, GW: 0, GH: 0, gx0: -40, gy0: -6, A: [], S: null, Vx: null, Vy: null,
     layers: [],
-    lam: 0.16, Hr: 0.017,
+    lam: 0.15, Hr: 0.0105,
     /* 風 */
     baseX: 1, baseY: 0, baseS: 0, baseLayer: -1,
     gusts: [],
@@ -75,9 +86,9 @@
     /* 突風（なぞった所から、その向きへ進む） */
     gust: function (x, y, dx, dy, strength) {
       var l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
-      var G = { x: x, y: y, dx: dx, dy: dy, v: 3.5 + strength * 0.25, s: strength, r: 2.2, age: 0, life: 2.6, layer: this.layerFor(dx, dy) };
+      var G = { x: x, y: y, dx: dx, dy: dy, v: 2.4 + strength * 0.12, s: strength, r: 1.5, age: 0, life: 1.9, layer: this.layerFor(dx, dy) };
       this.gusts.push(G);
-      if (this.gusts.length > 14) this.gusts.shift();
+      if (this.gusts.length > 24) this.gusts.shift();
       return G;
     },
 
@@ -101,7 +112,7 @@
       this.time += dt;
       for (var i = this.gusts.length - 1; i >= 0; i--) {
         var G = this.gusts[i];
-        G.age += dt; G.x += G.dx * G.v * dt; G.y += G.dy * G.v * dt; G.r += dt * 1.6;
+        G.age += dt; G.x += G.dx * G.v * dt; G.y += G.dy * G.v * dt; G.r += dt * 0.9;
         if (G.age > G.life) this.gusts.splice(i, 1);
       }
       /* 全体の風の層 */
@@ -196,7 +207,7 @@
       var Lx = R.Lx, Ly = R.Ly, Lz = R.Lz, tanE = R.tanE, eUp = tanE > -0.05;
       var kR = R.alb[0] * R.sun[0], kG = R.alb[1] * R.sun[1], kB = R.alb[2] * R.sun[2];
       var aR = R.alb[0] * R.amb[0], aG = R.alb[1] * R.amb[1], aB = R.alb[2] * R.amb[2];
-      var bnc = 0.10 * U.sat(Lz * 3), ex = R.ex;
+      var bnc = 0.10 * U.sat(Lz * 3), ex = R.ex, FL = R.fogLUT, fK = R.fogK, kax = -R.ka * R.lhx, kay = -R.ka * R.lhy;
       var GW = this.GW, GH = this.GH, gx0 = this.gx0, gy0 = this.gy0, ics = 1 / this.cs, S = this.S, Vx = this.Vx, Vy = this.Vy;
       var warp = this.warp, grainT = this.grainT, streakT = this.streakT, t = this.time;
       /* 動いている層だけ */
@@ -217,6 +228,9 @@
         for (var row = Hi - 1; row >= top; row--) {
           var id = col0 + row, x = pX[id], y = pY[id], gx = pGx[id], gy = pGy[id], m = pM[id];
           var foot = pF[id], lat = pZ[id] * latK;
+          /* 稜線のふち（傾きが急に変わる所）には風紋をのせない */
+          var s2p = gx * gx + gy * gy;
+          if (s2p > 0.07) m *= s2p > 0.18 ? 0 : (0.18 - s2p) * 9.09;
           /* グリッド */
           var fxg = (x - gx0) * ics - 0.5, fyg = (y - gy0) * ics - 0.5;
           var sv = 0, vdx = 0, vdy = 0, av = pAv[id];
@@ -231,6 +245,13 @@
               var wi1 = (wi + 1) & 255, wj1 = (wj + 1) & 255;
               var wa = warp[wj * 256 + wi], wb = warp[wj * 256 + wi1], wc = warp[wj1 * 256 + wi], wd = warp[wj1 * 256 + wi1];
               var wv = wa + (wb - wa) * wfx + (wc - wa) * wfy + (wa - wb - wc + wd) * wfx * wfy;
+              /* もう少し大きなうねりと、ところどころ弱い所（風紋がとぎれる・分かれる） */
+              var w2x = x * 2.3 + 37.7, w2y = y * 2.3 + 11.3, w2i = Math.floor(w2x), w2j = Math.floor(w2y);
+              var w2fx = w2x - w2i, w2fy = w2y - w2j; w2i &= 255; w2j &= 255;
+              var wp = warp[w2j * 256 + w2i], wq = warp[w2j * 256 + ((w2i + 1) & 255)], wr = warp[((w2j + 1) & 255) * 256 + w2i], ws = warp[((w2j + 1) & 255) * 256 + ((w2i + 1) & 255)];
+              var wv2 = wp + (wq - wp) * w2fx + (wr - wp) * w2fy + (wp - wq - wr + ws) * w2fx * w2fy;
+              var patch = 0.62 + 0.75 * wv2; patch = patch < 0.12 ? 0.12 : patch > 1 ? 1 : patch;
+              var gi2b = ((wj + 97) & 255) * 256 + ((wi + 53) & 255), defect = warp[gi2b];
               var sx = 0, sy = 0;
               for (var a3 = 0; a3 < nA; a3++) {
                 var Aa = LA[a3], amp = Aa[gi] * w00 + Aa[gi + 1] * w01 + Aa[gi + GW] * w10 + Aa[gi + GW + 1] * w11;
@@ -239,9 +260,11 @@
                 if (q2 > 0.1) continue;
                 var vis = q2 < 0.016 ? 1 : (0.1 - q2) * 11.9;
                 var dxl = Ld[a3 * 2], dyl = Ld[a3 * 2 + 1], k = Lk[a3];
-                var ph = (x * dxl + y * dyl) * k - Lp[a3] + wv * (3.2 + a3 * 0.7);
+                var al0 = x * dxl + y * dyl;
+                var ph = al0 * k * (1 + 0.07 * wv2) - Lp[a3] + wv * (4.6 + a3 * 0.7) + wv2 * 9.0;
                 var pi = (ph * 162.97466) | 0; /* 1024/(2π) */
-                var sl = slopeLUT[pi & 1023] * amp * vis * Hr * k * (0.85 + 0.3 * wv * wv);
+                var dfa = 1 - 0.75 * (defect > 0.25 ? (defect - 0.25) * 3 : 0); if (dfa < 0.15) dfa = 0.15;
+                var sl = slopeMip[(((q2 * 50) | 0) << 10) | (pi & 1023)] * amp * vis * Hr * k * 0.15915494 * patch * dfa;
                 sx += sl * dxl; sy += sl * dyl;
               }
               gx += sx * m; gy += sy * m;
@@ -261,7 +284,7 @@
             var q = (th - tanE) / (0.006 + dth * 0.85);
             dir = q <= -1 ? ndl : q >= 1 ? 0 : ndl * (0.5 - q * (0.75 - 0.25 * q * q));
           }
-          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + 0.5 * inv, fog = pFog[id];
+          var bo = bnc * ((1.15 - inv) * 2.2 + 0.35), sky = 0.5 + (0.5 + gx * kax + gy * kay) * inv, fog = FL[(pFog[id] * fK) | 0];
           var r = av * (kR * (dir + bo) + aR * sky), gg = av * (kG * (dir + bo) + aG * sky), b = av * (kB * (dir + bo) + aB * sky);
           /* 地面を流れる砂のすじ */
           if (sv > 0.02 && hasVeil) {
@@ -271,7 +294,9 @@
             si &= 255; sj &= 255;
             var s00 = streakT[sj * 256 + si], s01 = streakT[sj * 256 + ((si + 1) & 255)], s10 = streakT[((sj + 1) & 255) * 256 + si], s11 = streakT[((sj + 1) & 255) * 256 + ((si + 1) & 255)];
             var sn = s00 + (s01 - s00) * sfx + (s10 - s00) * sfy + (s00 - s01 - s10 + s11) * sfx * sfy;
-            var vv = sn * 2.2 + 0.25 + sv * 0.5; vv = vv < 0 ? 0 : vv > 1 ? 1 : vv;
+            /* 画素が大きい所（遠く・ななめ）では、すじの細かさをならす */
+            var det = 1.3 - lat * 28 - foot * 4.5; det = det < 0 ? 0 : det > 1 ? 1 : det;
+            var vv = sn * 2.2 * det + 0.25 + sv * 0.5; vv = vv < 0 ? 0 : vv > 1 ? 1 : vv;
             vv *= sv * 0.55;
             r += (vR - r) * vv; gg += (vG - gg) * vv; b += (vB - b) * vv;
           }
