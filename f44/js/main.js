@@ -49,27 +49,32 @@
     W.drawBuildings(ctx, night, t);
     W.drawCars(ctx, lastDt, night);
     W.drawSock(ctx, t);
+    /* 飛行機（動く1機とゲートの3機）と灯火を、遠いものから順に重ねる */
     var pdep = PL.depth();
-    W.drawLights(ctx, t, night, pdep, 1e9, G);
-    /* ゲートの飛行機（遠いものから） */
-    drawParked(pdep, 1e9, t);
-    /* 雲の中に入ると、うすく見える */
     PL.center(pcen);
     var cover = air ? CL.cover(pcen[0], pcen[1], pcen[2]) : 0;
-    PL.draw(ctx, t, W, 1 - cover * 0.9);
-    drawParked(0, pdep, t);
-    W.drawLights(ctx, t, night, 0, pdep, G);
+    var objs = parkedList(t);
+    objs.push([pdep, null]);
+    objs.sort(function (a, b) { return b[0] - a[0]; });
+    var prev = 1e9;
+    for (var oi = 0; oi < objs.length; oi++) {
+      W.drawLights(ctx, t, night, objs[oi][0], prev, G);
+      if (objs[oi][1]) PL.drawOther(ctx, t, W, objs[oi][1]);
+      /* 雲の中に入ると、うすく見える */
+      else PL.draw(ctx, t, W, 1 - cover * 0.9);
+      prev = objs[oi][0];
+    }
+    W.drawLights(ctx, t, night, 0, prev, G);
     if (air) { CL.draw(ctx, -1, pd); PL.cloudGlow(ctx, t, W, cover); }
     drawUI();
   }
 
   var pk = {};
-  function drawParked(minD, maxD, t) {
-    var list = W.parked, i;
-    var ds = [];
-    for (i = 0; i < list.length; i++) { cam.proj(list[i].x, 5, list[i].z, pk); if (pk.d >= minD && pk.d < maxD && pk.s > 0 && pk.x > -400 && pk.x < cam.W + 400) ds.push([pk.d, list[i]]); }
-    ds.sort(function (a, b) { return b[0] - a[0]; });
-    for (i = 0; i < ds.length; i++) PL.drawOther(ctx, t, W, ds[i][1]);
+  /* 画面に入っているゲートの飛行機と、その奥行き */
+  function parkedList(t) {
+    var list = W.parked, ds = [];
+    for (var i = 0; i < list.length; i++) { cam.proj(list[i].x, 5, list[i].z, pk); if (pk.s > 0 && pk.x > -400 && pk.x < cam.W + 400) ds.push([pk.d, list[i]]); }
+    return ds;
   }
   var lastDt = 0.016;
 
