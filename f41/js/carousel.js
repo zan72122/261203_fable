@@ -707,7 +707,9 @@
       var rr = 9.5 * P.s;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = U.clamp(0.10 + 0.16 * pulse, 0, 1) * L.party;
-      ctx.drawImage(GL.pinks[Math.floor(L.beat / 3) % GL.pinks.length], P.x - rr, P.y - rr * 0.6, rr * 2, rr * 1.2);
+      /* 音楽の出だしでは拍が少しだけマイナスになるので、添字は正の数にそろえる */
+      var pi = Math.floor(L.beat / 3) % GL.pinks.length; if (pi < 0) pi += GL.pinks.length;
+      ctx.drawImage(GL.pinks[pi], P.x - rr, P.y - rr * 0.6, rr * 2, rr * 1.2);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalCompositeOperation = 'lighter';
