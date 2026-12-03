@@ -178,28 +178,26 @@
     }
   };
 
-  /* --- 航跡（船が残す泡のすじ）--- */
+  /* --- 航跡（船が残す泡の帯と、ハの字に広がる波）--- */
   W.drawWake = function (ctx, P, wk) {
-    const pts = wk.pts; if (pts.length < 2) return;
-    const foam = HB.mix(P.shade([255, 255, 255], 0.9), P.glint, 0.3);
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], age = (a.age + b.age) / 2; if (age > 5.5) continue;
-      const k = 1 - age / 5.5, sa = cam.f / a.Z, sb = cam.f / b.Z;
-      const wa = (a.w * 0.42 + a.age * 0.16) * sa, wb = (b.w * 0.42 + b.age * 0.16) * sb;
-      ctx.fillStyle = css(foam, 0.30 * k * k * a.str);
-      ctx.beginPath(); ctx.moveTo(a.X * sa - wa, cam.h * sa); ctx.lineTo(a.X * sa + wa, cam.h * sa); ctx.lineTo(b.X * sb + wb, cam.h * sb); ctx.lineTo(b.X * sb - wb, cam.h * sb); ctx.closePath(); ctx.fill();
-    }
-    ctx.lineCap = 'round';
-    for (let side = -1; side <= 1; side += 2) {
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i], age = (a.age + b.age) / 2; if (age > 7) continue;
-        const k = 1 - age / 7, sa = cam.f / a.Z, sb = cam.f / b.Z;
-        const xa = (a.X + side * (a.w * 0.5 + a.age * a.v * 0.36)) * sa, xb = (b.X + side * (b.w * 0.5 + b.age * b.v * 0.36)) * sb;
-        ctx.strokeStyle = css(foam, 0.5 * k * a.str); ctx.lineWidth = Math.max(0.8, 0.15 * sa * (0.5 + k));
-        ctx.beginPath(); ctx.moveTo(xa, cam.h * sa); ctx.lineTo(xb, cam.h * sb); ctx.stroke();
-        ctx.strokeStyle = css(P.waterNear, 0.26 * k * a.str); ctx.lineWidth = Math.max(0.8, 0.2 * sa);
-        ctx.beginPath(); ctx.moveTo(xa, cam.h * sa + ctx.lineWidth); ctx.lineTo(xb, cam.h * sb + ctx.lineWidth); ctx.stroke();
+    const pts = wk.pts, n = pts.length; if (n < 2) return;
+    const foam = HB.mix(P.shade([255, 255, 255], 0.9), P.glint, 0.3), dark = HB.mix(P.waterNear, [0, 8, 16], 0.35), h = cam.h, B = 6;
+    /* in(p) 〜 out(p) の帯を、年齢ごとにまとめて塗る（継ぎ目を作らない） */
+    function band(fin, fout, col, alpha, life) {
+      for (let i0 = 0; i0 < n - 1; i0 += B) {
+        const i1 = Math.min(n - 1, i0 + B), age = (pts[i0].age + pts[i1].age) / 2; if (age >= life) break;
+        const k = 1 - age / life, a = alpha * k * k * pts[i0].str; if (a < 0.012) continue;
+        ctx.fillStyle = css(col, a); ctx.beginPath();
+        for (let i = i0; i <= i1; i++) { const p = pts[i], sc = cam.f / p.Z, x = (p.X + fin(p)) * sc, y = h * sc; if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        for (let i = i1; i >= i0; i--) { const p = pts[i], sc = cam.f / p.Z; ctx.lineTo((p.X + fout(p)) * sc, h * sc); }
+        ctx.closePath(); ctx.fill();
       }
+    }
+    band(p => -(p.w * 0.40 + p.age * 0.14), p => p.w * 0.40 + p.age * 0.14, foam, 0.34, 5.5);   // かきまぜられた泡
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const off = p => sd * (p.w * 0.5 + p.age * p.v * 0.36);
+      band(p => off(p) - sd * (0.20 + p.age * 0.10), off, dark, 0.30, 7);                   // 波の谷（かげ）
+      band(off, p => off(p) + sd * (0.16 + p.age * 0.09), foam, 0.62, 7);                    // 波の峰（しろい）
     }
   };
 })();

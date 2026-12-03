@@ -8,7 +8,7 @@
 
   /* ================= 時間帯ごとの絵のセット ================= */
   let setA = null, setB = null, fadeK = 0, build = null, pendingTod = -1, Pc = null;
-  const FADE = 5.0;
+  const FADE = 4.5;
   function planSet(tod) {
     const P = HB.pal(tod), s = { tod: tod, P: P };
     return { set: s, i: 0, wait: 0, steps: [
@@ -57,7 +57,7 @@
   function spawnShip(first) {
     const v = VOY[G.voyage], out = v.dir > 0;
     if (shipSprites[v.ship]) HB.free(shipSprites[v.ship].c);
-    const sp = shipSprites[v.ship] = HB.buildShip(Pc, v.ship);
+    const sp = shipSprites[v.ship] = HB.buildShip((setB || setA).P, v.ship);
     const s = { sp: sp, idx: v.ship, dir: v.dir, z: out ? (first ? 30 : 12.4) : 172, v: out ? (first ? 3.2 : 2.5) : 12, waitZ: out ? 44 : 93,
       mode: 'approach', t: 0, ph: Math.random() * 6, X: 0, roll: 0, heave: 0, alpha: 1, wake: { pts: [] }, lastWZ: 0, puffT: 0, tooted: false, passed: false, dec: out ? 1.1 : 3.0 };
     s.X = lane(s.z); s.lastWZ = s.z;
@@ -86,8 +86,11 @@
     s.alpha = s.dir > 0 ? 1 - HB.sstep(190, 320, s.z) : HB.sstep(172, 150, s.z);
     /* 航跡 */
     const pts = s.wake.pts;
-    if (Math.abs(s.z - s.lastWZ) > 1.1 && s.v > 0.3) { pts.unshift({ X: s.X, Z: s.z, age: 0, w: s.sp.def.hw * 1.7, v: Math.min(s.v, 5), str: clamp(s.v / 3.5, 0, 1) * s.alpha }); s.lastWZ = s.z; if (pts.length > 80) pts.pop(); }
     for (let i = pts.length - 1; i >= 0; i--) { pts[i].age += dt; if (pts[i].age > 7) pts.splice(i, 1); }
+    if (s.v > 0.3) {   // 先頭の点はいつも船の位置（船と航跡のあいだにすき間を作らない）
+      if (!pts.length || Math.abs(s.z - s.lastWZ) > 1.1) { pts.unshift({ X: s.X, Z: s.z, age: 0, w: s.sp.def.hw * 1.7, v: 0, str: 0 }); s.lastWZ = s.z; if (pts.length > 84) pts.pop(); }
+      const p0 = pts[0]; p0.X = s.X; p0.Z = s.z; p0.age = 0; p0.v = Math.min(s.v, 5); p0.str = clamp(s.v / 3.5, 0, 1) * s.alpha;
+    }
     /* 排気・湯気 */
     const ex = s.sp.def.exhaust;
     if (ex) { s.puffT -= dt * (0.6 + s.v * 0.5); if (s.puffT <= 0 && s.alpha > 0.5) { s.puffT = 0.42; FX.puff(s.X + ex[0], ex[1], s.z, s.sp.def.steam ? [245, 245, 245] : [200, 204, 208], s.sp.def.steam ? 0.55 : 0.28); } }
@@ -165,15 +168,16 @@
       G.gate = Math.max(0, G.gate - dt / 1.2);
       if (G.stT > 3.4 && !G.stick) {
         if (G.voyage === VOY.length - 1) { setState('FINALE'); G.fwT = 0.3; }
-        else { G.voyage++; gotoTod(G.voyage); spawnShip(false); setState('ARRIVE'); }
+        else { G.voyage++; gotoTod(G.voyage); setState('SHIFT'); }
       }
     } else if (st === 'FINALE') {
       /* 夜のしめくくり: 海峡の花火 */
       G.fwT -= dt;
       if (G.stT < 12.5 && G.fwT <= 0) { const v = HB.view; FX.shell(lerp(-400, 330, Math.random()), lerp(Math.max(v.y0 + 150, -300), -190, Math.random())); G.fwT = 0.55 + Math.random() * 0.6; }
-      if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('DAWN'); }
-    } else if (st === 'DAWN') {
-      if (G.stT > 5.5) { spawnShip(false); setState('ARRIVE'); }
+      if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('SHIFT'); }
+    } else if (st === 'SHIFT') {
+      /* 時間がすすむ（空の色が変わる）あいだは人が橋を渡るだけ。変わりおえてから次の船が来る */
+      if ((G.stT > 1 && !build && (!setB || fadeK > 0.8)) || G.stT > 14) { spawnShip(false); setState('ARRIVE'); }
     }
     /* 浮き輪へ飛んでいくごほうび */
     if (G.stick) {
@@ -182,7 +186,7 @@
       if (G.stick.t >= 1) { G.got.push(G.stick.idx); G.popT = 0; const q = UI.slotPos(G.got.length - 1); FX.spark(q[0], q[1], [255, 240, 170], 14, 80); A.pop(); G.stick = null; }
     }
     /* 橋が閉じて人が渡れるあいだ: 手をつないだふたりからハート */
-    const openForPeople = (st === 'ARRIVE' || st === 'DAWN' || st === 'FINALE' || (st === 'REOPEN' && G.gate <= 0.02));
+    const openForPeople = (st === 'ARRIVE' || st === 'SHIFT' || st === 'FINALE' || (st === 'REOPEN' && G.gate <= 0.02));
     Pp.update(dt, openForPeople, st === 'PASS' || st === 'FINALE');
     if (openForPeople && Pp.hearts > 0) {
       Pp.hearts -= dt; const c = Pp.couple();
@@ -251,10 +255,6 @@
       for (let i = 0; i < 5; i++) {
         const u = (i - 2) / 2, w = (0.5 + 0.2 * Math.sin(t * 3 + i * 1.7)) * q.sc * (1 + k * 0.4);
         c.beginPath(); c.ellipse(q.cx + u * hw * 0.92 * q.sc, q.wy + 0.02 * q.sc, w, Math.max(0.8, 0.07 * q.sc), 0, 0, HB.TAU); c.fill();
-      }
-      if (k > 0.1 && s.dir < 0) {
-        c.strokeStyle = css(foam, 0.7 * k * s.alpha); c.lineWidth = Math.max(1, 0.14 * q.sc); c.lineCap = 'round';
-        for (let sd = -1; sd <= 1; sd += 2) { c.beginPath(); c.moveTo(q.cx + sd * hw * 0.5 * q.sc, q.wy + 0.03 * q.sc); c.quadraticCurveTo(q.cx + sd * (hw + 0.8) * q.sc, q.wy + 0.04 * q.sc, q.cx + sd * (hw + 2.0 + k) * q.sc, q.wy + (0.25 + 0.2 * k) * q.sc * (cam.h / s.z) * 6); c.stroke(); }
       }
     }
   }
@@ -344,7 +344,7 @@
     setA = buildNow(tod); Pc = setA.P;
     const edge = Math.max(-HB.view.x0, HB.view.x1) / cam.S;
     if (!keep) Pp.reset(edge); else Pp.edge = edge;
-    ships.forEach(s => { HB.free(s.sp.c); s.sp = shipSprites[s.idx] = HB.buildShip(Pc, s.idx); });
+    ships.forEach(s => { HB.free(s.sp.c); s.sp = shipSprites[s.idx] = HB.buildShip(setA.P, s.idx); });
   }
   function frame(ts) {
     requestAnimationFrame(frame);
