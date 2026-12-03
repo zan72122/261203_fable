@@ -29,8 +29,8 @@
   function projMain(x, y, z, o) { cam.P(x, y, z, o); o.x *= V.dpr; o.y *= V.dpr; return o; }
   function projRefl(x, y, z, o) { cam.P(x, y, z, o); var rb = W.rbase; o.x = (o.x + rb.ox) * rb.s; o.y = o.y * rb.s; return o; }
 
-  function drawLayer(img, D, yOff) {
-    var dpr = V.dpr, sc = dpr / BG.s;
+  function drawLayer(img, D, yOff, ls) {
+    var dpr = V.dpr, sc = dpr / (ls || BG.s);
     cam.layerT(D, lt);
     ctx.setTransform(lt.k * sc, 0, 0, lt.k * sc, lt.ox * dpr, lt.oy * dpr);
     ctx.drawImage(img, 0, -(yOff || 0));
@@ -55,7 +55,7 @@
     /* 1. 空と山 */
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#5c86c0'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    drawLayer(BG.L0, S.DFAR, BG.mT);
+    drawLayer(BG.L0, S.DFAR, BG.mT, BG.s0);
     /* 2. 海 */
     W.draw(ctx);
     /* 3. 氷河の崖 */
@@ -150,6 +150,14 @@
     gr.addColorStop(0.5, 'rgba(226,233,240,' + a.toFixed(3) + ')');
     gr.addColorStop(1, 'rgba(190,204,216,' + a.toFixed(3) + ')');
     ctx.fillStyle = gr; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    /* ゆっくり流れる霧のかたまり */
+    var t = g.performance.now() / 1000, W2 = canvas.width, H2 = canvas.height;
+    for (var i = 0; i < 6; i++) {
+      var x = ((i * 0.23 + t * 0.012 * (1 + i * 0.3)) % 1.4 - 0.2) * W2, y = H2 * (0.25 + 0.12 * i), r = H2 * (0.25 + 0.05 * (i % 3));
+      var rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, 'rgba(244,247,250,' + (a * 0.45).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(244,247,250,0)');
+      ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
   }
 
   /* ---------- 入力 ---------- */
@@ -203,7 +211,8 @@
     if (!last) last = now;
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
-    if (!BG.ready) BG.step(G.phase === 'load' ? 40 : 6);
+    if (!BG.ready) BG.step(G.phase === 'load' ? 45 : 6);
+    else if (SP.later && SP.later.length) SP.stepLater(G.phase === 'intro' ? 12 : G.phase === 'calve' ? 22 : 4);
     var steps = speed > 1 ? Math.round(speed) : 1;
     for (var s = 0; s < steps; s++) { G.update(dt); BD.update(dt); }
     if (IB.audio) IB.audio.ambient(dt, 1 + W.energy(), G.uw, 1);

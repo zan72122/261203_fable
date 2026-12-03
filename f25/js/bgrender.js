@@ -5,7 +5,7 @@
   var IB = g.IB, U = IB.U, N = IB.N, V = IB.view, cam = IB.cam, S = IB.S, L = IB.light.L;
 
   var BG = IB.bg = { ready: false, progress: 0 };
-  var jobs = [], W, H, s, f0, hy0, h0, cx, mT = 0, H0 = 0;
+  var jobs = [], W, H, s, f0, hy0, h0, cx, mT = 0, H0 = 0, s0 = 1, W0 = 0;
   var d0, d2, img0, img2;
   var col = {};
 
@@ -97,16 +97,16 @@
     if (!ridges) {
       ridges = [];
       for (var k = 0; k < RANGES.length; k++) {
-        var arr = new Float32Array(W);
-        for (var i = 0; i < W; i++) arr[i] = ridgeE(k, ((i + 0.5) / s - cx) / f0);
+        var arr = new Float32Array(W0);
+        for (var i = 0; i < W0; i++) arr[i] = ridgeE(k, ((i + 0.5) / s0 - cx) / f0);
         ridges.push(arr);
       }
     }
     while (rows0 < H0) {
-      var y = rows0 - mT, e = (hy0 - (y + 0.5) / s) / f0;
-      var o = rows0 * W * 4;
-      for (var x = 0; x < W; x++, o += 4) {
-        var a = ((x + 0.5) / s - cx) / f0;
+      var y = rows0 - mT, e = (hy0 - (y + 0.5) / s0) / f0;
+      var o = rows0 * W0 * 4;
+      for (var x = 0; x < W0; x++, o += 4) {
+        var a = ((x + 0.5) / s0 - cx) / f0;
         var done = false;
         for (var k = 0; k < RANGES.length; k++) {
           var re = ridges[k][x];
@@ -117,7 +117,7 @@
             var dEl = re - e;
             mountainColor(R, a, e, dEl, c);
             /* ふちのなめらかさ */
-            var cov = U.sat(dEl * f0 * s + 0.5);
+            var cov = U.sat(dEl * f0 * s0 + 0.5);
             if (cov < 1) { skyColor(a, e, tmp); c[0] = U.lerp(tmp[0], c[0], cov); c[1] = U.lerp(tmp[1], c[1], cov); c[2] = U.lerp(tmp[2], c[2], cov); }
             done = true; break;
           }
@@ -176,7 +176,17 @@
         for (var y = r0; y <= r1; y++) {
           var cy = (y + 0.5) / s;
           var Y = h0 - (cy - hy0) * zf / f0;
-          S.cliffPixel(xw, Y, top, nx, nz, fresh, scar, zf, c);
+          if (scar) {
+            /* 割れたあとのふちはぎざぎざ（古い面のかけらが残る）。ふちに近いほど奥まって暗い */
+            var bl = S.blockAt(xw);
+            var eL = bl.x0 + 1.2 + 1.6 * N.n1(Y / 4.5, 91) + 0.8 * N.n1(Y / 1.3, 92), eR = bl.x1 - 1.2 - 1.6 * N.n1(Y / 4.2, 93) - 0.8 * N.n1(Y / 1.4, 94);
+            if (xw < eL || xw > eR) S.cliffPixel(xw, Y, top, 0, -1, 0.3, 0, zf, c);
+            else {
+              S.cliffPixel(xw, Y, top, nx, nz, fresh, 1, zf, c);
+              var ed = Math.min(xw - eL, eR - xw), ao = 0.55 + 0.45 * U.sstep(0, 9, ed);
+              c[0] *= ao; c[1] *= 0.15 + 0.85 * ao; c[2] *= 0.3 + 0.7 * ao;
+            }
+          } else S.cliffPixel(xw, Y, top, nx, nz, fresh, scar, zf, c);
           var a = 1;
           if (y === r0) a = U.sat(r0 + 1 - yT);
           if (y === r1) a = Math.min(a, U.sat(yB - r1 + 0.5));
@@ -192,8 +202,8 @@
   }
 
   /* ---------- 鏡像（その層の水ぎわで上下反転）。半分の解像度で持つ ---------- */
-  function flipLayer(src, wlRow, off) {
-    /* wlRow(i) は列 i の水ぎわの行（bg 画素）。off: 元の画像の上の余白の行数 */
+  function flipLayer(src, W, H, wlRow, off) {
+    /* wlRow(i) は列 i の水ぎわの行（その層の画素）。off: 元の画像の上の余白の行数 */
     off = off || 0;
     var out = new Uint8ClampedArray(W * H * 4);
     for (var i = 0; i < W; i++) {
@@ -213,25 +223,26 @@
     return out;
   }
   function half(full) {
-    var hc = U.makeCanvas(Math.ceil(W / 2), Math.ceil(H / 2)), hx = hc.getContext('2d');
+    var hc = U.makeCanvas(Math.ceil(full.width / 2), Math.ceil(full.height / 2)), hx = hc.getContext('2d');
     hx.imageSmoothingQuality = 'high';
     hx.drawImage(full, 0, 0, hc.width, hc.height);
     return hc;
   }
   function jobRefl() {
-    var wl0 = (hy0 + f0 * h0 / S.DFAR) * s;
-    var r0 = flipLayer(d0, function () { return wl0; }, mT);
-    var c0 = U.makeCanvas(W, H), x0 = c0.getContext('2d');
-    x0.putImageData(new ImageData(r0, W, H), 0, 0);
+    var wl0 = (hy0 + f0 * h0 / S.DFAR) * s0;
+    var Hs0 = H0 - mT;
+    var r0 = flipLayer(d0, W0, Hs0, function () { return wl0; }, mT);
+    var c0 = U.makeCanvas(W0, Hs0), x0 = c0.getContext('2d');
+    x0.putImageData(new ImageData(r0, W0, Hs0), 0, 0);
     BG.R0 = half(c0);
-    var r2 = flipLayer(d2, function (i) { return col.has[i] ? col.base[i] : -1; });
+    var r2 = flipLayer(d2, W, H, function (i) { return col.has[i] ? col.base[i] : -1; });
     var c2 = U.makeCanvas(W, H), x2 = c2.getContext('2d');
     x2.putImageData(new ImageData(r2, W, H), 0, 0);
     BG.R2 = half(c2);
     return true;
   }
   function jobPut() {
-    BG.L0 = U.makeCanvas(W, H0); BG.L0.getContext('2d').putImageData(img0, 0, 0); BG.mT = mT;
+    BG.L0 = U.makeCanvas(W0, H0); BG.L0.getContext('2d').putImageData(img0, 0, 0); BG.mT = mT;
     BG.L2 = U.makeCanvas(W, H); BG.L2.getContext('2d').putImageData(img2, 0, 0);
     return true;
   }
@@ -242,12 +253,16 @@
     s = V.dpr; W = Math.round(V.W * s); H = Math.round(V.H * s);
     f0 = cam.base.f; hy0 = cam.base.hy; h0 = cam.base.h; cx = V.W * 0.5;
     BG.s = s; BG.W = W; BG.H = H;
-    mT = Math.round(H * 0.3); H0 = H + mT;
-    img0 = new ImageData(W, H0); d0 = img0.data;
+    s0 = s * 0.62; W0 = Math.round(V.W * s0);
+    var Hs0 = Math.round(V.H * s0);
+    mT = Math.round(Hs0 * 0.3); H0 = Hs0 + mT;
+    BG.s0 = s0;
+    img0 = new ImageData(W0, H0); d0 = img0.data;
     img2 = new ImageData(W, H); d2 = img2.data;
     rows0 = 0; cols2 = 0; ridges = null;
     buildColumns();
     BG.col = col;
+    jobL2.nm = 'L2'; jobL0.nm = 'L0'; jobPut.nm = 'put'; jobRefl.nm = 'refl';
     jobs = [jobL2, jobL0, jobPut, jobRefl];
     if (IB.sprites) { IB.sprites.started = false; jobs.push(function (b) { return IB.sprites.job(b); }); }
     BG.t0 = g.performance.now();
@@ -258,7 +273,10 @@
     while (jobs.length) {
       var left = budget - (g.performance.now() - t0);
       if (left <= 0) return false;
-      if (jobs[0](left)) jobs.shift(); else return false;
+      var tj = g.performance.now();
+      var fin = jobs[0](left);
+      BG.jt = BG.jt || {}; var nm = jobs[0].nm || ('j' + jobs.length); BG.jt[nm] = (BG.jt[nm] || 0) + g.performance.now() - tj;
+      if (fin) jobs.shift(); else return false;
     }
     if (!BG.ready) { BG.ready = true; BG.ms = g.performance.now() - BG.t0; }
     return true;

@@ -45,7 +45,7 @@
       ph: r() * 10, vx: 0.08 + r() * 0.12, vz: -0.15 - r() * 0.2, fl: (r() * 2) | 0 };
   }
   W.addBrash = function (x, z, sz) {
-    if (W.brash.length > 90) W.brash.shift();
+    if (W.brash.length > 110) W.brash.shift();
     W.brash.push({ x: x, z: z, k: (Math.random() * 12) | 0, sz: sz, ph: Math.random() * 10, vx: 0.05, vz: -0.5, fl: (Math.random() * 2) | 0 });
   };
 
@@ -73,7 +73,7 @@
     c.fillStyle = '#8fa7bd'; c.fillRect(0, 0, refl.width, refl.height);
     /* R0, R2 は背景の半分の解像度 */
     cam.layerT(S.DFAR, lt);
-    c.setTransform(lt.k * 2 / bs * rs, 0, 0, lt.k * 2 / bs * rs, (lt.ox + W.M) * rs, lt.oy * rs);
+    c.setTransform(lt.k * 2 / BG.s0 * rs, 0, 0, lt.k * 2 / BG.s0 * rs, (lt.ox + W.M) * rs, lt.oy * rs);
     c.drawImage(BG.R0, 0, 0);
     cam.layerT(S.ZC, lt);
     c.setTransform(lt.k * 2 / bs * rs, 0, 0, lt.k * 2 / bs * rs, (lt.ox + W.M) * rs, lt.oy * rs);
@@ -84,10 +84,10 @@
 
   /* ---------- 水面 ---------- */
   var WAVES = [
-    { k: U.TAU / 46, a: 0.010, dir: 0.15, ph: 0 },
-    { k: U.TAU / 17, a: 0.007, dir: -0.5, ph: 2 },
-    { k: U.TAU / 6.5, a: 0.006, dir: 0.9, ph: 4 },
-    { k: U.TAU / 2.6, a: 0.0045, dir: -1.2, ph: 1 }
+    { k: U.TAU / 46, a: 0.008, dir: 0.15, ph: 0 },
+    { k: U.TAU / 17, a: 0.0045, dir: -0.5, ph: 2 },
+    { k: U.TAU / 6.5, a: 0.003, dir: 0.9, ph: 4 },
+    { k: U.TAU / 2.6, a: 0.0022, dir: -1.2, ph: 1 }
   ];
   W.draw = function (ctx) {
     var dpr = V.dpr, Wd = V.W, H = V.H, hy = cam.hy, f = cam.f, t = W.t;
@@ -104,7 +104,7 @@
     var y = top, M = W.M;
     while (y < H) {
       var frac = (y - hy) / Math.max(1, H - hy);
-      var hs = 1.5 + 4.5 * frac;
+      var hs = 1.2 + 4.8 * frac * frac + 1.5 * frac;
       var ym = y + hs * 0.5, z = cam.rowZ(ym), dz = z - cam.z;
       /* 水面の傾き → 反射の上下・左右のずれ */
       var sl = 0, sx = 0;
@@ -115,12 +115,12 @@
         var om = Math.sqrt(9.8 * wv.k);
         var ph = wv.k * z - om * t + wv.ph + wv.dir * Math.sin(t * 0.13 + i);
         sl += wv.a * aa * Math.cos(ph);
-        sx += wv.a * aa * Math.sin(ph * 0.7 + wv.dir) * wv.dir;
+        if (i < 2) sx += wv.a * aa * Math.sin(ph * 0.7 + wv.dir) * wv.dir;
       }
       sl *= calm; sx *= calm;
       /* 大きな波が来ているときはよけいにゆれる */
-      if (e > 0.01) { var hz = W.slopeAt(cam.x + (Math.sin(ym * 0.05) * 30), z); sl += hz * 0.9; sx += hz * 0.25; }
-      var dyp = 2 * f * sl * 0.5, dxp = 2 * f * sx * 0.35;
+      if (e > 0.01) { var rx = W.rings.length ? W.rings[0].x : cam.x; sl += (W.heightAt(rx, z + 1.5) - W.heightAt(rx, z - 1.5)) / 3 * 0.35; }
+      var dyp = 2 * f * sl * 0.5, dxp = 2 * f * sx * 0.12 * Math.min(1, 60 / dz);
       if (dxp > M - 2) dxp = M - 2; else if (dxp < -(M - 2)) dxp = -(M - 2);
       var srcY = (ym + dyp) * rs;
       if (srcY < 0) srcY = 0;
@@ -168,24 +168,33 @@
           cam.P(x, 0, z - r.lam * 0.22, pr);
           pts.push(X, Yt, (pr.x + ox) * bs, pr.y * bs, pr.s);
         }
-        /* 手前の面（空を映して明るい）と、てっぺんの白いすじ */
-        var alpha = U.sat(a * 0.9) * 0.55;
-        ctx.fillStyle = 'rgba(150,178,196,' + alpha.toFixed(3) + ')';
-        ctx.strokeStyle = 'rgba(235,245,250,' + (alpha * (r.t < 8 ? 1.2 : 0.6)).toFixed(3) + ')';
+        /* 手前の面（空を映して明るい帯）と、うしろの暗い帯。近くの若い波はてっぺんが白くくだける */
+        var alpha = U.sat(a * 0.7) * 0.42;
         var run = [];
         for (var q = 0; q <= pts.length; q++) {
           if (q < pts.length && pts[q] !== null) {
             run.push(pts[q], pts[q + 1], pts[q + 2], pts[q + 3], pts[q + 4]); q += 4; continue;
           }
           if (run.length >= 10) {
+            var m;
+            /* 暗い帯（波の後ろ）：てっぺんの線を少し上へずらした帯 */
             ctx.beginPath();
-            for (var m = 0; m < run.length; m += 5) { if (m === 0) ctx.moveTo(run[m], run[m + 1]); else ctx.lineTo(run[m], run[m + 1]); }
-            for (m = run.length - 5; m >= 0; m -= 5) ctx.lineTo(run[m + 2], run[m + 3]);
-            ctx.closePath(); ctx.fill();
+            for (m = 0; m < run.length; m += 5) { var up = run[m + 4] * bs * a * 0.9; if (m === 0) ctx.moveTo(run[m], run[m + 1] - up); else ctx.lineTo(run[m], run[m + 1] - up); }
+            for (m = run.length - 5; m >= 0; m -= 5) ctx.lineTo(run[m], run[m + 1]);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(14,34,46,' + (alpha * 0.8).toFixed(3) + ')'; ctx.fill();
             ctx.beginPath();
             for (m = 0; m < run.length; m += 5) { if (m === 0) ctx.moveTo(run[m], run[m + 1]); else ctx.lineTo(run[m], run[m + 1]); }
-            ctx.lineWidth = Math.max(0.8, run[4] * bs * 0.25 * Math.min(1, a));
-            ctx.stroke();
+            for (m = run.length - 5; m >= 0; m -= 5) ctx.lineTo(run[m + 2], run[m + 3]);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(168,192,208,' + alpha.toFixed(3) + ')'; ctx.fill();
+            if (r.t < 4 && a > 0.8 && r.lam > 20) {
+              ctx.beginPath();
+              for (m = 0; m < run.length; m += 5) { if (m === 0) ctx.moveTo(run[m], run[m + 1]); else ctx.lineTo(run[m], run[m + 1]); }
+              ctx.strokeStyle = 'rgba(240,248,252,' + (U.sat((a - 0.4) * 0.8) * U.sat(9 - r.t)).toFixed(3) + ')';
+              ctx.lineWidth = Math.max(1, run[4] * bs * 0.5);
+              ctx.stroke();
+            }
           }
           run.length = 0;
         }
@@ -221,5 +230,5 @@
   };
 
   /* 小さな波紋（かけらが落ちたところ）を足す */
-  W.ripple = function (x, z, e) { W.addRing(x, z, 0.25 + 0.6 * e, 2.5 + 3 * e, 3.5 + 2 * e, 3 + 4 * e, 10 + 6 * e); };
+  W.ripple = function (x, z, e) { if (W.rings.length > 26 && e < 0.5) return; W.addRing(x, z, 0.25 + 0.6 * e, 2.5 + 3 * e, 3.5 + 2 * e, 3 + 4 * e, 10 + 6 * e); };
 })(window);

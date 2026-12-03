@@ -108,66 +108,97 @@
     var gg = ag / 255 * (SUN[1] * sun * 1.02 + SKYA[1] * sky);
     var b = ab / 255 * (SUN[2] * sun * 1.02 + SKYA[2] * sky);
     /* 日かげの氷は中を通った光で青く光る */
-    var gl = (1 - U.sat(sun * 1.6)) * (0.18 + 0.82 * blue) * occ;
-    r += -14 * gl; gg += 26 * gl; b += 62 * gl;
+    var gl = (1 - U.sat(sun * 1.6)) * (0.12 + 0.88 * blue) * occ;
+    r += -12 * gl; gg += 20 * gl; b += 48 * gl;
     out[0] = r; out[1] = gg; out[2] = b;
+  }
+
+  /* 柱の中の縦の区切り（ななめの段）。j 段目の性質をハッシュで決める */
+  function blk(c, j, o) {
+    var h = c.k * 7.31 + j * 3.77;
+    o.yaw = c.th * 0.45 + (N.hash(h) - 0.5) * 0.6;
+    o.pit = (N.hash(h + 1.3) - 0.5) * 0.4;
+    o.dep = c.d + (N.hash(h + 2.9) - 0.5) * 3.2;
+    var fb = N.hash(h + 4.1);
+    o.blue = fb < 0.16 ? 0.45 + 0.45 * N.hash(h + 5.3) : c.blue * 0.3 + 0.12 * N.hash(h + 6.7);
+    return o;
+  }
+  var B0 = {}, B1 = {}, BP = {};
+  function brkY1(c, u) { return c.brk + c.brkA * (u - c.x0) + 1.3 * N.n1(u / 3.1 + c.ph, 17) + 0.5 * N.n1(u / 1.1, 18); }
+  function brkY2(c, u) { return brkY1(c, u) + 12 + 14 * N.hash(c.k * 1.7) + 1.2 * N.n1(u / 2.7 + c.ph, 19); }
+  function blockIndex(c, u, Y) {
+    var y1 = brkY1(c, u), y2 = brkY2(c, u);
+    return (Y > y1 ? 1 : 0) + (Y > y2 ? 1 : 0);
   }
 
   /* 氷の崖の面。u: 面にそった横の位置(m), Y: 高さ(m), nx,nz: 面の向き（水平）, fresh: 新しい割れ目らしさ */
   S.shadeIce = function (u, Y, nx, nz, fresh, out) {
-    /* 柱のさかいめは少しくねる */
-    var uw = u + 1.6 * N.n1(Y / 11 + u * 0.01, 5) + 0.6 * N.n1(Y / 3.1, 6);
-    var c = colAt(uw), t = (uw - c.x0) / c.w;
-    var de = Math.min(uw - c.x0, c.x1 - uw);           /* 柱のふちまでの距離 (m) */
+    /* 柱のさかいめ：ゆっくり傾き、細かくぎざぎざ */
+    var lean = 0.12 * N.n1(u / 90, 5);
+    var uw = u - lean * (Y - 25) + 0.45 * N.n1(Y / 7 + u * 0.02, 6) + 0.25 * N.n1(Y / 1.9, 7);
+    var c = colAt(uw);
+    var lx = uw - c.x0, rx = c.x1 - uw;
+    var j = blockIndex(c, uw, Y);
+    blk(c, j, B0);
     var prev = COLS[c.k > 0 ? c.k - 1 : 0];
-    /* 段差より上は出っぱりが変わる */
-    var brkY = c.brk + c.brkA * (uw - c.x0) + 0.8 * N.n1(u / 6, 8);
-    var above = Y > brkY ? 1 : 0;
-    var dep = c.d + above * c.brkD, depP = prev.d + (Y > prev.brk ? prev.brkD : 0);
-    /* 面の向き：柱の傾き＋ふちの丸み＋細かい縦すじ */
-    var th = c.th + 0.25 * N.n1(Y / 14 + c.ph, 9);
+    blk(prev, blockIndex(prev, prev.x1 - 0.1, Y), BP);
+    /* 面の向き：段ごとの向き＋ふちの丸み＋細かい凹凸 */
     var round = 0;
-    if (de < 1.4) { var q = 1 - de / 1.4; round = q * q * 1.6 * (uw - c.x0 < c.x1 - uw ? -1 : 1); }
-    var sub = Math.abs(N.n2(uw / c.w * c.sub + c.ph, Y / 30));
-    var st = N.n2(u * 0.45, Y / 16) * 0.4 + N.n2(u * 1.8, Y / 11) * 0.1 + (U.sstep(0.0, 0.08, sub) - 1) * 0.4;
-    var ang = th + round + st;
+    if (lx < 1.1) { var q = 1 - lx / 1.1; round = -q * q * 1.3; }
+    else if (rx < 1.1) { var q2 = 1 - rx / 1.1; round = q2 * q2 * 1.3; }
+    /* 小さな割れ面（ファセット）となめらかなうねり */
+    var cf = N.cell(u / 3.4 + 0.4 * N.n2(u / 7, Y / 7), Y / 4.6);
+    var fy = (N.hash(cf.id) - 0.5) * 0.3, fp = (N.hash(cf.id + 9.1) - 0.5) * 0.24;
+    var und = N.n2(u / 5.5 + 11, Y / 7) * 0.32;
+    var fine = N.n2(u * 0.9, Y / 3.4) * 0.12 + N.n2(u * 2.6, Y / 1.6) * 0.06;
+    var ang = B0.yaw + round + fine + fy + und;
     var ca = Math.cos(ang), sa = Math.sin(ang);
     var tgx = -nz, tgz = nx;
     var mx = nx * ca + tgx * sa, mz = nz * ca + tgz * sa;
-    var my = 0.08 * N.n2(u / 2, Y / 5) + (above ? 0 : 0) ;
-    /* 段差のすぐ下の面は少し上を向く／上の段の陰になる */
-    var dy = Y - brkY;
-    var ledgeSh = 0;
-    if (c.brkD > 0 && dy < 0 && dy > -c.brkD * 0.35) ledgeSh = 1;
-    if (c.brkD < 0 && dy > 0 && dy < 0.8) my += 0.6;
+    var my = B0.pit + fp + 0.22 * N.n2(u / 6 + 3, Y / 5.5) + 0.1 * N.n2(u / 1.8 + 3, Y / 2.6);
+    /* 段のさかいめ：上の段が出ていれば下に影、引っこんでいれば上向きの小さな棚 */
+    var sunv = 1, occ = 1;
+    if (j > 0) {
+      var yb = (j === 1 ? brkY1(c, uw) : brkY2(c, uw));
+      var dyb = Y - yb;
+      blk(c, j - 1, B1);
+      var dd = B0.dep - B1.dep;
+      if (dd < 0 && dyb < 0.7) { my += 0.9; }
+      if (dyb < 1.2) occ *= 0.85 + 0.15 * U.sat(dyb / 1.2);
+    }
+    if (j < 2) {
+      blk(c, j + 1, B1);
+      var ybU = (j === 0 ? brkY1(c, uw) : brkY2(c, uw));
+      var ov = B1.dep - B0.dep;
+      if (ov > 0 && ybU - Y < ov * 0.5) sunv = 0;
+    }
     var ml = Math.sqrt(mx * mx + my * my + mz * mz); mx /= ml; my /= ml; mz /= ml;
     /* となりの柱の落とす影（太陽は左から） */
-    var shw = (depP - dep) * 0.85;
-    var sunv = 1;
-    if (shw > 0 && (uw - c.x0) < shw) sunv = 0;
-    if (ledgeSh) sunv = 0.55;
-    /* 柱のすきま（深い割れ目） */
-    var gapv = 1 - U.sstep(0, c.gap, uw - c.x0);
-    var occ = 1 - 0.65 * gapv;
-    /* 色：白っぽい氷、柱ごとの青さ、たての流れすじ */
-    var blue = U.sat(c.blue + fresh * 0.55 + 0.25 * N.fbm(u / 9 + 3.1, Y / 16, 3));
-    blue *= 0.75 + 0.25 * U.sstep(0, 25, Y);
-    var streak = N.n2(u * 1.7, Y / 22) * 0.5 + 0.5;
-    var ar = U.lerp(236, 150, blue) - 10 * streak, ag = U.lerp(240, 200, blue) - 6 * streak, ab = U.lerp(242, 232, blue) - 2 * streak;
+    var shw = (BP.dep - B0.dep) * 0.85;
+    if (shw > 0 && lx < shw) sunv = 0;
+    /* 柱のすきま（上ほど広い深い割れ目）。すきまのないさかいめもある */
+    var gw = c.gap * (0.25 + U.sat(Y / 45)) * (N.hash(c.k * 2.3) < 0.3 ? 0 : 1);
+    var gapv = gw > 0 ? 1 - U.sstep(0, gw, lx) : 0;
+    occ *= 1 - 0.7 * gapv;
+    /* 色：白っぽい氷。新しい段だけ青い */
+    var blue = U.sat(B0.blue + fresh * 0.5 + 0.12 * N.fbm(u / 9 + 3.1, Y / 12, 2));
+    blue *= 0.7 + 0.3 * U.sstep(0, 25, Y);
+    var streak = N.n2(u * 1.4, Y / 16) * 0.5 + 0.5;
+    var ar = U.lerp(238, 120, blue) - 8 * streak, ag = U.lerp(241, 186, blue) - 5 * streak, ab = U.lerp(244, 226, blue) - 2 * streak;
     /* 層（ほこりの線）と根元の泥まじりの氷 */
     var lay = Math.sin((Y * 0.62 + u * 0.04 + 2.5 * N.n2(u / 50, Y / 40)) * 1.9);
-    var layer = U.sstep(0.86, 0.99, lay) * 0.16;
-    var dirt = U.sstep(14, 2.5, Y + 3 * N.n1(u / 11, 10)) * U.sat(0.35 + 0.7 * N.fbm(u / 8, Y / 1.6, 3));
-    var dk = layer + dirt * 0.55;
+    var layer = U.sstep(0.9, 0.99, lay) * 0.12 * U.sstep(-0.2, 0.4, N.n2(u / 30, Y / 20));
+    var dirt = U.sstep(13, 2.5, Y + 3 * N.n1(u / 11, 10)) * U.sat(0.3 + 0.7 * N.fbm(u / 8, Y / 1.6, 3));
+    var dk = layer + dirt * 0.5;
     ar = U.lerp(ar, 118, dk); ag = U.lerp(ag, 116, dk); ab = U.lerp(ab, 112, dk);
     light(ar, ag, ab, mx, my, mz, sunv, blue, occ, out);
     /* すきまの奥は深い青 */
     if (gapv > 0) {
-      var gv = gapv * 0.85;
-      out[0] = U.lerp(out[0], 26, gv); out[1] = U.lerp(out[1], 78, gv); out[2] = U.lerp(out[2], 128, gv);
+      var gv = gapv * 0.8;
+      out[0] = U.lerp(out[0], 34, gv); out[1] = U.lerp(out[1], 86, gv); out[2] = U.lerp(out[2], 134, gv);
     }
-    var fine = 1 + 0.05 * N.n2(u * 2.3, Y * 1.7);
-    out[0] *= fine; out[1] *= fine; out[2] *= fine;
+    var gr = 1 + 0.04 * N.n2(u * 2.3, Y * 1.7);
+    out[0] *= gr; out[1] *= gr; out[2] *= gr;
     return out;
   };
 

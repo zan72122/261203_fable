@@ -28,7 +28,7 @@
 
   /* ---------- 塊の各面 ---------- */
   function blockJobs(b) {
-    var ppm = Math.min(16, 1.35 * cam.base.f / b.z0 * V.dpr);
+    var ppm = Math.min(16, 1.15 * cam.base.f / b.z0 * V.dpr);
     b.ppm = ppm;
     var Hm = 0, sum = 0, n = 0;
     for (var u = 0; u <= b.w; u += 0.25) { var t = b.topAt(u); Hm = Math.max(Hm, t); sum += t; n++; }
@@ -45,33 +45,35 @@
       S.cliffPixel(b.x0 + u, v, top, 0, -1, 0.05, 0, b.z0, c);
       o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = a * 255;
     }, function (cv) { b.faces.front = { c: cv, w: b.w, h: b.Hmax }; }));
+    /* 後ろ・横・上の面は倒れるときにしか見えないので半分の細かさ */
+    var hp = ppm * 0.5, htw = Math.ceil(b.w * hp), hth = Math.ceil(b.Hmax * hp);
     /* 後ろの面（割れたばかりの青い氷） */
-    queue.push(pixelJob(tw, th, function (px, py, o) {
-      var u = (px + 0.5) / ppm, v = b.Hmax - (py + 0.5) / ppm;
+    queue.push(pixelJob(htw, hth, function (px, py, o) {
+      var u = (px + 0.5) / hp, v = b.Hmax - (py + 0.5) / hp;
       var top = b.Htop + 2 * N.n1(u / 4, 81);
-      var a = U.sat((top - v) * ppm + 0.5);
+      var a = U.sat((top - v) * hp + 0.5);
       if (a <= 0) { o[3] = 0; return; }
       S.shadeScar(b.x1 - u + 13, v, 0, 1, c);
       o[0] = c[0] * 0.9; o[1] = c[1] * 0.95; o[2] = c[2]; o[3] = a * 255;
     }, function (cv) { b.faces.back = { c: cv, w: b.w, h: b.Hmax }; }));
     /* 横の面（左・右）: 割れ口の白っぽい青 */
-    var sw = Math.ceil(b.t * ppm);
+    var sw = Math.ceil(b.t * hp);
     ['left', 'right'].forEach(function (side, si) {
       var t0 = si ? b.topAt(b.w - 0.3) : b.topAt(0.3);
-      queue.push(pixelJob(sw, th, function (px, py, o) {
-        var t = (px + 0.5) / ppm, v = b.Hmax - (py + 0.5) / ppm;
+      queue.push(pixelJob(sw, hth, function (px, py, o) {
+        var t = (px + 0.5) / hp, v = b.Hmax - (py + 0.5) / hp;
         var top = U.lerp(t0, b.Htop, U.sat(t / b.t)) + 1.2 * N.n1(t / 2 + si * 9, 82);
-        var a = U.sat((top - v) * ppm + 0.5);
+        var a = U.sat((top - v) * hp + 0.5);
         if (a <= 0) { o[3] = 0; return; }
         S.shadeIce(t * 1.3 + 300 + si * 50, v, si ? 1 : -1, 0, 0.55, c);
         o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = a * 255;
       }, function (cv) { b.faces[side] = { c: cv, w: b.t, h: b.Hmax }; }));
     });
     /* 上の面（雪）。前のふちは前の面のぎざぎざに合わせて欠ける */
-    queue.push(pixelJob(tw, sw, function (px, py, o) {
-      var u = (px + 0.5) / ppm, t = b.t - (py + 0.5) / ppm;   /* py=0 が奥 */
-      var cut = Math.max(0, (b.Htop - tops[px]) * 1.1);
-      var a = U.sat((t - cut) * ppm + 0.5);
+    queue.push(pixelJob(htw, sw, function (px, py, o) {
+      var u = (px + 0.5) / hp, t = b.t - (py + 0.5) / hp;   /* py=0 が奥 */
+      var cut = Math.max(0, (b.Htop - b.topAt(u)) * 1.1);
+      var a = U.sat((t - cut) * hp + 0.5);
       if (a <= 0) { o[3] = 0; return; }
       S.shadeSnow(u, t, c);
       o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = a * 255;
@@ -106,16 +108,36 @@
     }, function (cv) { SP.chips[k] = cv; });
   }
 
-  /* ---------- 霧（しぶき）の雲 ---------- */
+  /* ---------- 霧（しぶき）の雲：いくつかの丸いかたまりが重なった形。左上が日なた ---------- */
   function puffJob(k) {
-    var sz = 96, c0 = sz / 2;
+    var sz = 112, c0 = sz / 2, r = U.rng(300 + k), blobs = [];
+    for (var i = 0; i < 8; i++) {
+      var a = r() * U.TAU, d = Math.pow(r(), 0.7) * 0.5;
+      blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.9, 0.22 + r() * 0.22]);
+    }
+    function dens(x, y) {
+      var v = 0;
+      for (var i = 0; i < blobs.length; i++) { var dx = x - blobs[i][0], dy = y - blobs[i][1], rr = blobs[i][2]; v += Math.exp(-(dx * dx + dy * dy) / (rr * rr)); }
+      return v + 0.35 * N.fbm(x * 3 + k * 5, y * 3, 4);
+    }
     return pixelJob(sz, sz, function (px, py, o) {
-      var dx = (px + 0.5 - c0) / c0, dy = (py + 0.5 - c0) / c0, d = Math.sqrt(dx * dx + dy * dy);
-      var n = N.fbm(px / 18 + k * 7, py / 18, 4) * 0.5 + 0.5;
-      var a = U.sat(1 - d) ; a = a * a * (0.45 + 0.9 * n);
-      var lit = U.sat(0.75 - dx * 0.25 - dy * 0.2);
-      o[0] = 228 + 26 * lit; o[1] = 234 + 20 * lit; o[2] = 240 + 14 * lit; o[3] = U.sat(a) * 255;
+      var x = (px + 0.5 - c0) / c0, y = (py + 0.5 - c0) / c0, rr = Math.sqrt(x * x + y * y);
+      var d = dens(x, y);
+      var a = U.sstep(0.3, 1.1, d) * U.sat((1 - rr) * 4);
+      if (a <= 0) { o[3] = 0; return; }
+      /* 光の来る方向（左上）へ少しずらした密度との差で陰影 */
+      var dl = dens(x - 0.07, y - 0.06);
+      var lit = U.sat(0.55 + (d - dl) * -1.6 - y * 0.25);
+      o[0] = U.lerp(170, 255, lit); o[1] = U.lerp(186, 252, lit); o[2] = U.lerp(204, 246, lit); o[3] = a * 255;
     }, function (cv) { SP.puffs[k] = cv; });
+  }
+  /* 水滴（やわらかい丸） */
+  function dropSprite() {
+    var c = U.makeCanvas(16, 16), x = c.getContext('2d');
+    var gr = x.createRadialGradient(8, 8, 0, 8, 8, 8);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(245,250,252,0.85)'); gr.addColorStop(1, 'rgba(235,245,250,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 16, 16);
+    SP.drop = c;
   }
 
   /* ---------- 浮かぶ小さな氷（横から見た形・水面の下は青くすける） ---------- */
@@ -146,10 +168,23 @@
     queue = [];
     SP.ready = false;
     for (var i = 0; i < S.blocks.length; i++) blockJobs(S.blocks[i]);
-    for (i = 0; i < 3; i++) queue.push(puffJob(i));
+    for (i = 0; i < 4; i++) queue.push(puffJob(i));
+    dropSprite();
     for (i = 0; i < 10; i++) queue.push(chipJob(i));
     for (i = 0; i < 12; i++) queue.push(brashJob(i));
-    if (IB.berg && IB.berg.jobs) IB.berg.jobs(queue, pixelJob);
+    SP.later = [];
+    if (IB.berg && IB.berg.jobs) IB.berg.jobs(SP.later, pixelJob);
+  };
+  /* 始まってから少しずつ作るもの（新しい氷山の絵） */
+  SP.stepLater = function (budget) {
+    if (!SP.later || !SP.later.length) return true;
+    var t0 = g.performance.now();
+    while (SP.later.length) {
+      var left = budget - (g.performance.now() - t0);
+      if (left <= 0) return false;
+      if (SP.later[0](left)) SP.later.shift(); else return false;
+    }
+    return true;
   };
   SP.job = function (budget) {
     if (!SP.started) { SP.build(); SP.started = true; }

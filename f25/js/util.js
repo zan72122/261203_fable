@@ -84,18 +84,18 @@
   N.n1 = function (x, seed) { return N.n2(x, (seed || 0) * 7.13 + 0.5); };
   N.fbm1 = function (x, oct, seed) { return N.fbm(x, (seed || 0) * 7.13 + 0.5, oct); };
   /* セル（ボロノイ）: 最近点までの距離 f1, 2番目 f2, セル id */
-  var cellOut = { f1: 0, f2: 0, id: 0, cx: 0, cy: 0 };
+  var cellOut = { f1: 0, f2: 0, id: 0, id2: 0, cx: 0, cy: 0 };
   N.cell = function (x, y) {
-    var xi = Math.floor(x), yi = Math.floor(y), f1 = 9, f2 = 9, id = 0, bx = 0, by = 0;
+    var xi = Math.floor(x), yi = Math.floor(y), f1 = 9, f2 = 9, id = 0, id2 = 0, bx = 0, by = 0;
     for (var j = -1; j <= 1; j++) for (var i = -1; i <= 1; i++) {
       var cx = xi + i, cy = yi + j;
       var h = perm[(perm[cx & 255] + (cy & 255)) & 511];
       var h2 = perm[(h + 71) & 511];
       var px = cx + h / 255, py = cy + h2 / 255;
       var dx = px - x, dy = py - y, d = dx * dx + dy * dy;
-      if (d < f1) { f2 = f1; f1 = d; id = (h * 256 + h2); bx = px; by = py; } else if (d < f2) f2 = d;
+      if (d < f1) { f2 = f1; id2 = id; f1 = d; id = (h * 256 + h2); bx = px; by = py; } else if (d < f2) { f2 = d; id2 = (h * 256 + h2); }
     }
-    cellOut.f1 = Math.sqrt(f1); cellOut.f2 = Math.sqrt(f2); cellOut.id = id; cellOut.cx = bx; cellOut.cy = by;
+    cellOut.f1 = Math.sqrt(f1); cellOut.f2 = Math.sqrt(f2); cellOut.id = id; cellOut.id2 = id2; cellOut.cx = bx; cellOut.cy = by;
     return cellOut;
   };
   N.hash = function (n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };

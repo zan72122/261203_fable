@@ -28,11 +28,15 @@
       var dT = top - y, dL = x - l, dR = r - x;
       var cov = U.sat(dT * APPM + 0.5) * U.sat(dL * APPM + 0.5) * U.sat(dR * APPM + 0.5);
       if (cov <= 0) { o[3] = 0; return; }
-      /* 面の向き：ふちで丸く、面（ファセット）ごとに少しずつ違う */
-      var cl = N.cell(x / 6, y / 5);
-      var nx = (N.hash(cl.id) - 0.5) * 0.8 - 1.3 * Math.exp(-dL / 2.2) + 1.3 * Math.exp(-dR / 2.6);
-      var ny = (N.hash(cl.id + 5) - 0.4) * 0.6 + 1.4 * Math.exp(-dT / 1.6);
-      nx += 0.25 * N.n2(x / 1.5, y / 4);
+      /* 面の向き：ふちで丸く、大きな割れ面ごとに少し違う（さかいめはなめらかに） */
+      var cl = N.cell(x / 9 + 0.3 * N.n2(x / 6, y / 6), y / 7);
+      var wgt = U.sstep(0, 0.35, cl.f2 - cl.f1);
+      var t1x = N.hash(cl.id) - 0.5, t2x = N.hash(cl.id2) - 0.5, t1y = N.hash(cl.id + 5) - 0.4, t2y = N.hash(cl.id2 + 5) - 0.4;
+      var fx = U.lerp((t1x + t2x) * 0.5, t1x, wgt), fyy = U.lerp((t1y + t2y) * 0.5, t1y, wgt);
+      var nx = fx * 0.5 - 1.3 * Math.exp(-dL / 2.4) + 1.3 * Math.exp(-dR / 2.8);
+      var ny = fyy * 0.45 + 1.4 * Math.exp(-dT / 1.8);
+      nx += 0.3 * N.n2(x / 3.5, y / 5) + 0.1 * N.n2(x * 1.2, y / 1.5);
+      ny += 0.2 * N.n2(x / 4 + 9, y / 3);
       var nz = -1, nl = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
       var diff = nx * L.x + ny * L.y + nz * L.z; if (diff < 0) diff = 0;
       /* 右がわは割れたばかりの青い面、ほかは白い氷。横にねた層のすじ */
@@ -71,9 +75,10 @@
       var R = U.lerp(150, 50, t1), G = U.lerp(232, 150, t1), Bc = U.lerp(236, 214, t1);
       R = U.lerp(R, 22, t2); G = U.lerp(G, 78, t2); Bc = U.lerp(Bc, 150, t2);
       /* とけてできた小さなくぼみ（スカラップ）のもよう */
-      var c = N.cell(x / 2.6 + 0.3 * N.n2(x / 9, y / 9), y / 2.1);
-      var rim = U.sstep(0.55, 0.95, c.f1), cup = 1 - c.f1;
-      var lit = 0.86 + 0.28 * rim - 0.12 * cup + 0.1 * ((c.cy * 2.1 - y / 1) > 0 ? 0.3 : -0.2);
+      var c = N.cell(x / 3.3 + 0.35 * N.n2(x / 9, y / 9), y / 2.6);
+      var rim = U.sstep(0.6, 0.98, c.f1), cup = 1 - c.f1;
+      var big = N.fbm(x / 14, y / 12, 3);
+      var lit = 0.9 + 0.13 * rim - 0.06 * cup + 0.22 * big + 0.1 * U.sstep(-30, 0, y);
       /* 横のふちは丸く暗く、ふちの線は光る */
       var side = Math.min(dL, dR, dB * 1.4);
       var edge = Math.exp(-side / 4);
@@ -133,24 +138,23 @@
     }
     if ((mode === 0 || mode === 2) && B.sprU) {
       var su = s / UPPM * bs;
-      ctx.save();
-      ctx.beginPath();
-      if (mode === 0) ctx.rect(-10, WL, 1e5, s * bs * 5);
-      else ctx.rect(-10, WL, 1e5, 1e5);
-      ctx.clip();
-      ctx.setTransform(cr * su, sr * su, -sr * su, cr * su, X, Y);
-      ctx.globalAlpha = mode === 0 ? 0.3 : (uwFade === undefined ? 1 : uwFade);
-      ctx.drawImage(B.sprU, UX0 * UPPM, -UY1 * UPPM);
-      ctx.globalAlpha = 1;
-      ctx.restore();
       if (mode === 0) {
-        /* 水の中にすけた部分は、深いほど水の色に消える */
+        /* 上から見た水の中：水面のすぐ下だけ青緑にすけて、深いほど消える（帯に分けて薄く） */
+        var band = s * bs * 1.4;
+        for (var k = 0; k < 4; k++) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(-10, WL + k * band, 1e5, band); ctx.clip();
+          ctx.setTransform(cr * su, sr * su, -sr * su, cr * su, X, Y);
+          ctx.globalAlpha = 0.32 * (1 - k / 4) * (1 - k / 4);
+          ctx.drawImage(B.sprU, UX0 * UPPM, -UY1 * UPPM);
+          ctx.restore();
+        }
+      } else {
         ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        var x0 = (cam.sx(b.x - 40, b.z) + bx) * bs, x1 = (cam.sx(b.x + 40, b.z) + bx) * bs, hh = s * bs * 5;
-        var gr = ctx.createLinearGradient(0, WL, 0, WL + hh);
-        gr.addColorStop(0, 'rgba(22,52,66,0)'); gr.addColorStop(1, 'rgba(22,52,66,0.9)');
-        ctx.fillStyle = gr; ctx.fillRect(x0, WL + 1, x1 - x0, hh);
+        ctx.beginPath(); ctx.rect(-10, WL, 1e5, 1e5); ctx.clip();
+        ctx.setTransform(cr * su, sr * su, -sr * su, cr * su, X, Y);
+        ctx.globalAlpha = uwFade === undefined ? 1 : uwFade;
+        ctx.drawImage(B.sprU, UX0 * UPPM, -UY1 * UPPM);
         ctx.restore();
       }
     }

@@ -148,13 +148,18 @@
       b.update(dt, events);
       if (b.state === 'creep' && rnd() < dt * 6) FX.dust1(b.x0 + rnd() * 4, b.topAt(2) - rnd() * 30, b.z0 - 1);
       if (b.state === 'creep' && rnd() < dt * 2.5) G.dropChip(b.x0 + 1 + rnd() * 5, b.topAt(3));
-      if (b.state === 'fall' && rnd() < dt * 10) FX.chip(b.x0 + rnd() * b.w, rnd() * 20, b.z0 - 2, 0.6 + rnd() * 2);
+      if (b.state === 'fall' && rnd() < dt * 4) FX.chip(b.x0 + rnd() * b.w, rnd() * 20, b.z0 - 2, 0.6 + rnd() * 2);
       if (G.impactT !== undefined) {
         G.impactT += dt;
         if (G.impactT > 2.0 && !G.newBerg) {
           G.newBerg = BE.add(G.bergAt.x, G.bergAt.z);
           FX.bigSplash(G.bergAt.x - 18, G.bergAt.x + 18, G.bergAt.z, 0.35);
           if (a) a.roar(0.5);
+        }
+        /* 崩れたあとの海にはくだけた氷がたくさん浮かぶ */
+        if (G.impactT > 2.5 && G.impactT < 7 && rnd() < dt * 9) {
+          var bx = G.bergAt.x + (rnd() - 0.5) * 90, bz = G.bergAt.z + (rnd() - 0.5) * 50;
+          W.addBrash(bx, bz, 0.8 + Math.pow(rnd(), 2) * 4);
         }
         if (G.impactT > 11) { G.phase = 'after'; G.pt = 0; }
       }

@@ -19,7 +19,7 @@
   };
 
   var FX = IB.fx = {
-    drop: new Pool(1600), mist: new Pool(220), chp: new Pool(120), dust: new Pool(500), foam: new Pool(160), bub: new Pool(260),
+    drop: new Pool(1600), mist: new Pool(240), chp: new Pool(120), dust: new Pool(500), foam: new Pool(160), bub: new Pool(260),
     onSplash: null   /* 水に落ちたとき（音・波） */
   };
 
@@ -31,7 +31,7 @@
   function addMist(x, y, z, vx, vy, vz, sz, life, a) {
     var P = FX.mist, i = P.add(); if (i < 0) return;
     P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz;
-    P.age[i] = 0; P.life[i] = life; P.sz[i] = sz; P.a[i] = a; P.k[i] = (rnd() * 3) | 0; P.rot[i] = rnd() * 6.28;
+    P.age[i] = 0; P.life[i] = life; P.sz[i] = sz; P.a[i] = a; P.k[i] = (rnd() * 4) | 0; P.rot[i] = rnd() * 6.28; P.vr[i] = 0;
   }
   FX.addMist = addMist;
   function addFoam(x, z, sz, life, a) {
@@ -48,23 +48,48 @@
       var a = rnd() * U.TAU, sp = (1.5 + rnd() * 5) * (0.6 + e);
       addDrop(x + (rnd() - 0.5) * 2 * e, 0.2, z + (rnd() - 0.5) * 2 * e, Math.cos(a) * sp * 0.5, (4 + rnd() * 9) * (0.5 + e), Math.sin(a) * sp * 0.4, 0.12 + rnd() * 0.25 * (0.5 + e), 4);
     }
-    for (i = 0; i < 2 + 4 * e; i++) addMist(x + (rnd() - 0.5) * 3, 1 + rnd() * 3 * e, z, (rnd() - 0.5) * 1.5, 1 + rnd() * 2, 0, 2.5 + 4 * e * rnd(), 2.5 + rnd() * 2, 0.35 + 0.3 * e);
+    for (i = 0; i < 1 + 2.5 * e; i++) addMist(x + (rnd() - 0.5) * 3, 1 + rnd() * 3 * e, z, (rnd() - 0.5) * 1.5, 1 + rnd() * 2, 0, 2.5 + 4 * e * rnd(), 2.5 + rnd() * 2, 0.35 + 0.3 * e);
     for (i = 0; i < 2 + 3 * e; i++) addFoam(x + (rnd() - 0.5) * 3 * (1 + e), z + (rnd() - 0.5) * 3, 1.5 + 3 * e * rnd(), 8 + rnd() * 8, 0.6);
   };
-  /* 大きな塊が落ちたしぶき（x0..x1 の線にそって） */
+  /* 大きな塊が落ちたしぶき（x0..x1 の線にそって）。水の柱・水滴・霧・飛び散る氷・泡 */
   FX.bigSplash = function (x0, x1, z, e) {
-    var i, n = Math.round(1100 * e);
+    var i, n = Math.round(700 * e);
     for (i = 0; i < n; i++) {
-      var u = rnd(), x = U.lerp(x0, x1, u), zz = z + (rnd() - 0.5) * 14;
-      var up = 12 + Math.pow(rnd(), 0.7) * 34, out = (rnd() - 0.3) * 14;
-      addDrop(x + (rnd() - 0.5) * 4, 1 + rnd() * 6, zz, (rnd() - 0.5) * 12 + (u - 0.5) * 10, up, -Math.abs(out) - 2, 0.2 + rnd() * 0.9, 7);
+      var u = rnd(), x = U.lerp(x0, x1, u), zz = z + (rnd() - 0.5) * 12;
+      var up = 10 + Math.pow(rnd(), 0.6) * 32, out = rnd() * 10;
+      addDrop(x + (rnd() - 0.5) * 4, 1 + rnd() * 5, zz, (rnd() - 0.5) * 10 + (u - 0.5) * 12, up, -out - 1, 0.25 + rnd() * 1.1, 7);
     }
-    for (i = 0; i < 90 * e; i++) {
-      var u2 = rnd(), xm = U.lerp(x0 - 6, x1 + 6, u2);
-      addMist(xm, 2 + rnd() * 14, z - 4 + (rnd() - 0.5) * 16, (u2 - 0.5) * 8 + (rnd() - 0.5) * 3, 6 + rnd() * 18, -3 - rnd() * 5, 9 + rnd() * 16, 9 + rnd() * 9, 0.5 + 0.3 * rnd());
+    /* 水の柱：はじめは速く上がり、空気の抵抗で止まってふくらむ */
+    FX.pending.push({ x0: x0, x1: x1, z: z, e: e, t: 0, n: Math.round(70 * e) });
+    for (i = 0; i < 24 * e; i++) addFoam(U.lerp(x0 - 10, x1 + 10, rnd()), z + (rnd() - 0.5) * 30, 5 + rnd() * 9, 30 + rnd() * 25, 0.7);
+    /* 飛び散る氷のかけら */
+    for (i = 0; i < 26 * e; i++) {
+      var P = FX.chp, j = P.add(); if (j < 0) break;
+      P.x[j] = U.lerp(x0, x1, rnd()); P.y[j] = 2 + rnd() * 8; P.z[j] = z + (rnd() - 0.5) * 8;
+      P.vx[j] = (rnd() - 0.5) * 18; P.vy[j] = 8 + rnd() * 18; P.vz[j] = -2 - rnd() * 8;
+      P.age[j] = 0; P.life[j] = 12; P.sz[j] = 0.8 + rnd() * 2.5; P.rot[j] = rnd() * 6.28; P.vr[j] = (rnd() - 0.5) * 6; P.k[j] = (rnd() * 10) | 0; P.a[j] = 1;
     }
-    for (i = 0; i < 60 * e; i++) addFoam(U.lerp(x0 - 10, x1 + 10, rnd()), z + (rnd() - 0.5) * 34, 4 + rnd() * 9, 25 + rnd() * 25, 0.75);
   };
+  FX.pending = [];
+  function plume(dt) {
+    for (var q = FX.pending.length - 1; q >= 0; q--) {
+      var p = FX.pending[q];
+      p.t += dt;
+      /* 0.8 秒かけて下から次々に噴き上がる */
+      var want = Math.round(p.n * U.sat(p.t / 0.8)), made = p.made || 0;
+      for (; made < want; made++) {
+        var u = rnd(), x = U.lerp(p.x0 - 4, p.x1 + 4, u), k = made / p.n;
+        /* 真ん中ほど高く */
+        var mid = 1 - Math.abs(u - 0.5) * 1.2;
+        var up = (26 + rnd() * 26) * (0.55 + 0.45 * mid) * (1 - k * 0.35) * (0.5 + 0.5 * p.e);
+        addMist(x, 1 + rnd() * 4, p.z + (rnd() - 0.5) * 10, (u - 0.5) * 8 + (rnd() - 0.5) * 4, up, -2 - rnd() * 4, 2.5 + rnd() * 4, 11 + rnd() * 9, 0.55 + 0.3 * rnd());
+        FX.mist.vr[FX.mist.n - 1] = 1;
+      }
+      p.made = made;
+      if (made >= p.n) FX.pending.splice(q, 1);
+    }
+  }
+
   /* 崖から落ちる氷のかけら */
   FX.chip = function (x, y, z, sz, vx) {
     var P = FX.chp, i = P.add(); if (i < 0) return;
@@ -96,13 +121,14 @@
         P.kill(i);
       }
     }
+    plume(dt);
     P = FX.mist;
     for (i = P.n - 1; i >= 0; i--) {
       P.age[i] += dt;
-      var d2 = Math.exp(-1.1 * dt);
-      P.vx[i] *= d2; P.vz[i] *= d2; P.vy[i] = P.vy[i] * d2 + 0.15 * dt;
+      var d2 = Math.exp(-(P.vr[i] ? 0.62 : 1.1) * dt);
+      P.vx[i] *= d2; P.vz[i] *= d2; P.vy[i] = P.vy[i] * d2 + (P.vr[i] ? -6.5 * U.sat(P.age[i] - 0.9) * U.sat(4 - P.age[i]) : 0.15) * dt;
       P.x[i] += (P.vx[i] + 0.4) * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt;
-      P.sz[i] += dt * (0.8 + P.sz[i] * 0.06);
+      P.sz[i] += dt * (P.vr[i] ? 1.6 + P.sz[i] * 0.09 : 0.8 + P.sz[i] * 0.06);
       if (P.age[i] > P.life[i]) P.kill(i);
     }
     P = FX.chp;
@@ -183,19 +209,23 @@
       ctx.globalAlpha = a * (mirror ? 0.4 : 1);
       ctx.fillRect((pr.x + ox) * bs - r * 0.5, yy * bs - r * 0.5, r, r);
     }
-    /* 水滴 */
+    /* 水滴：小さいものは点、大きいものはやわらかい丸（速いと縦にのびる） */
     P = FX.drop;
     ctx.fillStyle = '#eef5f8';
+    var dsp = SP.drop;
     for (i = 0; i < P.n; i++) {
       cam.P(P.x[i], P.y[i], P.z[i], pr);
       var rr = P.sz[i] * pr.s * bs;
       a = P.a[i] * U.sat(1.5 - P.age[i] / P.life[i] * 1.5);
-      if (rr < 0.8) { a *= rr / 0.8; rr = 0.8; }
       var yv = mirror ? 2 * wlFn(P.z[i]) - pr.y : pr.y;
-      /* 速い粒は少し縦にのびる */
-      var st = Math.min(4, Math.abs(P.vy[i]) * pr.s * bs * 0.012);
       ctx.globalAlpha = a * (mirror ? 0.35 : 0.9);
-      ctx.fillRect((pr.x + ox) * bs - rr * 0.5, yv * bs - rr * 0.5 - st * 0.5, rr, rr + st);
+      if (rr < 1.4 || !dsp) {
+        if (rr < 0.8) { ctx.globalAlpha *= rr / 0.8; rr = 0.8; }
+        ctx.fillRect((pr.x + ox) * bs - rr * 0.5, yv * bs - rr * 0.5, rr, rr);
+      } else {
+        var st = Math.min(rr * 3, Math.abs(P.vy[i]) * pr.s * bs * 0.03);
+        ctx.drawImage(dsp, (pr.x + ox) * bs - rr, yv * bs - rr - st * 0.5, rr * 2, rr * 2 + st);
+      }
     }
     /* 霧 */
     P = FX.mist;
@@ -208,7 +238,12 @@
       var w = P.sz[i] * pr.s * bs;
       var ym = mirror ? 2 * wlFn(P.z[i]) - pr.y : pr.y;
       ctx.globalAlpha = a * (mirror ? 0.4 : 1);
-      ctx.drawImage(puf[P.k[i]], (pr.x + ox) * bs - w, ym * bs - w, w * 2, w * 2);
+      if (w > 30) {
+        var cr = Math.cos(P.rot[i]) * w, sr = Math.sin(P.rot[i]) * w * 0.3;
+        ctx.setTransform(cr / 56, sr / 56, -sr / 56, (mirror ? -cr : cr) / 56, (pr.x + ox) * bs, ym * bs);
+        ctx.drawImage(puf[P.k[i]], -56, -56);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      } else ctx.drawImage(puf[P.k[i]], (pr.x + ox) * bs - w, ym * bs - w, w * 2, w * 2);
     }
     ctx.globalAlpha = 1;
   };
@@ -225,6 +260,6 @@
     }
     ctx.globalAlpha = 1;
   };
-  FX.clear = function () { FX.drop.n = FX.mist.n = FX.chp.n = FX.dust.n = FX.foam.n = FX.bub.n = 0; };
+  FX.clear = function () { FX.drop.n = FX.mist.n = FX.chp.n = FX.dust.n = FX.foam.n = FX.bub.n = 0; FX.pending = []; };
   FX.busy = function () { return FX.drop.n + FX.mist.n; };
 })(window);
