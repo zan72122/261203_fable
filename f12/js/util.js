@@ -40,19 +40,19 @@
     rFlat: 0.985,     // 平らなときの縁の半径（×Rc）
     rDome: 0.52,      // ドームのときの縁の半径（×Rc）
     zDown: 0.03,      // 縁を地面に押さえたときの高さ
-    zUp: 1.46,        // みんなが腕を上げたときの縁の高さ
+    zUp: 1.40,        // みんなが腕を上げたときの縁の高さ
     kids: 32
   };
 
   /* 太陽の向き（左上・やや手前）。地面へ落ちる影は右奥へ伸びる */
   (function () {
-    var x = -0.50, y = -0.40, z = 0.77, l = Math.sqrt(x * x + y * y + z * z);
+    var x = -0.66, y = -0.28, z = 0.70, l = Math.sqrt(x * x + y * y + z * z);
     PB.SUN = { x: x / l, y: y / l, z: z / l };
   })();
 
   /* カメラ：運動会の観客席から。位置は固定 */
   var cam = PB.cam = {
-    H: 2.7, D: 17.2, f: 1000, cx: 0, cy: 0, cp: 1, sp: 0, horizon: 0, W: 0, Hs: 0,
+    H: 3.2, D: 19.2, f: 1000, cx: 0, cy: 0, cp: 1, sp: 0, horizon: 0, W: 0, Hs: 0,
     setup: function (W, Hs) {
       this.W = W; this.Hs = Hs;
       this.f = Math.min(0.86 * W, 1.18 * Hs);

@@ -7,12 +7,14 @@
 
   var cloth = new PB.Cloth(W.Rc);
   var ren = new PB.ClothRenderer(cloth);
+  var kids = new PB.Kids(W.kids, ren);
   var ctrl = { rimR: cloth.rimR, rimZ: cloth.rimZ, Pext: 0, cGap: 0.35, cLeak: 0.35, Pkeep: 0 };
 
   var G = PB.game = {
     mode: 'idle', modeT: 0, time: 0, A: 0, zT: W.zDown, rimZ: W.zDown,
     pointers: 0, tapLatch: 0, autoHold: false, idle: 0,
-    giant: false, everGiant: false, firstGiantAt: -1, fullT: 0, zoom: 1, px: 0, py: 0
+    giant: false, everGiant: false, firstGiantAt: -1, fullT: 0, zoom: 1, px: 0, py: 0,
+    excite: 0, cheer: 0
   };
 
   function setMode(m) { G.mode = m; G.modeT = 0; }
@@ -66,14 +68,16 @@
         if (G.modeT > 6.5 && cloth.apex < 0.12) { G.A = 0; G.giant = false; G.idle = 0; setMode('idle'); }
         break;
     }
-    /* 縁の高さ（あとで子ども一人ずつの手の高さに置きかえる） */
-    var rate = G.zT > G.rimZ ? 4.2 : 7.5;
-    G.rimZ += (G.zT - G.rimZ) * (1 - Math.exp(-dt * rate));
-    ctrl.rimZ = G.rimZ;
-    ctrl.rimR = W.Rc * PB.lerp(W.rFlat, W.rDome, PB.ease(G.A));
+    /* 子どもたちの手が布の縁を動かす */
+    var rT = W.Rc * PB.lerp(W.rFlat, W.rDome, PB.ease(G.A));
+    kids.update(dt, G.zT, rT, G.time);
+    G.rimZ = kids.meanZ;
+    ctrl.rimZ = kids.meanZ; ctrl.rimR = kids.meanR;
     cloth.step(dt, ctrl);
-    for (var j = 0; j < ren.NT; j++) { ren.rimZ[j] = ctrl.rimZ; ren.rimR[j] = ctrl.rimR; }
-    var zt = 1 + 0.14 * PB.ease(cloth.apex / 5.2);
+    var ex = (G.mode === 'lift') ? 1 : 0, ch = (G.mode === 'show' && G.modeT < 6) ? 1 : 0;
+    G.excite += (ex - G.excite) * (1 - Math.exp(-dt * 4));
+    G.cheer += (ch - G.cheer) * (1 - Math.exp(-dt * 3));
+    var zt = 1 + 0.24 * PB.ease(cloth.apex / 5.4);
     G.zoom += (zt - G.zoom) * (1 - Math.exp(-dt * 1.6));
   }
 
@@ -104,8 +108,12 @@
       ctx.fillStyle = '#dcc7a2'; ctx.fillRect(-50, cam.horizon, VW + 100, VH - cam.horizon + 50);
     }
     ren.update(G.time);
+    kids.pose(G.time, G);
     ren.drawShadow(ctx);
+    kids.drawShadows(ctx);
+    kids.draw(ctx, true, G);
     ren.draw(ctx);
+    kids.draw(ctx, false, G);
   }
 
   var last = 0, acc = 0, STEP = 1 / 60;
@@ -128,6 +136,7 @@
     if (active[e.pointerId]) return;
     active[e.pointerId] = 1; G.pointers++;
     G.tapLatch = 1.5; G.idle = 0; G.px = e.clientX; G.py = e.clientY;
+    if (G.mode === 'idle' || G.mode === 'reset') kids.setOrigin(e.clientX, e.clientY);
     if (PB.Audio) PB.Audio.unlock();
     if (G.mode === 'show' || G.mode === 'seal') cloth.poke((e.clientX / VW - 0.5) * -2, 0.6, 1.4);
   }
@@ -149,7 +158,7 @@
     advance: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) tick(STEP); render(); },
     press: function () { G.pointers = 1; G.tapLatch = 1.5; G.idle = 0; },
     release: function () { G.pointers = 0; },
-    cloth: cloth, ren: ren, render: render
+    cloth: cloth, ren: ren, kids: kids, render: render
   };
 
   resize();

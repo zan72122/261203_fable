@@ -24,6 +24,10 @@
     this.SX = new Float32Array(nv); this.SY = new Float32Array(nv); this.SD = new Float32Array(nv);
     this.QR = new Float32Array(nq); this.QG = new Float32Array(nq); this.QB = new Float32Array(nq);
     this.QL = new Float32Array(nq);                    // 明るさ（縁テープ用）
+    this.LR = new Float32Array(nq); this.LG = new Float32Array(nq); this.LB = new Float32Array(nq);
+    this.GL = new Float32Array(nq); this.SP = new Float32Array(nq);
+    this.crA = new Float32Array(NT); this.crP = new Float32Array(NT);
+    this.crB = new Float32Array(NT); this.crQ = new Float32Array(NT);
     this.QF = new Uint8Array(nq);                      // 1=表が見える
     this.QX = new Float32Array(nq); this.QY = new Float32Array(nq);
     this.cosT = new Float32Array(NT); this.sinT = new Float32Array(NT);
@@ -39,6 +43,8 @@
       /* 子どもが持つ帯(3本ごと)は内へ引かれ、その間がふくらむ＋ランダム */
       var base = (j % 3 === 0) ? -0.75 : 0.45;
       this.pleat[j] = base + (rnd() - 0.5) * 0.9;
+      this.crA[j] = (rnd() - 0.5) * 2; this.crP[j] = rnd() * 6.283;
+      this.crB[j] = (rnd() - 0.5) * 2; this.crQ[j] = rnd() * 6.283;
       this.order.push(j);
       var c = PAL[((j / GORE) | 0) % 8];
       this.albR[j] = c[0] / 255; this.albG[j] = c[1] / 255; this.albB[j] = c[2] / 255;
@@ -70,7 +76,7 @@
       var hoop = si > 0 ? si / Math.max(ri, 0.05) - 1 : 0;
       if (hoop < 0) hoop = 0; else if (hoop > 1.2) hoop = 1.2;
       var lift = PB.smooth(0.02, 0.5, zi);
-      var pAmp = 0.20 * Math.sqrt(hoop) * Math.min(1, u * 1.6);
+      var pAmp = 0.052 * Math.max(ri, 0.3) * Math.sqrt(hoop);     // ひだの深さ ∝ 半径×√たるみ
       var swW = zi / 3.2; if (swW > 1.7) swW = 1.7;
       var lobW = (zi > 2 ? 1 : zi / 2);
       /* さざ波：地面でたるんだ布はしわが寄り、ふくらんだ布は張りで消える */
@@ -101,15 +107,16 @@
       }
     }
 
-    /* 面の色 */
-    var QR = this.QR, QG = this.QG, QB = this.QB, QF = this.QF, QX = this.QX, QY = this.QY, QL = this.QL;
+    /* 面の光（太陽・空・透過光・つや）をまず求める */
+    var QF = this.QF, QX = this.QX, QY = this.QY, QL = this.QL;
+    var LR = this.LR, LG = this.LG, LB = this.LB, GL = this.GL, SP = this.SP;
     var Lx = L.x, Ly = L.y, Lz = L.z, Cx = 0, Cy = -cD, Cz = cH;
     var infl = PB.smooth(0.6, 4.0, cl.apex);                // どれだけふくらんでいるか
-    var glowK = 0.26 * infl;
+    var glowK = 0.36 * infl;
+    var crA = this.crA, crP = this.crP, crB = this.crB, crQ = this.crQ;
     for (j = 0; j < NT; j++) {
       var j2 = (j + 1) % NT;
-      var aR = this.albR[j], aG = this.albG[j], aB = this.albB[j];
-      var dsum = 0;
+      var dsum = 0, ex_ = -(sinT[j] + sinT[j2]) * 0.5, ey_ = (cosT[j] + cosT[j2]) * 0.5;
       for (i = 0; i < N; i++) {
         var a = i * NT + j, b = a + NT, c2 = (i + 1) * NT + j2, d2 = i * NT + j2;
         var e1x = X[c2] - X[a], e1y = Y[c2] - Y[a], e1z = Z[c2] - Z[a];
@@ -121,78 +128,86 @@
             pz = (Z[a] + Z[b] + Z[c2] + Z[d2]) * 0.25;
         var vx = Cx - px, vy = Cy - py, vz = Cz - pz, vl = 1 / Math.sqrt(vx * vx + vy * vy + vz * vz);
         vx *= vl; vy *= vl; vz *= vl;
-        var ndv = nx * vx + ny * vy + nz * vz, ndl = nx * Lx + ny * Ly + nz * Lz;
-        var q = i * NT + j, r_, g_, b_, lum;
-        var cr = aR, cg = aG, cb = aB;
-        if (i === 0) { cr = 0.96; cg = 0.94; cb = 0.88; }           // 中心の当て布
-        if (ndv > 0) {
-          var dif = ndl > 0 ? ndl : 0;
-          var amb = 0.40 + 0.17 * nz;
+        var ndv = nx * vx + ny * vy + nz * vz;
+        var q = i * NT + j;
+        QF[q] = ndv > 0 ? 1 : 0;
+        /* 細かいしわ：帯ごとに法線を少しねじる（地面でたるんだ布ほど強い） */
+        var sm = cl.s[i] + cl.ds * 0.5, um = sm / Rc;
+        var onG = 1 - PB.smooth(0.03, 0.45, pz);
+        var cAmp = (0.035 + 0.30 * onG + 0.10 * (1 - tension) * (1 - onG)) * Math.min(1, um * 4);
+        var tw = (crA[j] * Math.sin(0.9 * sm + crP[j] + time * 0.23) + crB[j] * Math.sin(2.3 * sm + crQ[j] - time * 0.31)) * cAmp;
+        var tw2 = crB[j] * Math.cos(1.7 * sm + crP[j] * 2 + time * 0.19) * cAmp * 0.6;
+        nx += ex_ * tw + cosT[j] * tw2; ny += ey_ * tw + sinT[j] * tw2;
+        nl = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= nl; ny *= nl; nz *= nl;
+        var ndl = nx * Lx + ny * Ly + nz * Lz;
+        ndv = nx * vx + ny * vy + nz * vz;
+        if (QF[q]) {
+          if (ndv < 0.02) ndv = 0.02;
+          var dif = (ndl + 0.30) / 1.30; if (dif < 0) dif = 0;       // 薄い布なので回りこむ
+          var amb = 0.47 + 0.15 * nz;
           var hx = Lx + vx, hy = Ly + vy, hz = Lz + vz, hl = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz);
           var ndh = (nx * hx + ny * hy + nz * hz) * hl;
           var spec = 0;
-          if (ndl > 0 && ndh > 0) { var p2 = ndh * ndh; p2 *= p2; p2 *= p2; spec = p2 * p2 * p2 * 0.30; }  // ^24
-          var fr = 1 - ndv; fr *= fr; fr *= fr; spec += fr * 0.10;
-          var glow = glowK * PB.smooth(0.25, -0.5, ndl);
-          var ao = 0.70 + 0.30 * PB.smooth(0.0, 1.1, pz) * infl + 0.30 * (1 - infl);
-          var sun = dif * 0.82;
-          lum = (amb + sun) * ao;
-          r_ = cr * (amb * 0.86 + sun) * ao + cr * cr * glow + spec;
-          g_ = cg * (amb * 0.93 + sun * 0.97) * ao + cg * cg * glow + spec;
-          b_ = cb * (amb * 1.04 + sun * 0.90) * ao + cb * cb * glow + spec * 0.95;
-          QF[q] = 1;
+          if (ndl > 0 && ndh > 0) { var p2 = ndh * ndh; p2 *= p2; p2 *= p2; spec = p2 * p2 * 0.26; }  // ^16
+          var fr = 1 - ndv; spec += fr * fr * fr * 0.16;              // 浅い角度で空がうつる
+          var ao = 0.74 + 0.26 * (PB.smooth(0.0, 1.2, pz) * infl + (1 - infl));
+          var sun = dif * 0.70;
+          LR[q] = (amb * 0.90 + sun) * ao; LG[q] = (amb * 0.95 + sun * 0.97) * ao; LB[q] = (amb * 1.05 + sun * 0.90) * ao;
+          GL[q] = glowK * PB.smooth(0.35, -0.45, ndl) * ao;
+          SP[q] = spec;
         } else {
           /* 裏側：表に当たった太陽が布を透けて光る */
           var tr = ndl > 0 ? ndl : 0;
           var am2 = 0.30 + 0.10 * (ndl < 0 ? -ndl : 0);
-          lum = am2 + tr * 0.8;
-          r_ = cr * am2 * 0.95 + Math.pow(cr, 1.5) * tr * 1.0;
-          g_ = cg * am2 * 0.95 + Math.pow(cg, 1.5) * tr * 0.98;
-          b_ = cb * am2 * 1.0 + Math.pow(cb, 1.5) * tr * 0.92;
-          QF[q] = 0;
+          LR[q] = am2 * 0.95; LG[q] = am2 * 0.95; LB[q] = am2;
+          GL[q] = tr * 1.05; SP[q] = 0;
         }
-        QR[q] = r_ * 255; QG[q] = g_ * 255; QB[q] = b_ * 255; QL[q] = lum;
         QX[q] = (SX[a] + SX[b] + SX[c2] + SX[d2]) * 0.25;
         QY[q] = (SY[a] + SY[b] + SY[c2] + SY[d2]) * 0.25;
         dsum += SD[b];
       }
       this.colDepth[j] = dsum / N;
     }
+    /* となりの帯と光をなじませてから（布のやわらかさ）、色にする */
+    var QR = this.QR, QG = this.QG, QB = this.QB;
+    for (j = 0; j < NT; j++) {
+      var jm = (j + NT - 1) % NT, jp = (j + 1) % NT;
+      var aR = this.albR[j], aG = this.albG[j], aB = this.albB[j];
+      for (i = 0; i < N; i++) {
+        var q0 = i * NT + j, q1 = i * NT + jm, q2 = i * NT + jp;
+        var w1 = QF[q1] === QF[q0] ? 0.19 : 0, w2 = QF[q2] === QF[q0] ? 0.19 : 0, w0 = 1 - w1 - w2;
+        var lr = LR[q0] * w0 + LR[q1] * w1 + LR[q2] * w2, lg = LG[q0] * w0 + LG[q1] * w1 + LG[q2] * w2,
+            lb2 = LB[q0] * w0 + LB[q1] * w1 + LB[q2] * w2, gl = GL[q0] * w0 + GL[q1] * w1 + GL[q2] * w2,
+            sp2 = SP[q0] * w0 + SP[q1] * w1 + SP[q2] * w2;
+        var cr = aR, cg = aG, cb = aB;
+        if (i === 0) { cr = 0.96; cg = 0.94; cb = 0.88; }           // 中心の当て布
+        QR[q0] = (cr * lr + cr * cr * gl + sp2) * 255;
+        QG[q0] = (cg * lg + cg * cg * gl + sp2) * 255;
+        QB[q0] = (cb * lb2 + cb * cb * gl + sp2 * 0.96) * 255;
+        QL[q0] = (lr + lg + lb2) / 3 + gl * 0.5;
+      }
+    }
     var cdp = this.colDepth;
     this.order.sort(function (p, q2) { return cdp[q2] - cdp[p]; });
   };
 
-  /* 地面に落ちる影（太陽の向きに投影） */
+  /* 地面に落ちる影：各リングを太陽の向きに地面へ投影した円板の和 */
   ClothRenderer.prototype.drawShadow = function (ctx) {
     var cl = this.cloth;
     if (cl.apex < 0.12 && cl.rimZ < 0.12) return;
     var N = this.N, X = this.X, Y = this.Y, Z = this.Z, cam = PB.cam, L = PB.SUN;
-    var kx = L.x / L.z, ky = L.y / L.z, o = [0, 0, 0], i, j, pts = this._sh || (this._sh = new Float32Array((N + 1) * 4));
+    var kx = L.x / L.z, ky = L.y / L.z, o = [0, 0, 0], i, j;
     ctx.beginPath();
-    for (j = 0; j < NT; j++) {
-      var j2 = (j + 1) % NT, n = 0, area = 0;
-      for (i = 0; i <= N; i += 2) {
-        var a = i * NT + j;
-        cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o); pts[n++] = o[0]; pts[n++] = o[1];
-      }
-      for (i = N; i >= 0; i -= 2) {
-        var b = i * NT + j2;
-        cam.project(X[b] - Z[b] * kx, Y[b] - Z[b] * ky, 0, o); pts[n++] = o[0]; pts[n++] = o[1];
-      }
-      for (i = 0; i < n; i += 2) {
-        var i2 = (i + 2) % n;
-        area += pts[i] * pts[i2 + 1] - pts[i2] * pts[i + 1];
-      }
-      if (area > 0) {
-        ctx.moveTo(pts[0], pts[1]);
-        for (i = 2; i < n; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-      } else {
-        ctx.moveTo(pts[n - 2], pts[n - 1]);
-        for (i = n - 4; i >= 0; i -= 2) ctx.lineTo(pts[i], pts[i + 1]);
+    for (i = 2; i <= N; i++) {
+      var row = i * NT;
+      for (j = 0; j < NT; j += 2) {
+        var a = row + j;
+        cam.project(X[a] - Z[a] * kx, Y[a] - Z[a] * ky, 0, o);
+        if (j) ctx.lineTo(o[0], o[1]); else ctx.moveTo(o[0], o[1]);
       }
       ctx.closePath();
     }
-    ctx.fillStyle = 'rgba(58,44,78,0.34)';
+    ctx.fillStyle = 'rgba(64,48,84,0.36)';
     ctx.fill('nonzero');
   };
 
@@ -275,7 +290,7 @@
         /* 縁のテープ */
         if (b === N - 1) {
           var k1 = N * NT + j, k2 = N * NT + j2, sc2 = cam.f / SD[k1];
-          var lum = QL[(N - 1) * NT + j]; if (lum > 1.15) lum = 1.15;
+          var lum = 0.35 + 0.6 * QL[(N - 1) * NT + j]; if (lum > 1.08) lum = 1.08;
           ctx.lineWidth = Math.max(1.6, sc2 * 0.07);
           ctx.strokeStyle = rgb(250 * lum, 246 * lum, 232 * lum);
           ctx.beginPath(); ctx.moveTo(SX[k1], SY[k1]); ctx.lineTo(SX[k2], SY[k2]); ctx.stroke();
