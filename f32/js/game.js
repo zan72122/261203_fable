@@ -25,7 +25,7 @@
     G.rig = Object.assign({}, SHOT.wide);
     G.rigT = Object.assign({}, SHOT.wide);
     G.lift = null; G.plan = makePlan(); G.pi = 0;
-    G.wait = 0; G.waitTap = true; G.boost = 0; G.lapse = 0; G.idle = 0;
+    G.wait = 0; G.waitTap = true; G.boost = 0; G.lapse = 0; G.idle = 0; G.queued = false;
     G.pops = []; G.tickT = 0;
     G.flash = 0; G.photo = { cv: null, taken: false, k: 0, peek: 0 };
     G.cmp = { on: 0, a: 0, x: 0.5, drag: false, auto: false, shown: false, t: 0 };
@@ -272,7 +272,8 @@
 
   G.tap = function (x, y) {
     G.idle = 0;
-    if (G.phase === 'intro') return;
+    /* 写真を撮ったあとにさわったら、すぐ最初の吊り上げへ */
+    if (G.phase === 'intro') { if (G.photo.taken) { G.queued = true; A.tap(); } return; }
     if (G.phase === 'evening' || G.phase === 'finish') { lightNear(x, y); return; }
     if (G.lift === null && G.phase === 'manual') { G.waitTap = false; G.wait = 99; A.tap(); return; }
     /* 動いているあいだにさわると、少し早くなる */
@@ -319,7 +320,7 @@
     /* --- 段階 --- */
     if (G.phase === 'intro') {
       if (G.time > 1.4 && !G.photo.taken) G.takePhoto();
-      if (G.time > 2.6) { G.phase = 'manual'; G.wait = 0; G.waitTap = true; Object.assign(G.rigT, SHOT.play); }
+      if (G.time > 2.6) { G.phase = 'manual'; G.wait = G.queued ? 99 : 0; G.queued = false; G.waitTap = true; Object.assign(G.rigT, SHOT.play); }
     }
     if (G.phase === 'manual') {
       if (!G.lift) {

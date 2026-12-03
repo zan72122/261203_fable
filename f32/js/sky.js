@@ -15,7 +15,7 @@
     az: [[0, 112], [0.45, 172], [0.7, 232], [0.8, 262], [0.87, 288], [1, 300]],
     el: [[0, 31], [0.45, 56], [0.7, 33], [0.8, 14], [0.87, 0.5], [0.93, -5], [1, -12]]
   };
-  const sky = BL.sky = { tod: 0, zen: [0, 0, 0], hor: [0, 0, 0], sunAz: 0, sunEl: 0, night: 0, dusk: 0 };
+  const sky = BL.sky = { tod: 0, zen: [0, 0, 0], hor: [0, 0, 0], sunAz: 0, sunEl: 0, night: 0, dusk: 0, dark: 0 };
 
   sky.setTod = function (t) {
     sky.tod = t;
@@ -32,6 +32,8 @@
     sky.night = U.sstep(0.86, 0.99, t);
     sky.dusk = U.sstep(0.72, 0.86, t) * (1 - U.sstep(0.93, 1.0, t));
     light.night = sky.night;
+    /* 絵（木など）を暗くする量：日が沈むにつれて */
+    sky.dark = Math.max(sky.night, U.sstep(0.79, 0.93, t));
     /* 影の濃さ：太陽が低いと薄く */
     light.shadowA = 0.36 * U.sstep(1 * D, 12 * D, el);
     light.updateMats();
@@ -247,13 +249,26 @@
       const ctx = ctx0;
     /* 星 */
     if (sky.night > 0.05) {
+      /* またたきは4段階にまとめて、段階ごとに1回で塗る */
       ctx.fillStyle = '#fff';
-      for (const s of stars) {
-        if (!pAzEl(s[0], s[1])) continue;
-        if (cam.sx < -4 || cam.sx > W + 4 || cam.sy < -4 || cam.sy > hy) continue;
-        const a = sky.night * (0.55 + 0.45 * Math.sin(w.t * 1.7 + s[3])) * U.sstep(0, 0.4 * H, hy - cam.sy);
-        ctx.globalAlpha = a;
-        ctx.fillRect(cam.sx - s[2] * 0.5, cam.sy - s[2] * 0.5, s[2], s[2]);
+      for (let b = 0; b < 4; b++) {
+        ctx.beginPath();
+        let any = false;
+        for (const s of stars) {
+          if (!pAzEl(s[0], s[1])) continue;
+          if (cam.sx < -4 || cam.sx > W + 4 || cam.sy < -4 || cam.sy > hy) continue;
+          const tw = 0.5 + 0.5 * Math.sin(w.t * 1.7 + s[3]);
+          const lv = Math.min(3, (tw * 4) | 0);
+          if (lv !== b) continue;
+          const lo = U.sstep(0, 0.4 * H, hy - cam.sy);
+          if (lo < 0.05) continue;
+          const sz = s[2] * (0.6 + 0.4 * lo);
+          ctx.rect(cam.sx - sz * 0.5, cam.sy - sz * 0.5, sz, sz);
+          any = true;
+        }
+        if (!any) continue;
+        ctx.globalAlpha = sky.night * (0.55 + 0.45 * ((b + 0.5) / 4 * 2 - 1));
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     }

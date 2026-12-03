@@ -84,4 +84,13 @@
       ctx.closePath();
     }
   };
+  /* 光のにじみ（放射グラデーション）を一度だけ小さな画像に作っておく
+     stops: [[位置, 'r,g,b', 不透明度], ...]。描くときは globalAlpha で強さを変える */
+  U.glow = function (stops, size) {
+    const n = size || 64, c = U.canvas(n, n), x = c.getContext('2d');
+    const gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    for (const st of stops) gr.addColorStop(st[0], 'rgba(' + st[1] + ',' + st[2] + ')');
+    x.fillStyle = gr; x.fillRect(0, 0, n, n);
+    return c;
+  };
 })(window);

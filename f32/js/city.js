@@ -367,7 +367,9 @@
         /* 夜の窓（点） */
         const k = cam.k(cam.sz), n = Math.min(6, Math.floor(b.h / 4));
         ctx.fillStyle = 'rgba(255,220,150,' + (0.7 * ny).toFixed(3) + ')';
-        for (let i = 0; i < n; i++) if (U.hash(b.x0 + i * 7) < 0.5) ctx.fillRect(cam.sx + (U.hash(b.z0 + i) - 0.5) * (b.x1 - b.x0) * k * 0.8, cam.sy + (i - n / 2) * 3.6 * k, Math.max(1, 1.5 * k), Math.max(1, 1.2 * k));
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) if (U.hash(b.x0 + i * 7) < 0.5) ctx.rect(cam.sx + (U.hash(b.z0 + i) - 0.5) * (b.x1 - b.x0) * k * 0.8, cam.sy + (i - n / 2) * 3.6 * k, Math.max(1, 1.5 * k), Math.max(1, 1.2 * k));
+        ctx.fill();
       }
     }
   };
@@ -378,7 +380,7 @@
     list.push({ d: cam.depth(19, 3, 13), f: drawOffice, o: null, x: 19, z: 13 });
     list.push({ d: cam.depth(-20.3, 1, 12.7), f: drawToilet, o: null, x: -20.3, z: 12.7 });
     for (const s of FENCE) list.push({ d: cam.depth((s[0] + s[2]) / 2, 1.5, (s[1] + s[3]) / 2), f: drawFence, o: s, x: (s[0] + s[2]) / 2, z: (s[1] + s[3]) / 2 });
-    for (const t of TREES) list.push({ d: cam.depth(t[0], 3, t[1]), f: (c, o) => drawTree(c, o, ny), o: t, x: t[0], z: t[1] });
+    for (const t of TREES) list.push({ d: cam.depth(t[0], 3, t[1]), f: (c, o) => drawTree(c, o, sky.dark), o: t, x: t[0], z: t[1] });
     for (const l of LAMPS) list.push({ d: cam.depth(l[0], 3, l[1]), f: drawLamp, o: l, x: l[0], z: l[1] });
     for (const c of CARS) {
       const x = carX(c, w.t);
@@ -388,16 +390,19 @@
   };
 
   /* 夜の明かり（加算で重ねる） */
+  let GL_LAMP = null, GL_HEAD = null;
   city.drawLights = function (ctx, w) {
     const n = sky.night;
     if (n < 0.02) return;
+    if (!GL_LAMP) {
+      GL_LAMP = U.glow([[0, '255,236,200', 0.9], [0.08, '255,220,170', 0.35], [1, '255,200,140', 0]]);
+      GL_HEAD = U.glow([[0, '255,250,230', 0.95], [1, '255,240,200', 0]], 32);
+    }
     ctx.globalCompositeOperation = 'lighter';
     for (const l of LAMPS) {
       if (!cam.p(l[0], 7.3, l[1] + 1.3)) continue;
       const k = cam.k(cam.sz), r = 9 * k;
-      const gr = ctx.createRadialGradient(cam.sx, cam.sy, 0, cam.sx, cam.sy, r);
-      gr.addColorStop(0, 'rgba(255,236,200,' + (0.9 * n).toFixed(3) + ')'); gr.addColorStop(0.08, 'rgba(255,220,170,' + (0.35 * n).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,200,140,0)');
-      ctx.fillStyle = gr; ctx.fillRect(cam.sx - r, cam.sy - r, r * 2, r * 2);
+      ctx.globalAlpha = n; ctx.drawImage(GL_LAMP, cam.sx - r, cam.sy - r, r * 2, r * 2); ctx.globalAlpha = 1;
       /* 足もとの明るみ */
       ctx.fillStyle = 'rgba(255,210,150,' + (0.12 * n).toFixed(3) + ')';
       ctx.beginPath(); BL.quad(ctx, l[0] - 4, 0.1, l[1] - 3, l[0] + 4, 0.1, l[1] - 3, l[0] + 4, 0.1, l[1] + 4, l[0] - 4, 0.1, l[1] + 4); ctx.fill();
@@ -409,9 +414,7 @@
       for (const s of [-0.6, 0.6]) {
         if (cam.p(x + dir * L / 2, 0.75, c.z + s)) {
           const r = Math.max(2, cam.k(cam.sz) * 1.2);
-          const gr = ctx.createRadialGradient(cam.sx, cam.sy, 0, cam.sx, cam.sy, r);
-          gr.addColorStop(0, 'rgba(255,250,230,' + (0.95 * n) + ')'); gr.addColorStop(1, 'rgba(255,240,200,0)');
-          ctx.fillStyle = gr; ctx.fillRect(cam.sx - r, cam.sy - r, r * 2, r * 2);
+          ctx.globalAlpha = n; ctx.drawImage(GL_HEAD, cam.sx - r, cam.sy - r, r * 2, r * 2); ctx.globalAlpha = 1;
         }
         if (cam.p(x - dir * L / 2, 0.85, c.z + s)) {
           const r = Math.max(1.5, cam.k(cam.sz) * 0.6);

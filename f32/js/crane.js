@@ -401,6 +401,7 @@
     BL.line(ctx, t[0] + kx * t[1], 0.12, t[2] + kz * t[1], this.hookX + kx * this.hookY, 0.12, this.hookZ + kz * this.hookY);
   };
   /* 夜：赤い航空障害灯 */
+  let GL_RED = null;
   Crane.prototype.drawLights = function (ctx, time) {
     const n = Math.max(sky.night, sky.dusk * 0.6);
     if (n < 0.05) return;
@@ -410,9 +411,8 @@
     for (const p of pts) {
       if (!cam.p(p[0], p[1] + 0.3, p[2])) continue;
       const r = Math.max(6, cam.k(cam.sz) * 2.6);
-      const gr = ctx.createRadialGradient(cam.sx, cam.sy, 0, cam.sx, cam.sy, r);
-      gr.addColorStop(0, 'rgba(255,90,70,' + (n * blink).toFixed(3) + ')'); gr.addColorStop(0.25, 'rgba(255,40,30,' + (0.5 * n * blink).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,0,0,0)');
-      ctx.fillStyle = gr; ctx.fillRect(cam.sx - r, cam.sy - r, r * 2, r * 2);
+      if (!GL_RED) GL_RED = U.glow([[0, '255,90,70', 1], [0.25, '255,40,30', 0.5], [1, '255,0,0', 0]]);
+      ctx.globalAlpha = n * blink; ctx.drawImage(GL_RED, cam.sx - r, cam.sy - r, r * 2, r * 2); ctx.globalAlpha = 1;
     }
     ctx.globalCompositeOperation = 'source-over';
   };
