@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var S = window.SAKURA;
-  var ac = null, master, rev, windGain, windFilt, last = 0, lastBig = 0, voices = 0;
+  var ac = null, master, rev, windGain, windFilt, last = 0, lastBig = 0, voices = 0, nbuf = null;
   var birdT = 9, started = false;
   var SCALE = [0, 2, 4, 7, 9];
 
@@ -45,7 +45,8 @@
     rev = ac.createConvolver(); rev.buffer = impulse(2.8);
     var rg = ac.createGain(); rg.gain.value = 0.55; rev.connect(rg); rg.connect(master);
     /* 風: ピンクノイズをローパスで */
-    var src = ac.createBufferSource(); src.buffer = noiseBuf(4); src.loop = true;
+    nbuf = noiseBuf(4);
+    var src = ac.createBufferSource(); src.buffer = nbuf; src.loop = true;
     windFilt = ac.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 320; windFilt.Q.value = 0.4;
     windGain = ac.createGain(); windGain.gain.value = 0;
     src.connect(windFilt); windFilt.connect(windGain); windGain.connect(master);
@@ -92,23 +93,88 @@
     }
   }
 
-  /* 満開: やわらかい和音がふくらみ、鈴が のぼっていく */
-  function mankai() {
+  /* 満開: やわらかい和音がふくらみ、鈴が鳴る。
+     kind: 'wave' (いつもの) / 'burst' (はやく咲かせた: ぽぽぽん) / 'glow' (おまかせ: ゆったり)
+     dir: 最初に咲きそろった場所の順。1 = ひだり→みぎ (のぼる) / -1 = みぎ→ひだり (くだる) / 0 = まんなかから ひろがる */
+  /* dir: 1 / -1 / 0 (のぼる・くだる・まんなかから) または 区分の順番 [a,b,c] */
+  function mankai(kind, dir) {
     if (!ac || ac.state !== 'running') return;
     var t = ac.currentTime + 0.1, fr = [261.63, 329.63, 392.0, 493.88, 587.33];
+    kind = kind || 'wave'; dir = dir === undefined ? 1 : dir;
+    var seq = [], k2;
+    if (dir && dir.length === 3) {
+      /* 区分が咲きそろった順に、その区分のふしをつなぐ (ひだり=ひくい、みぎ=まんなか、てっぺん=たかい) → 6通りのメロディ */
+      var PH = [[0, 1, 2], [6, 7, 8], [3, 4, 5]];
+      for (k2 = 0; k2 < 3; k2++) seq = seq.concat(PH[dir[k2]]);
+      seq.push(dir[2] === 1 ? 9 : dir[2] === 0 ? 4 : 7);
+    } else for (k2 = 0; k2 < 10; k2++) seq.push(dir > 0 ? k2 : dir < 0 ? 9 - k2 : 4 + (k2 % 2 ? 1 : -1) * Math.ceil(k2 / 2));
+    var gap = kind === 'burst' ? 0.085 : kind === 'glow' ? 0.3 : 0.17, swell = kind === 'glow' ? 3.2 : kind === 'burst' ? 0.6 : 1.8;
     for (var i = 0; i < fr.length; i++) {
       var o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
       o.type = 'triangle'; o.frequency.value = fr[i]; o.detune.value = (i % 2 ? 4 : -4);
       f.type = 'lowpass'; f.frequency.value = 1100;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.03, t + 1.8);
+      g.gain.linearRampToValueAtTime(0.03, t + swell);
       g.gain.setValueAtTime(0.03, t + 4.2);
       g.gain.linearRampToValueAtTime(0.0001, t + 8.5);
       o.connect(f); f.connect(g); g.connect(master); g.connect(rev);
       o.start(t); o.stop(t + 8.7);
     }
-    for (var k = 0; k < 10; k++) tone(note(k + 2, 392.0), t + 0.5 + k * 0.17, 0.04, 1.3, false, 0.75);
+    for (var k = 0; k < 10; k++) tone(note(seq[k] + 2, 392.0), t + (kind === 'burst' ? 0.15 : 0.5) + k * gap, kind === 'burst' ? 0.05 : 0.04, kind === 'glow' ? 2.2 : 1.3, kind === 'burst', 0.75);
+    if (kind === 'burst') for (k = 0; k < 6; k++) tone(note(12 + (k % 3), 392.0), t + 1.2 + k * 0.07, 0.025, 0.9, true, 0.8);
   }
+  function ok() { return ac && ac.state === 'running'; }
+  /* 色を見つけた: きらきら のぼる */
+  function discover(i) {
+    if (!ok()) return;
+    var t = ac.currentTime + 0.05 + (i || 0) * 0.5;
+    for (var k = 0; k < 5; k++) tone(note(7 + k + (i || 0), 523.25), t + k * 0.075, 0.045, 1.1, true, 0.7);
+  }
+  /* ぽん と土に植わる */
+  function plant() {
+    if (!ok()) return;
+    var t = ac.currentTime + 0.02, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.35);
+    tone(note(9, 392), t + 0.12, 0.04, 1.0, false, 0.6);
+  }
+  /* 育った: 3つの音がのぼる */
+  function grow() {
+    if (!ok()) return;
+    var t = ac.currentTime + 0.03;
+    for (var k = 0; k < 3; k++) tone(note(5 + k * 2, 392), t + k * 0.13, 0.05, 1.2, false, 0.65);
+  }
+  /* 花びらを集める: ふわっと風のうずまき */
+  function whoosh(dur, f0, f1, gain) {
+    if (!ok() || !nbuf) return;
+    var t = ac.currentTime + 0.01, src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = nbuf; bp.type = 'bandpass'; bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + dur * 0.35); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(master); g.connect(rev);
+    src.start(t, Math.random() * 3); src.stop(t + dur + 0.05);
+  }
+  function gather() { whoosh(1.2, 300, 1400, 0.14); }
+  /* 地面に形ができた */
+  function mark(type) {
+    if (!ok()) return;
+    var t = ac.currentTime + 0.4, pat = { ring: [0, 2, 4, 6, 4, 2, 0], heart: [4, 7, 4, 9], line: [0, 1, 2, 3, 4, 5, 6], mound: [0, 2, 4], sakura: [2, 4, 6, 8, 10] }[type] || [0, 2, 4];
+    for (var k = 0; k < pat.length; k++) tone(note(pat[k] + 3, 392), t + k * 0.1, 0.035, 0.9, false, 0.7);
+  }
+  function collect() { whoosh(0.6, 800, 2600, 0.08); if (ok()) tone(note(11, 392), ac.currentTime + 0.55, 0.045, 1.0, true, 0.6); }
+  function craft() {
+    if (!ok()) return;
+    var t = ac.currentTime + 0.1, sq = [0, 2, 4, 7, 9, 7, 9, 12];
+    for (var k = 0; k < sq.length; k++) tone(note(sq[k] + 2, 392), t + k * 0.11, 0.045, 1.0, k > 5, 0.7);
+  }
+  function shutter() {
+    if (!ok()) return;
+    whoosh(0.08, 3000, 5000, 0.12);
+    tone(note(10, 392), ac.currentTime + 0.12, 0.03, 0.8, true, 0.5);
+  }
+  /* おはよう: ひと晩で変わったところを1つずつ */
+  function ohayo(i) { if (ok()) tone(note(4 + (i % 6), 523.25), ac.currentTime + 0.02, 0.04, 1.3, false, 0.75); }
 
   /* 遠くの うぐいす */
   function bird() {
@@ -144,5 +210,6 @@
     if (!ac) return;
     if (v) { if (ac.state === 'suspended') ac.resume(); } else if (ac.state === 'running') ac.suspend();
   }
-  S.Audio = { unlock: unlock, pop: pop, mankai: mankai, tick: tick, visible: visible, gust: function () {}, ctx: function () { return ac; } };
+  S.Audio = { unlock: unlock, pop: pop, mankai: mankai, tick: tick, visible: visible, gust: function () {}, ctx: function () { return ac; },
+    discover: discover, plant: plant, grow: grow, gather: gather, mark: mark, collect: collect, craft: craft, shutter: shutter, ohayo: ohayo };
 })();

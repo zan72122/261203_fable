@@ -260,6 +260,10 @@
     }
     T.SX = SX; T.SY = SY; T.SZ = SZ; T.SG = SG; T.SLV = SLV; T.SV = SV; T.SROT = SROT; T.SSC = SSC;
     T.open = new Uint8Array(NS);      /* 0:つぼみ 1:開花アニメ中 2:開ききった(焼きこみ済み) */
+    T.SP = new Uint8Array(NS);        /* 房の色 (しぐさの色 0〜3) */
+    T.own = new Int32Array(NS).fill(-1); /* ひらかせた指 (色が決まるまで) */
+    T.area = new Uint8Array(NS);      /* 木の区分 0:ひだり 1:てっぺん 2:みぎ */
+    for (i = 0; i < NS; i++) T.area[i] = sx[i] < -150 ? 0 : sx[i] > 150 ? 2 : 1;
     T.heat = new Float32Array(NS);
     T.thr = new Float32Array(NS);
     T.at = new Float32Array(NS);      /* アニメ経過 */
@@ -396,7 +400,8 @@
   };
 
   /* 房を枝のレイヤーへ焼きこむ */
-  S.stampSite = function (T, atlas, i) {
+  S.stampSite = function (T, atlases, i) {
+    var atlas = atlases[T.SP[i]] || atlases[0];
     var g = T.boughs[T.SG[i]], c = g.ctx, d = T.density, cell = atlas.cell, ad = atlas.density;
     var s = T.SSC[i], cs = Math.cos(T.SROT[i]) * s, sn = Math.sin(T.SROT[i]) * s;
     c.setTransform(cs * d, sn * d, -sn * d, cs * d, (T.SX[i] - g.ox) * d, (T.SY[i] - g.oy) * d);
@@ -405,7 +410,8 @@
   };
 
   /* 木を描く。枝ぶりごとに少しだけ回して風のゆれを出す。kk = 仮想1px あたりの実ピクセル */
-  S.drawTree = function (ctx, T, atlas, kk) {
+  S.drawTree = function (ctx, T, atlases, kk) {
+    var atlas = atlases[0];
     var B = T.boughs, od = T.drawOrder, cell = atlas.cell, ad = atlas.density, i, coreDone = false;
     var cpx = cell * ad;
     for (i = 0; i <= od.length; i++) {
@@ -431,7 +437,7 @@
         var cs = Math.cos(r) * sc, sn = Math.sin(r) * sc;
         ctx.globalAlpha = t < 0.25 ? t * 4 : 1;
         ctx.setTransform(cs, sn, -sn, cs, T.SX[si] * kk, T.SY[si] * kk);
-        ctx.drawImage(atlas.canvas, T.SV[si] * cpx, T.SLV[si] * cpx, cpx, cpx, -cell / 2, -cell / 2, cell, cell);
+        ctx.drawImage((atlases[T.SP[si]] || atlas).canvas, T.SV[si] * cpx, T.SLV[si] * cpx, cpx, cpx, -cell / 2, -cell / 2, cell, cell);
       }
       if (n) ctx.globalAlpha = 1;
     }
