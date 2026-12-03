@@ -46,7 +46,8 @@
     P.night = U.sstep(1, -7, s);
     /* 物を照らす空の明かり（上から・横から・下から） */
     P.ambTop = U.mix3(P.zen, P.hAnti, 0.35);
-    P.ambGround = U.scale3(P.grass, 0.9);
+    /* 下からの照り返し：芝生とコンクリートのまざった色 */
+    P.ambGround = U.mix3(U.scale3(P.grass, 0.9), U.scale3(P.ambTop, 0.6), 0.5);
   };
 
   /* 方向 (dx,dy,dz)（単位ベクトル）の空の色。out に書く */

@@ -67,6 +67,41 @@
     /* 手前のエプロン（明るいコンクリート） */
     P(quad(-1750, 8, 900, TZ - tw - 6), [0.47, 0.47, 0.46], 'apron');
 
+    /* 芝生の刈りあと（しま）と、色むら。下の色にうすく重ねる */
+    W.tex = [];
+    function T(pts, a, dark) { W.tex.push({ p: pts, a: a, dark: dark }); }
+    var bands = [[TZ + tw + 2, RZ - hw - 8], [RZ + hw + 8, RZ + 150 - tw - 2], [RZ + 150 + tw + 2, 760]];
+    for (i = 0; i < bands.length; i++) {
+      var k = 0;
+      for (z = bands[i][0]; z < bands[i][1] - 3; z += 13, k++) {
+        if (k % 2) T(quad(-2900, z, 1300, Math.min(z + 13, bands[i][1])), 0.075, 1);
+      }
+    }
+    /* 草の濃いところ・うすいところ（大きなまだら） */
+    for (i = 0; i < 26; i++) {
+      var bi = bands[i % 3], cx2 = -2400 + rnd() * 3500, cz2 = bi[0] + rnd() * (bi[1] - bi[0]);
+      var rx = 60 + rnd() * 220, rz = Math.min(18 + rnd() * 30, (bi[1] - bi[0]) * 0.4), rrs = [];
+      cz2 = U.clamp(cz2, bi[0] + rz, bi[1] - rz);
+      for (var a = 0; a < 10; a++) rrs.push(0.75 + rnd() * 0.4);
+      var pa = 0.05 + rnd() * 0.05, dk = rnd() < 0.6 ? 1 : 0;
+      /* 3まい重ねて、ふちをぼかす */
+      for (var ly = 0; ly < 3; ly++) {
+        var sc = 1 - ly * 0.28, pts = [];
+        for (a = 0; a < 10; a++) {
+          var an = a / 10 * U.TAU;
+          pts.push([cx2 + Math.cos(an) * rx * rrs[a] * sc, 0, cz2 + Math.sin(an) * rz * rrs[a] * sc]);
+        }
+        T(pts, pa / 3, dk);
+      }
+    }
+    /* エプロンのコンクリート板の色むら（近くだけ） */
+    W.slabs = [];
+    for (i = 0; i < 70; i++) {
+      var sx2 = Math.floor((-420 + rnd() * 1250) / 12) * 12, sz2 = 8 + Math.floor(rnd() * 5.5) * 12;
+      var sw2 = 12 * (1 + Math.floor(rnd() * 3));
+      W.slabs.push({ p: quad(sx2, sz2, sx2 + sw2, Math.min(sz2 + 12, TZ - tw - 6), 0.01), a: 0.03 + rnd() * 0.05, dark: rnd() < 0.65 ? 1 : 0 });
+    }
+
     /* 白いしるし：滑走路の端のしま（ピアノの鍵盤のような） */
     var mk = [0.86, 0.86, 0.84];
     for (var e = 0; e < 2; e++) {
@@ -260,6 +295,28 @@
     }
     if (started) { ctx.lineTo(lx, hz + 6); ctx.closePath(); ctx.fill(); }
   }
+
+  /* 芝生のしま・色むら、コンクリートの色むら（うすい白か黒を重ねる） */
+  function drawTex(ctx, list, night, fade) {
+    for (var i = 0; i < list.length; i++) {
+      var q = list[i];
+      if (V.projPoly(q.p, poly) < 3) continue;
+      var mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+      for (var j = 0; j < poly.length; j += 2) {
+        if (poly[j] < mnx) mnx = poly[j]; if (poly[j] > mxx) mxx = poly[j];
+        if (poly[j + 1] < mny) mny = poly[j + 1]; if (poly[j + 1] > mxy) mxy = poly[j + 1];
+      }
+      if (mxx < 0 || mnx > cam.W || mxy < 0 || mny > cam.H || mxy - mny < 0.6) continue;
+      var a = q.a * (q.dark ? 1 - night * 0.5 : 1 - night * 0.85);
+      if (fade) { var cz = q.p[0][2] - cam.z; a *= U.clamp(1.3 - cz / fade, 0, 1); }
+      if (a < 0.004) continue;
+      ctx.fillStyle = q.dark ? 'rgba(10,16,8,' + a.toFixed(3) + ')' : 'rgba(255,250,215,' + a.toFixed(3) + ')';
+      V.path(ctx, poly);
+      ctx.fill();
+    }
+  }
+  W.drawGrass = function (ctx, night) { drawTex(ctx, W.tex, night, 900); };
+  W.drawSlabs = function (ctx, night) { drawTex(ctx, W.slabs, night, 0); };
 
   /* 地面の形：舗装・しるし */
   W.drawGround = function (ctx, night) {

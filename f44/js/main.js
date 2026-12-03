@@ -41,7 +41,9 @@
     CL.draw(ctx, air ? pd : -1, 1e12);
     W.drawSkyline(ctx);
     W.drawCity(ctx, t, night);
+    W.drawGrass(ctx, night);
     W.drawGround(ctx, night);
+    W.drawSlabs(ctx, night);
     W.drawApronLines(ctx);
     W.drawPools(ctx, night);
     W.drawBuildings(ctx, night, t);
