@@ -43,8 +43,9 @@
   /* 位置 (画面px) の風 → S.wx, S.wy [m/s] (yは下向きが正) */
   S.windAt = function (x, y) {
     var t = wind.t, b = wind.base, L = wind.lively;
-    var wx = b * (1 + 0.32 * Math.sin(x * 0.0041 - t * 0.9 + y * 0.002)) + 0.22 * L * Math.sin(y * 0.011 + t * 1.3 + x * 0.003);
-    var wy = 0.16 * L * Math.sin(x * 0.009 - t * 1.1 + y * 0.004) + 0.08 * b * Math.sin(t * 0.37);
+    /* そよ風 + 場所ごとにちがう うず (花びらが ふわっと持ちあがったり、まわりこんだりする) */
+    var wx = b * (1 + 0.32 * Math.sin(x * 0.0041 - t * 0.9 + y * 0.002)) + L * (0.26 * Math.sin(y * 0.011 + t * 1.3 + x * 0.003) + 0.2 * Math.sin(y * 0.023 - t * 0.8 + x * 0.007 + 1.9));
+    var wy = L * (0.24 * Math.sin(x * 0.009 - t * 1.1 + y * 0.004) + 0.2 * Math.sin(x * 0.019 + t * 0.7 - y * 0.013 + 0.6)) + 0.08 * b * Math.sin(t * 0.37);
     var g = wind.gusts;
     for (var i = 0; i < g.length; i++) {
       var q = g[i], ex = x - q.x, ey = y - q.y, d2 = ex * ex + ey * ey, r2 = q.r * q.r;
@@ -123,7 +124,7 @@
     /* 1枚ごとに形がちがう: 回転の抵抗が小さいものは くるくる回り、大きいものは ひらひら揺れる */
     P.cw[i] = 4.9 + 2.0 * Math.pow(r(), 0.7); P.cam[i] = r.range(5, 12) * r.sign();
     if (kind === 0) {
-      P.k[i] = r.range(5.0, 7.6); P.ppm[i] = 104;
+      P.k[i] = r.range(5.6, 8.6); P.ppm[i] = 104;
       if (r() < 0.3) { P.bucket[i] = 0; P.gy[i] = W.treeY - r.range(4, 34); }
       else { P.bucket[i] = 1; P.gy[i] = Math.min(V.VH - 3, W.treeY + 6 + 76 * Math.pow(r(), 1.3)); }
     } else if (kind === 1) {

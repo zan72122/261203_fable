@@ -155,8 +155,8 @@
     for (i = 0; i < 520; i++) {
       var bx = i < 200 ? treeX - 46 + i * 0.46 + rng.range(-2, 2) : treeX + rng.gauss() * 40, by = treeY + (i < 200 ? rng.range(5, 13) : rng.range(-2, 16)) - Math.abs(bx - treeX) * 0.03;
       var bh = (8 + dpBase * 15) * rng.range(0.6, 1.4), bb = rng.range(-0.5, 0.5) * bh, t2 = rng();
-      var cl = t2 < 0.45 ? [84 + rng.int(30), 138 + rng.int(34), 56 + rng.int(20)] : t2 < 0.8 ? [58 + rng.int(20), 106 + rng.int(26), 46 + rng.int(14)] : [148 + rng.int(40), 180 + rng.int(30), 86];
-      k2.strokeStyle = S.rgb(cl, 0.95); k2.lineWidth = 0.9 + dpBase * 0.9;
+      var cl = t2 < 0.45 ? [70 + rng.int(26), 122 + rng.int(30), 50 + rng.int(18)] : t2 < 0.85 ? [50 + rng.int(18), 96 + rng.int(24), 42 + rng.int(14)] : [120 + rng.int(30), 156 + rng.int(26), 76];
+      k2.strokeStyle = S.rgb(cl, 0.9); k2.lineWidth = 0.9 + dpBase * 0.9;
       k2.beginPath(); k2.moveTo(bx, by); k2.quadraticCurveTo(bx + bb * 0.2, by - bh * 0.6, bx + bb, by - bh); k2.stroke();
     }
     out.skirt = kc; out.skirtRect = [kx0, ky0, kw, kh];

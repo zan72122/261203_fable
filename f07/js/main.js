@@ -53,7 +53,9 @@
     /* にじむ光のレイヤー (低解像度) */
     W.glow = S.makeCanvas(V.VW / 6, V.VH / 6); W.glowCtx = W.glow.getContext('2d');
     W.dot = makeDot(22, [255, 196, 218], 0.14);
-    W.warm = makeDot(128, [255, 232, 170], 0.62);
+    W.warm = makeDot(128, [255, 200, 84], 0.6);
+    W.core = makeDot(64, [255, 240, 200], 0.5);
+    W.beam = makeBeam();
     W.spark = makeDot(24, [255, 250, 230], 0.9);
     /* まだ開いていない房の順番 (さわらなくても咲く分) */
     var n = W.tree.count, rng = S.makeRng(seed + 77), i;
@@ -64,6 +66,20 @@
     spots.length = 0;
     captureShot();
     G.buildMs = performance.now() - t0;
+  }
+  /* 日ざしの すじ (左上のお日さまから、あたっている所へ) */
+  function makeBeam() {
+    var w = 160, h = 64, c = S.makeCanvas(w, h), x = c.getContext('2d'), id = x.createImageData(w, h), d = id.data;
+    for (var yy = 0; yy < h; yy++) {
+      for (var xx = 0; xx < w; xx++) {
+        var u = xx / (w - 1), half = 0.1 + 0.4 * u, v = Math.abs(yy / (h - 1) - 0.5) / half;
+        var a = v >= 1 ? 0 : Math.pow(1 - v * v, 2) * S.smooth(0, 0.35, u) * (1 - S.smooth(0.9, 1, u)) * 0.5;
+        var o = (yy * w + xx) * 4;
+        d[o] = 255; d[o + 1] = 222; d[o + 2] = 150; d[o + 3] = a * 255;
+      }
+    }
+    x.putImageData(id, 0, 0);
+    return c;
   }
   function makeDot(r, col, a) {
     var c = S.makeCanvas(r * 2, r * 2), x = c.getContext('2d');
@@ -180,7 +196,7 @@
       var vx = (P.x - P.px) / Math.max(dt, 0.004), vy = (P.y - P.py) / Math.max(dt, 0.004);
       P.vx += (vx - P.vx) * 0.35; P.vy += (vy - P.vy) * 0.35; P.px = P.x; P.py = P.y;
       P.a = Math.min(1, P.a + dt * 5);
-      spots.push({ x: P.x, y: P.y, a: P.a, rate: 1.7 });
+      spots.push({ x: P.x, y: P.y, a: P.a, rate: 1.25 });
       G.lastX = P.x; G.lastY = P.y;
       /* ゆびを動かすと風がおこる */
       var sp = Math.sqrt(P.vx * P.vx + P.vy * P.vy);
@@ -197,8 +213,8 @@
     G.auto = clamp((G.auto || 0) + (autoOn ? dt / 2.5 : -dt / 0.8), 0, 1);
     if (G.auto > 0) {
       G.autoT = (G.autoT || 0) + dt;
-      var ax = W.treeX + 330 * Math.sin(G.autoT * 0.11 + 4.2), ay = V.gy + 345 + 120 * Math.sin(G.autoT * 0.173 + 0.6);
-      spots.push({ x: ax, y: ay, a: G.auto, rate: 0.5 * G.auto, auto: true });
+      var ax = W.treeX + 330 * Math.sin(G.autoT * 0.085 + 4.2), ay = V.gy + 345 + 120 * Math.sin(G.autoT * 0.131 + 0.6);
+      spots.push({ x: ax, y: ay, a: G.auto, rate: 0.17 * G.auto, auto: true });
       G.lastX = ax; G.lastY = ay;
     }
 
@@ -222,7 +238,7 @@
       /* 季節がすすむと、さわっていない つぼみ も少しずつひらく */
       var pr = progress();
       if (G.t > 5) {
-        G.passive += dt * (0.3 + pr * 9 + (G.touched ? 0 : 0.2));
+        G.passive += dt * (0.3 + pr * (G.idle < 6 ? 4.5 : 1.6));
         while (G.passive >= 1) { G.passive -= 1; openRandom(); }
         if (W.fg && W.rng() < dt * (0.05 + pr * 0.5)) S.fgOpenRandom(W.fg, W.rng);
       }
@@ -319,6 +335,7 @@
       if (dx * dx + dy * dy > 190 * 190) continue;
       S.petalsSpawn(W.petals, T.SX[s], T.SY[s], 0, 0, 0); n++;
     }
+    if (W.rng() < 0.3 * str) S.petalsSpawn(W.petals, x + W.rng.range(-160, 160), y + W.rng.range(-170, 60), 1, 0, 0);
     if (W.fg && W.rng() < 0.25 * str) S.fgShedNear(W.fg, x, y, W.petals, W.rng);
   }
 
@@ -361,11 +378,31 @@
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.11;
     ctx.drawImage(W.glow, 0, 0, V.VW, V.VH);
-    /* あたたかい日ざし (ゆび・日だまり) */
+    /* あたたかい日ざし (ゆび・日だまり): 左上のお日さまから光のすじがのびて、あたった所があかるくなる */
+    var sunX = V.VW * 0.05, sunY = V.gy - 10, mk = G.state === 'mankai' ? 0.4 : 1;
+    ctx.globalCompositeOperation = 'source-over';
     for (i = 0; i < spots.length; i++) {
-      var s = spots[i], r = RADIUS * (s.auto ? 1.5 : 1.25) * (1 + 0.04 * Math.sin(G.t * 3 + i));
-      ctx.globalAlpha = (G.state === 'mankai' ? 0.22 : 0.5) * s.a;
+      var s = spots[i], r = RADIUS * (s.auto ? 1.35 : 1.2) * (1 + 0.035 * Math.sin(G.t * 3 + i));
+      var dxs = s.x - sunX, dys = s.y - sunY, ds = Math.sqrt(dxs * dxs + dys * dys);
+      /* 白くとばさないよう、金色をうすく重ねる (通常合成) + 中心だけ少し光をたす */
+      ctx.save(); ctx.translate(sunX, sunY); ctx.rotate(Math.atan2(dys, dxs));
+      ctx.globalAlpha = 0.55 * s.a * mk;
+      ctx.drawImage(W.beam, 0, -r * 1.15, ds + r * 0.5, r * 2.3);
+      ctx.restore();
+      ctx.globalAlpha = 0.8 * s.a * mk;
       ctx.drawImage(W.warm, s.x - r, s.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.3 * s.a * mk;
+      ctx.drawImage(W.core, s.x - r * 0.5, s.y - r * 0.5, r, r);
+      /* 光のつぶ (ひだまりの中で ふわふわ光る) */
+      for (var m = 0; m < 9; m++) {
+        var pa = m * 2.399 + i, pt = G.t * (0.35 + (m % 3) * 0.12) + m * 1.7;
+        var rr2 = r * (0.25 + 0.6 * ((m * 0.618) % 1)), mxp = s.x + Math.cos(pa + pt * 0.6) * rr2, myp = s.y + Math.sin(pa * 1.3 + pt * 0.5) * rr2 * 0.9 - ((pt * 14) % 30);
+        var ms = 5 + (m % 4) * 2.2;
+        ctx.globalAlpha = s.a * mk * (0.35 + 0.4 * Math.sin(pt * 2.2 + m));
+        if (ctx.globalAlpha > 0.02) ctx.drawImage(W.spark, mxp - ms, myp - ms, ms * 2, ms * 2);
+      }
+      ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (W.petals) S.petalsDraw(ctx, W.petals, 1);
