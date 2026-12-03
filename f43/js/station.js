@@ -402,6 +402,74 @@
   /* ======================================================================= */
   /* こちらのホーム                                                           */
   /* ======================================================================= */
+  /* 床の汚れ（あらかじめ決めた形） */
+  var STAINS = (function () {
+    var r = U.rng(9191), a = [];
+    for (var i = 0; i < 46; i++) {
+      var pts = [], n = 9, cx = 1.3 + r() * 6.6, cz = -70 + r() * 230, rx = 0.25 + r() * 1.0, rz = rx * (0.8 + r() * 1.6);
+      for (var k = 0; k < n; k++) { var an = k / n * U.TAU, w = 0.7 + r() * 0.5; pts.push(cx + Math.cos(an) * rx * w, 0.0015, cz + Math.sin(an) * rz * w); }
+      a.push({ z: cz, x: cx, p: new Float32Array(pts), n: n });
+    }
+    return a;
+  })();
+  function drawFloorWear(ctx) {
+    var i, s;
+    ctx.beginPath();
+    for (i = 0; i < STAINS.length; i++) {
+      s = STAINS[i];
+      if (!inFront(s.x, s.z, 2) || dist(s.x, s.z) > 140) continue;
+      cam.path(ctx, s.p, s.n);
+    }
+    ctx.fillStyle = 'rgba(60,58,52,0.05)'; ctx.fill();
+    /* 柵の内側（点字ブロックのそば）は少しすり減って色が濃い */
+    ctx.beginPath();
+    cam.quad(ctx, 1.25, 0.001, cam.z - 60, 2.6, 0.001, cam.z - 60, 2.6, 0.001, cam.z + 160, 1.25, 0.001, cam.z + 160);
+    ctx.fillStyle = 'rgba(70,66,60,0.05)'; ctx.fill();
+  }
+  /* 乗車位置：車両のドアごとに、ふちと直角の2本の線と小さな三角 */
+  function drawQueueMarks(ctx) {
+    var z0 = Math.ceil((cam.z - 30) / 25) * 25 + 13.5, d, shd, k;
+    ctx.beginPath();
+    for (var z = z0; z < cam.z + 130; z += 25) {
+      if (z < PL_Z0 || z > PL_Z1 || !inFront(2, z, 2)) continue;
+      for (k = -1; k <= 1; k += 2) {
+        var zl = z + k * 0.75;
+        cam.quad(ctx, 1.3, 0.004, zl - 0.07, 3.5, 0.004, zl - 0.07, 3.5, 0.004, zl + 0.07, 1.3, 0.004, zl + 0.07);
+      }
+      /* 三角（ドアの位置） */
+      cam.path(ctx, quadTri(1.3, z), 3);
+    }
+    d = 20; shd = 1;
+    ctx.fillStyle = colA([56, 104, 186], 0, 1, 0, shd, d, 0.85); ctx.fill();
+  }
+  var TRI = new Float32Array(9);
+  function quadTri(x, z) {
+    TRI[0] = x; TRI[1] = 0.004; TRI[2] = z - 0.45; TRI[3] = x; TRI[4] = 0.004; TRI[5] = z + 0.45; TRI[6] = x + 0.55; TRI[7] = 0.004; TRI[8] = z;
+    return TRI;
+  }
+  function drawFloorGlints(ctx) {
+    var L = S.pal.lights;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    var zc = Math.round((cam.z - CN_Z0 - 1.5) / 3) * 3 + CN_Z0 + 1.5;
+    for (var z = zc - 6; z < zc + 60; z += 3) {
+      if (z < CN_Z0 || z > CN_Z1) continue;
+      for (var k = 0; k < 2; k++) {
+        var x = k ? 5.2 : 1.0;
+        if (!inFront(x, z, 1)) continue;
+        var dd = dist(x, z); if (dd > 55) continue;
+        var q = cam.proj(x, -(CEIL - 0.06), z); if (!q) continue;
+        var r = 0.5 * q.s; if (r < 2) continue;
+        var a = 0.09 * L * (1 - dd / 55);
+        ctx.save(); ctx.translate(q.x, q.y); ctx.scale(0.45, 1.6);
+        var gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        gr.addColorStop(0, 'rgba(255,244,220,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,244,220,0)');
+        ctx.fillStyle = gr; ctx.fillRect(-r, -r, r * 2, r * 2);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   ST.drawNear = function (ctx, t) {
     var p = S.pal, i, d, z;
     /* 右側の高架の壁（ホームの外） */
@@ -439,8 +507,14 @@
       ctx.beginPath();
       if (cam.quad(ctx, 0, 0, zz0, WALLX, 0, zz0, WALLX, 0, zz1, 0, 0, zz1)) { ctx.fillStyle = col(A.floor, 0, 1, 0, 1, d); ctx.fill(); }
     }
+    /* 床の汚れ・人がよく歩くところのすり減り */
+    drawFloorWear(ctx);
     /* 屋根の影（床） */
     drawFloorShadows(ctx);
+    /* 乗車位置のしるし（床に引かれた線。文字はなし） */
+    drawQueueMarks(ctx);
+    /* 夜：つやのある床に天井の明かりがうつる */
+    if (p.lights > 0.05) drawFloorGlints(ctx);
     /* 床の目地（近く） */
     ctx.beginPath();
     for (var xk = 1.6; xk < WALLX; xk += 1.2) cam.seg(ctx, xk, 0.002, cam.z - 120, xk, 0.002, cam.z + 160);
