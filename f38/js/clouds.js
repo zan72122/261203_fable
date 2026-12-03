@@ -41,7 +41,7 @@
         if (d < -0.35) { den[y * w + x] = 0; continue; }
         /* ふちをもくもくにする */
         var n = N.fbm(x * sc, y * sc, 4, 2.1, 0.55);
-        d += (0.3 * n + 0.03) * U.sstep(-0.16, 0.06, d);
+        d += (0.3 * n + 0.03) * U.sstep(-0.08, 0.1, d);
         /* 雲底は平らに切る（少しだけやわらかく） */
         d *= U.sstep(yb + h * 0.012, yb - h * 0.035, y);
         /* 絵のふちでは必ず消す（四角く切れないように） */
@@ -65,7 +65,7 @@
     for (y = 0; y < h; y++) {
       for (x = 0; x < w; x++) {
         var o = y * w + x, dd = den[o];
-        var a = U.sstep(0.05, 0.24, dd);
+        var a = U.sstep(0.07, 0.25, dd);
         var p4 = o * 4;
         iA.data[p4] = iA.data[p4 + 1] = iA.data[p4 + 2] = 255;
         iD.data[p4] = iD.data[p4 + 1] = iD.data[p4 + 2] = 255;
@@ -131,6 +131,12 @@
       var ph = Math.round(pw * 0.62);
       var sp = bake(Math.floor(r() * 1e6), pw, ph, r.range(0.6, 1.2));
       CL.list.push({ x: 0, z: z, alt: alt, wm: wm, sp: sp, u: r() });
+    }
+    /* 近くて高い雲（縦長の画面の上のほうの空に見える） */
+    for (i = 0; i < 3; i++) {
+      var z2 = r.range(2300, 3500), wm2 = r.range(1000, 1500), alt2 = r.range(1500, 1900);
+      var pw2 = Math.round(U.clamp(wm2 * cam.f / z2 * Math.min(1.5, devW / cam.W), 200, 560));
+      CL.list.push({ x: 0, z: z2, alt: alt2, wm: wm2, sp: bake(Math.floor(r() * 1e6), pw2, Math.round(pw2 * 0.62), r.range(0.7, 1.1)), u: (i + 0.3 + r() * 0.4) / 3 });
     }
     CL.list.sort(function (a, b) { return b.z - a.z; });
     CL.place(true);

@@ -18,7 +18,7 @@
     /* 空からのまわりの光（日かげの色） */
     amb: [[0, H('#8ea8cc')], [0.5, H('#93a2c0')], [1.0, H('#8a7c9a')], [1.5, H('#4e4a6c')], [2.0, H('#232a48')]],
     /* 地面の色にかける色（multiply） */
-    land: [[0, H('#ffffff')], [0.5, H('#f8ecd6')], [0.8, H('#d8b89e')], [1.0, H('#a08490')], [1.3, H('#605678')], [1.7, H('#3a3c5e')], [2.0, H('#282c48')]],
+    land: [[0, H('#ffffff')], [0.5, H('#f8ecd6')], [0.8, H('#d8b89e')], [1.0, H('#a08490')], [1.3, H('#605678')], [1.7, H('#3e4262')], [2.0, H('#30354f')]],
     haze: [[0, H('#b4cce6')], [0.5, H('#d6d0c4')], [1.0, H('#e6a88a')], [1.5, H('#9a7890')], [2.0, H('#3a4166')]],
     hazeK: [[0, 1.0], [0.5, 1.0], [1.0, 1.05], [1.5, 0.9], [2.0, 0.8]],
     cLit: [[0, H('#ffffff')], [0.5, H('#fff4e2')], [0.85, H('#ffd8a8')], [1.1, H('#ffb090')], [1.4, H('#f49a9c')], [1.7, H('#a07a9a')], [2.0, H('#4a4664')]],
@@ -64,27 +64,40 @@
     c.drawImage(t, 0, 0);
   };
 
-  SK.draw = function (ctx, p, t) {
+  var skyC = null, skyS = -9, skyW = 0, skyHy = 0;
+  function paintSky(c, p, k) {
     var W = cam.W, hy = cam.hy;
-    var gr = ctx.createLinearGradient(0, 0, 0, hy + 4);
+    c.setTransform(k, 0, 0, k, 0, 0);
+    var gr = c.createLinearGradient(0, 0, 0, hy + 4);
     gr.addColorStop(0, U.css(p.zen));
     gr.addColorStop(0.55, U.css(p.mid));
     gr.addColorStop(0.9, U.css(U.mix3(p.mid, p.hor, 0.75)));
     gr.addColorStop(1, U.css(p.hor));
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, hy + 6);
+    c.fillStyle = gr; c.fillRect(0, 0, W, hy + 8);
     /* 太陽のまわりの明るさ（夕方は地平線にそって横に広がる） */
     var sx = U.clamp(p.sunX, -W * 0.3, W * 1.3), sy = Math.max(p.sunY, hy - cam.H * 0.9);
-    var S = p.S, wide = U.sstep(0.6, 1.3, S);
-    ctx.save();
-    ctx.translate(sx, Math.min(sy, hy + 10));
-    ctx.scale(1 + 1.4 * wide, 1);
+    var wide = U.sstep(0.6, 1.3, p.S);
+    c.save();
+    c.translate(sx, Math.min(sy, hy + 10));
+    c.scale(1 + 1.4 * wide, 1);
     var R = cam.H * (0.55 + 0.25 * wide);
-    var rg = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    var rg = c.createRadialGradient(0, 0, 0, 0, 0, R);
     rg.addColorStop(0, U.css(p.glow, p.glowA));
     rg.addColorStop(0.25, U.css(p.glow, p.glowA * 0.45));
     rg.addColorStop(1, U.css(p.glow, 0));
-    ctx.fillStyle = rg; ctx.fillRect(-R, -R, R * 2, R * 2);
-    ctx.restore();
+    c.fillStyle = rg; c.fillRect(-R, -R, R * 2, R * 2);
+    c.restore();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  SK.draw = function (ctx, p, t) {
+    var W = cam.W, hy = cam.hy;
+    /* 空のグラデーションと太陽のまわりの光は、なめらかなので小さな絵に描いておいて広げて貼る（色が変わったときだけ描きなおす） */
+    var cw = Math.max(16, Math.ceil(W / 6)), ch = Math.max(16, Math.ceil((hy + 8) / 6));
+    if (!skyC || skyC.width !== cw || skyC.height !== ch) { skyC = U.canvas(cw, ch); skyS = -9; }
+    if (Math.abs(skyS - p.S) > 0.002 || skyW !== W || skyHy !== hy) { paintSky(skyC.getContext('2d'), p, cw / W); skyS = p.S; skyW = W; skyHy = hy; }
+    ctx.drawImage(skyC, 0, 0, cw, ch, 0, 0, W, ch * W / cw);
+    var sx = U.clamp(p.sunX, -W * 0.3, W * 1.3);
     /* 星 */
     if (p.star > 0.01) {
       for (var i = 0; i < stars.length; i++) {

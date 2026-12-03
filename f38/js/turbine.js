@@ -71,19 +71,19 @@
       t.Uloc = u;
       /* 運転の開始・停止（少し待ってから） */
       if (!t.run) {
-        if (u > t.cutIn) { t.runT += dt; if (t.runT > 0.9) { t.run = true; t.stopT = 0; } } else t.runT = Math.max(0, t.runT - dt);
+        if (u > t.cutIn) { t.runT += dt; if (t.runT > 0.35) { t.run = true; t.stopT = 0; } } else t.runT = Math.max(0, t.runT - dt);
       } else {
         if (u < t.cutIn - 0.8) { t.stopT += dt; if (t.stopT > 5) { t.run = false; t.runT = 0; } } else t.stopT = 0;
       }
       /* ピッチ：止まるときはフェザリング、定格をこえると少し逃がす */
       var pT = t.run ? (u > RATED_U ? Math.min(12, (u - RATED_U) * 3.2) : 0) : 86;
-      var pr = 9 * dt;
+      var pr = (t.pitch > 40 ? 16 : 8) * dt;
       t.pitch += U.clamp(pT - t.pitch, -pr, pr);
       /* 回転：ピッチが入るほど回る力が出る */
-      var drive = Math.pow(U.sat((86 - t.pitch) / 80), 1.6);
+      var drive = Math.pow(U.sat((86 - t.pitch) / 52), 1.3);
       var target = t.run ? rpmFor(u) * drive : 0;
       var omT = target * U.TAU / 60;
-      t.om = U.approach(t.om, omT, omT > t.om ? 0.32 : 0.16, dt);
+      t.om = U.approach(t.om, omT, omT > t.om ? 0.45 : 0.16, dt);
       t.th -= t.om * dt;
       if (t.th < -1000) t.th += U.TAU * 100;
       /* ヨー：風が吹くと、風の来るほうへゆっくり向く */

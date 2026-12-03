@@ -30,7 +30,7 @@
       cam.W = w; cam.H = h;
       cam.portrait = h > w * 1.05;
       /* 横長でも縦長でも、見える横の広さ（約48度）がほぼ同じになるように */
-      cam.f = Math.min(w * 1.15, h * 1.5);
+      cam.f = cam.portrait ? Math.min(w * 1.5, h * 1.15) : Math.min(w * 1.15, h * 1.5);
       cam.hy = h * (cam.portrait ? 0.655 : 0.615);
     },
     sx: function (x, z) { return cam.W * 0.5 + cam.f * x / z; },

@@ -172,20 +172,31 @@
   /* さわる合図：空を光の点がすーっとなぞっていく（文字は使わない） */
   W.drawHint = function (ctx, t, a) {
     if (a < 0.01) return;
-    var per = 3.6, u = (t % per) / per;
-    if (u > 0.75) return;
-    var k = u / 0.75;
-    var x0 = cam.W * 0.18, x1 = cam.W * 0.82, yb = cam.hy * 0.42;
+    var per = 3.8, u = (t % per) / per;
+    if (u > 0.78) return;
+    var k = u / 0.78;
+    var x0 = cam.W * 0.16, x1 = cam.W * 0.84, yb = cam.hy * 0.4, amp = cam.hy * 0.1;
+    var fade = a * Math.sin(Math.PI * Math.min(1, k * 1.1));
+    function at(kk) { var e = U.easeOut(U.sat(kk)); return [U.lerp(x0, x1, e), yb - Math.sin(e * Math.PI) * amp]; }
+    /* 光のすじ（うしろほど細く、うすく） */
     ctx.lineCap = 'round';
-    for (var i = 14; i >= 0; i--) {
-      var kk = k - i * 0.018;
-      if (kk < 0) continue;
-      var e = U.easeOut(kk);
-      var x = U.lerp(x0, x1, e), y = yb - Math.sin(e * Math.PI) * cam.hy * 0.1;
-      var al = a * (1 - i / 15) * Math.sin(Math.PI * Math.min(1, k * 1.15));
-      ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * al).toFixed(3) + ')';
-      ctx.beginPath(); ctx.arc(x, y, 10 - i * 0.45, 0, U.TAU); ctx.fill();
+    var n = 26, prev = at(k - 0.3);
+    for (var i = 1; i <= n; i++) {
+      var kk = k - 0.3 + 0.3 * i / n;
+      if (kk < 0) { prev = at(kk); continue; }
+      var q = at(kk), w = i / n;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.42 * fade * w * w).toFixed(3) + ')';
+      ctx.lineWidth = 2 + 9 * w;
+      ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      prev = q;
     }
+    /* 先頭のやわらかい光 */
+    var h = at(k), r = 26;
+    var rg = ctx.createRadialGradient(h[0], h[1], 0, h[0], h[1], r);
+    rg.addColorStop(0, 'rgba(255,255,255,' + (0.85 * fade).toFixed(3) + ')');
+    rg.addColorStop(0.35, 'rgba(255,255,255,' + (0.35 * fade).toFixed(3) + ')');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(h[0] - r, h[1] - r, r * 2, r * 2);
   };
   W.CLOUD_K = CLOUD_K;
 })(window);

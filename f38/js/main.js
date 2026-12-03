@@ -31,6 +31,7 @@
   if (skip > 0) {
     for (var s = 0; s < skip * 30; s++) { if (autoswipe) autoSwipe(1 / 30); step(1 / 30); }
     CL.tintAll(pal);
+    LD.tintAll(pal);
   }
 
   /* ---------- 描く ---------- */
@@ -100,14 +101,15 @@
   /* ---------- 画面サイズ ---------- */
   var resizeT = 0;
   g.addEventListener('resize', function () { resizeT = 0.3; });
-  function doResize() { V.resize(); LD.build(); CL.place(); }
+  function doResize() { V.resize(); LD.build(); LD.tintAll(pal); CL.place(); }
   document.addEventListener('visibilitychange', function () { A.pause(document.hidden); last = 0; });
 
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
-  function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); LD.build(); }
+  function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); LD.build(); LD.tintAll(pal); }
+  var noAdapt = WF.param('noadapt', '') !== '';
   function adapt(ms, now) {
-    if (document.hidden) return;
+    if (document.hidden || noAdapt) return;
     ft.push(ms); if (ft.length > 120) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 120) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
@@ -150,6 +152,7 @@
     var steps = speed > 1 ? Math.round(speed) : 1;
     for (var s2 = 0; s2 < steps; s2++) { if (autoswipe) autoSwipe(dt); step(dt); }
     CL.tint(pal, 2);
+    LD.tint(pal, 2);
     A.update(dt, W.speed, G.S, swishAmount(), G.t);
     var t1 = g.performance.now();
     render();

@@ -74,7 +74,7 @@
 
   LD.build = function () {
     var W = cam.W, Hh = cam.H, f = cam.f, hy = cam.hy, e = cam.e;
-    var bs = U.clamp(V.dpr * 0.72, 1, 1.4);       /* 模様の解像度（CSS px あたり） */
+    var bs = V.dpr;       /* 模様の解像度（CSS px あたり）。画面と同じにして、毎フレームの拡大をなくす */
     var cols = Math.ceil(W * bs) + 1, i, j, c;
     LD.bs = bs; LD.lights.length = 0; roadPts.length = 0;
     var crest = [];
@@ -100,7 +100,8 @@
         if (cy[c] < top) top = cy[c];
         if (cv > bot) bot = cv;
       }
-      top = Math.max(-10, Math.floor(top - 4)); bot = Math.min(Hh + 2, Math.ceil(bot));
+      /* 画面の画素にそろえる（貼るときに拡大・縮小しない） */
+      top = Math.max(-10, Math.floor((top - 4) * bs) / bs); bot = Math.min(Hh + 2, Math.ceil(bot));
       var tw = cols, th = Math.max(2, Math.ceil((bot - top) * bs));
       var tex = U.canvas(tw, th), tctx = tex.getContext('2d');
       var img = tctx.createImageData(tw, th), D = img.data;
@@ -125,13 +126,32 @@
       /* 道・風車の足もと・低い木・家 */
       tctx.setTransform(bs, 0, 0, bs, 0, -top * bs);
       decorate(tctx, i, d, cover, cy);
-      tctx.setTransform(1, 0, 0, 1, 0, 0);
-      /* 切りぬき用の形 */
+      /* 尾根の線で切りぬく（ふちはなめらかに）。毎フレームの切りぬきが要らなくなる */
       var path = new Path2D();
       path.moveTo(-2, Hh + 2);
       for (c = 0; c < cols; c += 2) path.lineTo(c / bs, cy[c]);
       path.lineTo(W + 2, cy[cols - 1]); path.lineTo(W + 2, Hh + 2); path.closePath();
-      LD.layers.push({ d: d, i: i, tex: tex, top: top, bot: bot, path: path, crest: cy, cover: cover });
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.fillStyle = '#000'; tctx.fill(path);
+      tctx.globalCompositeOperation = 'source-over';
+      tctx.setTransform(1, 0, 0, 1, 0, 0);
+      /* たての帯ごとに、見える範囲だけを貼る */
+      var strips = [], SW = 48;
+      for (var x0 = 0; x0 < W; x0 += SW) {
+        var c0 = Math.floor(x0 * bs), c1 = Math.min(cols - 1, Math.ceil((x0 + SW) * bs));
+        var st = 1e9, sb = -1e9;
+        for (c = c0; c <= c1; c++) { st = Math.min(st, cy[c] - 2); sb = Math.max(sb, cover[c]); }
+        st = Math.max(top, Math.floor(st * bs) / bs); sb = Math.min(bot, Math.ceil(sb * bs) / bs);
+        if (sb > st) strips.push({ x: x0, w: Math.min(SW, W - x0), y: st, h: sb - st });
+      }
+      /* 見えている範囲（尾根から、手前の層にかくれるところまで）。影や草の光はここだけに描く */
+      var vis = new Path2D();
+      vis.moveTo(-2, cy[0]);
+      for (c = 0; c < cols; c += 3) vis.lineTo(c / bs, cy[c]);
+      vis.lineTo(W + 2, cy[cols - 1]); vis.lineTo(W + 2, Math.min(Hh + 2, cover[cols - 1]));
+      for (c = cols - 1; c >= 0; c -= 3) vis.lineTo(c / bs, Math.min(Hh + 2, cover[c]));
+      vis.lineTo(-2, Math.min(Hh + 2, cover[0])); vis.closePath();
+      LD.layers.push({ d: d, i: i, tex: tex, tint: U.canvas(tw, th), tS: -9, top: top, bot: bot, path: path, vis: vis, crest: cy, cover: cover, strips: strips });
     }
     LD.grassInit();
   };
@@ -148,8 +168,8 @@
       n1 = N.fbm(wx / 900, wz / 900, 3);
       col = U.mix3([0.17, 0.27, 0.21], [0.27, 0.35, 0.25], 0.5 + 0.5 * n1);
       /* 尾根から下る谷すじ（たてのひだ） */
-      var rv = N.fbm(wx / 420 + 3.3, wz / 5000, 4), rv2 = N.fbm((wx + 60) / 420 + 3.3, wz / 5000, 4);
-      sh = 1 + 0.22 * U.clamp(slope * 1.4, -1, 1) * (1 - 0.6 * v) + 0.3 * U.clamp((rv - rv2) * 4, -1, 1) - 0.2 * U.sat((py - crestY) / 60);
+      var rv = N.fbm(sx / 80 + 3.3, (py - crestY) / 160, 4), rv2 = N.fbm((sx + 8) / 80 + 3.3, (py - crestY) / 160, 4);
+      sh = 1 + 0.22 * U.clamp(slope * 1.4, -1, 1) * (1 - 0.6 * v) + 0.18 * U.clamp((rv - rv2) * 4, -1, 1) - 0.2 * U.sat((py - crestY) / 60);
       out = U.scale3(col, sh); out.r = 0;
       return out;
     }
@@ -218,9 +238,10 @@
       road(c, i, [[260, 0.85], [120, 0.5], [40, 0.05]], 5);
       shrubs(c, i, d, r, 22, [0.1, 0.95], 3.0);
       /* 集落：手前の丘にかくれないところに家を置く */
-      houses(c, i, d, cover, r, [[300, 760], [-760, -520]], 12, [0.45, 0.97]);
+      houses(c, i, d, cover, r, [[180, 460], [-760, -520]], 14, [0.4, 0.97]);
     }
-    if (d.name === 'ridgeB') houses(c, i, d, cover, r, [[-1200, 1200]], 9, [0.45, 0.97]);
+    if (d.name === 'ridgeB') houses(c, i, d, cover, r, [[-1300, 1300]], 16, [0.35, 0.97]);
+    if (d.name === 'ridgeA') townLights(i, d, cover, r);
     if (d.name === 'meadow') meadowGrass(c, cy);
   }
 
@@ -359,7 +380,7 @@
     /* 道ぞいの街灯 */
     if (d.name === 'hill') {
       for (var m = 0; m < 7; m++) {
-        var pp = LD.ground(i, 320 + m * 70, 0.93 - m * 0.04, {});
+        var pp = LD.ground(i, 170 + m * 50, 0.95 - m * 0.05, {});
         var cc = Math.round(U.clamp(pp.x, 0, cam.W) * LD.bs);
         if (pp.x > 0 && pp.x < cam.W && pp.y < cover[cc] - 4) {
           c.strokeStyle = 'rgba(60,64,70,0.8)'; c.lineWidth = Math.max(0.6, pp.s * 0.25);
@@ -367,6 +388,17 @@
           LD.lights.push({ layer: i, kind: 'lamp', x: pp.x, y: pp.y - 7 * pp.s, s: pp.s, on: 1.1 + m * 0.03 });
         }
       }
+    }
+  }
+
+  /* 遠くの谷の家々（昼は見えないほど小さく、夕方に点々と灯る） */
+  function townLights(i, d, cover, r) {
+    for (var k = 0; k < 60; k++) {
+      var v = r.range(0.45, 1), x = r.range(-3000, 3000), p = LD.ground(i, x, v, {});
+      if (p.x < 2 || p.x > cam.W - 2) continue;
+      var cc = Math.round(p.x * LD.bs);
+      if (p.y > cover[cc] - 2) continue;
+      LD.lights.push({ layer: i, kind: 'far', x: p.x, y: p.y - 1, s: p.s, w: 1, h: 1, on: 1.0 + r() * 0.5 });
     }
   }
 
@@ -380,24 +412,47 @@
     return s;
   }
 
-  LD.drawLayer = function (ctx, k, p, sheens) {
-    var L = LD.layers[k], d = L.d;
-    ctx.save();
-    ctx.clip(L.path);
-    ctx.drawImage(L.tex, 0, L.top, cam.W + 1 / LD.bs, L.tex.height / LD.bs);
-    /* 雲の影 */
-    if (d.name !== 'meadow') drawShadows(ctx, k, p);
-    /* 草が風になびいて光る帯 */
-    if (sheens && (d.name === 'near' || d.name === 'meadow' || d.name === 'hill')) sheens(ctx, k, p);
-    var land = p.land;
+  /* 夕方の色（multiply）と遠くのかすみを、模様に焼きこむ（色が変わったときだけ。1フレームに少しずつ） */
+  function retint(L, p) {
+    var c = L.tint.getContext('2d'), w = L.tint.width, h = L.tint.height, land = p.land, hz = L.d.haze * p.hazeK;
+    c.globalCompositeOperation = 'copy'; c.drawImage(L.tex, 0, 0);
     if (land[0] < 0.995 || land[1] < 0.995 || land[2] < 0.995) {
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = U.css(land); ctx.fillRect(0, L.top, cam.W, L.bot - L.top);
-      ctx.globalCompositeOperation = 'source-over';
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = U.css(land); c.fillRect(0, 0, w, h);
     }
-    /* 遠いほどかすむ */
-    var hz = d.haze * p.hazeK;
-    if (hz > 0.003) { ctx.fillStyle = U.css(p.haze, hz); ctx.fillRect(0, L.top, cam.W, L.bot - L.top); }
+    if (hz > 0.003) { c.globalCompositeOperation = 'source-over'; c.fillStyle = U.css(p.haze, hz); c.fillRect(0, 0, w, h); }
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(L.tex, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    L.tS = p.S;
+  }
+  LD.tint = function (p, maxN) {
+    var n = 0;
+    for (var k = 0; k < LD.layers.length && n < maxN; k++) {
+      var L = LD.layers[k];
+      if (Math.abs(L.tS - p.S) > 0.006) { retint(L, p); n++; }
+    }
+  };
+  LD.tintAll = function (p) { for (var k = 0; k < LD.layers.length; k++) retint(LD.layers[k], p); };
+
+  LD.drawLayer = function (ctx, k, p, sheens) {
+    var L = LD.layers[k], d = L.d, bs = LD.bs, st = L.strips;
+    if (L.tS < -1) retint(L, p);
+    /* 画面の画素どうし 1:1 でうつす（拡大縮小なし＝いちばん軽い） */
+    var dpr = V.dpr, oy = Math.round(L.top * bs), tw = L.tint.width, th = L.tint.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (var j = 0; j < st.length; j++) {
+      var q = st[j];
+      var x0 = Math.round(q.x * bs), y0 = Math.max(oy, Math.round(q.y * bs)), w = Math.min(tw - x0, Math.round(q.w * bs) + 1), h = Math.min(oy + th - y0, Math.round(q.h * bs) + 1);
+      if (w > 0 && h > 0) ctx.drawImage(L.tint, x0, y0 - oy, w, h, x0, y0, w, h);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    /* 雲の影と、草が風になびいて光る帯（この層の形の中だけ） */
+    var hasSh = d.name !== 'meadow' && p.shadowA > 0.01;
+    var hasSn = sheens && (d.name === 'near' || d.name === 'meadow' || d.name === 'hill') && WF.wind.sheens.length;
+    if (!hasSh && !hasSn) return;
+    ctx.save();
+    ctx.clip(L.vis);
+    if (hasSh) drawShadows(ctx, k, p);
+    if (hasSn) sheens(ctx, k, p);
     ctx.restore();
   };
 
@@ -438,6 +493,11 @@
       var a = U.sstep(L.on, L.on + 0.12, S);
       if (a < 0.01) continue;
       var lamp = L.kind === 'lamp';
+      if (L.kind === 'far') {
+        ctx.fillStyle = 'rgba(255,206,140,' + (0.85 * a * (0.8 + 0.2 * Math.sin(t * 3 + i))).toFixed(3) + ')';
+        ctx.fillRect(L.x - 0.7, L.y - 0.7, 1.4, 1.4);
+        continue;
+      }
       var gr = Math.max(lamp ? 5 : 3.5, L.s * (lamp ? 6 : 4));
       var col = lamp ? '255,214,150' : '255,190,110';
       var rg = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, gr);
@@ -455,7 +515,7 @@
   LD.grassInit = function () {
     tufts.length = 0;
     var r = U.rng(77), k = DEFS.length - 1, L = LD.layers[k];
-    var n = Math.round(U.clamp(cam.W * (cam.H - cam.hy) / 1100, 150, 420));
+    var n = Math.round(U.clamp(cam.W * (cam.H - cam.hy) / 1500, 110, 300));
     for (var i = 0; i < n; i++) {
       var sx = r() * (cam.W + 40) - 20;
       var v = Math.pow(r(), 0.6);
@@ -473,7 +533,7 @@
   LD.drawGrass = function (ctx, p, wind, t) {
     var lt = p.land, cols = [], i, j, k;
     for (k = 0; k < 3; k++) cols.push(U.css(U.mul3(GC[k], lt)));
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
     for (var sz = 0; sz < 3; sz++) {
       for (k = 0; k < 3; k++) {
         ctx.strokeStyle = cols[k]; ctx.lineWidth = sz === 2 ? 3 : sz === 1 ? 1.8 : 1;

@@ -6,9 +6,9 @@
   var G = WF.game = { fade: 0, fadeDir: 0, cycle: 0 };
 
   G.AUTO_BREEZE = 8;     /* さわらなくても、この秒数でそよ風が吹きはじめる */
-  G.TURN_MIN = 18;       /* なぞっても、転機はこの秒数より前には来ない（ゆっくり回るのを見る時間） */
+  G.TURN_MIN = 22;       /* なぞっても、転機はこの秒数より前には来ない（ゆっくり回るのを見る時間） */
   G.TURN_AUTO = 40;      /* さわらなくても、この秒数で転機 */
-  G.TURN_ENERGY = 1.2;   /* なぞった量（画面の対角線で何本ぶんか）がこれをこえると転機 */
+  G.TURN_ENERGY = 3.0;   /* なぞった量（画面の対角線で何本ぶんか）がこれをこえると転機 */
   G.GALE_LEN = 22;       /* 強い風の時間 */
   G.DUSK_HOLD = 45;      /* たそがれのあと、朝にもどるまで */
 
@@ -61,7 +61,7 @@
     if (G.phase === 'evening') {
       var es = t - G.eveAt;
       /* 夕方：風はおだやかに。風車はゆっくり回りつづける */
-      W.base = U.lerp(13.5, 5.2, U.smooth(es / 12)) + 0.5 * Math.sin(t * 0.37);
+      W.base = U.lerp(13.5, 4.4, U.smooth(es / 12)) + 0.45 * Math.sin(t * 0.37);
       /* 夕焼け（S 0→1）はゆっくり、たそがれ（1→2）へ */
       G.S = Math.min(2, G.S + dt / (G.S < 1 ? 26 : 30));
       if (G.S >= 2) { G.duskT += dt; if (G.duskT > G.DUSK_HOLD && !G.fadeDir) G.fadeDir = 1; }
