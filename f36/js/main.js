@@ -21,6 +21,7 @@
   /* 確認用：?skip=秒 で、その時間まで先に進めておく */
   var skip = parseFloat(OB.param('skip', '0')) || 0;
   var autotap = OB.param('autotap', '');
+  var fixq = OB.param('fixq', '');
   function step(dt) { G.update(dt); pal = SKY.pal(G.S); }
   if (skip > 0) {
     D.bakeAll(); SAT.step(1e9);
@@ -149,7 +150,7 @@
   var ft = [], lastAdapt = 0, ceil = 1;
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); SKY.resize(); LD.resize(); }
   function adapt(ms, now) {
-    if (document.hidden || !SAT.done || G.t < 4) { ft.length = 0; return; }
+    if (fixq || document.hidden || !SAT.done || G.t < 4) { ft.length = 0; return; }
     ft.push(ms); if (ft.length > 120) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 120) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
@@ -189,7 +190,8 @@
     /* 焼きこみの続き（1フレーム数ミリ秒まで） */
     if (!D.bakeStep(4)) { } else if (!SAT.done) SAT.step(5);
     var steps = speed > 1 ? Math.round(speed) : 1;
-    for (var s = 0; s < steps; s++) { if (autotap) autoTap(dt); step(dt); }
+    var gdt = speed < 1 ? dt * speed : dt;
+    for (var s = 0; s < steps; s++) { if (autotap) autoTap(gdt); step(gdt); }
     OB.audio.update(dt, G);
     var t1 = g.performance.now();
     render();

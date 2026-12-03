@@ -133,9 +133,11 @@
         var hr = U.rng(seed + 5);
         c2.setTransform(q, 0, 0, q, cw / 2, ch - 2 * q);
         c2.globalCompositeOperation = 'destination-out';
-        for (var k2 = 0; k2 < 12; k2++) {
-          var a2 = hr() * U.TAU, r2 = 0.3 + hr() * 0.45;
-          c2.beginPath(); c2.arc(Math.cos(a2) * w * 0.98 * r2, -h * 0.6 + Math.sin(a2) * h * 0.3 * r2, w * (0.006 + hr() * 0.01), 0, U.TAU); c2.fill();
+        for (var k2 = 0; k2 < 6; k2++) {
+          var a2 = hr() * U.TAU, r2 = 0.45 + hr() * 0.35, hx = Math.cos(a2) * w * 0.98 * r2, hy = -h * 0.62 + Math.sin(a2) * h * 0.32 * r2;
+          for (var j2 = 0; j2 < 3; j2++) {
+            c2.beginPath(); c2.arc(hx + (hr() - 0.5) * w * 0.05, hy + (hr() - 0.5) * w * 0.035, w * (0.01 + hr() * 0.012), 0, U.TAU); c2.fill();
+          }
         }
         c2.globalCompositeOperation = 'source-over';
       });
@@ -201,9 +203,10 @@
     /* 木：天文台の右うしろに針葉樹、左に広葉樹 */
     var R = L.rW;
     trees = [
+      /* 左から順に描く（ふちの光が、となりの木の上に出ないように） */
+      placeTree(L.X0 + R * 1.72, R * 1.5, R * 0.3, 'c', 23),
       placeTree(L.X0 + R * 2.05, R * 2.5, R * 0.42, 'c', 21),
       placeTree(L.X0 + R * 2.75, R * 1.85, R * 0.36, 'c', 22),
-      placeTree(L.X0 + R * 1.72, R * 1.5, R * 0.3, 'c', 23),
       placeTree(L.X0 - R * 2.9, R * 1.75, R * 0.95, 'b', 24)
     ];
     /* 小道：ドアから左下へ（遠いほど細い） */

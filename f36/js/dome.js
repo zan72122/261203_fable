@@ -421,7 +421,8 @@
       cylinder(ctx, add(C, d, 0.6), front, 0.207, e1, e2, dark, 1.3);                     /* 先の黒い輪 */
       /* ファインダー（小さな望遠鏡） */
       var fo = add(add(C, w, 0.265), ax, -0.07);
-      cylinder(ctx, add(fo, d, 0.02), add(fo, d, 0.4), 0.035, e1, e2, U.mul3(dark, 1.1), 1.6);
+      cylinder(ctx, add(fo, d, 0.02), add(fo, d, 0.4), 0.032, e1, e2, U.mul3(white, 0.8), 1.4);
+      cylinder(ctx, add(fo, d, 0.34), add(fo, d, 0.4), 0.036, e1, e2, dark, 1.3);
       /* 先の口：手前を向いていれば、中の鏡と副鏡の支え（十字）が見える */
       var facing = -(d[0] * VX + d[1] * VY + d[2] * VZ);
       if (facing > 0.02) {
