@@ -82,8 +82,8 @@
    * 対日点（太陽のちょうど反対）は視点から見て右下。そこから 42° の輪の上に、
    * ダムの水煙と下流の 3 つの滝の水煙がおおよそ並ぶ位置に太陽を置く（それで虹が水煙の中に出る）。
    */
-  S.SUN_EL = 50 * Math.PI / 180;
-  S.ANTI_AZ = 15 * Math.PI / 180;       // 対日点の方位（+z から右回り）
+  S.SUN_EL = 44 * Math.PI / 180;
+  S.ANTI_AZ = 14 * Math.PI / 180;       // 対日点の方位（+z から右回り）
   (function () {
     const az = S.ANTI_AZ;
     const ce = Math.cos(S.SUN_EL), se = Math.sin(S.SUN_EL);

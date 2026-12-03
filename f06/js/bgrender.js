@@ -195,7 +195,7 @@
 
   /* ---------- 地面・岩・樹木 ---------- */
   let wallK = 0;      // 樹冠の側面らしさ（renderCols が画素ごとに設定）
-  function shadeTerrain(x, y, z, nx, ny, nz, tree, tid, rock, cav, zc, bed, wref) {
+  function shadeTerrain(x, y, z, nx, ny, nz, tree, tid, rock, cav, zc, bed, wref, ref) {
     let rr, gg, bb;
     let dif = nx * S.Lx + ny * S.Ly + nz * S.Lz;
     let lit = S.sunlit(x, z);
@@ -240,7 +240,7 @@
       // 岩でない所・緩い所は下草と低木
       let veg = (1 - sstep(0.25, 0.7, rock)) + sstep(0.70, 0.90, ny + (n - 0.5) * 0.5) * 0.85;
       if (veg > 1) veg = 1;
-      veg *= sstep(5, 14, y - (-2 + (S.LAKE + 2) * sstep(236, 280, z)));   // 湖岸の裸地（境目は z でなめらかに）
+      veg *= sstep(5, 14, y - (z < 74 ? ref - 16 * sstep(74, 40, z) : -2 + (S.LAKE + 2) * sstep(236, 280, z)));   // 湖岸の裸地（境目は z でなめらかに）。下流の段丘は草地
       const vk = 0.6 + 0.8 * fine;
       rr += (0.105 * vk - rr) * veg; gg += (0.185 * vk - gg) * veg; bb += (0.055 * vk - bb) * veg;
       // 高い所に残雪
@@ -251,7 +251,7 @@
       // 河床：白っぽい丸石（水が来ると上を水が覆う）
       if (bed > 0.01) {
         const st2 = vnoise(x * 1.9 + 3.3, z * 1.9 + 1.1), st3 = vnoise(x * 5.3, z * 5.3);
-        const g0 = (0.40 + 0.16 * st2 + 0.08 * st3) * (0.85 + 0.3 * fbm(x / 6 + 4, z / 6 + 2, 2));
+        const g0 = (0.29 + 0.13 * st2 + 0.07 * st3) * (0.85 + 0.3 * fbm(x / 6 + 4, z / 6 + 2, 2));
         const k = bed;
         rr += (g0 * 1.02 - rr) * k; gg += (g0 * 0.99 - gg) * k; bb += (g0 * 0.92 - bb) * k;
         dif = dif * (1 - bed) + (0.55 + 0.6 * st2) * Math.max(0, dif) * bed;
@@ -327,7 +327,7 @@
       let psy = hy - F * (ph - py) / zc;
       // 直前サンプルの属性
       let pnx = 0, pny = 1, pnz = 0, ptree = S.tree, ptid = S.tid, prock = S.rock, pcav = S.cav, pvalid = false, pgh = S.gh;
-      let pbed = S.bed, pwref = S.wref, pwl = S.wl;
+      let pbed = S.bed, pwref = S.wref, pref = S.ref;
       let lake0 = -1, lake1 = -1;                   // 湖の行範囲 [lake0, lake1)
 
       while (zc < Z_FAR && yTop > 0) {
@@ -343,7 +343,7 @@
         const wx = cam.px + dirx * zc, wz = cam.pz + dirz * zc;
         const h = S.sceneH(wx, wz, o, zc);
         const mat = S.mat, tree = S.tree, tid = S.tid, rock = S.rock, cav = S.cav, gh = S.gh;
-        const bed = S.bed, wref = S.wref, wl = S.wl;
+        const bed = S.bed, wref = S.wref, wl = S.wl, ref = S.ref;
         const sy = hy - F * (h - py) / zc;
         if (sy < yTop - 0.5) {
           let j0 = Math.ceil(sy - 0.5);
@@ -406,7 +406,7 @@
                 ax = pnx; ay = pny; az = pnz; tr = ptree;
               }
               shadeTerrain(xi, hi, zw, ax, ay, az, tr, mat === 0 ? tid : ptid, mat === 0 ? rock : prock, mat === 0 ? cav : pcav, zi,
-                mat === 0 ? pbed + (bed - pbed) * u : pbed, mat === 0 ? wref : pwref);
+                mat === 0 ? pbed + (bed - pbed) * u : pbed, mat === 0 ? wref : pwref, mat === 0 ? ref : pref);
             }
             // 空気遠近
             const dist = zi * Math.sqrt(1 + tx * tx);
@@ -426,7 +426,7 @@
           pvalid = false;
         }
         pzc = zc; ph = h; pmat = mat; psy = sy; ptree = tree; ptid = tid; prock = rock; pcav = cav; pgh = gh;
-        pbed = bed; pwref = wref; pwl = wl;
+        pbed = bed; pwref = wref; pref = ref;
       }
       // 空
       for (let j = yTop - 1; j >= 0; j--) {
