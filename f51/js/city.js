@@ -138,7 +138,14 @@
   })();
 
   /* 木の絵（3種類 × 昼・夜） */
-  var treeImg = [], treeDark = [];
+  var treeImg = [], treeDark = [], treeTint = [];
+  function treeAt(v, dk) {
+    var lv = Math.min(16, Math.round(dk * 16)), c = treeTint[v][lv];
+    if (c) return c;
+    c = U.canvas(96, 128); var x = c.getContext('2d');
+    x.drawImage(treeImg[v], 0, 0); x.globalAlpha = lv / 16; x.drawImage(treeDark[v], 0, 0);
+    return (treeTint[v][lv] = c);
+  }
   (function () {
     for (var v = 0; v < 3; v++) {
       var r = U.rng(300 + v), W = 96, Hh = 128, c = U.canvas(W, Hh), x = c.getContext('2d');
@@ -157,6 +164,7 @@
       var d = U.canvas(W, Hh), y = d.getContext('2d');
       y.drawImage(c, 0, 0); y.globalCompositeOperation = 'source-atop'; y.fillStyle = 'rgba(14,20,34,0.86)'; y.fillRect(0, 0, W, Hh);
       treeDark.push(d);
+      treeTint.push([]);
     }
   })();
 
@@ -200,6 +208,7 @@
 
   /* ---------- 描くもののリストに入れる ---------- */
   var DRAW_FAR = 1250;
+  MR.sepPx = 8;  /* これより1階の高さが大きく見える面は、帯・明かりを1本ずつ塗る */
   /* ---------- 手前のビルに完全にかくれるビルは描かない（地平線バッファ） ----------
      地面に立つ箱は、遠いほど足もとが画面の上に来る。だから、手前の面がおおう範囲
      「その面の上のふち〜下」の中に、より遠い箱の上のふちがおさまっていれば、全部かくれている。 */
@@ -411,7 +420,7 @@
       /* 階ごとの腰壁（不透明な帯）と縦の方立 */
       ctx.fillStyle = U.css(light.shade(b.c2, nx, ny, nz, d, tmpc));
       ctx.beginPath();
-      var sepC = fpx > 12;
+      var sepC = fpx > MR.sepPx;
       for (j = 0; j < nf; j += mf) { var v = gh + j * fh; band(ctx, 0, v + fh - 0.95, w, v + fh - 0.1, sepC); }
       if (cols && cpx > 10) for (i = 1; i < nc; i++) band(ctx, i * cw - 0.07, gh, i * cw + 0.07, gh + nf * fh, sepC);
       if (!sepC) ctx.fill();
@@ -434,7 +443,7 @@
            近くて大きい面は、帯を1本ずつ塗る（1つの複雑な形より速い） */
         var gu0 = cw * wi, gu1 = w - cw * wi, gv0 = gh + fh * wt, gv1 = gh + nf * fh - fh * 0.18;
         F.rect(ctx, gu0, gv0, gu1, gv1); ctx.fill();
-        var sep = fpx > 12;
+        var sep = fpx > MR.sepPx;
         ctx.fillStyle = U.css(wall);
         ctx.beginPath();
         band(ctx, 0, 0, gu0, h, sep); band(ctx, gu1, 0, w, h, sep);
@@ -484,7 +493,7 @@
       var in0 = style === 'curtain' ? 0.08 : style === 'mansion' && kind === 0 ? 0.25 : cw * 0.24;
       var step = mc0, bk = [pw, pw2, pc, pc2];
       /* 小さく見えるときは、となりあう同じ色の明かりを1つの四角にまとめる */
-      var merge = style === 'curtain' || cpx * step < 9;
+      var merge = style === 'curtain' || cpx * step < 9, litSep = fpx > MR.sepPx;
       for (j = 0; j < nf; j += mf) {
         v = (style === 'mansion' && kind === 0 ? 0 : gh) + j * fh;
         var runB = -1;
@@ -500,14 +509,21 @@
           else arr.push(i * cw + in0, v + bot, u1, v + Math.min(mf, nf - j) * fh - (fh - top));
           runB = bi;
         }
+        /* 近くて大きい面は、1階ずつ塗る（1つの複雑な形より速い） */
+        if (litSep) litFlush(ctx, bk, d, night);
       }
-      var a = 0.85 + 0.15 * night;
-      /* 明るい部屋・カーテンごしの部屋、電球色・蛍光灯色で4通り */
-      if (pw.length) { ctx.fillStyle = light.emit(WARM, d, 0.98, a); ctx.beginPath(); rects(ctx, pw); ctx.fill(); }
-      if (pw2.length) { ctx.fillStyle = light.emit(WARM2, d, 0.72, a); ctx.beginPath(); rects(ctx, pw2); ctx.fill(); }
-      if (pc.length) { ctx.fillStyle = light.emit(COOL, d, 0.84, a); ctx.beginPath(); rects(ctx, pc); ctx.fill(); }
-      if (pc2.length) { ctx.fillStyle = light.emit(COOL2, d, 0.6, a); ctx.beginPath(); rects(ctx, pc2); ctx.fill(); }
+      litFlush(ctx, bk, d, night);
       if (gh > 0 && kind !== 2) { ctx.fillStyle = light.emit(SHOP, d, 1, night * 0.95); ctx.beginPath(); F.rect(ctx, 0.5, 0.1, w - 0.5, gh - 1.1); ctx.fill(); }
+    }
+  }
+  /* 明るい部屋・カーテンごしの部屋、電球色・蛍光灯色で4通り */
+  var LITC = [[WARM, 0.98], [WARM2, 0.72], [COOL, 0.84], [COOL2, 0.6]];
+  function litFlush(ctx, bk, d, night) {
+    var a = 0.85 + 0.15 * night;
+    for (var q = 0; q < 4; q++) {
+      var arr = bk[q]; if (!arr.length) continue;
+      ctx.fillStyle = light.emit(LITC[q][0], d, LITC[q][1], a); ctx.beginPath(); rects(ctx, arr); ctx.fill();
+      arr.length = 0;
     }
   }
   function band(ctx, u0, v0, u1, v1, sep) {
@@ -526,8 +542,8 @@
     var n = P.night, dk = U.clamp(n * 0.9 + (1 - light.amb[1] * 1.6) * 0.3, 0, 0.95);
     var hz = light.hk(cam.sz);
     ctx.globalAlpha = 1 - hz * 0.6;
-    ctx.drawImage(treeImg[tr.v], bx - ww / 2, by - hh, ww, hh);
-    if (dk > 0.02) { ctx.globalAlpha = dk * (1 - hz * 0.6); ctx.drawImage(treeDark[tr.v], bx - ww / 2, by - hh, ww, hh); }
+    /* 暗さは段階ごとに焼いておいた絵を使う（1本につき1回だけ描く） */
+    ctx.drawImage(dk > 0.02 ? treeAt(tr.v, dk) : treeImg[tr.v], bx - ww / 2, by - hh, ww, hh);
     if (hz > 0.05) { ctx.globalAlpha = hz * 0.5; ctx.fillStyle = U.css(light.haze); ctx.beginPath(); ctx.ellipse(bx, by - hh * 0.62, ww * 0.38, hh * 0.3, 0, 0, U.TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
@@ -551,9 +567,9 @@
     if (P.night > 0.2) {
       /* 遠くの街灯ほど、にじみは小さく・うすく（重なって白くとばないように） */
       var fd = 1 / (1 + it.d / 90);
-      MR.glowAt(ctx, lx, ly + w, 3 + 11 * k, '#ffe2a8', 0.7 * P.night * fd);
+      MR.glowAt(ctx, lx, ly + w, 3 + Math.min(11 * k, 80), '#ffe2a8', 0.7 * P.night * fd);
       /* 道の上の明かりのたまり */
-      if (fd > 0.3 && cam.p(x, 0.08, z + arm * 2.2)) MR.later.push(['pool', cam.sx, cam.sy, 7 * cam.f / cam.sz, (cam.y) / Math.max(1, cam.sz), 0.5 * P.night * (fd - 0.3) / 0.7]);
+      if (fd > 0.3 && cam.p(x, 0.08, z + arm * 2.2)) MR.later.push(['pool', cam.sx, cam.sy, Math.min(7 * cam.f / cam.sz, 240), (cam.y) / Math.max(1, cam.sz), 0.5 * P.night * (fd - 0.3) / 0.7]);
     }
   }
 

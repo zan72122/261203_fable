@@ -228,6 +228,9 @@
   /* その場で加算のにじみを描く（手前のものに隠れるように） */
   MR.glowAt = function (ctx, x, y, s, hex, a) {
     if (s < 1 || a <= 0.01) return;
+    /* 画面いっぱいの加算はとても重いので、大きさに上限 */
+    if (s > 200) s = 200;
+    if (x + s < 0 || y + s < 0 || x - s > cam.W || y - s > cam.H) return;
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a > 1 ? 1 : a;
     ctx.drawImage(MR.glow(hex), x - s, y - s, s * 2, s * 2);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
