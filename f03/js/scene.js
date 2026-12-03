@@ -272,7 +272,7 @@
         const sp = 0.2 * c.s;
         for (let s = sp; s < path.len - sp * 0.5; s += sp) {
           const q = path.at(s);
-          o.bulbs.push({ x: q[0] + (r() - 0.5) * 0.6, y: q[1] + (r() - 0.5) * 0.6, d: 0.2 * c.s, c: 'warm', b: 0.3 + r() * 0.35, k: 0, gy: c.y - q[1] });
+          o.bulbs.push({ x: q[0] + (r() - 0.5) * 0.6, y: q[1] + (r() - 0.5) * 0.6, d: 0.2 * c.s, c: 'warm', b: 0.16 + r() * 0.24, k: 0, gy: c.y - q[1] });
         }
         // ランタン
         const spots = [[1, 0.62], [1, 1.32], [-1, 0.62], [-1, 1.32]];
@@ -299,8 +299,8 @@
       }
       o.lanterns.sort((a, b) => a.s - b.s);
       for (const l of o.lanterns) {
-        o.bulbs.push({ x: l.x, y: l.y, d: 1.5 * l.s, c: 'amber', b: 0.15, k: 2, gy: l.g - l.y });
-        o.bulbs.push({ x: l.x, y: l.y, d: 0.5 * l.s, c: 'warm', b: 0.34, k: 2, gy: l.g - l.y });
+        o.bulbs.push({ x: l.x, y: l.y, d: 1.5 * l.s, c: 'amber', b: 0.11, k: 2, gy: l.g - l.y });
+        o.bulbs.push({ x: l.x, y: l.y, d: 0.5 * l.s, c: 'warm', b: 0.2, k: 2, gy: l.g - l.y });
       }
       o.tint = G.COL.amber;
       // 当たり判定用の外形
@@ -350,7 +350,7 @@
     const main = conifer(0, 725, 590, 178, ['gold', 'warm'], seed + 1, { main: true, jewels: JW, I: 15 });
     S.main = main;
     S.star = { x: 0, y: 725 - 590 - 12, r: 25 };
-    main.bulbs.push({ x: S.star.x, y: S.star.y, d: 92, c: 'warm', b: 0.9, k: 3 });
+    main.bulbs.push({ x: S.star.x, y: S.star.y, d: 78, c: 'warm', b: 0.85, k: 3 });
     S.lights.push({ X: 0, Y: 13, Z: 27, c: [1, 0.8, 0.52], I: 5 });
 
     // 左の木々

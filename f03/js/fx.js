@@ -309,7 +309,7 @@
         const f = Math.pow(1 - s.age / 0.8, 2) * F;
         const c0 = s.type === 3 ? 'pink' : s.pal[0];
         ctx.globalAlpha = 0.5 * f;
-        ctx.drawImage(G.soft(c0), s.tx - 330, s.ty - 330, 660, 660);
+        ctx.drawImage(G.soft(c0), s.tx - 280, s.ty - 280, 560, 560);
         ctx.globalAlpha = 0.7 * f;
         ctx.drawImage(G.glow('white'), s.tx - 60, s.ty - 60, 120, 120);
       }
@@ -326,13 +326,17 @@
         let al = Math.pow(1 - k, 1.1) * F;
         if (k > 0.5) al *= 0.5 + 0.5 * Math.sin(p.t * 36 + j * 2.1);
         if (al < 0.02) continue;
-        const c = G.COL[p.c];
+        const c = G.COL[p.c], cs = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',';
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.min(1, al * 0.9).toFixed(3) + ')';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = cs + Math.min(1, al * 0.4).toFixed(3) + ')';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(p.x - p.vx * tl * 2.4, p.y - p.vy * tl * 2.4); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.strokeStyle = cs + Math.min(1, al).toFixed(3) + ')';
+        ctx.lineWidth = 2.8;
         ctx.beginPath(); ctx.moveTo(p.x - p.vx * tl, p.y - p.vy * tl); ctx.lineTo(p.x, p.y); ctx.stroke();
-        ctx.globalAlpha = Math.min(1, al * 1.2);
-        ctx.drawImage(G.glow(p.c), p.x - 11, p.y - 11, 22, 22);
+        ctx.globalAlpha = Math.min(1, al * 1.15);
+        ctx.drawImage(G.soft(p.c), p.x - 4.5, p.y - 4.5, 9, 9);
+        ctx.drawImage(G.glow(p.c), p.x - 15, p.y - 15, 30, 30);
       }
       if (!alive) a.splice(i, 1);
     }
@@ -341,13 +345,40 @@
   // 花火の照り返し（前景の上から薄く重ねる）
   fx.drawFireworkGlow = function (ctx, v) {
     for (const s of fx.shells) {
-      if (!s.parts || s.age > 1.1) continue;
-      const f = Math.pow(1 - s.age / 1.1, 1.6) * fx.fwFade;
+      if (!s.parts || s.age > 0.9) continue;
+      const f = Math.pow(1 - s.age / 0.9, 1.6) * fx.fwFade;
       const c0 = s.type === 3 ? 'pink' : s.pal[0];
-      ctx.globalAlpha = 0.13 * f;
-      ctx.drawImage(G.soft(c0), s.tx - 760, 600, 1520, 620);
-      ctx.globalAlpha = 0.05 * f;
-      ctx.drawImage(G.soft(c0), s.tx - 900, s.ty - 700, 1800, 1500);
+      ctx.globalAlpha = 0.15 * f;
+      ctx.drawImage(G.soft(c0), s.tx - 620, 640, 1240, 520);
+    }
+    ctx.globalAlpha = 1;
+  };
+  // 花火が重なりうる範囲（前景を重ね直す矩形）
+  fx.fireworkBox = function () {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9;
+    for (const s of fx.shells) {
+      x0 = Math.min(x0, Math.min(s.tx, s.x0) - 340); x1 = Math.max(x1, Math.max(s.tx, s.x0) + 340);
+      y0 = Math.min(y0, s.ty - 340);
+    }
+    return { x0: x0, x1: x1, y0: y0, y1: 1010 };
+  };
+
+  // ---------- 煙突のけむり ----------
+  fx.smoke = [];
+  let smokeAcc = 0;
+  fx.drawSmoke = function (ctx, dt, x, y, lit) {
+    smokeAcc += dt;
+    if (smokeAcc > 0.42) { smokeAcc = 0; fx.smoke.push({ x: x + (R() - 0.5) * 6, y: y, vx: 3 + R() * 5, t: 0, life: 4 + R() * 1.5, s: 7 + R() * 4 }); }
+    const a = fx.smoke, spr = lit > 0.5 ? G.soft('warm') : G.soft('ice');
+    for (let i = a.length - 1; i >= 0; i--) {
+      const p = a[i];
+      p.t += dt;
+      if (p.t >= p.life) { a.splice(i, 1); continue; }
+      const k = p.t / p.life;
+      p.x += (p.vx + fx.wind * 0.9 * k) * dt; p.y -= (20 - 9 * k) * dt;
+      const sz = p.s * (1 + 3.4 * k);
+      ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, k * 1.15)) * (0.07 + 0.09 * lit) * (1 - k * 0.5);
+      ctx.drawImage(spr, p.x - sz, p.y - sz, sz * 2, sz * 2);
     }
     ctx.globalAlpha = 1;
   };

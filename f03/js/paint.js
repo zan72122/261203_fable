@@ -168,9 +168,10 @@
         let R = (0.04 + 0.5 * m + spec) * alb, Gc = (0.056 + 0.62 * m + spec) * alb, B = (0.105 + 0.95 * m + spec * 1.1) * alb;
         if (lit) {
           lightAt(S, X, h0 * 0.2, Z, nx, ny, nz, acc);
-          R = R * 0.9 + (1 - Math.exp(-acc[0] * 1.3)) * alb * 0.92;
-          Gc = Gc * 0.9 + (1 - Math.exp(-acc[1] * 1.3)) * alb * 0.92;
-          B = B * 0.9 + (1 - Math.exp(-acc[2] * 1.3)) * alb * 0.92;
+          // 電飾が点くと、月あかりは相対的に沈む（露出が電飾に合う）
+          R = R * 0.34 + (1 - Math.exp(-acc[0] * 1.5)) * alb * 0.95;
+          Gc = Gc * 0.34 + (1 - Math.exp(-acc[1] * 1.5)) * alb * 0.95;
+          B = B * 0.34 + (1 - Math.exp(-acc[2] * 1.5)) * alb * 0.95;
         }
         const fc = lit ? fogL : fogD;
         const o = (j * gw + i) * 4;
@@ -289,20 +290,27 @@
     ctx.beginPath();
     ctx.moveTo(o.x, o.y - o.H); ctx.lineTo(o.x - o.W * 0.05, o.y - o.H * 0.9); ctx.lineTo(o.x + o.W * 0.05, o.y - o.H * 0.9); ctx.fill();
     const tf = o.tufts;
+    const TIPS = [[1, 0.2], [0.84, 0.5], [0.38, 0.68], [-0.12, 0.74], [-0.64, 0.62], [-1, 0.2]];
+    ctx.lineCap = 'round';
     for (let i = 0; i < tf.length; i++) {
       const t = tf[i];
       const c = Math.cos(t.tilt), s = Math.sin(t.tilt), a = t.a, h = t.h;
       const X = (u, w) => t.x + u * a * c - w * h * s, Y = (u, w) => t.y + u * a * s + w * h * c;
-      let fc, sc;
+      let fc, nc, sc, sh2;
       if (lit) {
-        const k = 0.75 + 0.55 * t.sh, q = 0.09 * (0.5 + t.sh);
-        fc = [8 * k + T[0] * q, 22 * k + T[1] * q, 15 * k + T[2] * q];
-        const sq = 0.4 * (0.55 + 0.5 * t.sh);
-        sc = [44 + T[0] * sq, 48 + T[1] * sq, 58 + T[2] * sq];
+        // 電球の近くだけが照らされ、枝そのものは暗い
+        const k = 0.6 + 0.5 * t.sh, q = 0.05 * (0.4 + t.sh);
+        fc = [5 * k + T[0] * q, 15 * k + T[1] * q, 11 * k + T[2] * q];
+        nc = [9 * k + T[0] * q * 2.1, 26 * k + T[1] * q * 2.1, 18 * k + T[2] * q * 2.1];
+        const sq = 0.3 * (0.5 + 0.55 * t.sh);
+        sc = [30 + T[0] * sq, 34 + T[1] * sq, 44 + T[2] * sq];
+        sh2 = [44 + T[0] * sq * 1.5, 48 + T[1] * sq * 1.5, 58 + T[2] * sq * 1.5];
       } else {
         fc = [4 + 3 * t.sh, 8 + 5 * t.sh, 12 + 7 * t.sh];
-        const k = (0.62 + 0.5 * t.sh) * (1 - 0.3 * t.fx);
-        sc = [40 * k, 53 * k, 86 * k];
+        nc = [8 + 4 * t.sh, 15 + 6 * t.sh, 24 + 8 * t.sh];
+        const k = (0.56 + 0.46 * t.sh) * (1 - 0.3 * t.fx);
+        sc = [34 * k, 46 * k, 76 * k];
+        sh2 = [50 * k, 66 * k, 104 * k];
       }
       ctx.fillStyle = rgb(fc);
       ctx.beginPath();
@@ -313,13 +321,32 @@
       ctx.lineTo(X(-0.12, 0.74), Y(-0.12, 0.74)); ctx.lineTo(X(-0.4, 0.22), Y(-0.4, 0.22));
       ctx.lineTo(X(-0.64, 0.62), Y(-0.64, 0.62)); ctx.lineTo(X(-0.86, 0.24), Y(-0.86, 0.24));
       ctx.fill();
-      // 枝に積もった雪
+      // 針葉のけば立ち
+      ctx.strokeStyle = rgb(nc);
+      ctx.lineWidth = Math.max(0.6, a * 0.05);
+      ctx.beginPath();
+      for (let j = 0; j < TIPS.length; j++) {
+        const u = TIPS[j][0], w = TIPS[j][1], sp = u * 0.22;
+        for (let d = -1; d <= 1; d++) {
+          const jit = ((i * 7 + j * 3 + d * 5) % 5) * 0.03;
+          ctx.moveTo(X(u - sp * 0.4 + d * 0.05, w - 0.34), Y(u - sp * 0.4 + d * 0.05, w - 0.34));
+          ctx.lineTo(X(u + sp * 0.5 + d * 0.17, w + 0.2 + jit), Y(u + sp * 0.5 + d * 0.17, w + 0.2 + jit));
+        }
+      }
+      ctx.stroke();
+      // 枝に積もった雪（影側と光側の2階調）
       const sn = 0.35 + 0.75 * t.sh;
       ctx.fillStyle = rgb(sc);
       ctx.beginPath();
       ctx.moveTo(X(-0.8, -0.06), Y(-0.8, -0.06));
       ctx.quadraticCurveTo(X(-0.1, -1.25 - 0.45 * sn), Y(-0.1, -1.25 - 0.45 * sn), X(0.8, -0.06), Y(0.8, -0.06));
       ctx.quadraticCurveTo(X(0.1, -0.8), Y(0.1, -0.8), X(-0.8, -0.06), Y(-0.8, -0.06));
+      ctx.fill();
+      ctx.fillStyle = rgb(sh2);
+      ctx.beginPath();
+      ctx.moveTo(X(-0.62, -0.2), Y(-0.62, -0.2));
+      ctx.quadraticCurveTo(X(-0.16, -1.22 - 0.45 * sn), Y(-0.16, -1.22 - 0.45 * sn), X(0.5, -0.28), Y(0.5, -0.28));
+      ctx.quadraticCurveTo(X(-0.1, -1.0 - 0.2 * sn), Y(-0.1, -1.0 - 0.2 * sn), X(-0.62, -0.2), Y(-0.62, -0.2));
       ctx.fill();
     }
   }

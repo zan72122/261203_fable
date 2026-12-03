@@ -21,7 +21,7 @@
     const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
     const dpr = window.devicePixelRatio || 1;
     let sc = Math.min(dpr, 2);
-    const maxPix = 3.3e6; // iPad Pro でも軽く動くよう内部解像度に上限
+    const maxPix = 3.0e6; // iPad Pro でも軽く動くよう内部解像度に上限
     if (cw * ch * sc * sc > maxPix) sc = Math.sqrt(maxPix / (cw * ch));
     const W = Math.round(cw * sc), H = Math.round(ch * sc);
     canvas.width = W; canvas.height = H;
@@ -168,6 +168,11 @@
       for (let i = 0; i < n; i++) twinkleRandom(0.45 + R() * 0.55, 0.3 + R() * 0.7, R() < 0.2);
       let g = dt * 24; g = (g | 0) + (R() < g % 1 ? 1 : 0);
       for (let i = 0; i < g; i++) glintRandom(0.3 + R() * 0.45, 1);
+      // ランタンの灯のゆらぎ
+      if (R() < dt * 9) {
+        const ls = S.tunnel.lanterns, l = ls[(R() * ls.length) | 0];
+        fx.twinkle({ x: l.x, y: l.y, d: 0.85 * l.s, c: 'amber' }, 0.42, 0.9 + R() * 1.3, false);
+      }
     }
   }
   function twinkleRandom(peak, dur, spike) {
@@ -207,7 +212,12 @@
       // 花火は木々や家の後ろ
       fx.drawFireworks(ctx, dt, onBurst);
       idT(); ctx.globalCompositeOperation = 'source-over';
-      if (env >= 0.999) ctx.drawImage(L.fg, 0, 0);
+      if (env >= 0.999) {
+        const b = fx.fireworkBox();
+        const px0 = Math.max(0, Math.floor(view.ox + b.x0 * view.S)), px1 = Math.min(W, Math.ceil(view.ox + b.x1 * view.S));
+        const py0 = Math.max(0, Math.floor(view.oy + b.y0 * view.S)), py1 = Math.min(H, Math.ceil(view.oy + b.y1 * view.S));
+        if (px1 > px0 && py1 > py0) ctx.drawImage(L.fg, px0, py0, px1 - px0, py1 - py0, px0, py0, px1 - px0, py1 - py0);
+      }
       ctx.globalAlpha = 1;
       setT(); ctx.globalCompositeOperation = 'lighter';
       fx.drawFireworkGlow(ctx, view);
@@ -237,6 +247,7 @@
     }
     fx.drawSparks(ctx, dt);
     ctx.globalCompositeOperation = 'source-over';
+    fx.drawSmoke(ctx, dt, S.house.x + 61, S.house.g.peakY + 2, env);
     fx.drawPuffs(ctx, dt, env);
     fx.drawSnow(ctx, view, dt, st.time, env);
     // レバースイッチ
@@ -351,16 +362,18 @@
     document.addEventListener(n, (e) => e.preventDefault(), { passive: false }));
 
   // ---------- ループ ----------
-  let last = 0, running = true, rz = 0, accF = 0, accT = 0, worst = 0;
+  let last = 0, running = true, rz = 0, accF = 0, accT = 0, worst = 0, cpu = 0;
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
     let dt = (now - last) / 1000; last = now;
     if (!(dt > 0)) dt = 0.016;
-    if (q.get('fps')) { accF++; accT += dt; worst = Math.max(worst, dt); if (accT > 2) { console.log('fps', (accF / accT).toFixed(1), 'worst ms', (worst * 1000).toFixed(1), st.mode); accF = 0; accT = 0; worst = 0; } }
+    if (q.get('fps')) { accF++; accT += dt; worst = Math.max(worst, dt); if (accT > 2) { console.log('fps', (accF / accT).toFixed(1), 'worst ms', (worst * 1000).toFixed(1), 'cpu ms/frame', (cpu / accF).toFixed(2), st.mode, 'tw', fx.twinkles.length, 'sh', fx.shells.length); accF = 0; accT = 0; worst = 0; cpu = 0; } }
     if (dt > 0.05) dt = 0.05;
+    const c0 = performance.now();
     update(dt);
     render(dt);
+    cpu += performance.now() - c0;
   }
   document.addEventListener('visibilitychange', () => {
     const hid = document.hidden;

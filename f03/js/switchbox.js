@@ -81,13 +81,21 @@
     // レバーの溝
     ctx.fillStyle = C([4, 4, 8], [50, 16, 20], L);
     ctx.beginPath(); ctx.ellipse(bx, SW.py, 50, 9.5, 0, 0, TAU); ctx.fill();
-    // 誘いの光（消灯中）
+    // 誘いの光（消灯中）: ここをさわると何かが起きそう、と目を引く
     if (invite > 0) {
       const br = 0.5 + 0.5 * Math.sin(t * 2.4);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = invite * (0.2 + 0.26 * br);
-      const D = 230 + 40 * br;
+      ctx.globalAlpha = invite * (0.3 + 0.3 * br);
+      const D = 250 + 50 * br;
       ctx.drawImage(G.soft('spark'), k.x - D / 2, k.y - D / 2, D, D);
+      for (let i = 0; i < 4; i++) {
+        const e = Math.pow(Math.max(0, Math.sin(t * 1.7 + i * 1.9)), 8);
+        if (e < 0.02) continue;
+        const a = i * 1.7 + Math.floor((t * 1.7 + i * 1.9) / Math.PI) * 2.3;
+        const sx = k.x + Math.cos(a) * 64, sy = k.y + Math.sin(a) * 58, d2 = 46 * (0.5 + e);
+        ctx.globalAlpha = invite * e;
+        ctx.drawImage(G.spike('spark'), sx - d2 / 2, sy - d2 / 2, d2, d2);
+      }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     // レバーの軸（金属）
@@ -105,7 +113,7 @@
     // 握り玉
     const r = SW.kr;
     g = ctx.createRadialGradient(k.x - r * 0.35, k.y - r * 0.4, r * 0.08, k.x, k.y, r);
-    const glowIn = invite * (0.35 + 0.3 * Math.sin(t * 2.4));
+    const glowIn = invite * (0.55 + 0.4 * Math.sin(t * 2.4));
     g.addColorStop(0, C(mixc([150, 80, 90], [255, 190, 150], glowIn), [255, 214, 204], L));
     g.addColorStop(0.42, C(mixc([108, 22, 34], [230, 70, 50], glowIn), [240, 48, 60], L));
     g.addColorStop(1, C(mixc([40, 6, 14], [110, 20, 20], glowIn), [132, 12, 30], L));
