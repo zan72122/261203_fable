@@ -127,8 +127,12 @@
         CITY.lamps.push({ x: x, z: side * (GR.CURB + 0.6), side: side });
       }
     }
+    /* 海ぞいの公園の遊歩道の街灯 */
+    [[GR.parks[4], 0], [GR.parks[5], 1]].forEach(function (q) {
+      for (var zz = q[0][2] + 8; zz < q[0][3] - 4; zz += 19) CITY.lamps.push({ x: q[1] ? q[0][1] - 4 : q[0][0] + 4, z: zz, side: -1, arm: 0, top: 5 });
+    });
     for (i = 0; i < GR.parks.length; i++) {
-      var p = GR.parks[i], n = Math.round((p[1] - p[0]) * (p[3] - p[2]) / (i === 3 ? 200 : 90));
+      var p = GR.parks[i], n = Math.round((p[1] - p[0]) * (p[3] - p[2]) / (p[4] || 90));
       for (var k = 0; k < n; k++) CITY.trees.push({ x: p[0] + 3 + r() * (p[1] - p[0] - 6), z: p[2] + 3 + r() * (p[3] - p[2] - 6), s: 0.9 + r() * 0.6, v: r() * 3 | 0 });
     }
   })();
@@ -530,7 +534,7 @@
 
   /* ---------- 街灯 ---------- */
   function drawLamp(ctx, it) {
-    var l = it.o, x = l.x + it.ox, z = l.z, top = 9.5, arm = -l.side * 1.6;
+    var l = it.o, x = l.x + it.ox, z = l.z, top = l.top || 9.5, arm = l.arm !== undefined ? l.arm : -l.side * 1.6;
     if (!cam.p(x, 0, z)) return;
     var bx = cam.sx, by = cam.sy, k = cam.f / cam.sz;
     if (!cam.p(x, top, z)) return;
