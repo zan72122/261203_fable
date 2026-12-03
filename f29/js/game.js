@@ -197,7 +197,7 @@
     G.phase = 'carry'; G.pt = 0;
     GB.audio.play('crack');
     G.sparkAt(tp.x + V.L.ax * V.s * 0.3, tp.y, 5);
-    G.carry = { x0: tp.x, y0: tp.y, a0: Math.atan2(V.L.ay, V.L.ax), s0: V.s, slot: slot };
+    G.carry = { x0: tp.x, y0: tp.y, a0: Math.atan2(V.L.ay, V.L.ax), s0: V.s, si: GB.shelf.slots.indexOf(slot) };
   };
   G.carryUpdate = function (dt) {
     var c = G.carry, gl = G.glass, T = 3.2;
@@ -205,7 +205,8 @@
     /* 竿から離れて少し下がり → 起き上がりながら棚へ */
     gl.flare = U.sstep(0.05, 0.6, k);
     cam.pan = U.easeInOut(U.clamp((G.pt - 0.6) / 2.2, 0, 1));
-    var sl = c.slot, s1 = GB.shelf.scale();
+    /* 画面の大きさが途中で変わっても、置き場所は番号で引き直す */
+    var sl = GB.shelf.slots[c.si], s1 = GB.shelf.scale();
     var L1 = gl.u1;
     var e = U.easeInOut(U.clamp((G.pt - 0.3) / (T - 0.3), 0, 1));
     var ang = U.lerp(c.a0, Math.PI / 2, U.easeInOut(U.clamp((G.pt - 0.2) / 1.8, 0, 1)));

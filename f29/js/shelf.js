@@ -218,8 +218,9 @@
   };
   /* 棚の絵 ＝ 下地 ＋ 花瓶（花瓶の絵は作りおき。新しい花瓶だけ作る） */
   SH.compose = function () {
-    var W = V.W, H = V.H, dpr = V.dpr;
-    var cv = SH.bg && SH.bg.width === Math.round(W * dpr) && SH.bg.height === Math.round(H * dpr) ? SH.bg : U.makeCanvas(W * dpr, H * dpr);
+    /* 下地と同じ細かさで描く（画質だけ変わったときは作り直さず、描くときに拡大縮小する） */
+    var dpr = SH.bgData.k, bw = SH.base.width, bh = SH.base.height;
+    var cv = SH.bg && SH.bg.width === bw && SH.bg.height === bh ? SH.bg : U.makeCanvas(bw, bh);
     var c = cv.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(SH.base, 0, 0);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -290,7 +291,7 @@
     if (!SH.bg) return;
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.drawImage(SH.bg, Math.round(ox * V.dpr), 0);
+    c.drawImage(SH.bg, Math.round(ox * V.dpr), 0, Math.round(V.W * V.dpr), Math.round(V.H * V.dpr));
     c.restore();
     /* 窓から差しこむ光の帯と、ただよう小さなほこり */
     var w = SH.win, t = SH.t;

@@ -12,7 +12,7 @@
   /* 工房の映りこみ（反射の向き → 光） */
   var STUDIO_L = [
     { x: -0.5, y: -0.45, wx: 0.2, wy: 0.2, r: 255, g: 200, b: 130, i: 1.0 },
-    { x: 0.05, y: -0.85, wx: 0.7, wy: 0.14, r: 190, g: 200, b: 220, i: 0.45 },
+    { x: 0.05, y: -0.9, wx: 0.7, wy: 0.16, r: 200, g: 208, b: 225, i: 0.65 },
     { x: 0.72, y: -0.2, wx: 0.12, wy: 0.3, r: 255, g: 220, b: 180, i: 0.35 }
   ];
   var STUDIO_AMB = [80, 52, 34];
@@ -56,7 +56,7 @@
     var dpr = V.dpr, W = V.W, H = V.H, t = S.t;
     var oxA = -cam.pan * W, oxB = W * (1 - cam.pan);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (cam.pan < 0.999) ctx.drawImage(S.bg, Math.round(oxA * dpr), 0);
+    if (cam.pan < 0.999) ctx.drawImage(S.bg, Math.round(oxA * dpr), 0, Math.round(W * dpr), Math.round(H * dpr));
     if (cam.pan > 0.001) SH.draw(ctx, oxB);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var gl = G.glass;
@@ -229,7 +229,8 @@
   function setQuality(q) {
     V.quality = q; V.gq = U.clamp(0.8 * Math.sqrt(q), 0.45, 0.8);
     lastAdapt = g.performance.now(); ft.length = 0;
-    doResize();
+    /* 画面の細かさだけを変える（背景の絵は作り直さない：引っかかりを出さない） */
+    V.resize();
   }
   function adapt(ms, now) {
     if (document.hidden) return;
