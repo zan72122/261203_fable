@@ -63,6 +63,64 @@
         ctx.fillStyle = d.k ? 'rgba(150,125,92,' + al.toFixed(3) + ')' : 'rgba(235,245,250,' + (al * 0.9).toFixed(3) + ')';
         ctx.fillRect(P.x - s / 2, P.y - s / 2, s, s);
       }
+    },
+
+    /* 水に映る月。水面は鏡なので、月と同じ仰角だけ地平線の下に映る。
+       低い月ほど水面は強く映す（すれすれの角度）。海では波でゆれてちぎれ、水たまりではくっきり。 */
+    moonRefl: function (ctx, L, t) {
+      var M = TD.moon, Gd = TD.water.G;
+      if (!Gd || !M.sprW) return;
+      var p = cam.dirP(M.az, -M.el, P2), sw = M.sprW.width * M.sprScale;
+      var bwp = Math.ceil(sw), bhp = Math.ceil(sw * 1.25);
+      var x0 = Math.round(p.x - bwp / 2), y0 = Math.round(p.y - bhp * 0.45);
+      if (y0 > V.H || y0 + bhp < cam.yh + 2 || x0 > V.W || x0 + bwp < 0) return;
+      /* 水のある所の型（海の格子の細かさで） */
+      var ws = Gd.ws, gx0 = Math.floor(x0 * ws), gy0 = Math.floor((y0 - Gd.y0) * ws);
+      var gw = Math.ceil(bwp * ws) + 2, gh = Math.ceil(bhp * ws) + 2;
+      if (!mc || mc.width < gw || mc.height < gh) { mc = U.makeCanvas(gw, gh); mx = mc.getContext('2d'); mimg = mx.createImageData(gw, gh); }
+      var md = mimg.data, any = 0, sea = 0, n = 0;
+      for (var j = 0; j < gh; j++) {
+        var r = gy0 + j, okR = r >= 0 && r < Gd.bh;
+        for (var i = 0; i < gw; i++) {
+          var c = gx0 + i, k = (j * gw + i) * 4, a = 0;
+          if (okR && c >= 0 && c < Gd.bw) {
+            var q = r * Gd.bw + c;
+            if (L > Gd.tops[q]) { a = 255; sea++; } else if (Gd.top[q] > Gd.h[q] + 0.004) a = 255;
+          }
+          md[k] = md[k + 1] = md[k + 2] = 255; md[k + 3] = a; if (a) any++;
+          n++;
+        }
+      }
+      if (!any) return;
+      mx.putImageData(mimg, 0, 0);
+      var seaK = sea / any;
+      /* 月を上下さかさに、横にゆらして描く */
+      if (!rc || rc.width < bwp || rc.height < bhp) { rc = U.makeCanvas(bwp, bhp); rx = rc.getContext('2d'); }
+      rx.setTransform(1, 0, 0, 1, 0, 0);
+      rx.globalCompositeOperation = 'source-over'; rx.globalAlpha = 1;
+      rx.clearRect(0, 0, rc.width, rc.height);
+      var warm = U.sstep(0.45, 0.0, M.n), spr = warm > 0.5 ? M.sprWarm : M.sprW;
+      var sp = spr.width, squash = 1 - 0.07 * U.sstep(0.25, 0.0, M.n);
+      var stretch = 1 + 0.25 * seaK, cy0 = bhp * 0.45, hh = sw * squash * stretch;
+      var amp = sw * (0.015 + 0.10 * seaK), sl = 2;
+      for (var y = 0; y < hh; y += sl) {
+        var v = (1 - (y + sl * 0.5) / hh) * sp;              /* さかさ */
+        var off = amp * (Math.sin(y * 0.55 + t * 2.3) + 0.6 * Math.sin(y * 1.7 - t * 3.9 + 1.3));
+        rx.globalAlpha = 1 - seaK * 0.55 * (0.5 + 0.5 * Math.sin(y * 0.9 + t * 1.7));
+        rx.drawImage(spr, 0, Math.max(0, v - sp / hh * sl), sp, sp / hh * sl, (bwp - sw) / 2 + off, cy0 - hh / 2 + y, sw, sl + 0.5);
+      }
+      /* 水のある所だけ残す */
+      rx.globalAlpha = 1;
+      rx.globalCompositeOperation = 'destination-in';
+      rx.imageSmoothingEnabled = true;
+      rx.drawImage(mc, 0, 0, gw, gh, gx0 / ws - x0, gy0 / ws + Gd.y0 - y0, gw / ws, gh / ws);
+      rx.globalCompositeOperation = 'source-over';
+      /* 水面の反射率（すれすれほど強い） */
+      var ci = Math.sin(M.el), fr = 0.02 + 0.98 * Math.pow(1 - ci, 5);
+      ctx.globalAlpha = Math.min(0.75, fr * 0.85);
+      ctx.drawImage(rc, 0, 0, bwp, bhp, x0, y0, bwp, bhp);
+      ctx.globalAlpha = 1;
     }
   };
+  var P2 = {}, mc = null, mx = null, mimg = null, rc = null, rx = null;
 })(window);
