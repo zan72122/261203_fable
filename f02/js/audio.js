@@ -54,15 +54,20 @@
     rs.start(0, 0.7);
   }
 
+  // resume/suspend は Promise を返す。ユーザー操作の外で拒否されても何も起こさない
+  function quiet(fn) {
+    try { var p = fn(); if (p && p.catch) p.catch(function () { }); } catch (e) { }
+  }
+
   A.unlock = function () {
     if (failed) return;
     if (!ac) init();
-    if (ac && ac.state !== 'running' && !document.hidden) { try { ac.resume(); } catch (e) { } }
+    if (ac && ac.state !== 'running' && !document.hidden) quiet(function () { return ac.resume(); });
     unlocked = true;
   };
   A.visible = function (v) {
     if (!ac) return;
-    try { if (v) { if (unlocked) ac.resume(); } else ac.suspend(); } catch (e) { }
+    quiet(function () { return v ? (unlocked ? ac.resume() : null) : ac.suspend(); });
   };
   function ready() { return ac && ac.state === 'running'; }
   A.state = function () { return ac ? ac.state : 'none'; };
