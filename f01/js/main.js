@@ -233,7 +233,18 @@
       p.t += dt;
       var u = p.t / 0.5;
       if (u >= 1) { ripples.splice(i, 1); continue; }
-      ctx.strokeStyle = 'rgba(255,236,246,' + (0.55 * (1 - u) * (1 - u)).toFixed(3) + ')';
+      var k = (1 - u) * (1 - u);
+      /* 指のあとに、ぽっと小さな明かり（花火とまぎれない程度に） */
+      var gr = (16 + 22 * u) * L.U;
+      var gd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, gr);
+      gd.addColorStop(0, 'rgba(255,238,214,' + (0.5 * k).toFixed(3) + ')');
+      gd.addColorStop(0.4, 'rgba(255,206,160,' + (0.16 * k).toFixed(3) + ')');
+      gd.addColorStop(1, 'rgba(255,190,140,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = gd;
+      ctx.fillRect(p.x - gr, p.y - gr, gr * 2, gr * 2);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = 'rgba(255,236,246,' + (0.55 * k).toFixed(3) + ')';
       ctx.lineWidth = (3 - 2 * u) * L.U;
       ctx.beginPath(); ctx.arc(p.x, p.y, (8 + 44 * HB.smooth(u)) * L.U, 0, TAU); ctx.stroke();
     }
@@ -243,7 +254,7 @@
   function onTap(x, y) {
     idle = 0; hintA = 0;
     AU.unlock();
-    FW.tapSpark(x, y, 9);
+    FW.tapSpark(x, y, 12);
     ripples.push({ x: x, y: y, t: 0 });
     if (ripples.length > 8) ripples.shift();
     queued = { x: x, y: y, t: time };

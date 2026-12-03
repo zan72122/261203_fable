@@ -258,6 +258,7 @@
     fgY0 = Math.floor(L.bankTop - L.tubes[2].h - 26 * L.U);
     fgH = L.H - fgY0;
     SC.fgY0 = fgY0;
+    HB.free(bg); HB.free(fg); HB.free(fgLit); HB.free(tint);
     buildBg();
     fg = buildFg(false);
     fgLit = buildFg(true);

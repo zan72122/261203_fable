@@ -548,6 +548,7 @@
     return (glowCache[key] = cv);
   };
 
+  var artClosed = null, artCut = null;
   SH.buildArt = function (def, U, S) {
     var r = def.size.ball * U;
     var half = r * 1.42, px = Math.ceil(half * 2 * S);
@@ -559,11 +560,14 @@
       if (!seen[k]) { seen[k] = 1; label.push(c); }
     }
     def.label = label;
-    var closed = HB.canvas(px, px), cut = HB.canvas(px, px);
+    /* 玉の絵は2枚のキャンバスを使い回す（玉ごとに作り直さない） */
+    if (!artClosed) { artClosed = HB.canvas(px, px); artCut = HB.canvas(px, px); }
+    var closed = artClosed, cut = artCut;
+    closed.width = cut.width = px; closed.height = cut.height = px;   /* 大きさを入れ直すと中身も消える */
     var g = closed.getContext('2d');
-    g.scale(S, S); g.translate(half, half); drawClosed(g, r, def);
+    g.setTransform(S, 0, 0, S, 0, 0); g.translate(half, half); drawClosed(g, r, def);
     g = cut.getContext('2d');
-    g.scale(S, S); g.translate(half, half); drawCut(g, r, def, grains);
+    g.setTransform(S, 0, 0, S, 0, 0); g.translate(half, half); drawCut(g, r, def, grains);
     var glows = [];
     for (i = 0; i < grains.length; i++) {
       var gr = grains[i];

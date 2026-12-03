@@ -18,6 +18,7 @@
 
   FW.build = function (layout) {
     L = layout; S = L.S; U = L.U;
+    HB.free(fx); HB.free(glowA); HB.free(glowB); HB.free(glowC); HB.free(bloom);
     fx = HB.canvas(L.W * S, L.H * S);
     fxc = fx.getContext('2d', { alpha: false });
     fxc.fillStyle = '#000'; fxc.fillRect(0, 0, fx.width, fx.height);
@@ -265,7 +266,7 @@
 
       /* 星のまわりの光 */
       /* 開いた直後は星が密集しているので、光を重ねすぎない（白い円盤に見えないように） */
-      var ramp = age < 0.3 ? 0.12 + 0.88 * (age / 0.3) * (age / 0.3) : 1;
+      var ramp = age < 0.3 ? 0.03 + 0.97 * (age / 0.3) * (age / 0.3) : 1;
       var hs = sizeU * def.halo, hd = hs * 2, sprA = halo(cA), sprB = cB ? halo(cB) : null;
       var aA = a * ramp * (cB ? 1 - cu : 1), aB = a * ramp * cu;
       ctx.globalAlpha = aA > 1 ? 1 : aA;
@@ -415,7 +416,7 @@
     n = n || 10;
     for (var i = 0; i < n; i++) {
       var a = Math.random() * TAU, v = rand(25, 150) * U;
-      spark(x, y, Math.cos(a) * v, Math.sin(a) * v - 30 * U, rand(0.3, 0.75), rand(1.4, 2.3) * U, i % 3 === 0 ? 0 : 3);
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v - 30 * U, rand(0.35, 0.8), rand(1.8, 3.0) * U, i % 3 === 0 ? 0 : 3);
     }
   };
 
