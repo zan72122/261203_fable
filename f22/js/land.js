@@ -265,7 +265,7 @@
         var r, gg, b;
         /* 起伏（太陽は後ろなので、こちらを向いた面が明るい） */
         var hA = o11 > 0 ? fbm(x * 1.1, z * 1.1, o11) : 0.5, hB = o11 > 0 ? fbm(x * 1.1, (z - 0.25) * 1.1, o11) : 0.5;
-        var relief = 1 + U.clamp((hA - hB) * 0.5, -0.07, 0.07) * U.sat(o11);
+        var relief = 1 + U.clamp((hA - hB) * 0.4, -0.05, 0.05) * U.sat(o11);
         if (dd < R) {
           /* 湯だまりの底（湯が引いたときに見える） */
           var Dp = depth(dd, th), tr = 0.5 + 0.5 * Math.sin(dd * 11 + fbm(x * 0.9, z * 0.9, 2) * 5);
@@ -284,8 +284,8 @@
           var dS = dd + (L1 - 0.5) * 16 + (fbm(x * 0.12, z * 0.12, 3) - 0.5) * 6;
           var sinter = U.sstep(24, 17, dS);
           var n1 = fbm(x * 0.4, z * 0.4, o04), n3 = o3 > 0 ? fbm(x * 3, z * 3, o3) : 0.5;
-          U.mix3(sinG, sinL, U.sat((n1 - 0.5) * 0.5 + 0.55 + (L1 - 0.5) * 0.6 + (dd < 10 ? 0.12 : 0)), col);
-          var grain = 0.9 + 0.2 * n3;
+          U.mix3(sinG, sinL, U.sat((n1 - 0.5) * 0.4 + 0.55 + (L1 - 0.5) * 0.45 + (dd < 10 ? 0.12 : 0)), col);
+          var grain = 0.88 + 0.24 * n3;
           col[0] *= grain; col[1] *= grain; col[2] *= grain;
           /* 縁に近い所の細かい段々 */
           if (dd < 10) {
@@ -295,6 +295,17 @@
           /* 湯でぬれて少し暗い所 */
           var wet = U.sstep(8.5, 5.8, dd + (n1 - 0.5) * 2.5);
           col[0] *= 1 - 0.2 * wet; col[1] *= 1 - 0.17 * wet; col[2] *= 1 - 0.12 * wet;
+          /* 浅い水たまり（空を映す） */
+          if (dd < 13) {
+            var pu = fbm(x * 0.6 + 13, z * 0.6 + 2, 3) + (1 - dd / 13) * 0.05, near = U.sstep(13, 7, dd);
+            var pk = U.sstep(0.715, 0.735, pu) * near, pe = U.sstep(0.66, 0.715, pu) * (1 - pk) * near;
+            col[0] *= 1 - 0.16 * pe; col[1] *= 1 - 0.13 * pe; col[2] *= 1 - 0.08 * pe;
+            if (pk > 0) {
+              var sv = 0.9 + 0.15 * n3;
+              U.mix3(col, [150 * sv, 166 * sv, 176 * sv], pk * 0.45, col);
+              U.mix3(col, [196, 210, 220], pk * 0.4, col);
+            }
+          }
           /* 流れ道：だいだい〜茶色の筋、まん中に薄い湯 */
           if (dd < 30) {
             var cd = chanDist(dx, dz);

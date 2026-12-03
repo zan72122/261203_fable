@@ -37,15 +37,16 @@
   function get() { return pool.length ? pool.pop() : {}; }
 
   var S = GY.steam = {
-    parts: [], max: 340, spr: [], core: [], soft: null,
-    cv: null, cc: null, scale: 0.5, tf: 0,
+    parts: [], max: 320, spr: [], core: [], soft: null,
+    cv: null, cc: null, scale: 0.6, tf: 0,   /* scale は CSS ピクセルに対する割合 */
     init: function () {
       for (var i = 0; i < 6; i++) this.spr.push(makePuff(i + 1, 112, false, 1));
       for (var k = 0; k < 4; k++) this.core.push(makePuff(k + 20, 96, true, 1));
       this.soft = makeSoft(64);
     },
     resize: function () {
-      var w = Math.ceil(V.W * V.dpr * this.scale), h = Math.ceil(V.H * V.dpr * this.scale);
+      var sc = Math.min(V.dpr, 1) * this.scale, w = Math.ceil(V.W * sc), h = Math.ceil(V.H * sc);
+      this.sc = sc;
       if (!this.cv) { this.cv = U.canvas(w, h); this.cc = this.cv.getContext('2d'); }
       else if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     },
@@ -101,7 +102,7 @@
     draw: function (ctx) {
       var ps = this.parts;
       if (!ps.length && !(GY.jet && GY.jet.mist.length)) return;
-      var c = this.cc, sc = V.dpr * this.scale, W = V.W, H = V.H, f = V.f;
+      var c = this.cc, sc = this.sc, W = V.W, H = V.H, f = V.f;
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, this.cv.width, this.cv.height);
       c.setTransform(sc, 0, 0, sc, 0, 0);

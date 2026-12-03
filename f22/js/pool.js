@@ -180,10 +180,12 @@
       var h = Math.max(this.mound, 0) + this.dome;
       if (h < 0.015) return;
       var r = this.dome > 0.01 ? this.domeR : 0.9 + h * 0.8;
-      var lev = this.lev, vz = V.vz, vx = V.vx, f = V.f, K = 16, X = 2.1 * r;
+      var lev = this.lev, vz = V.vz, vx = V.vx, f = V.f, K = 16, X = 1.7 * r;
       var top = [], foot = [], yTop = 1e9, yFoot = -1e9;
+      /* 丸い泡のような形（すそは水面になめらかにつながる） */
+      var pw = 0.55 + 0.25 * U.sat(1 - this.dome / 1.2);
       for (var k = -K; k <= K; k++) {
-        var xs = k / K * X, yw = lev + h * Math.exp(-(xs / r) * (xs / r) * 1.1);
+        var xs = k / K * X, u = 1 - (xs / X) * (xs / X), yw = lev + h * Math.pow(u, pw) * (0.25 + 0.75 * U.smooth(u * 1.6));
         var p = { x: V.sx(vx + xs, vz), y: V.sy(yw, vz) };
         top.push(p); if (p.y < yTop) yTop = p.y;
         var zf = vz - Math.sqrt(Math.max(0, X * X - xs * xs)) * 0.7;

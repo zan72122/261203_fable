@@ -35,14 +35,15 @@
       if (t.t > 0.9) { taps.splice(i, 1); continue; }
       var k = t.t / 0.9, z = t.ground ? t.gz : 0;
       var sx = t.ground ? V.sx(t.gx, t.gz) : t.x, sy = t.ground ? V.sy(0, t.gz) : t.y;
-      /* 押されてへこんだ所（少し暗く） */
-      if (t.ground && k < 0.5) {
-        var rx = V.f * 0.45 / z, ry = rx * V.E / z;
-        ctx.fillStyle = U.rgba(40, 36, 30, 0.16 * (1 - k * 2));
-        ctx.beginPath(); ctx.ellipse(sx, sy, rx, Math.max(2, ry), 0, 0, U.TAU); ctx.fill();
+      /* 押した所から地面に広がる輪（地下へ力が伝わる） */
+      if (t.ground && k < 0.35) {
+        var rx = V.f * 0.3 / z, ry = rx * V.E / z, gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, rx);
+        gr.addColorStop(0, U.rgba(255, 255, 245, 0.3 * (1 - k / 0.35))); gr.addColorStop(1, 'rgba(255,255,245,0)');
+        ctx.save(); ctx.translate(sx, sy); ctx.scale(1, Math.max(0.15, ry / rx)); ctx.translate(-sx, -sy);
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, sy, rx, 0, U.TAU); ctx.fill(); ctx.restore();
       }
-      ring(ctx, sx, sy, z, 0.25 + U.easeOut(k) * 1.5, 0.55 * (1 - k), 3);
-      if (k > 0.15) ring(ctx, sx, sy, z, 0.15 + U.easeOut((k - 0.15) / 0.85) * 0.9, 0.35 * (1 - k), 2);
+      ring(ctx, sx, sy, z, 0.2 + U.easeOut(k) * 1.6, 0.5 * (1 - k) * (1 - k), 2.5);
+      if (k > 0.18) ring(ctx, sx, sy, z, 0.15 + U.easeOut((k - 0.18) / 0.82) * 1.0, 0.3 * (1 - k), 1.5);
     }
   }
   /* ---------- 「ここを押してね」の合図（文字なし） ---------- */
@@ -129,11 +130,11 @@
   /* 1段目：粒の数と湯気の解像度、2段目から：画面の解像度。下げたあとは手前の画質までしか戻さない */
   var ft = [], lastAdapt = 0, level = 0, bad = [0, 0, 0, 0, 0];
   var levels = [
-    { q: 1, steam: 0.5, max: 340, res: 1 },
-    { q: 0.75, steam: 0.42, max: 260, res: 1 },
-    { q: 0.7, steam: 0.4, max: 240, res: 0.8 },
-    { q: 0.6, steam: 0.36, max: 210, res: 0.64 },
-    { q: 0.5, steam: 0.33, max: 180, res: 0.5 }
+    { q: 1, steam: 0.6, max: 320, res: 1 },
+    { q: 0.75, steam: 0.5, max: 260, res: 1 },
+    { q: 0.7, steam: 0.45, max: 230, res: 0.8 },
+    { q: 0.6, steam: 0.4, max: 200, res: 0.64 },
+    { q: 0.5, steam: 0.35, max: 170, res: 0.5 }
   ];
   function setLevel(l) {
     level = l; var L = levels[l];

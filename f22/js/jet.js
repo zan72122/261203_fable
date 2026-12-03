@@ -73,7 +73,7 @@
         d.vx -= cc * rx * dt; d.vy -= (G0 + cc * ry) * dt; d.vz -= cc * rz * dt;
         d.px = d.x; d.py = d.y; d.pz = d.z;
         d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-        if (d.vy < -2 && !d.m && d.y < 10 && d.y > 2.5 && Math.random() < 0.7 * dt) { d.m = true; this.addMist(d.x, d.y, d.z, U.rand(0.5, 1.0)); }
+        if (d.vy < -2 && !d.m && d.y < 10 && d.y > 2.5 && d.x < V.vx + 0.8 && Math.random() < 0.9 * dt) { d.m = true; this.addMist(d.x, d.y, d.z, U.rand(0.5, 0.9)); }
         if (d.y <= 0) {
           var ip = inPool(d.x, d.z);
           if (ip) {
@@ -91,8 +91,8 @@
         var m = ms[i];
         m.t += dt;
         if (m.t >= m.L || m.y < 0) { ms.splice(i, 1); mistPool.push(m); continue; }
-        m.vx += (wind * 0.95 - m.vx) * 0.8 * dt; m.vy += (-0.9 - m.vy) * 0.9 * dt; m.vz += -m.vz * 0.6 * dt;
-        m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; m.r += 0.32 * dt;
+        m.vx += (wind * 0.7 - m.vx) * 0.8 * dt; m.vy += (-1.0 - m.vy) * 0.9 * dt; m.vz += -m.vz * 0.6 * dt;
+        m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; m.r += 0.18 * dt;
       }
       /* ぬれた地面は少しずつかわく */
       this.dryT += dt;
@@ -112,12 +112,12 @@
     explode: function (p) {
       var n = Math.round(26 * this.q);
       for (var i = 0; i < n; i++) {
-        var th = Math.random() * U.TAU, up = U.rand(3, 12) * p, side = U.rand(1.5, 5.5);
+        var th = Math.random() * U.TAU, up = U.rand(3, 11) * p, side = U.rand(1.2, 4.2);
         this.addCore(V.vx + Math.cos(th) * 0.8, 0.3, V.vz + Math.sin(th) * 0.5, Math.cos(th) * side, up, Math.sin(th) * side * 0.6, U.rand(0.7, 1.3), 1.2);
       }
-      var nd = Math.round(260 * this.q);
+      var nd = Math.round(200 * this.q);
       for (var k = 0; k < nd; k++) {
-        var a = Math.random() * U.TAU, s2 = U.rand(2, 8), u = U.rand(2, 13) * p;
+        var a = Math.random() * U.TAU, s2 = U.rand(1, 4.2), u = U.rand(2, 10) * p;
         this.addDrop(V.vx + Math.cos(a) * 0.9, 0.3, V.vz + Math.sin(a) * 0.6, Math.cos(a) * s2, u, Math.sin(a) * s2 * 0.6, Math.random() < 0.6);
       }
       for (var s = 0; s < 6; s++) GY.steam.ventPuff(1.3, 2.0);
@@ -155,7 +155,7 @@
     addDrop: function (x, y, z, vx, vy, vz, big) {
       var d = take(dropPool);
       d.x = d.px = x; d.y = d.py = y; d.z = d.pz = z; d.vx = vx; d.vy = vy; d.vz = vz;
-      d.big = big; d.cu = big ? 0.004 : 0.012; d.cd = big ? U.rand(0.05, 0.12) : U.rand(0.25, 0.6);
+      d.big = big; d.cu = big ? 0.004 : 0.016; d.cd = big ? U.rand(0.05, 0.12) : U.rand(0.25, 0.6);
       d.w = big ? 0.5 : 1; d.m = false;
       this.drops.push(d);
     },
@@ -163,7 +163,7 @@
       if (this.mist.length > 70 * this.q + 20) return;
       var m = take(mistPool);
       m.x = x; m.y = y; m.z = z; m.vx = GY.wind.u * 0.5; m.vy = -0.5; m.vz = U.rand(-0.4, 0.4);
-      m.r = r; m.t = 0; m.L = U.rand(4, 7); m.a = U.rand(0.1, 0.18);
+      m.r = r; m.t = 0; m.L = U.rand(3.5, 6); m.a = U.rand(0.1, 0.18);
       this.mist.push(m);
     },
     splash: function (d) {
@@ -216,7 +216,7 @@
       if (!n) return;
       ctx.save();
       ctx.beginPath(); ctx.rect(0, V.cy + 2, V.W, V.H); ctx.clip();
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.6;
       ctx.drawImage(this.shCv, 0, 0, V.W, V.H);
       ctx.restore();
     },
@@ -285,7 +285,7 @@
       c.globalCompositeOperation = 'source-in';
       c.drawImage(this.rbCv, 0, 0);
       c.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = Math.min(1, this.rbAlpha) * 0.75;
+      ctx.globalAlpha = Math.min(1, this.rbAlpha) * 0.62;
       ctx.drawImage(this.mkCv, 0, 0, V.W, V.H);
       ctx.globalAlpha = 1;
     },
