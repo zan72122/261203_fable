@@ -83,6 +83,7 @@
     const f = flip ? -1 : 1;
     const o = mkProp('keyaki', X, Z, UK, { segs: sh.segs, f: f, W: sh.W, H: sh.H, tint: G.COL.gold, shape: variant });
     o.lb = sh.lb.map((b) => ({ x: b.x * f, y: b.y, d: b.d, c: b.c, b: b.b, k: 0 }));
+    o.lb0 = sh.lb;
     light(o, 0, 3.2, 0, G.COL.gold, 2.6);
     light(o, 0, 0.6, 0, G.COL.warm, 1.0);
     o.shadow = { rx: 2.6, rz: 1.2 };

@@ -89,7 +89,7 @@
     }
     return ridgeCache;
   }
-  function paintHills(ctx, v, lit, cam) {
+  function paintMountains(ctx, v, lit, cam) {
     cam = cam || G.camA;
     const yaw = cam.yaw || 0, f = cam.f || G.F;
     const back = Math.abs(yaw) > 1.2;
@@ -103,11 +103,18 @@
       ctx.lineTo(x, y);
     }
     ctx.lineTo(v.x1 + 10, 640); ctx.fill();
-    // 森のふち
+    if (lit && !back) {
+      const g = ctx.createLinearGradient(0, 470, 0, 606);
+      g.addColorStop(0, 'rgba(255,170,110,0)'); g.addColorStop(1, 'rgba(255,170,120,0.10)');
+      ctx.fillStyle = g; ctx.fillRect(v.x0 - 10, 470, v.VW + 20, 140);
+    }
+  }
+  // 森のふち（広場を囲む輪）
+  function paintRidge(ctx, v, lit, cam) {
+    const yaw = cam.yaw || 0, f = cam.f || G.F;
     ctx.fillStyle = lit ? '#0a0c1d' : '#04070f';
     ctx.beginPath();
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
-    let ymax = 0;
     for (const t of ridgeTrees()) {
       const dx = t.X - cam.x, dz = t.Z - cam.z;
       const d = dx * sn + dz * cs;
@@ -117,15 +124,15 @@
       const yb = HZ + (f * cam.h) / d, k = f / d;
       const hh = t.h * k, w = Math.max(3, hh * 0.21);
       ctx.moveTo(x - w, yb + 6); ctx.lineTo(x, yb - hh); ctx.lineTo(x + w, yb + 6);
-      if (yb > ymax) ymax = yb;
     }
     ctx.fill();
-    if (lit && !back) {
-      const g = ctx.createLinearGradient(0, 470, 0, 606);
-      g.addColorStop(0, 'rgba(255,170,110,0)'); g.addColorStop(1, 'rgba(255,170,120,0.10)');
-      ctx.fillStyle = g; ctx.fillRect(v.x0 - 10, 470, v.VW + 20, 140);
-    }
   }
+  function paintHills(ctx, v, lit, cam) {
+    cam = cam || G.camA;
+    paintMountains(ctx, v, lit, cam);
+    paintRidge(ctx, v, lit, cam);
+  }
+  G.paintMountains = paintMountains; G.paintRidge = paintRidge;
   G.paintHills = paintHills;
 
   // ---------------- 雪の地面（低解像度で陰影計算） ----------------
