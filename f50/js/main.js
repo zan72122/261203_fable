@@ -16,6 +16,7 @@
   function bakeAll() {
     S.bake(); M.resize();
     if (SEI.light) SEI.light.resize();
+    if (SEI.fog) SEI.fog.resize();
     if (SEI.block) SEI.block.resize();
     makeVignette();
   }
@@ -53,29 +54,31 @@
   if (jump > 0) { for (var s = 0; s < jump * 30; s++) step(1 / 30); }
   if (SEI.param('rt', '') === 'now' && SEI.block) SEI.block.finishNow();
 
+  /* 確認用：?off=fog,air,floor,vig,sparks,block,surf で層を止める */
+  var OFF = {}; SEI.param('off', '').split(',').forEach(function (k) { if (k) OFF[k] = 1; });
   function render() {
-    var t = G.t, d = V.dpr, Fg = SEI.fog, Lt = SEI.light, Bk = SEI.block;
+    var t = G.t, d = V.dpr, Fg = OFF.fog ? null : SEI.fog, Lt = SEI.light, Bk = SEI.block;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(S.bg, 0, 0);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     S.drawFans(ctx, G.fanAng, G.fan);
-    if (Lt) Lt.drawFloor(ctx, G, t);
+    if (Lt && !OFF.floor) Lt.drawFloor(ctx, G, t);
     if (Fg) Fg.draw(ctx, G, 'back');
     M.drawRigBack(ctx, G);
     M.drawInner(ctx, G);
     var showBlock = Bk && (G.phase === 'release' || G.phase === 'lift' || G.phase === 'after') && G.liftY > 0.001;
     if (showBlock) Bk.draw(ctx, G, t);
-    else M.drawSurface(ctx, G, t);
+    else if (!OFF.surf) M.drawSurface(ctx, G, t);
     M.drawShell(ctx, G, t);
     M.drawRig(ctx, G, t);
-    if (Lt) Lt.drawAir(ctx, G, t);
+    if (Lt && !OFF.air) Lt.drawAir(ctx, G, t);
     if (Fg) Fg.draw(ctx, G, 'front');
-    if (Lt) Lt.drawSparks(ctx, G, t);
+    if (Lt && !OFF.sparks) Lt.drawSparks(ctx, G, t);
     drawUI(t);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = vig; ctx.fillRect(0, 0, V.W, V.H);
+    if (!Fg && !OFF.vig) { ctx.fillStyle = vig; ctx.fillRect(0, 0, V.W, V.H); }
   }
 
   /* さわる合図（文字は使わない）：型のまわりに、やさしく広がる輪 */

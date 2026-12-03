@@ -8,7 +8,7 @@
   var BK = SEI.block = { ready: false };
   var B = Wd.block, BASE = Wd.base, SUN = Wd.sun, WN = Wd.win;
   var N_ICE = 1.31;
-  var ABS = [0.34, 0.1, 0.045];       /* 1m あたりの吸収（赤がよく吸われて青緑になる） */
+  var ABS = [0.3, 0.095, 0.05];       /* 1m あたりの吸収（赤がよく吸われて青緑になる） */
   var job = null;
   var caus = null, causN = 0;          /* 光の模様のタイルの明るさ */
   var nz = U.makeNoise(612);
@@ -44,8 +44,6 @@
     if (dx <= 0.01) return 0;
     var t = (Wd.XR - px) / dx, wy = py + dy * t, wz = pz + dz * t;
     if (wy < WN.y0 || wy > WN.y1 || wz < WN.z0 || wz > WN.z1) return 0;
-    var my = (WN.y0 + WN.y1) * 0.5, mz = (WN.z0 + WN.z1) * 0.5;
-    if (Math.abs(wy - my) < 0.05 || Math.abs(wz - mz) < 0.05) return 0.1;
     return 1;
   }
   function causAt(x, z) {
@@ -140,10 +138,12 @@
       if (ea === 1 && dy < 0) {
         /* 底：ステンレスの底板にのっている。板の色＋日の光が氷を通って届く */
         bgSample(px, BASE.y1, pz, eA, FB_FLOOR);
-        var su = (B.y1 - py) / -sunIn[1];
-        var ux = px - sunIn[0] * su, uz = pz - sunIn[2] * su;
-        var lit = (ux > B.x0 && ux < B.x1 && uz > B.z0 && uz < B.z1) ? Wd.sunAt(ux, B.y1, uz) : 0;
-        var cs = 0.45 + 1.2 * causAt(ux, uz);
+        /* 底の点から日の来る向きへたどり、氷のどの面から光が入ったか */
+        var sx2 = -sunIn[0], sy2 = -sunIn[1], sz2 = -sunIn[2];
+        var t1 = (B.y1 - py) / sy2, t2 = sx2 > 0 ? (B.x1 - px) / sx2 : 1e9, t3 = sz2 > 0 ? (B.z1 - pz) / sz2 : 1e9;
+        var tm = Math.min(t1, t2, t3), ux = px + sx2 * tm, uy = py + sy2 * tm, uz = pz + sz2 * tm;
+        var lit = Wd.sunAt(ux, uy, uz) * (tm === t1 ? 1 : 0.85);
+        var cs = 0.82 + 0.36 * causAt(ux * 1.7, uz * 1.7);
         var ab0 = Math.exp(-ABS[0] * path), ab1 = Math.exp(-ABS[1] * path), ab2 = Math.exp(-ABS[2] * path);
         rA += w * eA[0] * 0.9 * ab0; gA += w * eA[1] * 0.9 * ab1; bA += w * eA[2] * 0.9 * ab2;
         rB += w * 0.3 * lit * cs * ab0; gB += w * 0.29 * lit * cs * ab1; bB += w * 0.26 * lit * cs * ab2;

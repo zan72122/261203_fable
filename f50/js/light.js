@@ -10,11 +10,7 @@
   /* 窓の4枚のガラス（窓わくで区切る） */
   var panes = [];
   (function () {
-    var my = (WN.y0 + WN.y1) * 0.5, mz = (WN.z0 + WN.z1) * 0.5, m = 0.05;
-    var ys = [[WN.y0, my - m], [my + m, WN.y1]], zs = [[WN.z0, mz - m], [mz + m, WN.z1]];
-    for (var a = 0; a < 2; a++) for (var b = 0; b < 2; b++) {
-      panes.push([[Wd.XR, ys[a][0], zs[b][0]], [Wd.XR, ys[a][0], zs[b][1]], [Wd.XR, ys[a][1], zs[b][1]], [Wd.XR, ys[a][1], zs[b][0]]]);
-    }
+    panes.push([[Wd.XR, WN.y0, WN.z0], [Wd.XR, WN.y0, WN.z1], [Wd.XR, WN.y1, WN.z1], [Wd.XR, WN.y1, WN.z0]]);
   })();
   function toFloor(p) { return Wd.alongSun(p, 0); }
 
@@ -40,17 +36,21 @@
   var caustic = null, star = null, dot = null;
   function makeCaustic() {
     var n = 256, cv = U.canvas(n, n), c = cv.getContext('2d'), id = c.createImageData(n, n), d = id.data;
-    var r = U.rng(4), GN = 7, seeds = [];
+    var r = U.rng(4), GN = 6, seeds = [], wn = U.makeNoise(8);
     for (var j = 0; j < GN; j++) for (var i = 0; i < GN; i++) seeds.push([(i + r()) / GN, (j + r()) / GN]);
     for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
-      var u = x / n, v = y / n, d1 = 9, d2 = 9;
+      var a0 = x / n * U.TAU, b0 = y / n * U.TAU;
+      /* 座標をゆがめて、線をくねらせる（くりかえしを保つ） */
+      var u = x / n + 0.045 * wn(Math.cos(a0) * 2 + 3, Math.sin(b0) * 2), v = y / n + 0.045 * wn(Math.sin(a0) * 2, Math.cos(b0) * 2 + 7);
+      var d1 = 9, d2 = 9;
       for (var k = 0; k < seeds.length; k++) {
         for (var ox = -1; ox <= 1; ox++) for (var oy = -1; oy <= 1; oy++) {
           var dx = seeds[k][0] + ox - u, dy = seeds[k][1] + oy - v, dd = Math.sqrt(dx * dx + dy * dy);
           if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
         }
       }
-      var e = d2 - d1, a = Math.exp(-e * 38) * 0.9 + Math.exp(-e * 12) * 0.25;
+      var e = d2 - d1, br = 0.45 + 0.55 * (0.5 + 0.5 * wn(Math.cos(a0) * 1.3 + 11, Math.sin(b0) * 1.3 + 5));
+      var a = (Math.exp(-e * 45) * 0.85 + Math.exp(-e * 14) * 0.22) * br;
       var o = (y * n + x) * 4;
       d[o] = 255; d[o + 1] = 250; d[o + 2] = 236; d[o + 3] = U.sat(a) * 255;
     }
@@ -94,7 +94,69 @@
     makeCaustic(); makeStar();
     for (var i = 0; i < 110; i++) dust.push(newDust({}));
   };
-  L.resize = function () { L.causPat = null; };
+  /* 光の柱と日だまりは形が動かないので、絵にしておく（毎フレームは濃さだけ変える） */
+  var BS = 2;
+  L.resize = function () {
+    L.causPat = null;
+    /* 光の柱（低い解像度） */
+    var w = Math.ceil(V.W / BS), h = Math.ceil(V.H / BS);
+    L.beamCv = U.canvas(w, h);
+    var c = L.beamCv.getContext('2d');
+    c.setTransform(1 / BS, 0, 0, 1 / BS, 0, 0);
+    drawBeam(c);
+    /* 日だまり（床）：画面の解像度で、はみ出さない範囲だけ */
+    var f = [], cx = 0, cz = 0, j, mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9;
+    for (j = 0; j < 4; j++) { f.push(toFloor(panes[0][j])); cx += f[j][0] / 4; cz += f[j][2] / 4; }
+    L.patchFloor = f;
+    for (j = 0; j < 4; j++) {
+      var e = [cx + (f[j][0] - cx) * 1.06, 0, cz + (f[j][2] - cz) * 1.06], pp = cam.p(e[0], 0, e[2], [0, 0, 0]);
+      mnx = Math.min(mnx, pp[0]); mxx = Math.max(mxx, pp[0]); mny = Math.min(mny, pp[1]); mxy = Math.max(mxy, pp[1]);
+    }
+    var d = V.dpr;
+    mnx = Math.max(0, mnx); mny = Math.max(0, mny); mxx = Math.min(V.W, mxx); mxy = Math.min(V.H, mxy);
+    var x0 = Math.floor(mnx * d), y0 = Math.floor(mny * d), pw = Math.max(1, Math.ceil(mxx * d) - x0), ph = Math.max(1, Math.ceil(mxy * d) - y0);
+    L.patchCv = U.canvas(pw, ph); L.patchAt = [x0, y0];
+    c = L.patchCv.getContext('2d');
+    c.setTransform(d, 0, 0, d, -x0, -y0);
+    c.globalCompositeOperation = 'lighter';
+    var sizes = [1.05, 1.025, 1.0, 0.975, 0.95];
+    for (var k = 0; k < sizes.length; k++) {
+      c.fillStyle = 'rgba(255,236,200,0.036)';
+      c.beginPath();
+      var ff = [];
+      for (j = 0; j < 4; j++) ff.push([cx + (f[j][0] - cx) * sizes[k], 0, cz + (f[j][2] - cz) * sizes[k]]);
+      pathPoly(c, ff);
+      c.fill();
+    }
+  };
+  function drawBeam(c) {
+    var a0 = cam.p(Wd.winC[0], Wd.winC[1], Wd.winC[2], [0, 0, 0]);
+    var fc = toFloor(Wd.winC), a1 = cam.p(fc[0], 0.0, fc[2], [0, 0, 0]);
+    var gr = c.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
+    gr.addColorStop(0, 'rgba(255,244,220,0)');
+    gr.addColorStop(0.45, 'rgba(255,244,220,0.04)');
+    gr.addColorStop(0.8, 'rgba(255,244,220,0.1)');
+    gr.addColorStop(1, 'rgba(255,244,220,0.066)');
+    c.fillStyle = gr;
+    c.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < panes.length; i++) {
+      var pn = panes[i], pts = [], j;
+      for (j = 0; j < 4; j++) { pts.push(pn[j]); pts.push(toFloor(pn[j])); }
+      var sp = [];
+      for (j = 0; j < pts.length; j++) { var pp = cam.p(pts[j][0], pts[j][1], pts[j][2], [0, 0, 0]); sp.push([pp[0], 0, pp[1]]); }
+      var h = hull(sp), cx = 0, cy = 0;
+      for (j = 0; j < h.length; j++) { cx += h[j][0] / h.length; cy += h[j][2] / h.length; }
+      for (var e = 0; e < 3; e++) {
+        var sc = 1.03 - e * 0.05;
+        c.beginPath();
+        for (j = 0; j < h.length; j++) {
+          var X = cx + (h[j][0] - cx) * sc, Y = cy + (h[j][2] - cy) * sc;
+          if (j === 0) c.moveTo(X, Y); else c.lineTo(X, Y);
+        }
+        c.closePath(); c.fill();
+      }
+    }
+  }
   L.causticTile = function () { return caustic; };
 
   /* きらめき（氷の表面） */
@@ -161,28 +223,13 @@
     var blockSh = blockOn ? boxShadow(B.x0, B.y0, B.z0, B.x1, B.y1, B.z1) : null;
     /* 背が低い板の影は日だまりから外す */
     c.save();
-    c.beginPath();
-    c.rect(-10, -10, V.W + 20, V.H + 20);
-    if (shellSh) pathPoly(c, shellSh);
-    if (blockSh) pathPoly(c, blockSh);
-    c.clip('evenodd');
+    if (shellSh) { c.beginPath(); c.rect(-10, -10, V.W + 20, V.H + 20); pathPoly(c, shellSh); c.clip('evenodd'); }
+    if (blockSh) { c.beginPath(); c.rect(-10, -10, V.W + 20, V.H + 20); pathPoly(c, blockSh); c.clip('evenodd'); }
     c.globalCompositeOperation = 'lighter';
-    for (var k = 0; k < 2; k++) {
-      c.fillStyle = k ? U.rgba(255, 238, 205, 0.16 * sun) : U.rgba(255, 238, 205, 0.05 * sun);
-      c.beginPath();
-      for (var i = 0; i < panes.length; i++) {
-        var pn = panes[i], f = [];
-        for (var j = 0; j < 4; j++) f.push(toFloor(pn[j]));
-        if (!k) {
-          /* ぼけたふち：少し広げる */
-          var cx = 0, cz = 0;
-          for (j = 0; j < 4; j++) { cx += f[j][0] / 4; cz += f[j][2] / 4; }
-          for (j = 0; j < 4; j++) { f[j][0] = cx + (f[j][0] - cx) * 1.06; f[j][2] = cz + (f[j][2] - cz) * 1.06; }
-        }
-        pathPoly(c, f);
-      }
-      c.fill();
-    }
+    c.globalAlpha = Math.min(1, sun);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(L.patchCv, L.patchAt[0], L.patchAt[1]);
+    var f = L.patchFloor, i, j;
     c.restore();
     /* 透明な氷の影：少し暗いが、光が集まった明るい網目がゆれる */
     if (blockSh && G.liftY > 0.05) {
@@ -190,19 +237,17 @@
       c.save();
       c.beginPath(); pathPoly(c, blockSh); c.clip();
       /* 日だまりの中だけ */
-      c.beginPath();
-      for (i = 0; i < panes.length; i++) { var f2 = []; for (j = 0; j < 4; j++) f2.push(toFloor(panes[i][j])); pathPoly(c, f2); }
-      c.clip();
+      c.beginPath(); pathPoly(c, f); c.clip();
       c.globalCompositeOperation = 'lighter';
-      c.fillStyle = U.rgba(200, 230, 245, 0.1 * sun * rv); c.fillRect(0, 0, V.W, V.H);
+      c.fillStyle = U.rgba(220, 238, 250, 0.09 * sun * rv); c.fillRect(0, 0, V.W, V.H);
       if (!L.causPat) L.causPat = c.createPattern(caustic, 'repeat');
-      var A = V.localAffine([-0.6, 0, -0.4], [1, 0, 0], [0, 0, 1]), sc = 0.5 / 256;
+      var A = V.localAffine([-0.6, 0, -0.4], [1, 0, 0], [0, 0, 1]), sc = 0.26 / 256;
       for (var ly = 0; ly < 2; ly++) {
         c.setTransform(d * A[0] * sc, d * A[1] * sc, d * A[2] * sc, d * A[3] * sc, d * A[4], d * A[5]);
-        var ox = Math.sin(t * 0.21 + ly * 2) * 40 + t * (ly ? 3 : -2), oz = Math.cos(t * 0.17 + ly) * 40;
+        var ox = Math.sin(t * 0.21 + ly * 2) * 40 + t * (ly ? 3 : -2), oz = Math.cos(t * 0.17 + ly) * 40 + t * 1.5;
         c.translate(ox, oz);
         if (ly) c.scale(1.37, 1.21);
-        c.globalAlpha = (ly ? 0.35 : 0.55) * sun * rv;
+        c.globalAlpha = (ly ? 0.13 : 0.2) * sun * rv;
         c.fillStyle = L.causPat; c.fillRect(-ox - 1200, -oz - 1200, 2400, 2400);
         c.setTransform(d, 0, 0, d, 0, 0);
       }
@@ -210,7 +255,7 @@
       /* 影のふちに光が集まる */
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = U.rgba(255, 246, 225, 0.22 * sun * rv); c.lineWidth = 3;
+      c.strokeStyle = U.rgba(255, 246, 225, 0.14 * sun * rv); c.lineWidth = 2.5;
       c.beginPath(); pathPoly(c, blockSh); c.stroke();
       c.restore();
     }
@@ -219,29 +264,12 @@
   /* ---------- 光の柱（もやに当たって見える光） ---------- */
   L.drawAir = function (c, G, t) {
     var sun = G.sun, fogK = 0.45 + 0.55 * U.sat(G.cold);
-    if (sun < 0.02) return;
-    var a0 = cam.p(Wd.winC[0], Wd.winC[1], Wd.winC[2], [0, 0, 0]);
-    var fc = toFloor(Wd.winC), a1 = cam.p(fc[0], 0.0, fc[2], [0, 0, 0]);
+    if (sun < 0.02 || !L.beamCv) return;
     c.save();
+    c.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     c.globalCompositeOperation = 'lighter';
-    var gr = c.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
-    var k = sun * fogK;
-    gr.addColorStop(0, U.rgba(255, 244, 220, 0.0));
-    gr.addColorStop(0.35, U.rgba(255, 244, 220, 0.05 * k));
-    gr.addColorStop(0.8, U.rgba(255, 244, 220, 0.085 * k));
-    gr.addColorStop(1, U.rgba(255, 244, 220, 0.05 * k));
-    c.fillStyle = gr;
-    for (var i = 0; i < panes.length; i++) {
-      var pn = panes[i], pts = [];
-      for (var j = 0; j < 4; j++) { pts.push(pn[j]); pts.push(toFloor(pn[j])); }
-      /* 画面上の凸包 */
-      var sp = [];
-      for (j = 0; j < pts.length; j++) { var pp = cam.p(pts[j][0], pts[j][1], pts[j][2], [0, 0, 0]); sp.push([pp[0], 0, pp[1]]); }
-      var h = hull(sp);
-      c.beginPath();
-      for (j = 0; j < h.length; j++) { if (j === 0) c.moveTo(h[j][0], h[j][2]); else c.lineTo(h[j][0], h[j][2]); }
-      c.closePath(); c.fill();
-    }
+    c.globalAlpha = Math.min(1, sun * fogK * 0.42);
+    c.drawImage(L.beamCv, 0, 0, L.beamCv.width * BS, L.beamCv.height * BS);
     c.restore();
   };
 

@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   var SEI = g.SEI, U = SEI.U, V = SEI.view, cam = SEI.cam, Wd = SEI.world, S = SEI.scene;
-  var F = SEI.fog = { parts: [], max: 170 };
+  var F = SEI.fog = { parts: [], max: 130 };
   var SH = Wd.shell, B = Wd.block;
   var sprites = [], warm = [];
   var rnd = U.rng(2024);
@@ -80,7 +80,7 @@
     /* 床にたまる霧 */
     var nFloor = 0;
     for (i = 0; i < ps.length; i++) if (ps[i].kind === 0) nFloor++;
-    var want = Math.round(10 + 22 * dens);
+    var want = Math.round(8 + 16 * dens);
     acc.floor += dt * 3;
     while (acc.floor > 1) {
       acc.floor -= 1;
@@ -194,11 +194,25 @@
     }
   }
 
+  /* 霧は低い解像度の別のキャンバスに描いて、1回で重ねる（ふちがやわらかく、軽い） */
+  var FS = 3, cvs = [null, null], vig = null;
+  F.resize = function () {
+    var w = Math.ceil(V.W / FS), h = Math.ceil(V.H / FS);
+    for (var i = 0; i < 2; i++) { if (!cvs[i] || cvs[i].width !== w || cvs[i].height !== h) cvs[i] = U.canvas(w, h); }
+    var c = cvs[1].getContext('2d'), W = V.W, H = V.H;
+    vig = c.createRadialGradient(W * 0.5, H * 0.55, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
+    vig.addColorStop(0, 'rgba(8,14,22,0)'); vig.addColorStop(0.6, 'rgba(8,14,22,0.16)'); vig.addColorStop(1, 'rgba(8,14,22,0.55)');
+  };
+  F.area = 0;
   var q = [0, 0, 0];
-  F.draw = function (c, G, layer) {
-    var ps = F.parts, d = V.dpr, back = layer === 'back', sun = G.sun;
+  F.draw = function (main, G, layer) {
+    var ps = F.parts, back = layer === 'back', sun = G.sun;
+    var cv = cvs[back ? 0 : 1], c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.setTransform(1 / FS, 0, 0, 1 / FS, 0, 0);
     var zb = SH.z1 + 0.03, xb = SH.x1 + 0.03;
-    c.setTransform(d, 0, 0, d, 0, 0);
     /* 部屋に満ちる薄いもや */
     if (back) {
       var hy = cam.p(0, 0, Wd.ZW, q)[1];
@@ -208,6 +222,7 @@
       gr.addColorStop(0.6, 'rgba(215,228,238,' + (hz * 0.55).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(215,228,238,' + (hz * 0.3).toFixed(3) + ')');
       c.fillStyle = gr; c.fillRect(0, hy - V.H * 0.35, V.W, V.H);
     }
+    if (back) F.area = 0;
     for (var i = 0; i < ps.length; i++) {
       var p = ps[i];
       var isBack = (p.z > zb || p.x > xb) && p.kind !== 3;
@@ -221,19 +236,27 @@
       if (s < 1) continue;
       var w = s * 2, h = s * 2 * p.flat;
       if (q[0] + w < 0 || q[0] - w > V.W || q[1] + h < 0 || q[1] - h > V.H) continue;
+      F.area += w * h;
       c.globalAlpha = Math.min(1, a);
-      var img = sprites[p.spr];
-      if (p.flip) { c.save(); c.translate(q[0], q[1]); c.scale(-1, 1); c.drawImage(img, -w * 0.5, -h * 0.5, w, h); c.restore(); }
-      else c.drawImage(img, q[0] - w * 0.5, q[1] - h * 0.5, w, h);
+      var img = sprites[p.spr], x0 = q[0] - w * 0.5, y0 = q[1] - h * 0.5;
+      if (p.flip) { c.setTransform(-1 / FS, 0, 0, 1 / FS, (q[0] * 2) / FS, 0); }
+      c.drawImage(img, x0, y0, w, h);
       /* 日の光の中では明るく光る */
       var lit = Wd.sunAt(p.x, p.y, p.z) * sun;
       if (lit > 0.05) {
         c.globalCompositeOperation = 'lighter';
         c.globalAlpha = Math.min(1, a * lit * 0.9);
-        c.drawImage(warm[p.spr], q[0] - w * 0.5, q[1] - h * 0.5, w, h);
+        c.drawImage(warm[p.spr], x0, y0, w, h);
         c.globalCompositeOperation = 'source-over';
       }
+      if (p.flip) c.setTransform(1 / FS, 0, 0, 1 / FS, 0, 0);
     }
     c.globalAlpha = 1;
+    if (!back && vig) { c.fillStyle = vig; c.fillRect(0, 0, V.W, V.H); }
+    main.save();
+    main.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    main.globalAlpha = 1; main.globalCompositeOperation = 'source-over';
+    main.drawImage(cv, 0, 0, cv.width * FS, cv.height * FS);
+    main.restore();
   };
 })(window);

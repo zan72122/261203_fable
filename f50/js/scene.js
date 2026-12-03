@@ -379,25 +379,34 @@
     var leftVisible = cam.E[0] < cx - hx, rightVisible = cam.E[0] > cx + hx;
     var t = P(cx, h1, cz - hz), b = P(cx, h0, cz - hz);
     V.path(c, [[cx - hx, h0, cz - hz], [cx + hx, h0, cz - hz], [cx + hx, h1, cz - hz], [cx - hx, h1, cz - hz]]);
-    c.fillStyle = lin(c, 0, t[1], 0, b[1], [[0, '#c8d2da'], [0.5, '#a3afba'], [1, '#86929d']]); c.fill();
+    c.fillStyle = lin(c, 0, t[1], 0, b[1], [[0, '#97a5b0'], [0.5, '#7d8b97'], [1, '#66737e']]); c.fill();
     if (leftVisible) {
       V.path(c, [[cx - hx, h0, cz - hz], [cx - hx, h0, cz + hz], [cx - hx, h1, cz + hz], [cx - hx, h1, cz - hz]]);
-      c.fillStyle = '#7f8b96'; c.fill();
+      c.fillStyle = '#5f6c77'; c.fill();
     }
     if (rightVisible) {
       V.path(c, [[cx + hx, h0, cz - hz], [cx + hx, h0, cz + hz], [cx + hx, h1, cz + hz], [cx + hx, h1, cz - hz]]);
       c.fillStyle = '#7f8b96'; c.fill();
     }
-    /* 上の面（凍った白い面） */
+    /* 上の面（凍った面） */
     V.path(c, [[cx - hx, h1, cz - hz], [cx + hx, h1, cz - hz], [cx + hx, h1, cz + hz], [cx - hx, h1, cz + hz]]);
-    c.fillStyle = '#dde8ef'; c.fill();
+    c.fillStyle = '#c9d4dc'; c.fill();
     V.path(c, [[cx - hx + 0.035, h1 - 0.005, cz - hz + 0.035], [cx + hx - 0.035, h1 - 0.005, cz - hz + 0.035], [cx + hx - 0.035, h1 - 0.005, cz + hz - 0.035], [cx - hx + 0.035, h1 - 0.005, cz + hz - 0.035]]);
-    c.fillStyle = '#b9cbd8'; c.fill();
-    /* 霜 */
+    var it = P(cx, h1, cz + hz), ib = P(cx, h1, cz - hz);
+    c.fillStyle = lin(c, 0, it[1], 0, ib[1], [[0, '#c6d8e4'], [1, '#93aebf']]); c.fill();
+    /* 霜（下のほうに） */
     c.save();
     V.path(c, [[cx - hx, h0, cz - hz], [cx + hx, h0, cz - hz], [cx + hx, h1, cz - hz], [cx + hx, h1, cz + hz], [cx - hx, h1, cz + hz], [cx - hx, h0, cz + hz]]);
-    c.clip(); c.globalAlpha = 0.75; c.fillStyle = S.pattern(c, 'frost'); c.fillRect(0, 0, V.W, V.H);
+    c.clip();
+    var fb = P(cx, h0, cz - hz), ft = P(cx, h1, cz - hz);
+    var fcv = c.createLinearGradient(0, ft[1], 0, fb[1]);
+    fcv.addColorStop(0, 'rgba(230,238,244,0.02)'); fcv.addColorStop(1, 'rgba(230,238,244,0.2)');
+    c.fillStyle = fcv; c.fillRect(0, 0, V.W, V.H);
+    c.globalAlpha = 0.22; c.fillStyle = S.pattern(c, 'frost'); c.fillRect(0, 0, V.W, V.H);
     c.restore();
+    /* ふちの線 */
+    c.strokeStyle = 'rgba(235,242,247,0.7)'; c.lineWidth = 1;
+    V.path(c, [[cx - hx, h1, cz + hz], [cx - hx, h1, cz - hz], [cx + hx, h1, cz - hz]], false); c.stroke();
   }
 
   /* 底板（動かない）と、その下の影 */

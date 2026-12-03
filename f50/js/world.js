@@ -16,7 +16,7 @@
     /* 天井の照明（床と壁を照らす） */
     lamps: [[-3.2, 4.3, 0.9], [-0.4, 4.3, 0.4], [2.2, 4.3, 1.0], [-1.6, 4.3, -1.8]],
     /* 奥にならぶ、ほかの型 */
-    others: [[-2.7, 1.45, 0.78], [2.25, 1.95, 0.7]]
+    others: [[-2.05, 1.85, 0.72], [2.25, 1.95, 0.7]]
   };
   /* 日の光の向き（窓の中心から、型の少し左手前の床へ） */
   var wc = [W.XR, (W.win.y0 + W.win.y1) * 0.5, (W.win.z0 + W.win.z1) * 0.5];
@@ -36,12 +36,8 @@
     if (t > 0) return 0;
     var wy = y + s[1] * t, wz = z + s[2] * t, w = W.win;
     if (wy < w.y0 || wy > w.y1 || wz < w.z0 || wz > w.z1) return 0;
-    /* 窓わく（たて1本・よこ1本）と、ふちのぼかし */
-    var my = (w.y0 + w.y1) * 0.5, mz = (w.z0 + w.z1) * 0.5;
-    var k = 1;
-    if (Math.abs(wy - my) < 0.05) k *= 0.15;
-    if (Math.abs(wz - mz) < 0.05) k *= 0.15;
+    /* ふちのぼかし */
     var e = Math.min(wy - w.y0, w.y1 - wy, wz - w.z0, w.z1 - wz);
-    return k * U.sstep(0, 0.12, e);
+    return U.sstep(0, 0.15, e);
   };
 })(window);

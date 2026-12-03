@@ -89,10 +89,10 @@
       /* くりかえすように、円周上でノイズをとる */
       var a = i / n * U.TAU, b = j / n * U.TAU;
       var v = nz.fbm(Math.cos(a) * 1.6 + 5, Math.sin(a) * 1.6 + Math.cos(b) * 3.2, 3) + 0.5 * nz(Math.sin(b) * 3.2 + 9, Math.cos(a) * 1.6);
-      var s = Math.sin(v * 9);
+      var s = Math.sin(v * 7);
       var k = (j * n + i) * 4;
-      if (s > 0) { d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.pow(s, 6) * 140; }
-      else { d[k] = 10; d[k + 1] = 20; d[k + 2] = 30; d[k + 3] = Math.pow(-s, 3) * 70; }
+      if (s > 0) { d[k] = 225; d[k + 1] = 238; d[k + 2] = 248; d[k + 3] = Math.pow(s, 10) * 110; }
+      else { d[k] = 8; d[k + 1] = 16; d[k + 2] = 24; d[k + 3] = Math.pow(-s, 4) * 45; }
     }
     c.putImageData(id, 0, 0);
     M.rippleTile = cv;
