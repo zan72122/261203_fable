@@ -139,6 +139,11 @@
     var c = G.mkCanvas(w, h), x = c.getContext('2d');
     x.imageSmoothingQuality = 'high';
     x.drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, w, h);
+    // 上の端の空の色 (メニューのカードで上へつなげるため。雲をさけていちばん暗い色)
+    try {
+      var d = x.getImageData(0, 1, w, 1).data, best = 1e9;
+      for (var i = 4; i < w; i += 37) { var l = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; if (l < best) { best = l; c.top = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]; } }
+    } catch (e) { c.top = null; }
     return c;
   }
 
@@ -396,8 +401,22 @@
       c.fillStyle = 'rgba(0,0,0,0.25)'; rr(c, u * 0.08, u * 0.14, cd.w, cd.h, u * 0.35); c.fill();
       c.save(); rr(c, 0, 0, cd.w, cd.h, u * 0.35); c.clip();
       if (afterSnaps[s2.id]) {
-        var im = afterSnaps[s2.id], sc = Math.max(cd.w / im.width, cd.h / im.height);
-        c.drawImage(im, (cd.w - im.width * sc) / 2, (cd.h - im.height * sc) / 2, im.width * sc, im.height * sc);
+        // 穴と山が両方見えるように横はぜんぶ入れ、上のあいたところは空でつなぐ
+        var im = afterSnaps[s2.id], sc = cd.w / im.width, ih = im.height * sc, top = cd.h - ih;
+        if (top > 0) {
+          var tc = im.top ? G.css(im.top) : s2.sky[1], sg = c.createLinearGradient(0, 0, 0, top + 2);
+          sg.addColorStop(0, s2.sky[0]); sg.addColorStop(1, tc);
+          c.fillStyle = sg; c.fillRect(0, 0, cd.w, top + 2);
+          c.drawImage(im, 0, top, cd.w, ih);
+          if (im.top) {
+            var fg = c.createLinearGradient(0, top, 0, top + ih * 0.16);
+            fg.addColorStop(0, tc); fg.addColorStop(1, G.css(im.top, 0));
+            c.fillStyle = fg; c.fillRect(0, top, cd.w, ih * 0.16);
+          }
+        } else {
+          sc = Math.max(cd.w / im.width, cd.h / im.height);
+          c.drawImage(im, (cd.w - im.width * sc) / 2, (cd.h - im.height * sc) / 2, im.width * sc, im.height * sc);
+        }
       } else cardArt(c, s2, cd.w, cd.h, u);
       c.restore();
       rr(c, 0, 0, cd.w, cd.h, u * 0.35); c.strokeStyle = '#ffffff'; c.lineWidth = u * 0.12; c.stroke();
