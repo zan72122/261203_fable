@@ -31,19 +31,19 @@
   };
 
   function Water() {
-    this.jet = new Pool(1000);
+    this.jet = new Pool(1200);
     this.veil = new Pool(420);
     this.splash = new Pool(260);
     this.foam = new Pool(240);
-    this.mist = new Pool(340);
+    this.mist = new Pool(420);
     this.drop = new Pool(420);
-    this.accB = [0, 0]; this.accC = [0, 0];
+    this.accB = [0, 0]; this.accC = [0, 0]; this.accS = [0, 0];
     this.accMist = 0;
     this.impact = 0;         // 着水の強さ 0..1（なめらか）
     this.landed = 0;
     this.flow = 0;           // 放水口での流れ 0..1
     this.t = 0;
-    this.wind = [-1.5, 0.25, -0.9];
+    this.wind = [-0.55, 0.2, -0.7];
   }
 
   Water.prototype.active = function () {
@@ -51,7 +51,8 @@
   };
 
   /* 放水口 k から 1 粒 */
-  Water.prototype._emit = function (k, gate, core, sub) {
+  Water.prototype._emit = function (k, gate, kind, sub) {
+    const core = kind === 1;
     const P = this.jet, i = P.add();
     if (i < 0) return;
     const o = S.OUTLETS[k];
@@ -78,13 +79,21 @@
       P.gr[i] = 2.4 + rnd();
       P.k[i] = 0.004 + 0.003 * rnd();
       P.a0[i] = 1;
+    } else if (kind === 2) {
+      // 水の筋：重い塊ほど抵抗が小さく、先行して落ちる
+      P.kind[i] = 2;
+      P.life[i] = 10;
+      P.s0[i] = (0.9 + 1.3 * gate) * (0.7 + 0.6 * rnd());
+      P.gr[i] = 0.5 + 0.5 * rnd();
+      P.k[i] = 0.0026 + 0.003 * rnd();
+      P.a0[i] = 0.55 + 0.4 * rnd();
     } else {
       P.kind[i] = 0;
       P.life[i] = 10;
-      P.s0[i] = (3.0 + 3.6 * gate) * (0.8 + 0.4 * rnd());
-      P.gr[i] = 2.5 + 1.5 * rnd();
+      P.s0[i] = (3.2 + 3.8 * gate) * (0.8 + 0.4 * rnd());
+      P.gr[i] = 3.0 + 1.9 * rnd();
       P.k[i] = 0.0042 + 0.004 * rnd() + 0.0035 * edge * edge;
-      P.a0[i] = 0.82 + 0.18 * rnd();
+      P.a0[i] = 0.80 + 0.20 * rnd();
     }
   };
 
@@ -117,8 +126,10 @@
       const rb = 44 * q * (0.40 + 0.60 * gate), rc = 58 * q * (0.45 + 0.55 * gate);
       for (let k = 0; k < 2; k++) {
         this.accB[k] += rb * dt; this.accC[k] += rc * dt;
-        while (this.accB[k] >= 1) { this.accB[k] -= 1; this._emit(k, gate, false, rnd() * dt); }
-        while (this.accC[k] >= 1) { this.accC[k] -= 1; this._emit(k, gate, true, rnd() * dt); }
+        this.accS[k] += 26 * q * (0.3 + 0.7 * gate) * dt;
+        while (this.accB[k] >= 1) { this.accB[k] -= 1; this._emit(k, gate, 0, rnd() * dt); }
+        while (this.accC[k] >= 1) { this.accC[k] -= 1; this._emit(k, gate, 1, rnd() * dt); }
+        while (this.accS[k] >= 1) { this.accS[k] -= 1; this._emit(k, gate, 2, rnd() * dt); }
       }
     }
 
@@ -128,6 +139,10 @@
       integrate(J, i, dt, wx * 0.3, 0, wz * 0.3);
       const age = J.age[i];
       if (J.kind[i] === 1) { if (age > J.life[i]) J.kill(i); continue; }
+      if (J.kind[i] === 2) {
+        if (age > J.life[i] || (J.y[i] < 14 && J.y[i] < floorAt(J.x[i], J.z[i]) + 1.0)) J.kill(i);
+        continue;
+      }
       // しぶきの幕と水滴を振りまく
       if (age > 0.25 && age < 4.2) {
         if (rnd() < 0.13 * q * dt) {
@@ -160,22 +175,23 @@
           const j = SP.add();
           if (j >= 0) {
             SP.x[j] = x; SP.y[j] = y0 + 1; SP.z[j] = z;
-            SP.vx[j] = (rnd() - 0.5) * 15 + J.vx[i] * 0.15; SP.vy[j] = 7 + 11 * rnd(); SP.vz[j] = J.vz[i] * 0.22 + (rnd() - 0.5) * 13;
-            SP.age[j] = 0; SP.life[j] = 1.2 + 1.0 * rnd(); SP.s0[j] = 4.5 + 3.5 * rnd(); SP.gr[j] = 5 + 3 * rnd();
+            SP.vx[j] = (rnd() - 0.5) * 20 + J.vx[i] * 0.15; SP.vy[j] = 8 + 15 * rnd(); SP.vz[j] = J.vz[i] * 0.25 + (rnd() - 0.5) * 16;
+            SP.age[j] = 0; SP.life[j] = 1.4 + 1.2 * rnd(); SP.s0[j] = 5 + 4 * rnd(); SP.gr[j] = 6 + 4 * rnd();
             SP.k[j] = 0.018 + 0.02 * rnd(); SP.sd[j] = rnd(); SP.ln[j] = rnd() * 2 - 1; SP.a0[j] = 0.72;
           }
         }
-        if (hitWater && rnd() < 0.24 * q) {
+        if (hitWater && rnd() < 0.40 * q) {
           const j = FO.add();
           if (j >= 0) {
             const a = rnd() * 6.283, s = 3 + 5 * rnd();
             FO.x[j] = x; FO.y[j] = S.POOL + 0.2; FO.z[j] = z;
             FO.vx[j] = Math.cos(a) * s; FO.vy[j] = 0; FO.vz[j] = Math.sin(a) * s - 3.5;
-            FO.age[j] = 0; FO.life[j] = 5 + 5 * rnd(); FO.s0[j] = 6 + 5 * rnd(); FO.gr[j] = 1.5 + 1.2 * rnd();
-            FO.sd[j] = rnd(); FO.a0[j] = 0.55 + 0.25 * rnd();
+            FO.age[j] = 0; FO.life[j] = 4 + 4.5 * rnd(); FO.s0[j] = 7 + 6 * rnd(); FO.gr[j] = 1.8 + 1.4 * rnd();
+            FO.sd[j] = rnd(); FO.a0[j] = 0.62 + 0.25 * rnd();
           }
         }
-        if (rnd() < 0.17 * q) this._mist(x, y0 + 3, z, (rnd() - 0.5) * 12, 2 + 6 * rnd(), -2 + (rnd() - 0.5) * 12, 1.0);
+        if (rnd() < 0.14 * q) this._mist(x, y0 + 3, z, (rnd() - 0.5) * 14, 2 + 6 * rnd(), -2 + (rnd() - 0.5) * 14, 1.0, 0);
+        if (rnd() < 0.085 * q) this._mist(x, y0 + 6, z, (rnd() - 0.5) * 18, 5 + 7 * rnd(), -1 + (rnd() - 0.5) * 18, 1.0, 1);
         J.kill(i);
         continue;
       }
@@ -190,7 +206,7 @@
       while (this.accMist >= 1) {
         this.accMist -= 1;
         const i = (rnd() * J.n) | 0;
-        if (J.kind[i] === 0 && J.age[i] > 0.6) this._mist(J.x[i], J.y[i], J.z[i], J.vx[i] * 0.25, J.vy[i] * 0.2 + 1, J.vz[i] * 0.25, 0.7);
+        if (J.kind[i] === 0 && J.age[i] > 0.6) this._mist(J.x[i], J.y[i], J.z[i], J.vx[i] * 0.25 + (rnd() - 0.5) * 6, J.vy[i] * 0.2 + 1, J.vz[i] * 0.25 + (rnd() - 0.5) * 6, 0.8, rnd() < 0.5 ? 1 : 0);
       }
     }
 
@@ -199,7 +215,7 @@
       integrate(V, i, dt, wx, 0, wz);
       if (V.age[i] > V.life[i]) { V.kill(i); continue; }
       if (V.y[i] < 14 && V.y[i] < floorAt(V.x[i], V.z[i])) {
-        if (rnd() < 0.10 * q) this._mist(V.x[i], V.y[i] + 4, V.z[i], (rnd() - 0.5) * 6, 1 + 3 * rnd(), (rnd() - 0.5) * 6, 0.8);
+        if (rnd() < 0.10 * q) this._mist(V.x[i], V.y[i] + 4, V.z[i], (rnd() - 0.5) * 6, 1 + 3 * rnd(), (rnd() - 0.5) * 6, 0.8, 0);
         V.kill(i);
       }
     }
@@ -227,8 +243,9 @@
       M.age[i] = age;
       if (age > M.life[i]) { M.kill(i); continue; }
       const sd = M.sd[i] * 40;
-      const rise = 2.6 * Math.exp(-age / 5.5) + 0.35;
-      const tx = wx + 1.6 * Math.sin(t * 0.61 + sd) + 0.9 * Math.sin(t * 1.3 + sd * 1.7);
+      const rise = M.k[i] * Math.exp(-age / (M.kind[i] ? 11 : 5.5)) + 0.35;
+      const sp = M.kind[i] ? 2.6 : 1.6;
+      const tx = wx + (M.sd[i] - 0.5) * (M.kind[i] ? 7.5 : 3.0) * Math.exp(-age / 9) + sp * Math.sin(t * 0.61 + sd) + 0.9 * Math.sin(t * 1.3 + sd * 1.7);
       const ty = wy + rise + 0.9 * Math.sin(t * 0.83 + sd * 2.3);
       const tz = wz + 1.4 * Math.cos(t * 0.57 + sd * 1.3);
       const f = Math.min(1, dt * 1.1);
@@ -239,12 +256,19 @@
     }
   };
 
-  Water.prototype._mist = function (x, y, z, vx, vy, vz, amt) {
+  /* thin=0: 着水点まわりの濃い水煙 / thin=1: 高く昇って広がる薄い霧（虹はここに出る） */
+  Water.prototype._mist = function (x, y, z, vx, vy, vz, amt, thin) {
     const M = this.mist, j = M.add();
     if (j < 0) return;
     M.x[j] = x; M.y[j] = y; M.z[j] = z; M.vx[j] = vx; M.vy[j] = vy; M.vz[j] = vz;
-    M.age[j] = 0; M.life[j] = 9 + 6 * rnd(); M.s0[j] = 13 + 10 * rnd(); M.gr[j] = 2.6 + 1.6 * rnd();
-    M.sd[j] = rnd(); M.a0[j] = (0.15 + 0.11 * rnd()) * amt;
+    M.age[j] = 0; M.sd[j] = rnd(); M.kind[j] = thin;
+    if (thin) {
+      M.life[j] = 15 + 9 * rnd(); M.s0[j] = 20 + 14 * rnd(); M.gr[j] = 3.4 + 2.0 * rnd();
+      M.a0[j] = (0.085 + 0.06 * rnd()) * amt; M.k[j] = 3.8 + 2.6 * rnd();          // k: 上昇の強さ
+    } else {
+      M.life[j] = 8 + 5 * rnd(); M.s0[j] = 13 + 10 * rnd(); M.gr[j] = 2.6 + 1.6 * rnd();
+      M.a0[j] = (0.13 + 0.11 * rnd()) * amt; M.k[j] = 2.2 + 1.0 * rnd();
+    }
   };
 
   /* 霧の総量（虹や音のきっかけに使う） */
@@ -274,6 +298,7 @@
     this._drawAligned(ctx, this.veil, SPR.veil, NV, F, cx, hy, cam, 0);
     this._drawAligned(ctx, this.jet, SPR.shade, NV, F, cx, hy, cam, 1);     // 下側（陰）
     this._drawAligned(ctx, this.jet, SPR.white, NV, F, cx, hy, cam, 2);     // 上側（日なた）
+    this._drawAligned(ctx, this.jet, SPR.streak, NV, F, cx, hy, cam, 5);    // 水の筋
     this._drawAligned(ctx, this.jet, SPR.white, NV, F, cx, hy, cam, 3);     // 芯
     this._drawAligned(ctx, this.splash, SPR.white, NV, F, cx, hy, cam, 4);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -285,9 +310,10 @@
     const px = cam.px, py = cam.py, pz = cam.pz, fx = cam.fx, fz = cam.fz, rx = cam.rx, rz = cam.rz;
     for (let i = 0; i < P.n; i++) {
       const kind = P.kind[i], ln = P.ln[i];
-      if (mode === 1) { if (kind !== 0 || ln >= -0.15) continue; }
-      else if (mode === 2) { if (kind !== 0 || ln < -0.15) continue; }
+      if (mode === 1) { if (kind !== 0 || ln >= 0.0) continue; }
+      else if (mode === 2) { if (kind !== 0 || ln < 0.0) continue; }
       else if (mode === 3) { if (kind !== 1) continue; }
+      else if (mode === 5) { if (kind !== 2) continue; }
       const age = P.age[i];
       const dx = P.x[i] - px, dz = P.z[i] - pz, dy = P.y[i] - py;
       const zc = dx * fx + dz * fz, xc = dx * rx + dz * rz;
@@ -313,15 +339,19 @@
         size = P.s0[i] + P.gr[i] * age;
         a = P.a0[i] * (1 - u) * U.sstep(0, 0.12, age);
         blur = 0.05;
+      } else if (mode === 5) {
+        size = P.s0[i] + P.gr[i] * age;
+        a = P.a0[i] * (age < 0.1 ? age / 0.1 : 1) * (1.0 - 0.08 * age);
+        blur = 0.34;
       } else {
         size = P.s0[i] + P.gr[i] * Math.pow(age, 0.9);
-        a = P.a0[i] * (age < 0.06 ? age / 0.06 : 1) * (1.0 - 0.07 * age);
-        if (a < 0.45) a = 0.45;
-        blur = 0.075;
+        a = P.a0[i] * (age < 0.06 ? age / 0.06 : 1) * (1.0 - 0.085 * age);
+        if (a < 0.4) a = 0.4;
+        blur = 0.11;
       }
       const d = size * F * iz;
       let st = 1 + sp * blur / d;
-      if (st > 3.2) st = 3.2;
+      if (mode === 5) { if (st > 9) st = 9; } else if (st > 3.2) st = 3.2;
       const c = svx / sp, s = svy / sp;
       const w = d * st, h = P.sd[i] > 0.5 ? d : -d;
       ctx.setTransform(c * w, s * w, -s * h, c * h, cx + F * xc * iz, hy - F * dy * iz);

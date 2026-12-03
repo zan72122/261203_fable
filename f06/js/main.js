@@ -181,9 +181,9 @@
         }
       }
       // ひさしと右の柱が落とす影
-      quad(t0, t1, Y1 - 5.4, Y1, 1.0);
+      quad(t0, t1, Y1 - 6.6, Y1, 1.0);
       ctx.fillStyle = 'rgba(8,10,14,0.46)'; ctx.fill();
-      quad(t1 - 0.85 / S.UA, t1, Y0, Y1 - 5.4, 1.0);
+      quad(t1 - 0.85 / S.UA, t1, Y0, Y1 - 6.6, 1.0);
       ctx.fillStyle = 'rgba(8,10,14,0.34)'; ctx.fill();
     }
   }
@@ -327,7 +327,7 @@
         ctx.drawImage(miC, 0, 0, W, H);
         // 虹：水煙のある所にだけ、対日点から 42°の輪が浮かぶ
         mkX.clearRect(0, 0, mkC.width, mkC.height);
-        mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0);
+        mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0);
         rbX.globalCompositeOperation = 'source-over';
         rbX.clearRect(0, 0, rbC.width, rbC.height);
         rbX.drawImage(rbImg, 0, 0);
@@ -353,6 +353,7 @@
     }
     ctx.globalAlpha = 1;
     drawHint(t);
+    if (params.get('rb')) { ctx.globalCompositeOperation = 'screen'; ctx.drawImage(rbImg, 0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
   }
 
   /* ---------------- ループと品質の自動調整 ---------------- */

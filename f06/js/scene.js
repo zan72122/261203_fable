@@ -61,7 +61,7 @@
   };
 
   /* ---------------- 太陽 ---------------- */
-  S.SUN_EL = 55 * Math.PI / 180;
+  S.SUN_EL = 63 * Math.PI / 180;      // 夏の正午前後。主虹の頂点が水煙の高さに来る
   S.SUN_DAZ = -6 * Math.PI / 180;      // 対日点はカメラ正面から 6°左
   (function () {
     const az = S.CAM.yaw + S.SUN_DAZ;  // 対日点の方位
