@@ -7,7 +7,7 @@
   var S = FS.show = {
     state: 'calm',      // calm | pump | show | settle
     P: 0,               // 圧力 0..1
-    t: 0, ts: 0, calmT: 0, settleT: 0, lastTouch: 99,
+    t: 0, real: 0, ts: 0, calmT: 0, settleT: 0, lastTouch: 99,
     theme: 0, round: 0, auto: false,
     phi: Math.PI * 0.5, omega: 0, strokeFlash: 0, pressed: 0,
     laser: 0, gemHue: 195, level: 0, idle: 0, firstShowAt: -1
@@ -24,7 +24,7 @@
 
   function startShow() {
     S.state = 'show'; S.ts = 0; S.P = 1; S.auto = false;
-    if (S.firstShowAt < 0) S.firstShowAt = S.t;
+    if (S.firstShowAt < 0) S.firstShowAt = S.real;
     burstC = 0; for (var i = 0; i < burst.length; i++) burst[i] = 0;
     FS.audio.showStart(S.theme);
   }
@@ -32,7 +32,7 @@
   function onTap(x, y, L) {
     S.idle = 0;
     if (S.state === 'calm' || S.state === 'pump') {
-      S.P = Math.min(1, S.P + 0.085);
+      S.P = Math.min(1, S.P + 0.11);
       S.omega = Math.max(S.omega, TAU * 1.25);
     } else if (S.state === 'show') {
       var row = Wt.row, sig = L.W * 0.075;
@@ -124,31 +124,32 @@
     S.laser = wE * (1 - sstep((ts - T_F) / 1.2));
   }
 
-  S.update = function (dt, L) {
-    S.t += dt; S.idle += dt;
+  S.update = function (dt, L, rdt) {
+    if (rdt === undefined) rdt = dt;
+    S.t += dt; S.real += rdt; S.idle += rdt;
     var In = FS.input, touching = In.n > 0, jets = Wt.jets, i;
     while (In.taps.length) { var tp = In.taps.pop(); onTap(tp.x, tp.y, L); }
     if (touching) S.idle = 0;
     S.pressed += ((touching ? 1 : 0) - S.pressed) * (1 - Math.exp(-dt / 0.05));
 
     if (S.state === 'calm' || S.state === 'pump') {
-      S.calmT += dt;
+      S.calmT += rdt;
       if (touching) { S.P += 0.3 * dt; S.lastTouch = 0; } else S.lastTouch += dt;
       // 60 秒以内にかならず大きな噴水が上がるようにする仕掛け（機械がひとりでに動きだす）
       if (!S.auto) {
-        if (S.round === 0 ? S.t > FIRST_AUTO : (S.idle > IDLE_AUTO && S.calmT > IDLE_AUTO)) S.auto = true;
+        if (S.round === 0 ? S.real > FIRST_AUTO : (S.idle > IDLE_AUTO && S.calmT > IDLE_AUTO)) S.auto = true;
       }
-      if (S.auto) S.P += dt / 15;
-      else if (!touching && S.lastTouch > 0.55) S.P -= 0.1 * dt;
+      if (S.auto) S.P += rdt / 15;
+      else if (!touching && S.lastTouch > 0.8) S.P -= 0.07 * dt;
       S.P = clamp(S.P, 0, 1);
       S.state = S.P > 0.002 ? 'pump' : 'calm';
       for (i = 0; i < jets.length; i++) { jets[i].h = 0; }
       var C = Wt.center;
       C.h = 24 * S.P * (1 + 0.07 * Math.sin(S.phi));
-      C.pal = FS.hueIdx(195 - 255 * S.P);
+      C.pal = FS.WHITE;                     // ポンプの間は「高さ」だけが変わる（光は白いまま）
       C.ang = 0; C.bright = 1;
       S.laser = 0;
-      if (S.P >= 1 || (S.round === 0 && S.t > FIRST_FORCE)) startShow();
+      if (S.P >= 1 || (S.round === 0 && S.real > FIRST_FORCE)) startShow();
     } else if (S.state === 'show') {
       S.ts += dt;
       choreo(S.ts, dt, L);
@@ -184,25 +185,70 @@
     }
     for (i = 0; i < pulses.length;) { pulses[i] += dt * 1.6; if (pulses[i] > 1) pulses.splice(i, 1); else i++; }
 
+    flames(dt, L);
     S.level = S.P;
     S.gemHue = S.state === 'show' ? (S.t * 90) % 360 : 195 - 255 * S.P;
   };
 
+  // ---- 炎（フィナーレのアクセント。実際のショーにもある、短く上がる火柱）----
+  var FMAX = 150, fN = 0, flameOn = false;
+  var fX = new Float32Array(FMAX), fY = new Float32Array(FMAX), fVX = new Float32Array(FMAX), fVY = new Float32Array(FMAX),
+    fAge = new Float32Array(FMAX), fLife = new Float32Array(FMAX), fS = new Float32Array(FMAX);
+  var FLAME_T = [0.7, 4.0, 7.3], FLAME_X = [-24.4, -8.2, 8.2, 24.4];
+  function flames(dt, L) {
+    var on = false, i, sc = L.ppm / 18;
+    if (S.state === 'show') {
+      var tf = S.ts - T_E;
+      for (i = 0; i < FLAME_T.length; i++) if (tf >= FLAME_T[i] && tf < FLAME_T[i] + 0.6) on = true;
+    }
+    if (on && !flameOn) FS.audio.flame();
+    flameOn = on;
+    if (on) {
+      for (var e = 0; e < FLAME_X.length; e++) {
+        var cnt = 46 * dt, n = (cnt | 0) + (Math.random() < cnt % 1 ? 1 : 0);
+        for (i = 0; i < n && fN < FMAX; i++) {
+          var q = fN++;
+          fX[q] = L.cx + FLAME_X[e] * L.ppm + (Math.random() - 0.5) * 8 * sc; fY[q] = L.base + 2;
+          fVX[q] = (Math.random() - 0.5) * 26 * sc; fVY[q] = -(150 + Math.random() * 120) * sc;
+          fAge[q] = 0; fLife[q] = 0.45 + Math.random() * 0.4; fS[q] = (15 + Math.random() * 14) * sc;
+        }
+      }
+    }
+    for (i = 0; i < fN;) {
+      fAge[i] += dt;
+      if (fAge[i] >= fLife[i]) { fN--; fX[i] = fX[fN]; fY[i] = fY[fN]; fVX[i] = fVX[fN]; fVY[i] = fVY[fN]; fAge[i] = fAge[fN]; fLife[i] = fLife[fN]; fS[i] = fS[fN]; continue; }
+      fVY[i] *= 1 - 1.6 * dt; fVX[i] += (Math.random() - 0.5) * 240 * sc * dt;
+      fX[i] += fVX[i] * dt; fY[i] += fVY[i] * dt;
+      i++;
+    }
+  }
+  S.flames = flames;
+
   // ---- レーザー（フィナーレのみ。霧に当たって見える細い光の筋）----
   S.drawLasers = function (c, L) {
+    if (fN) {
+      var PA = FS.PAL[FS.GOLD], PB = FS.PAL[FS.hueIdx(30)], PC = FS.PAL[FS.hueIdx(13)];
+      c.globalCompositeOperation = 'lighter';
+      for (var fi = 0; fi < fN; fi++) {
+        var lf = fAge[fi] / fLife[fi], sz = fS[fi] * (1.1 - 0.55 * lf);
+        c.globalAlpha = (1 - lf) * 0.85;
+        c.drawImage(lf < 0.3 ? PA.glow : lf < 0.62 ? PB.glow : PC.glow, fX[fi] - sz, fY[fi] - sz * 1.3, sz * 2, sz * 2.6);
+      }
+      c.globalAlpha = 1;
+    }
     if (S.laser < 0.02) return;
     var sc = L.ppm / 18, len = L.W * 0.9, t = S.t;
     c.globalCompositeOperation = 'lighter';
     c.lineCap = 'butt';
     for (var s = -1; s <= 1; s += 2) {
       var ex = L.cx + s * 33 * L.ppm, ey = L.base - 6 * sc;
-      for (var b = 0; b < 5; b++) {
-        var a = -s * (0.25 + 0.2 * b + 0.22 * Math.sin(t * 0.9 + b * 1.3 + s));
+      for (var b = 0; b < 4; b++) {
+        var a = -s * (0.28 + 0.24 * b + 0.2 * Math.sin(t * 0.9 + b * 1.3 + s));
         var dx = Math.sin(a), dy = -Math.cos(a);
         var P = FS.PAL[FS.hueIdx(t * 50 + b * 72 + (s > 0 ? 36 : 0))];
         c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex + dx * len, ey + dy * len);
-        c.globalAlpha = 0.16 * S.laser; c.strokeStyle = P.solid; c.lineWidth = 5 * sc; c.stroke();
-        c.globalAlpha = 0.6 * S.laser; c.lineWidth = 1.2; c.stroke();
+        c.globalAlpha = 0.13 * S.laser; c.strokeStyle = P.solid; c.lineWidth = 5 * sc; c.stroke();
+        c.globalAlpha = 0.5 * S.laser; c.lineWidth = 1.2; c.stroke();
       }
     }
     c.globalAlpha = 1;

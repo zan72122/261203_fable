@@ -30,9 +30,9 @@
       j.u = (i - 19.5) / 19.5; j.xm = (i - 19.5) * 1.5;
       row.push(j); jets.push(j);
     }
-    center = new Jet('center', 1100, 140, 4.6);
+    center = new Jet('center', 1500, 190, 4.4);
     center.sa = 0.02; center.sv = 0.06; center.sw = 15; center.kick = 30; center.turb = 60; center.xm = 0;
-    center.streams = 7;
+    center.streams = 9;
     Wt.center = center; jets.push(center);
     for (var s = -1; s <= 1; s += 2) {
       for (i = 0; i < 9; i++) {
@@ -55,14 +55,14 @@
     }
   };
 
-  Wt.layout = function (L) {
+  Wt.layout = function (L, keep) {
     for (var i = 0; i < jets.length; i++) {
       var j = jets[i];
       j.x = L.cx + j.xm * L.ppm;
       j.y = j.kind === 'row' ? L.base : j.kind === 'center' ? L.base - 2 : j.kind === 'fan' ? L.base + 9 : L.base + 13;
-      j.n = 0; j.topY = j.y;
+      if (!keep) { j.n = 0; j.topY = j.y; }
     }
-    mN = 0; rN = 0;
+    if (!keep) { mN = 0; rN = 0; }
   };
 
   // ---- 霧 ----
@@ -266,15 +266,28 @@
       P = FS.PAL[J.pal];
       var px = J.px, py = J.py, vx = J.vx, vy = J.vy, kk = J.k, w = J.w * (0.55 + 0.45 * sc);
       c.globalAlpha = J.bright;
+      var split = J.kind === 'center', vsp = -0.45 * J.v0;
       c.beginPath();
       for (i = 0; i < n; i++) {
-        if (vy[i] < 0 && kk[i] >= 0) {
+        if (vy[i] < 0 && kk[i] >= 0 && !(split && vy[i] > vsp)) {
           c.moveTo(px[i], py[i] - 0.8);
           c.lineTo(px[i] - vx[i] * STREAK, py[i] - vy[i] * STREAK + 0.8);
         }
       }
       c.strokeStyle = P.rise; c.lineWidth = w; c.stroke();
-      c.strokeStyle = P.core; c.lineWidth = w * 0.42; c.stroke();
+      if (FS.Q.level >= 2 || split) { c.strokeStyle = P.core; c.lineWidth = w * 0.42; c.stroke(); }
+      if (split) {
+        // 大噴水の上のほう: 水柱がほどけて細かい飛沫になる
+        c.beginPath();
+        for (i = 0; i < n; i++) {
+          if (vy[i] < 0 && kk[i] >= 0 && vy[i] > vsp) {
+            c.moveTo(px[i], py[i] - 0.8);
+            c.lineTo(px[i] - vx[i] * STREAK, py[i] - vy[i] * STREAK + 1.6);
+          }
+        }
+        c.strokeStyle = P.rise; c.lineWidth = w * 0.5; c.stroke();
+        c.strokeStyle = P.core; c.lineWidth = w * 0.22; c.stroke();
+      }
       c.beginPath();
       for (i = 0; i < n; i++) {
         if (!(vy[i] < 0 && kk[i] >= 0)) {

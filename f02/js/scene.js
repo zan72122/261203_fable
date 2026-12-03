@@ -16,6 +16,7 @@
   Sc.build = function (L) {
     var W = L.W, H = L.H, ms = L.ms, hz = L.hz, pb = L.pb, u = H / 1024, R = FS.rng(20261203);
     var i, k, x, y, g;
+    FS.free(bg); FS.free(fg);
     bg = FS.mk(W * ms, H * ms);
     var c = bg.getContext('2d');
     c.setTransform(ms, 0, 0, ms, 0, 0);
@@ -247,6 +248,7 @@
     g.addColorStop(0, 'rgba(3,6,20,0)'); g.addColorStop(1, 'rgba(3,6,20,0.5)');
     c.fillStyle = g; c.fillRect(0, hz, W, pb - hz);
     c.fillStyle = '#05070f'; c.fillRect(0, pb, W, H - pb);
+    FS.free(tmp); FS.free(mc);
 
     buildFg(L);
     buildRipple();
@@ -316,6 +318,7 @@
   // ---- さざ波のきらめき（手前ほど大きく見える）----
   function buildRipple() {
     var tw_ = 512, th = 256, s = 1.5, R = FS.rng(4242);
+    if (rip) return;
     rip = FS.mk(tw_ * s, th * s);
     var c = rip.getContext('2d');
     c.setTransform(s, 0, 0, s, 0, 0);

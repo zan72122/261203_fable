@@ -37,6 +37,7 @@
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   window.addEventListener('blur', clearAll);
+  document.addEventListener('touchend', function () { FS.audio.unlock(); }, { passive: true });
   ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart', 'wheel'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
   });
@@ -48,11 +49,13 @@
 
   // ---- レイアウト ----
   function fxScale() { return Q.level >= 2 ? Math.min(L.ms, 1.5) : 1; }
-  function resize() {
+  function resize(force) {
     var W = window.innerWidth, H = window.innerHeight;
     if (W < 2 || H < 2) return;
+    var same = W === L.W && H === L.H;
+    if (same && force !== true) return;
     var dpr = window.devicePixelRatio || 1;
-    var ms = Math.min(dpr, 2);
+    var ms = Math.min(dpr, Q.level === 0 ? 1.5 : 2);
     if (W * H * ms * ms > 6.2e6) ms = Math.sqrt(6.2e6 / (W * H));
     L.W = W; L.H = H; L.ms = ms;
     cv.width = Math.round(W * ms); cv.height = Math.round(H * ms);
@@ -66,9 +69,10 @@
     makeFx();
     FS.scene.build(L);
     FS.machine.build(L);
-    Wt.layout(L);
+    Wt.layout(L, same);
   }
   function makeFx() {
+    FS.free(fx);
     L.fs = fxScale();
     fx = FS.mk(L.W * L.fs, L.H * L.fs);
     fxc = fx.getContext('2d');
@@ -103,20 +107,15 @@
   }
 
   // ---- フレーム ----
-  var last = 0, t = 0, ftAvg = 16.7, slowT = 0, warm = 0, fpsShow = 60;
-  function frame(now) {
-    requestAnimationFrame(frame);
-    if (!L.W) return;
-    var raw = last ? (now - last) : 16.7;
-    last = now;
-    var dt = Math.min(0.034, Math.max(0.001, raw / 1000));
+  var last = 0, t = 0, ftAvg = 16.7, slowT = 0, warm = 0, fpsShow = 60, dbg = { refl: true, fxc: true };
+  function update(dt, rdt) {
     t += dt;
-
-    S.update(dt, L);
+    S.update(dt, L, rdt);
     Wt.update(dt, L, t);
     FS.machine.update(dt, L);
     FS.audio.update(dt, Wt, S);
-
+  }
+  function render() {
     var W = L.W, H = L.H, ms = L.ms;
     fxc.setTransform(L.fs, 0, 0, L.fs, 0, 0);
     fxc.globalCompositeOperation = 'source-over';
@@ -128,13 +127,22 @@
     FS.scene.drawBack(ctx, L, t);
     FS.machine.drawUnderwater(ctx, L, t);
     Wt.drawPond(ctx, L);
-    reflection(t);
-    ctx.globalCompositeOperation = 'lighter';
+    if (dbg.refl) reflection(t);
+    if (dbg.fxc) { ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(fx, 0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'source-over'; }
     FS.scene.drawFront(ctx, L, t);
     FS.machine.draw(ctx, L, t);
     FS.scene.drawSpill(ctx, L);
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!L.W) return;
+    var raw = last ? (now - last) : 16.7;
+    last = now;
+    var dt = Math.min(0.034, Math.max(0.001, raw / 1000));
+    update(dt, Math.min(0.1, raw / 1000));
+    render();
 
     // ---- 描画が重い端末では段階的に軽くする ----
     warm += dt;
@@ -145,7 +153,8 @@
         Q.level--; slowT = 0; warm = 1.5; ftAvg = 16.7;
         Q.rate = Q.level === 1 ? 0.82 : 0.62;
         Q.mist = Q.level === 1 ? 0.8 : 0.5;
-        if (Math.abs(fxScale() - L.fs) > 0.01) makeFx();
+        if (Q.level === 0 && L.ms > 1.5) resize(true);
+        else if (Math.abs(fxScale() - L.fs) > 0.01) makeFx();
       }
     }
     if (DEBUG) {
@@ -162,5 +171,16 @@
   requestAnimationFrame(frame);
 
   // テスト用フック（表示には影響しない）
-  FS.debug = { skip: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) { S.update(1 / 60, L); Wt.update(1 / 60, L, t += 1 / 60); FS.machine.update(1 / 60, L); } } };
+  FS.debug = {
+    flags: dbg, renderOnce: function () { render(); },
+    skip: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) update(1 / 60, 1 / 60); },
+    bench: function (n) {
+      var a = performance.now(), i;
+      for (i = 0; i < n; i++) update(1 / 60, 1 / 60);
+      var b = performance.now();
+      for (i = 0; i < n; i++) render();
+      var c = performance.now();
+      return { update: (b - a) / n, render: (c - b) / n, particles: Wt.count };
+    }
+  };
 })();

@@ -35,11 +35,12 @@
   M.build = function (L) {
     var u = L.H / 1024;
     k = Math.min(L.W / 1366, L.deckH / 179);
-    ox = L.cx - 441 * k; oy = L.H - 12 * k - 170 * k;
+    ox = L.cx - 441 * k; oy = L.H - 18 * k - 170 * k;
     pipeTop = (L.pb - 20 * u - oy) / k;
     M.k = k; M.ox = ox; M.oy = oy; grads = null;
     M.entryY = L.pb - 20 * u;
     var s, c, g, i;
+    FS.free(back); FS.free(front); FS.free(wheelSpr); FS.free(gaugeSpr); FS.free(domeSpr);
 
     // ================= うしろ側（動かない部分）=================
     s = spr(L); back = s.cv; c = s.c;
@@ -184,7 +185,7 @@
     ctx.beginPath(); ctx.moveTo(cx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.lineTo(cx + w1, y1); ctx.lineTo(cx + w0, y0); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(170,215,255,0.13)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(cx - w0, y0); ctx.lineTo(cx - w1, y1); ctx.moveTo(cx + w0, y0); ctx.lineTo(cx + w1, y1); ctx.stroke();
-    var P = FS.PAL[FS.hueIdx(S.gemHue)], pl = S.pulses;
+    var P = FS.PAL[FS.hueIdx(190)], pl = S.pulses;
     for (var i = 0; i < pl.length; i++) {
       var p = (pl[i] - 0.3) / 0.7;
       if (p <= 0 || p >= 1) continue;
@@ -265,7 +266,7 @@
       if (p >= 1) continue;
       var py = 100 + (pipeTop - 100) * p;
       ctx.globalAlpha = 0.9;
-      ctx.drawImage(PG.glow, 441 - 20, py - 26, 40, 52);
+      ctx.drawImage(FS.PAL[FS.hueIdx(190)].glow, 441 - 20, py - 26, 40, 52);
     }
     // ゲージ（圧力＝水の高さ。にじ色でたまっていく）
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';

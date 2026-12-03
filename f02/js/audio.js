@@ -20,7 +20,7 @@
     try { ac = new AC(); } catch (e) { failed = true; ac = null; return; }
     var now = ac.currentTime, i, ch;
     master = ac.createGain(); master.gain.value = 0.0001;
-    master.gain.setTargetAtTime(0.8, now, 0.5);
+    master.gain.setTargetAtTime(0.9, now, 0.5);
     var comp = ac.createDynamicsCompressor();
     comp.threshold.value = -22; comp.knee.value = 24; comp.ratio.value = 3; comp.attack.value = 0.012; comp.release.value = 0.35;
     master.connect(comp); comp.connect(ac.destination);
@@ -65,6 +65,7 @@
     try { if (v) { if (unlocked) ac.resume(); } else ac.suspend(); } catch (e) { }
   };
   function ready() { return ac && ac.state === 'running'; }
+  A.state = function () { return ac ? ac.state : 'none'; };
 
   // オルゴールのような、やわらかい音
   function tone(midi, when, dur, gain, wet) {
@@ -124,6 +125,11 @@
     }
   };
 
+  A.flame = function () {
+    if (!ready()) return;
+    puff(ac.currentTime, 0.55, 110, 420, 0.06);   // 火柱の「ぼうっ」（ひかえめ）
+  };
+
   A.tapNote = function (xn) {
     if (!ready()) return;
     var idx = Math.max(0, Math.min(9, Math.floor(xn * 10)));
@@ -150,8 +156,8 @@
   function schedule(step, when, ts) {
     var bar = Math.floor(step / 8) % 4, e = step % 8, tr = music.tr, fin = ts > 25;
     var ch = CH[bar];
-    tone(ch[ARP[e]] + 12 + tr, when, 0.9, fin ? 0.04 : 0.032);
-    if (e % 2 === 0) tone(MEL[bar][e / 2] + tr, when, 1.5, 0.058);
+    tone(ch[ARP[e]] + 12 + tr, when, 0.9, fin ? 0.046 : 0.038);
+    if (e % 2 === 0) tone(MEL[bar][e / 2] + tr, when, 1.5, 0.072);
     if (fin && e % 2 === 1) tone(MEL[bar][(e - 1) / 2] + 12 + tr, when, 0.8, 0.022);
     if (e === 0) {
       pad(ch[0] - 12 + tr, when, EIGHTH * 8, 0.034);

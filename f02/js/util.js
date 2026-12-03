@@ -25,6 +25,9 @@ var FS = window.FS = {};
     return c;
   };
 
+  // 使い終えたオフスクリーンを解放（iPad Safari のキャンバス用メモリ対策）
+  FS.free = function (c) { if (c) { c.width = 1; c.height = 1; } };
+
   // ---- ライトの色パレット: 48 色相 + 白 + 金 ----
   var NH = 48;
   FS.NH = NH; FS.WHITE = 48; FS.GOLD = 49;
