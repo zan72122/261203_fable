@@ -51,15 +51,16 @@
     }
     var m = { kind: o.kind || 'm', x0: x, y0: y, ux: ux, uy: uy, t: 0, id: ++M.made, fromTap: !!o.fromTap };
     if (m.kind === 'fb') {
-      m.L = S * (0.42 + 0.14 * r()) * Math.min(1, fa + 0.2);
+      m.L = S * (0.5 + 0.14 * r()) * Math.min(1, fa + 0.3);
       /* 長い道すじが画面の中におさまるように */
-      m.L = Math.max(S * 0.26, Math.min(m.L, M.room(x, y)));
-      m.dur = 2.6 + 0.8 * r();
+      m.L = Math.max(S * 0.28, Math.min(m.L, M.room(x, y)));
+      m.dur = 2.2 + 0.6 * r();
+      m.hist = [];                        /* 頭が通った位置と、そのときの明るさ（尾に残る光） */
       m.B = 5 + 2 * r();
       m.w = 3.6;
-      m.tail = 0.34;                      /* 尾の長さ（道のりに対する割合） */
+      m.tail = 0.44;                      /* 尾の長さ（道のりに対する割合） */
       m.col = [196, 255, 214];
-      m.dcl = 0.32;
+      m.dcl = 0.2;
       m.pk = 0.55 + 0.15 * r();
       m.flareAt = 0.84 + 0.06 * r();
       m.flared = false;
@@ -110,6 +111,8 @@
         var hx = m.x0 + m.ux * hp, hy = m.y0 + m.uy * hp;
         var vel = m.L / m.dur * (1 + m.dcl - 2 * m.dcl * s);
         var lr = hb / m.B; light = Math.max(light, lr * lr * 0.55);
+        m.hist.push(along(m, s), hb, m.t);
+        if (m.hist.length > 600) m.hist.splice(0, 3);
         /* かけらが飛びちる */
         m.shed += dt * (30 + 40 * hb / m.B);
         while (m.shed > 1) {
@@ -200,32 +203,22 @@
       c.strokeStyle = g0; c.lineWidth = fb ? 1.6 : 0.9; c.lineCap = 'butt';
       c.beginPath(); c.moveTo(sx, sy); c.lineTo(hx, hy); c.stroke();
     }
-    /* 尾のにじみ（太く・うすく） */
-    var wg = m.w * (fb ? 3.2 : 4) * Math.sqrt(Math.min(bb, 4));
-    var gg = c.createLinearGradient(tx, ty, hx, hy);
     if (fb) {
-      gg.addColorStop(0, 'rgba(255,110,60,0)');
-      gg.addColorStop(0.45, U.rgb([255, 150, 80], 0.08 * a));
-      gg.addColorStop(0.8, U.rgb([255, 220, 150], 0.12 * a));
-      gg.addColorStop(1, U.rgb(col, 0.06 * a));
+      drawFbTail(c, m, fh, hx, hy, nx, ny, a);
     } else {
+      /* 尾のにじみ（太く・うすく） */
+      var wg = m.w * 4 * Math.sqrt(Math.min(bb, 4));
+      var gg = c.createLinearGradient(tx, ty, hx, hy);
       gg.addColorStop(0, U.rgb(col, 0)); gg.addColorStop(1, U.rgb(col, 0.12 * a));
-    }
-    taper(c, tx, ty, hx, hy, nx, ny, wg, gg, fb ? 1 : 0.6);
-    /* 尾のしん（細く明るい） */
-    var wc = m.w * (fb ? 0.9 + 0.12 * Math.min(bb, 6) : 0.7 + 0.35 * Math.min(bb, 3));
-    var gc = c.createLinearGradient(tx, ty, hx, hy);
-    if (fb) {
-      gc.addColorStop(0, 'rgba(255,120,60,0)');
-      gc.addColorStop(0.35, 'rgba(255,150,80,' + (0.35 * a).toFixed(3) + ')');
-      gc.addColorStop(0.75, 'rgba(255,225,150,' + (0.7 * a).toFixed(3) + ')');
-      gc.addColorStop(1, 'rgba(240,255,240,' + a.toFixed(3) + ')');
-    } else {
+      taper(c, tx, ty, hx, hy, nx, ny, wg, gg, 0.6);
+      /* 尾のしん（細く明るい） */
+      var wc = m.w * (0.7 + 0.35 * Math.min(bb, 3));
+      var gc = c.createLinearGradient(tx, ty, hx, hy);
       gc.addColorStop(0, U.rgb(col, 0));
       gc.addColorStop(0.6, U.rgb(col, 0.35 * a));
       gc.addColorStop(1, U.rgb(U.mix(col, [255, 255, 255], 0.6), a));
+      taper(c, tx, ty, hx, hy, nx, ny, wc, gc, 0);
     }
-    taper(c, tx, ty, hx, hy, nx, ny, wc, gc, fb ? 0.5 : 0);
     /* 頭 */
     var hs = m.w * (fb ? 7 : 6) * (0.5 + 0.5 * Math.min(bb, 2.5));
     c.globalAlpha = Math.min(1, 0.4 + 0.5 * bb);
@@ -243,6 +236,42 @@
     }
     c.globalAlpha = 1;
   }
+  /* 火球の尾：頭が通ったときの明るさが少しのあいだ残り、時間とともに白緑 → 黄 → だいだい → 赤くうすれる。
+     道すじはまっすぐなので、記録した明るさを線形グラデーションの色の点として並べれば、そのまま尾になる。 */
+  var FB_AGE = 1.1;
+  var AGE_COL = [[0, [236, 255, 236]], [0.12, [255, 240, 170]], [0.35, [255, 175, 90]], [0.7, [235, 100, 60]], [1.1, [180, 60, 50]]];
+  function ageCol(age) {
+    for (var i = 1; i < AGE_COL.length; i++) {
+      if (age <= AGE_COL[i][0]) { var a = AGE_COL[i - 1], b = AGE_COL[i]; return U.mix(a[1], b[1], (age - a[0]) / (b[0] - a[0])); }
+    }
+    return AGE_COL[AGE_COL.length - 1][1];
+  }
+  function drawFbTail(c, m, fh, hx, hy, nx, ny, a) {
+    var h = m.hist, n = h.length / 3;
+    if (n < 3) return;
+    /* 尾のはじまり（FB_AGE 秒前に頭がいた所） */
+    var k0 = 0;
+    for (var i = n - 1; i >= 0; i--) if (m.t - h[i * 3 + 2] > FB_AGE) { k0 = i; break; }
+    var f0 = h[k0 * 3], span = fh - f0;
+    if (span <= 1e-4) return;
+    var tx = m.x0 + m.ux * f0 * m.L, ty = m.y0 + m.uy * f0 * m.L;
+    var gc = c.createLinearGradient(tx, ty, hx, hy), gg = c.createLinearGradient(tx, ty, hx, hy);
+    var steps = 14, last = -1;
+    for (var k = 0; k <= steps; k++) {
+      var idx = Math.round(k0 + (n - 1 - k0) * k / steps), f = h[idx * 3], b = h[idx * 3 + 1], age = m.t - h[idx * 3 + 2];
+      var off = U.clamp((f - f0) / span, 0, 1);
+      if (off <= last) continue;
+      last = off;
+      var fade = Math.exp(-age / 0.45) * U.sat(1 - age / FB_AGE), lb = Math.min(1.4, b / m.B);
+      var cc = ageCol(age);
+      gc.addColorStop(off, U.rgb(cc, Math.min(1, 0.85 * lb * fade + (k === steps ? 0.3 : 0)) * a));
+      gg.addColorStop(off, U.rgb(cc, 0.22 * lb * fade * a));
+    }
+    var wg = m.w * 2.6 * Math.sqrt(Math.min(m.B, 4)), wc = m.w * 1.7;
+    taper(c, tx, ty, hx, hy, nx, ny, wg, gg, 0.45);
+    taper(c, tx, ty, hx, hy, nx, ny, wc, gc, 0.2);
+  }
+
   /* 頭が太く、尾にむかって細くなる形（頭のそばで急に細くなり、そのあと長く細い） */
   function taper(c, tx, ty, hx, hy, nx, ny, w, style, neck) {
     var h = w * 0.5, fx = (hx - tx), fy = (hy - ty), fl = Math.sqrt(fx * fx + fy * fy) || 1;
