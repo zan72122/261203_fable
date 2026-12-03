@@ -18,7 +18,7 @@
   var sprites = [], layers = [null, null], LR = 0.38, boxes = [[0, 0, 0, 0], [0, 0, 0, 0]];
   D.init = function () {
     /* 砂ぼこりの丸（明るい・暗い）と、けむりの丸 */
-    sprites = [puff([214, 196, 160], 1), puff([186, 166, 130], 2), puff([150, 150, 154], 3)];
+    sprites = [puff([214, 196, 160], 1), puff([186, 166, 130], 2), puff([200, 200, 204], 3)];
     this.resize();
   };
   function puff(col, seed) {
@@ -58,7 +58,7 @@
   /* 排気のけむり（エンジンがかかる時） */
   D.exhaust = function (x, y, z, amt) {
     for (var i = 0; i < amt; i++) add(x - 0.1 - Math.random() * 0.2, y + Math.random() * 0.1, z + (Math.random() - 0.5) * 0.3,
-      -0.8 - Math.random(), 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4, 0.25, 0.9, 2.2 + Math.random(), 0.5, 1);
+      -0.9 - Math.random(), 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 0.4, 0.12, 0.45, 1.6 + Math.random(), 0.22, 1);
   };
 
   var acc = 0, accB = 0;
