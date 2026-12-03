@@ -1,12 +1,14 @@
 /* にじの しゅつげん — 進行・タッチ・合成
-   あめ → あめあがり（空気に水の粒がのこる）→ 日の光が粒に当たる → 色に分かれる → 空いっぱいの虹 */
+   雨上がり（雲の切れ間から光）→ 光が粒に当たって虹の一部 → 約60秒で空いっぱいの虹と副虹
+   → 空気中の雨粒が減って虹がうすれる → 視線が足もとの庭へ → スプリンクラーのしぶきに小さな虹（余韻）
+   → 雲がもどって雨 → また雨上がり。3回目は池の噴水のしぶきに見つかる */
 (function () {
   'use strict';
   var NJ = window.NJ;
   var clamp = NJ.clamp, smooth = NJ.smooth, lerp = NJ.lerp;
   var canvas = document.getElementById('c');
   var ctx = canvas.getContext('2d', { alpha: false });
-  var G, S, L, F;
+  var G, S, L, F, GD;
   var ready = false, buildId = 0;
   var view = { x: 0, y: 0, w: 1, h: 1 };
   var qs = 1;                         // 重いときに内部解像度を下げる係数
@@ -21,10 +23,16 @@
   var maskDirty = true, landDirty = true, frame = 0;
 
   var st = {
-    name: 'rain', t: 0, game: 0, rainEnd: 22, cycle: 0,
-    rain: 1, q: 0, sun: 0, fin: 0, mist: 0, fog: 0.7, gland: 0, p: 0,
+    name: 'after', t: 0, game: 0, cycle: 1, rain0: 0.42,
+    rain: 0.42, q: 0.1, sun: 0, fin: 0, mist: 0.6, fog: 0.9, gland: 0, p: 0,
+    wet: 1,            // 空気中に残る雨粒（へると空の虹がうすれる）
+    tilt: 0,           // 視線の下がり具合 0（空）..1（足もとの庭）
+    site: 'spr',       // 小さな虹が見つかる場所: 'spr' スプリンクラー / 'fnt' 池の噴水
+    water: 0, boost: 0, gbow: 0, puffs: 0, linger: 38, found: false,
     lastTouch: -99, lastAuto: -99, gainT: 0, gainP: 0, fade: 0, offO: 0, offB: 0, offN: 0, offF: 0
   };
+  /* 1・2回目はスプリンクラー（2回目は「来るぞ」と待てる）、3回目は池の噴水。そのあとは交互 */
+  function siteFor(c) { return c <= 2 ? 'spr' : (c === 3 ? 'fnt' : (c % 2 === 0 ? 'spr' : 'fnt')); }
   var beams = [], pointers = {}, time = 0;
   var WIND = 0.17;
   var birds = [], birdT = 6;
@@ -62,7 +70,10 @@
     var l = await NJ.buildLand(g);
     if (id !== buildId) return;
     var f = NJ.buildFx(g, l);
-    G = g; S = s; L = l; F = f;
+    var gd = await NJ.buildGarden(g, l, f);
+    if (id !== buildId) return;
+    G = g; S = s; L = l; F = f; GD = gd; GD.kind = st.site;
+    NJ.debug.GD = GD; NJ.debug.G = G;
     maskC = NJ.canvas(W / MS, H / MS); maskX = maskC.getContext('2d');
     (function () {
       var mw = maskC.width, mh = maskC.height, d, i, x, y;
@@ -243,11 +254,13 @@
   /* ---------------- 進行 ---------------- */
   function enter(name) {
     st.name = name; st.t = 0;
-    if (name === 'mist') { NJ.audio.plink(0.3, 0.5); }
     if (name === 'finale') { NJ.audio.flourish(); }
-    if (name === 'reveal') { st.gainT = time; st.gainP = st.p; }
-    if (name === 'rain') {
-      st.game = 0; st.cycle++; st.rainEnd = 18;
+    if (name === 'reveal') { st.gainT = time; st.gainP = st.p; NJ.audio.plink(0.3, 0.4); }
+    if (name === 'garden') { st.puffs = 0; st.linger = 38; st.found = false; st.water = 0; GD.kind = st.site; }
+    if (name === 'after') {
+      // 新しい回: 雨がやむところから
+      st.game = 0; st.cycle++; st.rain0 = st.rain; st.site = siteFor(st.cycle); GD.kind = st.site;
+      st.water = 0; st.gbow = 0; st.tilt = 0; st.wet = 1;
       for (var i = 0; i < NB; i++) Lb[i] = 0;
       bakeX.clearRect(0, 0, bakeC.width, bakeC.height); pools.length = 0;
       beams.length = 0; birds.length = 0; maskDirty = true; landDirty = true;
@@ -263,22 +276,23 @@
     st.p = sum / NB;
     var qT = 0, sunT = 0, mistT = 0, fogT = 0.7, glT = 0, tauSun = 0.9;
     switch (st.name) {
-      case 'rain':
-        st.rain = 1 - smooth(st.rainEnd - 7, st.rainEnd, st.game);
-        if (st.game >= st.rainEnd) enter('mist');
+      case 'after': {
+        // 雨上がり: 最後の小雨がやみ、雲の切れ間から光がさしこむ
+        var dec = 2.2 + 3.4 * st.rain0;
+        st.rain = st.rain0 * (1 - smooth(0, dec, st.t));
+        qT = 0.18; mistT = 1; fogT = 1; st.wet = 1;
+        if (st.t > Math.max(2.4, dec * 0.72)) { enter('reveal'); if (!beams.length) autoBeam(true); }
         break;
-      case 'mist':
-        st.rain = 0; qT = 0.13; mistT = 1; fogT = 1;
-        // 仕掛け: さわらなくても、雨が上がって数秒で雲のすきまから日がさす
-        if (st.t > 4.2) { enter('reveal'); if (!beams.length) autoBeam(true); }
-        break;
+      }
       case 'reveal':
-        st.rain = 0; qT = 0.15 + 0.5 * st.p; sunT = 1; mistT = 1; fogT = 1 - 0.45 * st.p;
+        st.rain = 0; qT = 0.18 + 0.5 * st.p; sunT = 1; mistT = 1; fogT = 1 - 0.45 * st.p;
         glT = smooth(0.5, 1, st.p) * 0.5;
         if (st.p > st.gainP + 0.012) { st.gainP = st.p; st.gainT = time; }
-        // 雲のすきまは少しずつ広がる（同じ所ばかりさわっていても、やがて全部に日がさす）
-        for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * 0.006); maskDirty = true; }
-        if (st.p >= 0.9) enter('finale');
+        // 雲のすきまは少しずつ広がる（同じ所ばかりさわっていても、やがて全部に日がさす）。
+        // 時間とともに早まり、さわらなくても約60秒で空いっぱいになる
+        var grow = 0.006 + 0.026 * smooth(32, 58, st.game);
+        for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * grow); maskDirty = true; }
+        if ((st.p >= 0.9 && st.game >= 50) || st.game >= 62) enter('finale');
         else if (time - st.lastAuto > 4.0 && ((time - st.lastTouch > 4.5 && !beams.length) || time - st.gainT > 7)) { autoBeam(false); st.gainT = time; }
         break;
       case 'finale':
@@ -286,23 +300,56 @@
         st.fin = Math.min(1, st.fin + dt / 5);
         qT = 0.65 + 0.35 * st.fin; fogT = 0.5 - 0.22 * st.fin;
         for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * 0.5); maskDirty = true; }
-        if (st.t > 85) enter('closing');
+        if (st.t > 22) enter('fade');
         break;
-      case 'closing':
-        // 雲がもどって日がかくれる → 虹もきえる → また雨
-        st.fin = Math.max(0, st.fin - dt / 4);
-        sunT = 0; tauSun = 3.0; mistT = 0; fogT = 0.7; glT = 0;
-        qT = 0.5 * (1 - smooth(0, 9, st.t));
-        for (i = 0; i < NB; i++) if (Lb[i] > 0) { Lb[i] = Math.max(0, Lb[i] - dt / 7); maskDirty = true; }
-        st.rain = smooth(6, 13, st.t);
-        if (st.t >= 14) enter('rain');
+      case 'fade':
+        // 空気中の雨粒が落ちてへっていく → 日は照ったままでも、空の虹はうすれていく
+        st.rain = 0; sunT = 1; glT = 1; st.fin = 1;
+        st.wet = 1 - smooth(0, 11, st.t);
+        mistT = 0.45 * st.wet; qT = 1; fogT = 0.12 + 0.16 * st.wet;
+        if (st.t > 9.0) enter('garden');
+        break;
+      case 'garden':
+        // 視線が足もとの庭へ。しばらくすると水が出て、しぶきの中に小さな虹
+        st.rain = 0; sunT = 1; glT = 1; qT = 1; mistT = 0; fogT = 0.12;
+        st.wet = Math.max(0, st.wet - dt / 2.5);
+        st.tilt = smooth(0.3, 5.2, st.t);
+        if (st.puffs === 0 && st.t > 5.0) { GD.puff(26); NJ.audio.puff(0.6); st.puffs = 1; }
+        if (st.puffs === 1 && st.t > 5.8) { GD.puff(40); NJ.audio.puff(0.85); st.puffs = 2; }
+        if (st.t > 6.5) st.water = Math.min(1, st.water + dt / 1.4);
+        st.gbow = ease(st.gbow, st.water > 0.15 ? 1 : 0, dt, 0.7);
+        if (!st.found && st.t > 7.5 && GD.onRing() > 5) { st.found = true; NJ.audio.found(); }
+        if (st.t > st.linger) enter('return');
+        break;
+      case 'return':
+        // 水が止まり、視線が空へもどる。雲がもどって日がかくれ、また雨
+        st.water = Math.max(0, st.water - dt / 1.2);
+        st.gbow = ease(st.gbow, 0, dt, 0.6);
+        st.tilt = 1 - smooth(1.4, 5.8, st.t);
+        if (st.t < 6) { sunT = 1; glT = 1; qT = 1; }
+        else {
+          sunT = 0; tauSun = 3.0; glT = 0;
+          qT = 1 - smooth(6, 12, st.t);
+          st.fin = Math.max(0, st.fin - dt / 4);
+          for (i = 0; i < NB; i++) if (Lb[i] > 0) { Lb[i] = Math.max(0, Lb[i] - dt / 6); maskDirty = true; }
+        }
+        mistT = 0; fogT = 0.12 + 0.58 * smooth(6, 12, st.t);
+        st.rain = smooth(10, 14, st.t);
+        st.wet = smooth(9, 14, st.t);
+        if (st.t >= 17.5) enter('after');
         break;
     }
     st.q = ease(st.q, qT, dt, 1.5);
     st.sun = ease(st.sun, sunT, dt, tauSun);
     st.mist = ease(st.mist, mistT, dt, 1.2);
     st.fog = ease(st.fog, fogT, dt, 2.0);
-    st.gland = ease(st.gland, glT, dt, st.name === 'closing' ? 3.5 : 2.2);
+    st.gland = ease(st.gland, glT, dt, st.name === 'return' ? 3.5 : 2.2);
+    // さわっている間は水の勢いが強くなる
+    var held = 0;
+    for (var pid in pointers) if (pointers[pid].garden) held++;
+    st.boost = held ? Math.min(1, st.boost + dt * 4) : Math.max(0, st.boost - dt / 1.6);
+    GD.kind = st.site;
+    GD.update(dt, time, st.water, st.boost);
 
     st.offO += dt * 7 * G.U; st.offB += dt * 1.6 * G.U; st.offN += dt * 4.2 * G.U; st.offF += dt * 5 * G.U;
 
@@ -311,11 +358,11 @@
     F.bigUpdate(dt, WIND, function () { NJ.audio.plink(0.2 + Math.random() * 0.6, 0.35); });
     F.dropsUpdate(dt, time);
     var sway = swayAngle();
-    F.heroUpdate(dt, st.name === 'rain' || st.name === 'closing' ? 0.6 + 2.6 * st.rain : (st.name === 'mist' ? 1.3 : 0.75), sway,
+    F.heroUpdate(dt, st.rain > 0.02 ? 0.6 + 2.6 * st.rain : (st.name === 'after' ? 1.3 : 0.75), sway,
       function () { NJ.audio.plink(0.15 + Math.random() * 0.5, 0.42); });
 
     // 小鳥のむれ
-    if (st.name === 'finale' && st.fin > 0.8) {
+    if ((st.name === 'finale' || st.name === 'fade') && st.fin > 0.8) {
       birdT -= dt;
       if (birdT <= 0 && !birds.length) {
         birdT = 16 + Math.random() * 10;
@@ -336,7 +383,8 @@
     // 音
     NJ.audio.setRain(st.rain);
     NJ.audio.setAir(1 - st.rain);
-    NJ.audio.setPad(st.sun * (0.45 + 0.55 * st.p), st.fin);
+    NJ.audio.setPad(st.sun * (0.45 + 0.55 * st.p) * (1 - 0.35 * st.tilt), st.fin);
+    NJ.audio.setSpray(Math.min(1, st.water * (1 + 0.4 * st.boost)), st.site);
     if (st.sun > 0.5 && Math.random() < dt * (0.10 + 0.22 * st.p)) NJ.audio.bird();
   }
   function swayAngle() {
@@ -404,18 +452,21 @@
     rayX.drawImage(S.rays, 0, 0);
     rayX.globalCompositeOperation = 'source-over';
   }
-  function drawBow(c, gain) {
-    var full = st.name === 'finale' && st.p > 0.999;
-    var img = full ? S.bow : bowC;
+  function fullBow() { return st.p > 0.999 && (st.name === 'finale' || st.name === 'fade' || st.name === 'garden'); }
+  /* gain: 主虹, gain2: 副虹（副虹はもともと暗いので、雨粒がへると先に見えなくなる） */
+  function drawBow(c, gain, gain2) {
+    var img = fullBow() ? S.bow : bowC;
     if (st.p <= 0.0005) return;
-    c.globalAlpha = 0.46 * gain; c.drawImage(img, 0, 0, W, H);
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = 0.62 * gain; c.drawImage(img, 0, 0, W, H);
-    c.globalCompositeOperation = 'source-over';
-    if (st.fin > 0.01) {
-      c.globalAlpha = 0.55 * st.fin * gain; c.drawImage(S.bow2, 0, 0, W, H);
+    if (gain > 0.004) {
+      c.globalAlpha = 0.46 * gain; c.drawImage(img, 0, 0, W, H);
       c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = 0.55 * st.fin * gain; c.drawImage(S.bow2, 0, 0, W, H);
+      c.globalAlpha = 0.62 * gain; c.drawImage(img, 0, 0, W, H);
+      c.globalCompositeOperation = 'source-over';
+    }
+    if (st.fin > 0.01 && gain2 > 0.004) {
+      c.globalAlpha = 0.55 * st.fin * gain2; c.drawImage(S.bow2, 0, 0, W, H);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.55 * st.fin * gain2; c.drawImage(S.bow2, 0, 0, W, H);
       c.globalCompositeOperation = 'source-over';
     }
     c.globalAlpha = 1;
@@ -439,20 +490,26 @@
   }
 
   /* ---------------- 1コマ描く ---------------- */
+  var lastDt = 0.016;
   function draw() {
-    ctx.setTransform(qs, 0, 0, qs, 0, 0);
+    // 視線を下げる = 景色ぜんたい（空・虹の輪・地面）が同じだけ上へずれる
+    var ty = st.tilt * G.T;
+    ctx.setTransform(qs, 0, 0, qs, 0, -ty * qs);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    var sunny = st.sun > 0.004, pd = L.puddle;
+    var sunny = st.sun > 0.004, pd = L.puddle, wet = st.wet;
     var bowGain = (0.86 + 0.14 * st.fin) * clamp(st.sun * 1.3, 0, 1);
+    var g1 = bowGain * Math.pow(wet, 0.9), g2 = bowGain * wet * wet;
+    var skyBow = sunny && st.p > 0.0005 && g1 > 0.004;
+    var raysA = 0.6 * (0.15 + 0.85 * wet) * (1 - smooth(0.2 * H, 0.45 * H, ty));
 
     if (maskDirty) updateMask();
-    if (sunny) updateRays();
+    if (sunny && raysA > 0.01) updateRays();
 
     // 空
     drawSky(ctx);
-    if (sunny) drawBow(ctx, bowGain);
-    if (sunny && !dbg.rays) {
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
+    if (skyBow) drawBow(ctx, g1, g2);
+    if (sunny && raysA > 0.01 && !dbg.rays) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = raysA;
       ctx.drawImage(rayC, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
@@ -462,7 +519,7 @@
     ctx.beginPath(); ctx.rect(pd.x0, pd.y0, pd.x1 - pd.x0, pd.y1 - pd.y0); ctx.clip();
     ctx.translate(0, 2 * G.yh); ctx.scale(1, -1);
     drawSky(ctx);
-    if (sunny) drawBow(ctx, bowGain * 0.9);
+    if (skyBow) drawBow(ctx, g1 * 0.9, g2 * 0.9);
     ctx.restore();
     ctx.fillStyle = 'rgba(26,28,26,' + (0.36 - 0.08 * st.gland).toFixed(3) + ')';
     ctx.fillRect(pd.x0, pd.y0, pd.x1 - pd.x0, pd.y1 - pd.y0);
@@ -479,9 +536,9 @@
     if (st.gland > 0.003) { ctx.globalAlpha = st.gland; ctx.drawImage(L.sun, 0, L.top); ctx.globalAlpha = 1; }
 
     // 虹は遠くの山や丘の手前にもうっすら見える（雨つぶは山より手前にもある）
-    if (sunny && st.p > 0.0005) {
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34 * bowGain;
-      ctx.drawImage((st.name === 'finale' && st.p > 0.999) ? S.bow : bowC, 0, 0, W, H);
+    if (skyBow) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34 * g1;
+      ctx.drawImage(fullBow() ? S.bow : bowC, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
 
@@ -513,6 +570,16 @@
       }
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
+
+    // 自分のかげ（頭のかげ = 太陽と反対の点 = 虹の輪の中心）
+    GD.drawShadow(ctx, st.sun * smooth(0.3, 1, st.gland) * (1 - st.rain), lastDt, time);
+
+    // 庭: スプリンクラーと池、しぶきと小さな虹
+    if (ty > 0.04 * H || GD.count()) {
+      GD.drawDevices(ctx, time, 1);
+      GD.drawSpray(ctx, st.sun, st.gbow, time);
+    }
+
     F.glintDraw(ctx, st.gland * st.sun, time);
     if (birds.length) {
       ctx.strokeStyle = 'rgba(40,46,58,0.85)'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -526,8 +593,8 @@
       }
     }
 
-    // 空気中の水の粒
-    F.dropsDraw(ctx, st.mist, lightAt, time, 0.9 - 0.3 * st.fin);
+    // 空気中の水の粒（へっていくと、ひとつずつ落ちて消える）
+    F.dropsDraw(ctx, st.mist, lightAt, time, 0.9 - 0.3 * st.fin, wet);
 
     // 雨
     var veil = Math.max(st.rain * 0.92, 0.2 * st.mist * (1 - st.sun) + 0.06 * (1 - st.gland));
@@ -536,16 +603,18 @@
     if (st.rain > 0.003) F.rainDraw(ctx, WIND, 0.55 + 0.45 * st.rain);
     F.bigDraw(ctx, st.gland);
 
-    // 手前の枝としずく
+    // 手前の枝としずく（視線を下げると画面の上へ出ていく）
     var sway = swayAngle();
-    ctx.save();
-    ctx.translate(F.pivot[0], F.pivot[1]); ctx.rotate(sway); ctx.translate(-F.pivot[0], -F.pivot[1]);
-    var bl = clamp(st.gland * 0.85 + st.sun * 0.15 * st.p, 0, 1);
-    if (bl < 0.997) ctx.drawImage(F.branchO, F.bx0, 0);
-    if (bl > 0.003) { ctx.globalAlpha = bl; ctx.drawImage(F.branchS, F.bx0, 0); ctx.globalAlpha = 1; }
-    ctx.restore();
+    if (ty < 0.56 * H) {
+      ctx.save();
+      ctx.translate(F.pivot[0], F.pivot[1]); ctx.rotate(sway); ctx.translate(-F.pivot[0], -F.pivot[1]);
+      var bl = clamp(st.gland * 0.85 + st.sun * 0.15 * st.p, 0, 1);
+      if (bl < 0.997) ctx.drawImage(F.branchO, F.bx0, 0);
+      if (bl > 0.003) { ctx.globalAlpha = bl; ctx.drawImage(F.branchS, F.bx0, 0); ctx.globalAlpha = 1; }
+      ctx.restore();
+    }
     F.heroDraw(ctx, clamp(st.sun * (0.35 + 0.65 * st.p), 0, 1), sway);
-    F.heroGlints(ctx, st.sun * st.p, time);
+    if (ty < 0.56 * H) F.heroGlints(ctx, st.sun * st.p, time);
 
     // 指のところのあかり
     for (var id in pointers) {
@@ -556,6 +625,8 @@
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
 
+    // ここから下は画面に固定（視線を下げても動かない）
+    ctx.setTransform(qs, 0, 0, qs, 0, 0);
     ctx.globalAlpha = dbg.vig ? 0 : 1 - 0.45 * st.gland;
     ctx.drawImage(S.vignette, 0, 0, W, H);
     ctx.globalAlpha = 1;
@@ -564,42 +635,56 @@
 
   /* ---------------- タッチ ---------------- */
   function pos(e) {
-    return { x: (e.clientX - view.x) / view.w * W, y: (e.clientY - view.y) / view.h * H };
+    // 景色の座標で返す（視線を下げているときは、そのぶん下の景色をさわっている）
+    return { x: (e.clientX - view.x) / view.w * W, y: (e.clientY - view.y) / view.h * H + st.tilt * G.T };
+  }
+  function rainTouch(pt) {
+    if (pt.y < G.yh) { F.squeeze(pt.x, pt.y, 9); }
+    else { for (var i = 0; i < 3; i++) F.hit(pt.x + (Math.random() - 0.5) * 0.08 * H, pt.y + (Math.random() - 0.5) * 0.03 * H, 1.5); }
+    NJ.audio.plink(0.2 + Math.random() * 0.7, 0.5);
+    pt.sx = pt.x; pt.sy = pt.y; pt.rain = true;
+  }
+  function gardenTouch(pt) {
+    // 庭ではどこをさわっても水の勢いが強くなり、かげが手をふる
+    pt.garden = true;
+    if (st.name === 'garden') st.linger = Math.min(80, Math.max(st.linger, st.t + 14));
+    GD.wave(pt.x < G.Ax ? 0 : 1);
+    NJ.audio.chime(Math.round(clamp(pt.x / W, 0, 1) * 9) + 1, 0.42);
+    if (F.inPuddle(pt.x, pt.y)) F.addRipple(pt.x, pt.y, 1.3, 1);
   }
   function touchStart(pt) {
     st.lastTouch = time;
-    // 枝をさわると、しずくが落ちる
-    if (pt.x > F.bx0 + F.bw * 0.1 && pt.y < F.bh * (0.35 + 0.6 * (pt.x - F.bx0) / F.bw)) F.shake = 1;
     var n = st.name;
-    if (n === 'rain' || n === 'closing' || (n === 'mist' && st.t < 1.0)) {
-      if (pt.y < G.yh) { F.squeeze(pt.x, pt.y, 9); }
-      else { for (var i = 0; i < 3; i++) F.hit(pt.x + (Math.random() - 0.5) * 0.08 * H, pt.y + (Math.random() - 0.5) * 0.03 * H, 1.5); }
-      NJ.audio.plink(0.2 + Math.random() * 0.7, 0.5);
-      if (n === 'rain') st.rainEnd = Math.max(Math.max(9, st.game + 3), st.rainEnd - 1.4);
-      pt.sx = pt.x; pt.sy = pt.y;
-    } else if (n === 'mist' || n === 'reveal') {
-      if (n === 'mist') enter('reveal');
+    // 枝をさわると、しずくが落ちる
+    if (st.tilt < 0.3 && pt.x > F.bx0 + F.bw * 0.1 && pt.y < F.bh * (0.35 + 0.6 * (pt.x - F.bx0) / F.bw)) F.shake = 1;
+    if (n === 'garden' || (n === 'return' && st.t < 3)) {
+      gardenTouch(pt);
+    } else if ((n === 'return' && st.rain > 0.05) || (n === 'after' && st.rain > 0.22)) {
+      rainTouch(pt);
+    } else if (n === 'after' || n === 'reveal') {
+      if (n === 'after') enter('reveal');
       pt.beam = addBeam(pt.x, pt.y, { pt: pt });
       beamNote(pt.beam, 0.55);
       if (F.inPuddle(pt.x, pt.y)) F.addRipple(pt.x, pt.y, 1.3, 1);
-    } else if (n === 'finale') {
+    } else if (n === 'finale' || n === 'fade') {
       pt.beam = addBeam(pt.x, pt.y, { pt: pt, fx: true });
       beamNote(pt.beam, 0.5);
+      GD.wave(pt.x < G.Ax ? 0 : 1);
       if (F.inPuddle(pt.x, pt.y)) { F.addRipple(pt.x, pt.y, 1.3, 1); NJ.audio.plink(0.5, 0.4); }
     }
   }
   function touchMove(pt) {
     st.lastTouch = time;
     var n = st.name;
-    if ((n === 'rain' || n === 'closing') && pt.sx !== undefined) {
+    if (pt.rain && pt.sx !== undefined && st.rain > 0.05) {
       var dx = pt.x - pt.sx, dy = pt.y - pt.sy;
       if (dx * dx + dy * dy > 0.07 * H * 0.07 * H) {
         pt.sx = pt.x; pt.sy = pt.y;
         if (pt.y < G.yh) F.squeeze(pt.x, pt.y, 4); else F.hit(pt.x, pt.y, 1.4);
         if (Math.random() < 0.5) NJ.audio.plink(0.2 + Math.random() * 0.7, 0.35);
       }
-    } else if ((n === 'reveal' || n === 'finale') && !pt.beam) {
-      pt.beam = addBeam(pt.x, pt.y, { pt: pt, fx: n === 'finale' });
+    } else if ((n === 'reveal' || n === 'finale' || n === 'fade') && !pt.beam && !pt.garden) {
+      pt.beam = addBeam(pt.x, pt.y, { pt: pt, fx: n !== 'reveal' });
     }
     if (F.inPuddle(pt.x, pt.y) && Math.random() < 0.25) F.addRipple(pt.x, pt.y, 1.0, 0.8);
   }
@@ -644,6 +729,7 @@
     if (!ready) return;
     if (raw > 0.25) raw = 0.016;
     var dt = Math.min(raw, 0.05);
+    lastDt = dt;
     update(dt);
     draw();
     frame++;
@@ -681,6 +767,7 @@
     st: st, Lb: Lb, beams: beams, dbg: dbg,
     jump: function (name) { enter(name); },
     skip: function (sec) { var n = Math.round(sec * 30); for (var i = 0; i < n; i++) update(1 / 30); },
+    until: function (name, max) { var n = Math.round((max || 300) * 30); for (var i = 0; i < n && st.name !== name; i++) update(1 / 30); return st.game; },
     setP: function (v) { for (var i = 0; i < NB; i++) Lb[i] = v; maskDirty = true; repaintLandMask(); },
     qs: function () { return qs; }
   };

@@ -3,7 +3,7 @@
   'use strict';
   var NJ = window.NJ;
   var A = NJ.audio = { ready: false };
-  var ctx = null, master, delay, rainG, rainLowG, airG, padG, padOsc = [];
+  var ctx = null, master, delay, rainG, rainLowG, airG, padG, padOsc = [], sprayG, splashG, puffG;
   var SCALE = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
 
   A.unlock = function () {
@@ -48,6 +48,15 @@
     var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.6;
     airG = ctx.createGain(); airG.gain.value = 0;
     src.connect(bp); bp.connect(airG); airG.connect(master);
+    // 水しぶき: 細かい「しゃー」と、池に落ちる水の低い音
+    var bp2 = ctx.createBiquadFilter(); bp2.type = 'bandpass'; bp2.frequency.value = 3600; bp2.Q.value = 0.55;
+    sprayG = ctx.createGain(); sprayG.gain.value = 0;
+    src.connect(bp2); bp2.connect(sprayG); sprayG.connect(master);
+    var bp3 = ctx.createBiquadFilter(); bp3.type = 'bandpass'; bp3.frequency.value = 950; bp3.Q.value = 0.8;
+    splashG = ctx.createGain(); splashG.gain.value = 0;
+    src.connect(bp3); bp3.connect(splashG); splashG.connect(master);
+    puffG = ctx.createGain(); puffG.gain.value = 0;
+    bp2.connect(puffG); puffG.connect(master);
     src.start();
 
     // やわらかい持続音（ド・ソ・ミ・レ）
@@ -81,6 +90,27 @@
     padG.gain.setTargetAtTime(level * 0.085, t, 1.4);
     padOsc[3].gain.setTargetAtTime(bright * 0.42, t, 1.6);
     padOsc[4].gain.setTargetAtTime(bright * 0.26, t, 1.6);
+  };
+
+  /* 水しぶき。kind: 'spr' スプリンクラー / 'fnt' 池の噴水 */
+  A.setSpray = function (v, kind) {
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    sprayG.gain.setTargetAtTime(v * (kind === 'fnt' ? 0.05 : 0.085), t, 0.35);
+    splashG.gain.setTargetAtTime(v * (kind === 'fnt' ? 0.09 : 0.025), t, 0.35);
+  };
+  /* 出はじめの「ぷしゅっ」 */
+  A.puff = function (vol) {
+    if (!ctx || ctx.state !== 'running') return;
+    var t = ctx.currentTime;
+    puffG.gain.cancelScheduledValues(t);
+    puffG.gain.setValueAtTime(0.0001, t); puffG.gain.linearRampToValueAtTime(0.16 * vol, t + 0.025);
+    puffG.gain.exponentialRampToValueAtTime(0.0004, t + 0.32);
+  };
+  /* 小さな虹を見つけたとき: 小さくのぼる音 */
+  A.found = function () {
+    var seq = [5, 7, 8, 10];
+    for (var i = 0; i < seq.length; i++) A.chime(seq[i], 0.55, i * 0.17);
   };
 
   /* 水のしずく */
