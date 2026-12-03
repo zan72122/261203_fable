@@ -296,13 +296,13 @@
       const p = L[i], x = HB.bx(p.X);
       if (x < HB.view.x0 - 40 || x > HB.view.x1 + 40) continue;
       drawOne(ctx, P, p, x, y, t, 'side', 0);
-      if (p.kind === 'girl') star(ctx, p, x, y, t);
+      if (p.kind === 'girl') star(ctx, p, x, y, t, 1.7);   // 岸壁からは小さいので、星を大きめに
     }
   };
   /* 物語の女の子: はじめと、着いたときに小さな星 */
-  function star(ctx, p, x, y, t) {
+  function star(ctx, p, x, y, t, big) {
     if (!(Pp.star > 0)) return;
-    const a = Math.min(1, Pp.star), s = 4 + 1.5 * Math.sin(t * 6), sy = y - p.a.h * S * SC - 13 + Math.sin(t * 3) * 2;
+    const b = big || 1, a = Math.min(1, Pp.star), s = (4 + 1.5 * Math.sin(t * 6)) * b, sy = y - p.a.h * S * SC - 9 - 4 * b + Math.sin(t * 3) * 2;
     ctx.globalAlpha = a; ctx.fillStyle = '#fff3a0';
     ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? s * 0.45 : s, an = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + Math.cos(an) * r, sy + Math.sin(an) * r); } ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;

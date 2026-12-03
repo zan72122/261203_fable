@@ -74,7 +74,7 @@
     s.X = lane(s.z, s.dir); s.lastWZ = s.z;
     ships.push(s); ship = s; G.turned = false;
     /* 物語: 黄色い帽子の女の子が橋を渡ろうとやって来る。向こう岸ではおばあちゃんが待っている */
-    if (v.story) { Pp.addStory(-Math.min(Pp.edge - 1, 33), 27.4); Pp.star = 5; G.homeT = 0; }
+    if (v.story) { Pp.addStory(-Math.min(Pp.edge - 1, 33), 27.4); Pp.star = 5; G.homeT = 0; s.hello = G.T + 2.2; }   // 遠くの船が「ポー」と知らせる
     r3Prefetch();
   }
   function shipScreen(s) { const sc = cam.f / s.z; return { sc: sc, cx: s.X * sc, wy: cam.h * sc }; }
@@ -166,6 +166,7 @@
   function updGame(dt, t) {
     G.stT += dt; G.popT += dt;
     const st = G.state;
+    if (ship && ship.hello && G.T > ship.hello) { ship.hello = 0; toot(ship, 1); }
     if (st === 'ARRIVE') {
       Pp.open = true;
       const dist = ship ? (ship.waitZ - ship.z) * ship.dir : 99;
@@ -201,13 +202,13 @@
       const linger = VOY[G.voyage].plan.close !== 'quay' ? 6.5 : 3.4;   // 橋のたもとの視点では、人が渡りはじめるまで見る
       if (G.stT > linger && !G.stick && !hold) {
         if (G.voyage === VOY.length - 1) { setState('FINALE'); G.fwT = 0.3; }
-        else { G.voyage++; gotoTod(G.voyage); setState('SHIFT'); }
+        else { G.voyage++; gotoTod(G.voyage); setState('SHIFT'); r3Prefetch(); }
       }
     } else if (st === 'FINALE') {
       /* 夜のしめくくり: 海峡の花火 */
       G.fwT -= dt;
       if (G.stT < 12.5 && G.fwT <= 0) { const v = HB.view; FX.shell(lerp(-400, 330, Math.random()), lerp(Math.max(v.y0 + 150, -300), -190, Math.random())); G.fwT = 0.55 + Math.random() * 0.6; }
-      if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('SHIFT'); }
+      if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('SHIFT'); r3Prefetch(); }
     } else if (st === 'SHIFT') {
       /* 時間がすすむ（空の色が変わる）あいだは人が橋を渡るだけ。変わりおえてから次の船が来る */
       if ((G.stT > 1 && !build && (!setB || fadeK > 0.55)) || G.stT > 14) { spawnShip(false); setState('ARRIVE'); }
@@ -382,7 +383,7 @@
     for (const k in R3.back) HB.free(R3.back[k].c);
     if (R3.trees) R3.trees.forEach(t => HB.free(t.c));
     for (const k in R3.side) HB.free(R3.side[k].c);
-    R3.back = {}; R3.trees = null; R3.side = {}; R3.todo.length = 0;
+    R3.back = {}; R3.trees = null; R3.side = {};
   }
   function r3Set() { return setB || setA; }
   function r3Sync() { const s = r3Set(); if (s.tod !== R3.tod) { r3Free(); R3.tod = s.tod; } return s; }
@@ -397,7 +398,7 @@
     R3.todo.push(() => r3Trees());
     ms.forEach(m => {
       if (!m || m === 'quay') return;
-      const o = camFor(m, {}), yaw = m === 'girl' ? Math.PI / 2 : (m === 'ped' ? PED.yaw : ((m === 'ship') === (v.dir > 0) ? 0 : Math.PI));
+      const yaw = m === 'girl' ? Math.PI / 2 : (m === 'ped' ? PED.yaw : ((m === 'ship') === (v.dir > 0) ? 0 : Math.PI));
       R3.todo.push(() => r3Back(yaw));
       if (m === 'girl' || m === 'ped') R3.todo.push(() => r3Side(v.ship));
     });
@@ -574,7 +575,7 @@
   /* ================= ループ ================= */
   let last = 0, fAcc = 0, fN = 0, qDrops = 0, started = false, rzT = 0;
   function setup(keep) {
-    HB.layout(canvas); W.init(); UI.layout(); FX.init(); V3.layout(); V3.invalidate(); r3Free(); R3.tod = -1;
+    HB.layout(canvas); W.init(); UI.layout(); FX.init(); V3.layout(); V3.invalidate(); r3Free(); R3.tod = -1; R3.todo.length = 0;
     const tod = keep && setA ? (setB ? setB.tod : setA.tod) : G.voyage;
     freeSet(setA); freeSet(setB); setB = null; build = null; fadeK = 0; pendingTod = -1;
     setA = buildNow(tod); Pc = setA.P;
