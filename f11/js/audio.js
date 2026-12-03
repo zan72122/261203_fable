@@ -82,6 +82,8 @@
   };
   A.thunk = function () { if (!on()) return; const t = ac.currentTime; tone(82, t, 0.34, 'sine', 0.3, { f1: 44, ft: 0.25 }); noise(t, 0.12, 0.12, 'lowpass', 420, 0.7); };
   A.click = function () { if (!on()) return; const t = ac.currentTime; tone(330, t, 0.07, 'triangle', 0.07, { f1: 220 }); noise(t, 0.03, 0.04, 'highpass', 2500, 0.7); };
+  /* 視点が変わるときの「ふわっ」（やわらかい風の音と、上がっていく小さな音） */
+  A.whoosh = function () { if (!on()) return; const t = ac.currentTime; noise(t, 0.7, 0.05, 'bandpass', 900, 0.9, 0.25); tone(523, t + 0.05, 0.5, 'sine', 0.035, { f1: 784, ft: 0.4, dest: music }); tone(784, t + 0.18, 0.5, 'sine', 0.025, { f1: 1047, ft: 0.4, dest: music }); };
   A.tok = function () { if (!on()) return; const t = ac.currentTime; tone(260, t, 0.09, 'triangle', 0.06, { f1: 200 }); };
   A.plip = function () { if (!on()) return; const t = ac.currentTime, f = 520 + Math.random() * 260; tone(f, t, 0.14, 'sine', 0.07, { f1: f * 2.1, ft: 0.07 }); };
   A.chime = function (kind) {

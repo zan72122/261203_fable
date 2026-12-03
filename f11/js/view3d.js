@@ -641,6 +641,7 @@
     ctx.save();
     if (mirror) { ctx.translate(0, 2 * HB.FAR_WL * k); ctx.scale(1, -1); }
     ctx.drawImage(L.c, L.x0 * k, L.y0 * k, L.w * k, L.h * k);
+    if (!mirror && L.y0 * k > F.y0) ctx.drawImage(L.c, 0, 0, L.c.width, 1, L.x0 * k, F.y0 - 2, L.w * k, L.y0 * k - F.y0 + 3);   // 絵の上の空を、いちばん上の色でのばす
     /* 雲（どの方角にも浮かぶように4方向に置く） */
     const defs = HB.CLOUD_DEF, cl = S.set.clouds;
     for (let i = 0; i < defs.length; i++) {

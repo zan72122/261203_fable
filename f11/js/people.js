@@ -29,9 +29,9 @@
   const GRANNY = { shirt: hex('#9a86c8'), pants: hex('#5a4a6a'), skin: hex('#efc9a4'), hair: hex('#d8d8d4'), skirt: true, h: 1.5, hat: null, bun: true };
   Pp.addStory = function (gx, wx) {
     Pp.list = Pp.list.filter(p => !p.story);
-    const g = make('girl', -1); g.a = GIRL; g.story = true; g.X = gx; g.dir = 1; g.sp = 0.95; g.lz = 69.3; g.state = 'walk'; g.script = 'approach'; g.stopX = -24.6;
-    const w = make('granny', 1); w.a = GRANNY; w.story = true; w.X = wx; w.dir = -1; w.sp = 0.8; w.lz = 69.8; w.state = 'wait'; w.script = 'stand'; w.moving = false;
-    Pp.list.push(g, w); Pp.girl = g; Pp.granny = w; Pp.hug = 0;
+    const g = make('girl', -1); g.a = GIRL; g.story = true; g.X = gx; g.dir = 1; g.sp = 0.95; g.lz = 69.9; g.state = 'walk'; g.script = 'approach'; g.stopX = -24.6;
+    const w = make('granny', 1); w.a = GRANNY; w.story = true; w.X = wx; w.dir = -1; w.sp = 0.8; w.lz = 70.25; w.state = 'wait'; w.script = 'stand'; w.moving = false;
+    Pp.list.push(g, w); Pp.girl = g; Pp.granny = w; Pp.hug = 0; Pp.goGirl = false;
   };
   Pp.reset = function (edgeM) {
     Pp.edge = edgeM; Pp.list.length = 0; Pp.open = true; Pp.spawnT = 2; Pp.girl = null; Pp.granny = null;
@@ -296,14 +296,17 @@
       const p = L[i], x = HB.bx(p.X);
       if (x < HB.view.x0 - 40 || x > HB.view.x1 + 40) continue;
       drawOne(ctx, P, p, x, y, t, 'side', 0);
-      /* 物語の女の子: はじめと、着いたときに小さな星 */
-      if (p.kind === 'girl' && Pp.star > 0) {
-        const a = Math.min(1, Pp.star), s = 4 + 1.5 * Math.sin(t * 6), sy = y - p.a.h * S * SC - 13 + Math.sin(t * 3) * 2;
-        ctx.globalAlpha = a; ctx.fillStyle = '#fff3a0';
-        ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? s * 0.45 : s, an = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + Math.cos(an) * r, sy + Math.sin(an) * r); } ctx.closePath(); ctx.fill();
-        ctx.globalAlpha = 1;
-      }
+      if (p.kind === 'girl') star(ctx, p, x, y, t);
     }
   };
+  /* 物語の女の子: はじめと、着いたときに小さな星 */
+  function star(ctx, p, x, y, t) {
+    if (!(Pp.star > 0)) return;
+    const a = Math.min(1, Pp.star), s = 4 + 1.5 * Math.sin(t * 6), sy = y - p.a.h * S * SC - 13 + Math.sin(t * 3) * 2;
+    ctx.globalAlpha = a; ctx.fillStyle = '#fff3a0';
+    ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? s * 0.45 : s, an = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + Math.cos(an) * r, sy + Math.sin(an) * r); } ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  Pp.drawStar = star;
   Pp.star = 0;
 })();
