@@ -40,7 +40,7 @@
       } else PD.drawContactShadow(ctx, cam, Gm, 1);
       if (ph === 'cut' && G.wireZ < 0) RK.drawWire(ctx, cam, G.wireZ, 1);
       var glow = ph === 'formed' ? 26 * Math.sin(U.sat(G.t / 1.2) * PI) : 0;
-      PD.drawPot(ctx, pc, Gm, { clay: clay, omega: WH.omega, glow: glow });
+      PD.drawPot(ctx, pc, Gm, { clay: clay, omega: WH.omega, glow: glow, cache: ph !== 'drop', maxStale: V.quality < 0.95 ? 1 : 0 });
       if (ph === 'cut' && G.wireZ >= 0) RK.drawWire(ctx, cam, G.wireZ, U.sat((19 - G.wireZ) / 3));
     }
     /* 指がふれている所：水のひかりとしぶき */
@@ -174,7 +174,11 @@
 
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
-  function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; doResize(); }
+  function setQuality(q) {
+    V.quality = q; lastAdapt = g.performance.now(); ft.length = 0;
+    PD.bandPx = 2.3 / Math.pow(Math.min(1, q), 0.6);   /* 重いときは輪切りも少し粗く */
+    doResize();
+  }
   function adapt(ms, now) {
     if (document.hidden) return;
     ft.push(ms); if (ft.length > 120) ft.shift();

@@ -14,7 +14,7 @@
   var L3 = nrm([0.6, 0.3, -0.74]);    /* うしろからの縁の光 */
   var KEY = [1.0, 0.95, 0.86], FILL = [0.6, 0.68, 0.8];
 
-  var D = RK.potDraw = {};
+  var D = RK.potDraw = { bandPx: 2.3 };   /* 輪切りの間かく（画面px）。重い端末では広げる */
   var Vx = 0, Vy = 0, Vz = 1, Hx = 0, Hy = 0, Hz = 1, lastSinT = -1;
   var TH = [], THs = [], THc = [];      /* 横グラデーションの角度の並び */
 
@@ -90,7 +90,7 @@
     var n = G.n, ys = G.ys, ro = G.ro, kx = cam.k, ky = cam.k * cam.cosT, i;
     CL[0] = 0;
     for (i = 1; i < n; i++) { var dy = (ys[i] - ys[i - 1]) * ky, dr = (ro[i] - ro[i - 1]) * kx; CL[i] = CL[i - 1] + Math.sqrt(dy * dy + dr * dr); }
-    var L = CL[n - 1], rn = Math.round(L / 2.3);
+    var L = CL[n - 1], rn = Math.round(L / D.bandPx);
     rn = rn < 14 ? 14 : rn > MAXR ? MAXR : rn;
     var q = 0;
     for (var j = 0; j < rn; j++) {
@@ -123,10 +123,61 @@
   D.drawPot = function (ctx, cam, G, opt) {
     opt = opt || {};
     setupView(cam);
-    var k = cam.k, cx = cam.cx, cy = cam.cy, sinT = cam.sinT, cosT = cam.cosT, tanT = sinT / cosT;
-    var R = prepRender(G, cam), n = R.n, ys = R.ys, ro = R.ro, H = G.H, j, t, i;
-    var cw = G.col.wet, cd = G.col.dry;
+    var R = prepRender(G, cam);
     var lumpy = G.lumpA > 0.0015 || G.wobE > 0.008 || G.dentA > 0.02;
+    /* まんまるで形が止まっている間は、本体の絵を取っておいて使い回す（回転しても同じ絵） */
+    if (!(opt.cache && !lumpy && drawCached(ctx, cam, G, opt, R))) drawBody(ctx, cam, G, opt, R, lumpy);
+    if (!opt.noDetail) D.drawDetails(ctx, cam, G, opt);
+  };
+
+  /* ---- 本体の絵の取りおき ---- */
+  var BC = { c: null, x: null, key: 0, w: 0, h: 0, bx: 0, by: 0, stale: 0 };
+  D.cacheRenders = 0;
+  function hmix(h, v) { return (Math.imul(h, 31) + (v | 0)) | 0; }
+  function bodyKey(cam, G, R, opt, dpr) {
+    var h = hmix(hmix(hmix(hmix(R.n, cam.k * 1000), cam.cx * 100), cam.cy * 100), dpr * 1000);
+    h = hmix(hmix(hmix(h, (opt.glow || 0) * 10), G.topR * 1000), G.topRi * 1000);
+    for (var j = 0; j < R.n; j++) h = hmix(hmix(hmix(hmix(h, R.ro[j] * 1000), R.ys[j] * 1000), R.wet[j] * 40), R.dry[j] * 60);
+    for (var i = 0; i < G.ni; i++) h = hmix(hmix(h, G.yi[i] * 1000), G.ri[i] * 1000);
+    var pw = (G.wet[0] + G.wet[2]) * 0.5 * (1 - (G.dryAll || 0));
+    return hmix(h, pw * 40);
+  }
+  function drawCached(ctx, cam, G, opt, R) {
+    var dpr = RK.view.dpr, k = cam.k, sinT = cam.sinT, cosT = cam.cosT, n = R.n;
+    var key = bodyKey(cam, G, R, opt, dpr);
+    /* 重い端末では、少しずつ変わる形を1フレームおきに描き直す（回る粒や線は毎フレーム） */
+    if (key !== BC.key && BC.c && BC.stale < (opt.maxStale || 0)) { BC.stale++; key = BC.key; }
+    if (key !== BC.key || !BC.c) {
+      BC.stale = 0; D.cacheRenders++;
+      /* 囲む四角（画面座標） */
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (var j = 0; j < n; j++) {
+        var r = R.ro[j] * k + 3, Y = cam.cy - R.ys[j] * k * cosT;
+        if (cam.cx - r < x0) x0 = cam.cx - r; if (cam.cx + r > x1) x1 = cam.cx + r;
+        if (Y - r * sinT - 3 < y0) y0 = Y - r * sinT - 3; if (Y + r * sinT + 3 > y1) y1 = Y + r * sinT + 3;
+      }
+      var bx = Math.floor(x0 * dpr), by = Math.floor(y0 * dpr);
+      var w = Math.ceil(x1 * dpr) - bx + 2, h = Math.ceil(y1 * dpr) - by + 2;
+      if (w < 2 || h < 2 || w > 4096 || h > 4096) return false;
+      if (!BC.c) { BC.c = U.makeCanvas(w, h); BC.x = BC.c.getContext('2d'); }
+      if (BC.c.width < w || BC.c.height < h || BC.c.width > w * 1.6 || BC.c.height > h * 1.6) { BC.c.width = w; BC.c.height = h; }
+      var x = BC.x;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, BC.c.width, BC.c.height);
+      x.setTransform(dpr, 0, 0, dpr, -bx, -by);
+      drawBody(x, cam, G, opt, R, false);
+      BC.key = key; BC.w = w; BC.h = h; BC.bx = bx; BC.by = by;
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(BC.c, 0, 0, BC.w, BC.h, BC.bx, BC.by, BC.w, BC.h);
+    ctx.restore();
+    return true;
+  }
+  D.dropCache = function () { BC.key = 0; };
+
+  function drawBody(ctx, cam, G, opt, R, lumpy) {
+    var k = cam.k, cx = cam.cx, cy = cam.cy, sinT = cam.sinT, cosT = cam.cosT, tanT = sinT / cosT;
+    var n = R.n, ys = R.ys, ro = R.ro, H = G.H, j, t, i;
+    var cw = G.col.wet, cd = G.col.dry;
     var ns = TH.length, OV = 1.1;
     var gl = opt.glow || 0;
 
@@ -208,9 +259,7 @@
       ctx.strokeStyle = U.rgb([255, 250, 240], 0.06 + 0.22 * spT);
       ctx.beginPath(); ctx.ellipse(cx + oxT, Yt + ozT, topR * k - 0.6, (topR * k - 0.6) * sinT, 0, PI * 0.15, PI * 0.85); ctx.stroke();
     }
-
-    if (!opt.noDetail) D.drawDetails(ctx, cam, G, opt);
-  };
+  }
 
   function drawInside(ctx, cam, G, X, oz, ar, ag, ab, sp, opt) {
     var k = cam.k, sinT = cam.sinT, cosT = cam.cosT, cy = cam.cy, H = G.H;
