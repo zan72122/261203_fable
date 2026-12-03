@@ -50,7 +50,7 @@
 
     /* 遠景：低い解像度で描いてから引き伸ばす（自然なぼけ） */
     buildLand: function () {
-      var W = V.W, H = V.H, q = 0.25;
+      var W = V.W, H = V.H, q = 0.14;
       var c = U.makeCanvas(W * q, H * q), x = c.getContext('2d');
       x.scale(q, q);
       var rnd = U.rng(7);
@@ -94,7 +94,7 @@
       for (i = 0; i < 34; i++) {
         var px = rnd() * W, py = hor - H * 0.2 + rnd() * H * 0.25, pr = 10 + rnd() * 26;
         var bg = bx.createRadialGradient(px, py, pr * 0.6, px, py, pr);
-        bg.addColorStop(0, 'rgba(255,250,220,0.22)'); bg.addColorStop(0.85, 'rgba(255,250,220,0.26)'); bg.addColorStop(1, 'rgba(255,250,220,0)');
+        bg.addColorStop(0, 'rgba(255,250,220,0.08)'); bg.addColorStop(0.7, 'rgba(255,250,220,0.11)'); bg.addColorStop(1, 'rgba(255,250,220,0)');
         bx.fillStyle = bg; bx.beginPath(); bx.arc(px, py, pr, 0, U.TAU); bx.fill();
       }
       this.bokeh = b;
@@ -113,6 +113,7 @@
     /* 積雲：上は白く光り、底は青灰色 */
     buildCloud: function (k) {
       var w = 360, h = 190, c = U.makeCanvas(w, h), x = c.getContext('2d'), rnd = U.rng(100 + k * 17);
+      x.translate(0, 18); x.scale(1, 0.9);
       var n = 16 + k * 2, i, blobs = [];
       for (i = 0; i < n; i++) {
         var t = i / (n - 1), bx = 50 + t * 260 + rnd() * 20 - 10;

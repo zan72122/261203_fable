@@ -71,5 +71,5 @@
   };
 
   /* 光（太陽は左上・手前） */
-  AG.light = { L: U.norm3({ x: -0.55, y: 0.66, z: 0.5 }), Vw: { x: 0, y: sinT, z: cosT }, amount: 1, warm: 0 };
+  AG.light = { L: U.norm3({ x: -0.55, y: 0.66, z: 0.5 }), Vw: { x: 0, y: sinT, z: cosT }, amount: 1, warm: 0, sunny: 1 };
 })(window);

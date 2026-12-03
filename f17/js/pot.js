@@ -21,43 +21,60 @@
 
     /* 土の粒（赤玉土・腐葉土・パーライト・鉢底石） */
     grains: function (x, w, h, ppc, squash, rnd, bottomStones) {
-      var n = (w * h) / (ppc * ppc) * 22, i;
-      for (i = 0; i < n; i++) {
+      var i, area = (w * h) / (ppc * ppc);
+      /* こまかいむら */
+      for (i = 0; i < area * 60; i++) {
+        var fx = rnd() * w, fy = rnd() * h, fr = (0.02 + rnd() * 0.05) * ppc;
+        x.fillStyle = rnd() < 0.5 ? 'rgba(30,18,10,0.22)' : 'rgba(150,110,76,0.18)';
+        x.fillRect(fx, fy, fr * 2, fr * 2 * squash);
+      }
+      /* 腐葉土のかけら（細長い） */
+      x.lineCap = 'round';
+      for (i = 0; i < area * 3; i++) {
+        var bx = rnd() * w, by = rnd() * h, a = rnd() * Math.PI, L = (0.12 + rnd() * 0.3) * ppc;
+        x.strokeStyle = U.rgb([40 + rnd() * 30, 26 + rnd() * 16, 16 + rnd() * 8], 0.9); x.lineWidth = (0.03 + rnd() * 0.05) * ppc;
+        x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + Math.cos(a) * L, by + Math.sin(a) * L * squash); x.stroke();
+      }
+      /* 粒 */
+      for (i = 0; i < area * 9; i++) {
         var gx = rnd() * w, gy = rnd() * h, k = rnd();
-        var rr = (0.06 + Math.pow(rnd(), 2.2) * 0.32) * ppc;
-        var col;
-        if (k < 0.42) col = [96 + rnd() * 30, 60 + rnd() * 18, 36 + rnd() * 10];       /* 赤玉 */
-        else if (k < 0.8) col = [48 + rnd() * 24, 34 + rnd() * 14, 24 + rnd() * 10];   /* 腐葉土 */
-        else if (k < 0.86) { col = [226, 224, 214]; rr *= 0.6; }                        /* パーライト */
-        else col = [28 + rnd() * 16, 22 + rnd() * 10, 18 + rnd() * 6];
-        var gr = x.createRadialGradient(gx - rr * 0.3, gy - rr * 0.35 * squash, rr * 0.1, gx, gy, rr);
-        gr.addColorStop(0, U.rgb(U.mix(col, [255, 240, 220], 0.18))); gr.addColorStop(0.7, U.rgb(col)); gr.addColorStop(1, U.rgb(U.mul(col, 0.55)));
-        x.fillStyle = gr;
-        x.beginPath(); x.ellipse(gx, gy, rr * (0.8 + rnd() * 0.4), rr * squash * (0.7 + rnd() * 0.4), rnd() * 3, 0, U.TAU); x.fill();
+        var rr = (0.04 + Math.pow(rnd(), 2.0) * 0.14) * ppc, col;
+        if (k < 0.45) col = [110 + rnd() * 34, 66 + rnd() * 20, 40 + rnd() * 12];
+        else if (k < 0.88) col = [52 + rnd() * 26, 36 + rnd() * 16, 24 + rnd() * 10];
+        else if (k < 0.93) { col = [224, 222, 212]; rr *= 0.55; }
+        else col = [30 + rnd() * 14, 24 + rnd() * 10, 18 + rnd() * 6];
+        var ex = rr * (0.75 + rnd() * 0.5), ey = rr * squash * (0.65 + rnd() * 0.5), ro = rnd() * 3;
+        x.fillStyle = U.rgb(U.mul(col, 0.62));
+        x.beginPath(); x.ellipse(gx + rr * 0.12, gy + rr * 0.15 * squash, ex, ey, ro, 0, U.TAU); x.fill();
+        x.fillStyle = U.rgb(col);
+        x.beginPath(); x.ellipse(gx, gy, ex * 0.9, ey * 0.9, ro, 0, U.TAU); x.fill();
+        if (rnd() < 0.3) { x.fillStyle = U.rgb(U.mix(col, [255, 240, 220], 0.3), 0.7); x.beginPath(); x.ellipse(gx - ex * 0.3, gy - ey * 0.35, ex * 0.3, ey * 0.25, ro, 0, U.TAU); x.fill(); }
       }
       if (bottomStones) {
-        for (i = 0; i < 70; i++) {
-          var sx = rnd() * w, sy = h - rnd() * 2.6 * ppc, sr = (0.4 + rnd() * 0.5) * ppc;
-          var sc = [130 + rnd() * 40, 128 + rnd() * 36, 120 + rnd() * 30];
+        for (i = 0; i < 60; i++) {
+          var sx = rnd() * w, sy = h - rnd() * 2.4 * ppc, sr = (0.35 + rnd() * 0.45) * ppc;
+          var g0 = 128 + rnd() * 36, sc = [g0, g0 * 0.97, g0 * 0.92];
           var sg = x.createRadialGradient(sx - sr * 0.3, sy - sr * 0.4, sr * 0.1, sx, sy, sr);
-          sg.addColorStop(0, U.rgb(U.mix(sc, [255, 255, 255], 0.3))); sg.addColorStop(1, U.rgb(U.mul(sc, 0.6)));
-          x.fillStyle = sg; x.beginPath(); x.ellipse(sx, sy, sr, sr * 0.8, rnd() * 3, 0, U.TAU); x.fill();
+          sg.addColorStop(0, U.rgb(U.mix(sc, [255, 255, 255], 0.22))); sg.addColorStop(1, U.rgb(U.mul(sc, 0.55)));
+          x.fillStyle = sg; x.beginPath(); x.ellipse(sx, sy, sr, sr * 0.78, rnd() * 3, 0, U.TAU); x.fill();
+          x.fillStyle = 'rgba(60,56,50,0.35)';
+          for (var j = 0; j < 4; j++) { x.beginPath(); x.arc(sx + (rnd() - 0.5) * sr, sy + (rnd() - 0.5) * sr * 0.7, sr * 0.08, 0, U.TAU); x.fill(); }
         }
       }
     },
 
     buildTextures: function () {
-      var ppc = 34, rnd = U.rng(11);
+      var ppc = 44, rnd = U.rng(11);
       /* 断面（前から見た土） */
       var w = 28 * ppc, h = 18 * ppc, c = U.makeCanvas(w, h), x = c.getContext('2d');
       var bg = x.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, 'rgb(104,74,50)'); bg.addColorStop(1, 'rgb(84,60,42)');
+      bg.addColorStop(0, 'rgb(92,64,44)'); bg.addColorStop(1, 'rgb(76,54,38)');
       x.fillStyle = bg; x.fillRect(0, 0, w, h);
       this.grains(x, w, h, ppc, 1, rnd, true);
       this.texFront = c; this.texFrontPPC = ppc;
       /* 上面（少し上から見た土） */
       var sq = 0.42, ht = Math.ceil(28 * ppc * sq), t = U.makeCanvas(w, ht), tx = t.getContext('2d');
-      tx.fillStyle = 'rgb(110,80,54)'; tx.fillRect(0, 0, w, ht);
+      tx.fillStyle = 'rgb(98,70,48)'; tx.fillRect(0, 0, w, ht);
       this.grains(tx, w, ht, ppc, sq, rnd, false);
       this.texTop = t;
       /* 乾いた上面：白っぽく、ひびが入る */
@@ -119,7 +136,7 @@
     /* 床（板張り） */
     drawDeck: function (ctx) {
       var y = this.deckY, W = V.W, H = V.H, s = cam.s;
-      var zBack = -70;
+      var zBack = -34;
       var top = cam.py(y, zBack), bot = H + 4;
       if (top > H) return;
       var gr = ctx.createLinearGradient(0, top, 0, Math.max(top + 1, bot));
@@ -134,6 +151,15 @@
         ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke();
         ctx.strokeStyle = 'rgba(255,230,190,0.14)';
         ctx.beginPath(); ctx.moveTo(0, yy + ctx.lineWidth); ctx.lineTo(W, yy + ctx.lineWidth); ctx.stroke();
+        /* 木目 */
+        var ph = yy - cam.py(y, z - plank);
+        if (ph > 8) {
+          ctx.strokeStyle = 'rgba(90,60,36,0.13)'; ctx.lineWidth = 1;
+          for (var gk = 1; gk < 4; gk++) {
+            var gy = yy - ph * (gk / 4 + (U.hash(seed + gk) - 0.5) * 0.12);
+            ctx.beginPath(); ctx.moveTo(0, gy); ctx.bezierCurveTo(W * 0.3, gy + ph * 0.05, W * 0.6, gy - ph * 0.06, W, gy + ph * 0.03); ctx.stroke();
+          }
+        }
         /* 板の継ぎ目 */
         var seed = Math.floor(z * 7.3);
         var jx = cam.px(((U.hash(seed) * 260) - 130), z);
@@ -271,7 +297,7 @@
       ctx.globalCompositeOperation = 'lighter';
       var hx = cx - rr * s * 0.62, top = cam.py(yr, rr * 0.8), bot = cam.py(yb + 1, rb * 0.8);
       var hg = ctx.createLinearGradient(hx - s * 0.6, 0, hx + s * 0.9, 0);
-      hg.addColorStop(0, 'rgba(255,255,255,0)'); hg.addColorStop(0.5, 'rgba(255,255,255,0.28)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+      hg.addColorStop(0, 'rgba(255,255,255,0)'); hg.addColorStop(0.5, 'rgba(255,255,255,0.16)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = hg; ctx.beginPath();
       ctx.moveTo(hx - s * 0.6, top); ctx.lineTo(hx + s * 0.9, top); ctx.lineTo(hx + s * 0.6, bot); ctx.lineTo(hx - s * 0.5, bot); ctx.closePath(); ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
