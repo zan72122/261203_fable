@@ -101,6 +101,12 @@
     var bq = (x + 15) * (x + 15) / 3600 + z * z / 3600;
     if (bq < 3) calm *= 0.25 + 0.75 * sst(0.7, 3, bq);
     h += calm * rel * (34 * (ridged(x / 330 + 1.3, z / 330 + 7.9, 2 + detail, 1.4) - 0.42));
+    /* 山頂駅の手前：ゴンドラの通り道の下は 崖のように切れ落ちる */
+    if (x > 1200 && x < 1480 && z > -90 && z < 90) {
+      var tr = (x - 620) / 854, ry = 274 + 623 * tr - 132 * tr * (1 - tr);
+      var cut = ry - 36 + 0.85 * Math.max(0, Math.abs(z) - 16) + Math.max(0, x - 1463) * 10;
+      h = U.smin(h, cut, 6);
+    }
     return h;
   }
   function groundFine(x, z, h, detail) {
@@ -316,6 +322,14 @@
     /* ふもとの駅のまわりは木を切りひらいた広場 */
     var bdx = (x + 30) / 150, bdz = (z + 20) / 120, bd2 = bdx * bdx + bdz * bdz;
     if (bd2 < 1) can *= 0; else if (bd2 < 1.6) can *= (bd2 - 1) / 0.6;
+    /* 山頂のまわりは背の低いハイマツと草（高い木はない） */
+    var sdx = x - W.SUMMIT.x, sdz = z, sdd = Math.sqrt(sdx * sdx + sdz * sdz);
+    var alp = (1 - sst(150, 280, sdd)) * sst(720, 800, h);
+    if (alp > 0 && can > 0) {
+      var hm = nB > 0.45 ? C.haimatsu : C.meadow, q = 0.9 + 0.2 * nB;
+      r += (hm[0] * q - r) * alp; gg += (hm[1] * q - gg) * alp; b += (hm[2] * q - b) * alp;
+      can *= 1 - alp * 0.88;
+    }
     /* 駅・支柱のまわりは土と舗装 */
     if (Math.abs(x + 12) < 48 && Math.abs(z) < 40) { var p = 0.92 + 0.15 * nB; r = 122 * p; gg = 118 * p; b = 110 * p; can = 0; }
     if (Math.abs(x - W.TOWER.x) < 11 && Math.abs(z) < 17) { r = 120; gg = 108; b = 90; can = 0; }
@@ -328,15 +342,16 @@
   /* ---------- 雲海の上面 ---------- */
   W.cloudTop = function (x, z) {
     var cov = fbm(x / 1700 + 8.3, z / 1700 + 2.9, 3);
-    var bil = fbm(x / 210 + 1.1, z / 210 + 4.7, 4);
-    var puff = 1 - Math.abs(n2(x / 75 + 3.3, z / 75 + 9.1) * 2 - 1);
-    var top = W.CLOUD_TOP - 34 + 62 * bil + 22 * puff * puff + 40 * (cov - 0.5) + 9 * n2(x / 31 + 7.7, z / 31 + 1.3);
+    var bil = fbm(x / 230 + 1.1, z / 230 + 4.7, 3);
+    var d1 = n2(x / 95 + 3.3, z / 95 + 9.1), d2 = n2(x / 41 + 7.7, z / 41 + 1.3);
+    var top = W.CLOUD_TOP - 36 + 60 * bil + 30 * d1 * d1 + 9 * d2 * d2 + 40 * (cov - 0.5);
     /* 切れ間：ふもとの南西は切れ間が多い。ゴンドラの通り道の雲はかならずある */
     var dx = (x + 600) / 1300, dz = (z + 900) / 1300, near = Math.exp(-(dx * dx + dz * dz));
     var px = (x - 900) / 380, pz = z / 420, path = Math.exp(-(px * px + pz * pz));
     var thr = 0.27 + 0.2 * near - 0.4 * path;
-    var hole = sst(thr + 0.06, thr - 0.03, cov);
-    return top - hole * 400;
+    /* 切れ間：雲の上面がなだらかに下がり、底より下は透けて消える（描くときに薄くする） */
+    var hole = sst(thr + 0.1, thr - 0.06, cov);
+    return top - hole * hole * (3 - 2 * hole) * 240;
   };
 
   /* ---------- 影（太陽の方を見上げて地形にさえぎられるか） ---------- */
@@ -439,7 +454,7 @@
         var inv = 1 / Math.sqrt(gx * gx + gz * gz + 1), Nx = -gx * inv, Ny = inv, Nz = -gz * inv;
         var ld = Nx * sd[0] + Ny * sd[1] + Nz * sd[2], ls = Nx * ss[0] + Ny * ss[1] + Nz * ss[2];
         this.cc[0][k] = ct;
-        this.cc[1][k] = U.clamp((0.1 + 0.9 * Math.pow(Math.max(0, ld), 1.5)) * 255, 0, 255);
+        this.cc[1][k] = U.clamp((0.18 + 0.82 * Math.pow(Math.max(0, ld), 1.25)) * 255, 0, 255);
         this.cc[2][k] = U.clamp((0.16 + 4.2 * Math.max(0, ls + 0.05)) * 255, 0, 255);
       }
     }

@@ -34,7 +34,6 @@
   G.reset = function () {
     G.phase = 'wait'; G.pt = 0; G.k = 0; G.sA = 0; G.vA = 0; G.dir = 1; G.hint = 0;
     G.cabA.s = 0; G.cabB.s = R.L; G.cabA.phi = G.cabB.phi = 0; G.cabA.dphi = G.cabB.dphi = 0;
-    G.fade = Math.min(G.fade, 0);
     setCam(G.cam, camWait(0), true);
     G.camV = null;
   };
@@ -99,14 +98,16 @@
     var dy = 16 + 20 * U.sstep(0.05, 0.4, prog) - 8 * U.sstep(0.8, 1, prog);
     return { x: p.x - 26 + 10 * U.sstep(0.7, 1, prog), y: p.y - 7 + dy, z: -W.GAUGE + dz, yaw: (14 - 6 * U.sstep(0.6, 1, prog)) * U.DEG, zoom: 1.0, oyK: 0.22 + 0.06 * U.sstep(0.85, 1, prog) };
   }
-  /* 山頂の展望台から：北西の雲海を見わたす */
+  /* 山頂駅の前の空から：北の雲海と山なみを見わたし、ゆっくり西（夕日の方）へ */
   function camView(tt) {
-    var pan = U.easeInOut(U.sat(tt / 16));
-    return { x: 1522, y: W.SUMMIT.y + 22, z: -22, yaw: (-8 - 34 * pan) * U.DEG, zoom: 1.0, oyK: 0.42 };
+    var pan = U.easeInOut(U.sat(tt / 20));
+    return { x: 1452 - 10 * pan, y: W.SUMMIT.y + 48, z: -96 + 20 * pan, yaw: (-6 - 52 * pan) * U.DEG, zoom: 1.0, oyK: 0.36 };
   }
-  /* くだり：夕日の方（西）をむいて見送る */
-  function camDown(tt) {
-    return { x: 1536, y: W.SUMMIT.y + 24, z: -34, yaw: -80 * U.DEG, zoom: 1.0 + 0.5 * U.sstep(4, 30, tt), oyK: 0.44 };
+  /* くだり：ゴンドラのうしろ上から、夕日にむかって下っていくのを追う。雲の上でとまって見送る */
+  function camDown(p) {
+    var x = Math.max(1105, Math.min(1446, p.x + 58));
+    var y = Math.max(W.CLOUD_TOP + 78, Math.min(W.SUMMIT.y + 40, p.y + 24));
+    return { x: x, y: y, z: -40, yaw: -74 * U.DEG, zoom: 1.0, oyK: 0.3 };
   }
   function blendCam(a, b, t) {
     return { x: U.lerp(a.x, b.x, t), y: U.lerp(a.y, b.y, t), z: U.lerp(a.z, b.z, t), yaw: U.lerp(a.yaw, b.yaw, t), zoom: U.lerp(a.zoom, b.zoom, t), oyK: U.lerp(a.oyK, b.oyK, t) };
@@ -116,7 +117,7 @@
   G.tap = function (x, y) {
     G.taps++;
     if (G.phase === 'wait' && G.t > 0.6) { depart(1); return; }
-    if (G.phase === 'view' && G.pt > 4) { G.k = Math.max(G.k, 0.82); depart(-1); return; }
+    if (G.phase === 'view' && G.pt > 6) { G.k = Math.max(G.k, 0.7); depart(-1); return; }
     /* それ以外：乗っている人が手をふる */
     var cab = G.cabA;
     for (var i = 0; i < cab.people.length; i++) { var p = cab.people[i]; p.wave = 1; p.wt = 0; }
@@ -151,30 +152,33 @@
         break;
       }
       case 'arrive':
-        tgt = blendCam(G.camFrom, camView(0), U.easeInOut(G.pt / 6));
-        if (G.pt > 6) { G.phase = 'view'; G.pt = 0; }
+        tgt = blendCam(G.camFrom, camView(0), U.easeInOut(G.pt / 5));
+        if (G.pt > 5) { G.phase = 'view'; G.pt = 0; }
         break;
       case 'view':
         tgt = camView(G.pt);
         /* だんだん夕方に */
-        G.k = Math.min(0.82, G.k + dt / 26);
-        if (G.pt > 22) depart(-1);
+        G.k = Math.min(0.84, G.k + dt / 28);
+        if (G.pt > 24) depart(-1);
         G.hint = U.sstep(8, 10, G.pt) * 0.6;
         break;
       case 'down': {
-        var doneD = move(dt);
-        G.k = Math.min(1.32, G.k + dt / 40);
-        if (G.pt < 5) tgt = blendCam(G.camFrom, camDown(G.pt), U.easeInOut(G.pt / 5));
-        else tgt = camDown(G.pt);
-        if (doneD) { G.phase = 'dusk'; G.pt = 0; }
+        move(dt);
+        /* 夕日が沈んでいく（雲に入るころに沈む） */
+        G.k = Math.min(1.34, G.k + dt / 36);
+        var cd = camDown(R.pose(G.cabA.s));
+        tgt = G.pt < 6 ? blendCam(G.camFrom, cd, U.easeInOut(G.pt / 6)) : cd;
+        /* 雲に入って見えなくなったら、たそがれへ */
+        if (R.pose(G.cabA.s).y < W.CLOUD_TOP - 60) { G.phase = 'dusk'; G.pt = 0; G.camFrom = tgt; }
         G.hint = 0;
         break;
       }
       case 'dusk':
-        G.k = Math.min(1.62, G.k + dt / 14);
-        tgt = camDown(40 + G.pt);
-        if (G.pt > 8) G.fade = Math.min(1, (G.pt - 8) / 3);
-        if (G.pt > 11.5) { G.reset(); G.t = 0; }
+        move(dt);
+        G.k = Math.min(1.66, G.k + dt / 16);
+        tgt = blendCam(G.camFrom, { x: G.camFrom.x, y: G.camFrom.y + 10, z: G.camFrom.z, yaw: G.camFrom.yaw - 12 * U.DEG, zoom: 1, oyK: 0.34 }, U.easeInOut(G.pt / 14));
+        if (G.pt > 11) G.fade = Math.min(1, (G.pt - 11) / 3);
+        if (G.pt > 14.5) { G.reset(); G.t = 0; }
         break;
     }
     if (G.phase === 'wait' && G.fade > 0) G.fade = Math.max(0, G.fade - dt / 1.5);

@@ -68,7 +68,7 @@
     var cloud = T.cloudOn > 0.01, cLift = (1 - T.cloudOn) * 260;
     /* 雲の層の底（カメラが雲より下のとき） */
     var deck = T.deck > 0.01 && cy < W.CLOUD_BASE - 3, dBase = W.CLOUD_BASE, dA = T.deck;
-    var dLo = T.deckLo, dHi = T.deckHi;
+    var dLo = T.deckLo, dHi = T.deckHi, CB = W.CLOUD_BASE;
     var hz = T.hz, hzS = T.hzSun, sunX = T.sunDirX, sunZ = T.sunDirZ, sunPow = T.sunPow;
     var STEP = opt && opt.step || 0.011, tMax = 36000;
     var camA = Math.exp(-(cy - Y0) / HS) * RHO * T.fogK;
@@ -109,6 +109,16 @@
           h = far.h(X, Z);
           if (cloud) ch = cloudH(far, X, Z) - cLift;
         }
+        /* 雲の切れ間：雲の底の高さに うすい面をおき、下の地面を（雲のかげで暗く）すかして見せる。
+           こうすると切れ間のふちが 地面までの白いかべ にならない */
+        var ca = 1;
+        if (cloud) {
+          var raw = ch + cLift;
+          if (raw < CB + 45) {
+            ca = raw <= CB - 40 ? 0 : (raw - CB + 40) / 85; ca = ca * ca * (3 - 2 * ca);
+            if (raw < CB + 20) ch = CB + 20 - cLift;
+          }
+        }
         /* 地球の丸み（遠くは少し下がる） */
         var dist = t * q;
         var drop = dist * dist * 6.7e-8;
@@ -116,16 +126,17 @@
         var ys = oyb - fb * (hh - cy) / t;
         if (ys < ybuf) {
           /* 色 */
-          var cr, cg, cb, c;
+          var cr, cg, cb, c, shd;
           if (gr === near) c = bilCol(near.COL, kk, tx, tz, nnx); else if (gr === mid || t < 14000) c = bilColG(gr.COL, gr, X, Z); else c = nearestCol(gr.COL, gr, X, Z);
           if (bl > 0 && gr === near) { var c2 = nearestCol(mid.COL, mid, X, Z); c = lerpCol(c, c2, bl); }
           if (ch > h - 30) {
             var cc = gr === near ? bilCol(nCC, kk, tx, tz, nnx) : (t < 16000 ? bilColG(gr.CCOL, gr, X, Z) : nearestCol(gr.CCOL, gr, X, Z));
             /* 雲が地面にかかる所は、うすくとける */
             var th = U.sstep(-12, 30, ch - h);
-            c = lerpCol(c, cc, th);
-          }
-          cr = c & 255; cg = (c >> 8) & 255; cb = (c >> 16) & 255;
+            c = lerpCol(c, cc, th * ca);
+            var shd = 1 - 0.3 * th * (1 - ca);
+          } else shd = 1;
+          cr = (c & 255) * shd; cg = ((c >> 8) & 255) * shd; cb = ((c >> 16) & 255) * shd;
           /* 近くは細かいむら（葉・草・石のつぶ） */
           if (t < 700 && ch < h - 30) {
             var dk = NT[((Z * 1.3) & 255) << 8 | ((X * 1.3) & 255)] * 0.6 + NT[((Z * 0.43 + 77) & 255) << 8 | ((X * 0.43 + 31) & 255)] * 0.4;
@@ -212,6 +223,8 @@
     T.stat.ms = U.now() - t0ms;
   };
 
+  /* 雲の上面の高さ（物を雲に隠すため） */
+  T.cloudAt = function (x, z) { return W.cloudsReady() ? cloudH(W.mid.inside(x, z) ? W.mid : W.far, x, z) : -1e4; };
   /* 雲の厚さ（雲の底から上面まで） */
   function deckThick(x, z) {
     var gr = W.mid.inside(x, z) ? W.mid : W.far;

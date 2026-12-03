@@ -37,7 +37,7 @@
     S.L = {
       sunK: U.smooth(U.sstep(0.35, 1, k)),
       sun: U.mul(R(KEYS.sun, k), sunI * 1.02 * (1 - 0.62 * und)),
-      sky: U.mul(R(KEYS.sky, k), 0.7 * (1 + 0.36 * und)),
+      sky: U.mul(R(KEYS.sky, k), 0.8 + 0.15 * und),   /* 雲海の上では 雲の照り返しで かげも明るい */
       cSun: R(KEYS.cSun, k),
       cSky: U.mul(R(KEYS.cSky, k), 1.0)
     };

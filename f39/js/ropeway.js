@@ -86,6 +86,31 @@
     return [c[0] + (h[0] - c[0]) * k, c[1] + (h[1] - c[1]) * k, c[2] + (h[2] - c[2]) * k];
   }
   R.hazeK = hazeK; R.fogged = fogged;
+  /* 雲にかくれる分：カメラが雲海の上なら 雲の上面より下の物は見えない。
+     カメラが雲の下なら 雲の層の向こう（上）の物は見えない。1 = 見える */
+  R.cloudVis = function (x, y, z) {
+    var v = 1, CB = W.CLOUD_BASE;
+    if (T.cloudOn > 0.01 && V.y > y) {
+      var ct = T.cloudAt(x, z);
+      var thin = U.sstep(CB - 40, CB + 45, ct);
+      ct -= (1 - T.cloudOn) * 260;
+      v *= 1 - thin * U.sstep(ct - 3, ct - 30, y);
+    }
+    if (T.deck > 0.01 && V.y < CB - 3 && y > CB - 25) {
+      var f = (CB - V.y) / Math.max(1, y - V.y);
+      var th = T.cloudAt(V.x + (x - V.x) * f, V.z + (z - V.z) * f) - CB;
+      v *= 1 - T.deck * U.sstep(CB - 25, CB + 30, y) * U.sstep(8, 45, th);
+    }
+    return v;
+  };
+  function withVis(fn, pos) {
+    return function (c, a) {
+      var p = pos(a), v = R.cloudVis(p[0], p[1], p[2]);
+      if (v < 0.01) return;
+      if (v > 0.995) { fn(c, a); return; }
+      c.save(); c.globalAlpha = v; fn(c, a); c.restore();
+    };
+  }
   function css(c, a) { return U.rgb(c, a); }
 
   var o1 = {}, o2 = {}, o3 = {}, o4 = {};
@@ -152,10 +177,11 @@
       x = x2;
     }
     /* 太さごとにまとめて描く */
-    var hz = T.hz;
+    var hz = T.hz, cvOn = T.cloudOn > 0.01 || T.deck > 0.01;
     for (var i = 0; i < segs.length; i += 9) {
-      var w = baseW * segs[i + 5], a = 1;
-      if (w < 0.9) { a = Math.max(0.3, w / 0.9); w = 0.9; }
+      var w = baseW * segs[i + 5], a = cvOn ? R.cloudVis(segs[i + 6], segs[i + 7], zc) : 1;
+      if (a < 0.01) continue;
+      if (w < 0.9) { a *= Math.max(0.3, w / 0.9); w = 0.9; }
       var hk = hazeK(segs[i + 4], segs[i + 7]);
       var cr = col[0] + (hz[0] - col[0]) * hk, cg = col[1] + (hz[1] - col[1]) * hk, cb = col[2] + (hz[2] - col[2]) * hk;
       /* 光る筋 */
@@ -565,4 +591,11 @@
       c.beginPath(); c.arc(o1.x, o1.y, Math.max(0.7, 0.28 * k), 0, Math.PI * 2); c.fill();
     }
   }
+  /* 雲にかくれる物はうすく（または描かない） */
+  R.drawTower = withVis(R.drawTower, function () { return [TW.x, TW.top + 4, 0]; });
+  R.drawBaseBack = withVis(R.drawBaseBack, function () { return [0, 12, 0]; });
+  R.drawBaseFront = withVis(R.drawBaseFront, function () { return [0, 12, 0]; });
+  R.drawSummitBack = withVis(R.drawSummitBack, function () { return [1505, SM.y + 10, 0]; });
+  R.drawSummitFront = withVis(R.drawSummitFront, function () { return [1505, SM.y + 10, 0]; });
+  R.drawCabin = withVis(R.drawCabin, function (cab) { var p = R.pose(cab.s); return [p.x, p.y - 6, cab.z]; });
 })(window);
