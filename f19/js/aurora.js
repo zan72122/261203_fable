@@ -6,7 +6,7 @@
 
   var SPR_W = 16, SPR_H = 192, NM = 14, NB = 96;
   /* 光の柱の下の「くっきり描く」部分の割合（背の高い柱ほど小さい割合でよい） */
-  var FS = [0.3, 0.15, 0.07], NLO = [58, 29, 13];
+  var FS = [0.3, 0.15, 0.07], NLO = [58, 29, 13], OV = 6;
   var sprLo = [[], [], []], sprHi = [[], [], []];
   var sprites = [], sprAvg = [], haze = [], HZ_W = 32, HZ_H = 64;
 
@@ -45,10 +45,19 @@
       cx.putImageData(im, 0, 0);
       sprites.push(c);
       /* 下の明るい部分（くっきり描く）と上の薄い部分（半分の解像度で描く）に分ける */
+      /* つなぎめは OV 行ぶん重ねて、なめらかに入れかえる（線が出ないように） */
       for (var fs = 0; fs < FS.length; fs++) {
-        var nl = NLO[fs], nh = SPR_H - nl, lo = U.makeCanvas(SPR_W, nl), hi = U.makeCanvas(SPR_W, nh);
-        lo.getContext('2d').drawImage(c, 0, nh, SPR_W, nl, 0, 0, SPR_W, nl);
-        hi.getContext('2d').drawImage(c, 0, 0, SPR_W, nh, 0, 0, SPR_W, nh);
+        var nl = NLO[fs], nh = SPR_H - nl, lo = U.makeCanvas(SPR_W, nl + OV), hi = U.makeCanvas(SPR_W, nh + OV);
+        var li = lo.getContext('2d').createImageData(SPR_W, nl + OV), hd = hi.getContext('2d').createImageData(SPR_W, nh + OV);
+        for (var ry = 0; ry < nl + OV; ry++) {
+          var sy = nh - OV + ry, f1 = ry < OV ? (ry + 0.5) / OV : 1;
+          for (var rx = 0; rx < SPR_W * 4; rx++) li.data[ry * SPR_W * 4 + rx] = rx % 4 === 3 ? d[sy * SPR_W * 4 + rx] * f1 : d[sy * SPR_W * 4 + rx];
+        }
+        for (ry = 0; ry < nh + OV; ry++) {
+          var f2 = ry >= nh - OV ? 1 - (ry - (nh - OV) + 0.5) / OV : 1;
+          for (rx = 0; rx < SPR_W * 4; rx++) hd.data[ry * SPR_W * 4 + rx] = rx % 4 === 3 ? d[ry * SPR_W * 4 + rx] * f2 : d[ry * SPR_W * 4 + rx];
+        }
+        lo.getContext('2d').putImageData(li, 0, 0); hi.getContext('2d').putImageData(hd, 0, 0);
         sprLo[fs].push(lo); sprHi[fs].push(hi);
       }
       var mx = Math.max(sr, sg, sb);
@@ -273,14 +282,14 @@
         var mi = Math.round(c.mc[i] * (NM - 1));
         x.globalAlpha = a;
         var fsi = hl * 0.15 >= 26 ? (hl * 0.07 >= 26 ? 2 : 1) : 0;
-        var nlo = NLO[fsi], nhi = SPR_H - nlo, fl = nlo / SPR_H;
+        var nlo = NLO[fsi] + OV, nhi = SPR_H - NLO[fsi] + OV, fl = nlo / SPR_H;
         var qw = 1.6, Mx = Bx - hx * fl, My = By - hy * fl, ox0 = ux * qw * 0.5, oy0 = uy * qw * 0.5;
-        x.setTransform(qw * ux / SPR_W, qw * uy / SPR_W, hx * fl / nlo, hy * fl / nlo, Mx - ox0, My - oy0);
+        x.setTransform(qw * ux / SPR_W, qw * uy / SPR_W, hx / SPR_H, hy / SPR_H, Mx - ox0, My - oy0);
         x.drawImage(sprLo[fsi][mi], 0, 0);
         if (My > -4) {
           var ohx = this.ohx;
           ohx.globalAlpha = a;
-          ohx.setTransform(qw * ux / SPR_W * 0.5, qw * uy / SPR_W * 0.5, (Mx - Tx) / nhi * 0.5, (My - Ty) / nhi * 0.5, (Tx - ox0) * 0.5, (Ty - oy0) * 0.5);
+          ohx.setTransform(qw * ux / SPR_W * 0.5, qw * uy / SPR_W * 0.5, hx / SPR_H * 0.5, hy / SPR_H * 0.5, (Tx - ox0) * 0.5, (Ty - oy0) * 0.5);
           ohx.drawImage(sprHi[fsi][mi], 0, 0);
         }
         cnt++;
@@ -383,7 +392,7 @@
         var sy = yh2 - y - hs;
         if (sy < 0) break;
         var rel = (y - y0) / Math.max(1, y1 - y0);
-        var amp = (0.08 + 1.5 * Math.pow(rel, 1.6)) * (1 + rip * 2.5) * k * 2;
+        var amp = (0.06 + 0.9 * Math.pow(rel, 1.6)) * (1 + rip * 1.3) * k * 2;
         var yc = y / k;
         var dxr = amp * (Math.sin(yc * 0.45 + t * 1.1) * 0.6 + Math.sin(yc * 0.17 - t * 0.7) * 0.4);
         bx.globalAlpha = 0.8 - 0.42 * rel;

@@ -31,10 +31,9 @@
       var W = V.W, H = V.H, L = AR.land;
       for (var tries = 0; tries < 8; tries++) {
         var sx = U.rand(0.08, 0.92) * W, sy = U.rand(0.03, 0.3) * H;
-        var ang = U.rand(18, 62) * U.D2R * (Math.random() < 0.5 ? 1 : -1);
-        var dx = Math.sin(ang) * (ang > 0 ? 1 : 1), dy = Math.abs(Math.cos(ang));
-        var dir = Math.random() < 0.5 ? 1 : -1;
-        dx = Math.cos(Math.abs(ang)) * dir; dy = Math.sin(Math.abs(ang));
+        /* 斜め下へ（左右どちらにも） */
+        var ang = U.rand(18, 62) * U.D2R, dir = Math.random() < 0.5 ? 1 : -1;
+        var dx = Math.cos(ang) * dir, dy = Math.sin(ang);
         var len = U.rand(0.12, 0.26) * Math.max(W, H) * (big ? 1.3 : 1);
         var ex = sx + dx * len, ey = sy + dy * len;
         if (ex < 0 || ex > W || ey > L.ridgeAt(ex) - 0.06 * H) continue;
@@ -117,23 +116,31 @@
       /* 湖の波紋（オーロラの色を映す） */
       if (this.ripples.length) {
         x.save(); x.clip(this.lakePath);
-        x.globalCompositeOperation = 'lighter';
+        x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
         var tc = tint || { r: 0.4, g: 1, b: 0.6, a: 0.1 };
         for (i = 0; i < this.ripples.length; i++) {
           var rp = this.ripples[i], u = rp.age / rp.life, depth = U.clamp((rp.y - L.ys) / (L.lakeBot - L.ys), 0.05, 1);
           for (var k = 0; k < 3; k++) {
             var rr = (rp.age - k * 0.32) * (40 + 60 * depth) * (V.H / 834);
             if (rr <= 1) continue;
-            var al = (1 - u) * (0.16 + Math.min(0.5, tc.a * 2.5)) * (1 - k * 0.25);
-            x.strokeStyle = U.rgba(80 + 175 * tc.r, 80 + 175 * tc.g, 90 + 165 * tc.b, al);
-            x.lineWidth = 1 + depth;
-            x.beginPath(); x.ellipse(rp.x, rp.y, rr, rr * (0.08 + 0.2 * depth), 0, 0, U.TAU); x.stroke();
+            var al = (1 - u) * (1 - k * 0.28), ry = rr * (0.08 + 0.2 * depth);
+            /* 波の山（空の光を映して明るい）と谷（暗い）。左右の端はうすく */
+            var gr = x.createLinearGradient(rp.x - rr, 0, rp.x + rr, 0);
+            var cc = U.rgba(70 + 185 * tc.r, 70 + 185 * tc.g, 80 + 175 * tc.b, al * (0.1 + Math.min(0.22, tc.a * 0.12)));
+            var c0 = U.rgba(70 + 185 * tc.r, 70 + 185 * tc.g, 80 + 175 * tc.b, 0);
+            gr.addColorStop(0, c0); gr.addColorStop(0.3, cc); gr.addColorStop(0.7, cc); gr.addColorStop(1, c0);
+            x.globalCompositeOperation = 'lighter';
+            x.strokeStyle = gr; x.lineWidth = 0.8 + depth * 0.8;
+            x.beginPath(); x.ellipse(rp.x, rp.y, rr, ry, 0, 0, U.TAU); x.stroke();
+            x.globalCompositeOperation = 'source-over';
+            x.strokeStyle = 'rgba(2,4,8,' + (al * 0.22).toFixed(3) + ')'; x.lineWidth = 1 + depth;
+            x.beginPath(); x.ellipse(rp.x, rp.y + 0.8 + depth, rr * 0.97, ry * 0.95, 0, 0, U.TAU); x.stroke();
           }
         }
         x.restore();
       }
       /* 指の光の粒 */
-      x.globalCompositeOperation = 'lighter';
+      x.globalCompositeOperation = 'lighter'; x.globalAlpha = 1;
       for (i = 0; i < this.motes.length; i++) {
         var m = this.motes[i], mu = m.age / m.life, ma = Math.sin(Math.PI * Math.min(1, mu * 1.6 + 0.1)) * (1 - mu);
         x.globalAlpha = ma * 0.55;
