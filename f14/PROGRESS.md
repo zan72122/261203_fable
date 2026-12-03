@@ -1,9 +1,9 @@
 # f14 ショベルカーのあなほり — PROGRESS
 
-- updated: 2026-12-03T01:37Z
+- updated: 2026-12-03T02:37Z
 - branch: `claude/zealous-darwin-pe7hlz`
 - 置き場所: `f14/` (ルート index.html は触らない)
-- 状態: Phase 0 完了、実装開始
+- 状態: 全モジュール初稿完了 (未検証)。モデル切替後に再開
 
 ## Phase 0 確認結果
 - リポジトリ `zan72122/261203_fable` clone 済み・作業ブランチ `claude/zealous-darwin-pe7hlz` checkout 済み: OK
@@ -14,9 +14,12 @@
 
 ## done
 - Phase 0 (phase0-ok)
+- core.js (レイアウト・現場3種の定義), terrain.js (高さ場+ほぐれた土の色層+安息角の崩れ+地下水)
+- scene.js (空・遠景・地層キャッシュ・変化した列だけ再描画), machine.js (油圧ショベル: IK・油圧の動き・掘削・こぼれ・3D旋回描画)
+- items.js (宝物12種), fx.js (土の粒が着地して積もる), op.js (タップ/なぞりを動作へ), audio.js, game.js (メニュー・HUD・比較写真・ループ)
 
 ## next
-- 設計 (操作・因果・繰り返し遊べる仕掛け) → 地形と土の物理 → ショベルカー描画 → 操作 → 音 → 検証
+- ヘッドレス Chromium で起動確認 → 見た目と操作の調整 → 性能確認
 
 ## blocked
 - なし
