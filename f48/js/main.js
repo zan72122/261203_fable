@@ -211,9 +211,9 @@
     if (aq.n < 90) return;
     var avg = aq.sum / aq.n; aq.sum = 0; aq.n = 0;
     if (avg > 22 && V.quality > 0.55) {
-      V.quality = Math.max(0.55, V.quality - 0.15); aq.downs++; aq.good = 0; V.resize();
+      V.quality = Math.max(0.55, Math.round((V.quality - 0.15) * 100) / 100); aq.downs++; aq.good = 0; V.resize();
     } else if (avg < 17.5 && V.quality < 1 && aq.downs < 4) {
-      if (++aq.good >= 4) { V.quality = Math.min(1, V.quality + 0.1); aq.good = 0; V.resize(); }
+      if (++aq.good >= 4) { V.quality = Math.min(1, Math.round((V.quality + 0.1) * 100) / 100); aq.good = 0; V.resize(); }
     } else aq.good = 0;
   }
   g.requestAnimationFrame(frame);

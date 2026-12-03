@@ -108,7 +108,9 @@
   G.tap = function () {
     G.taps++; G.idle = 0;
     if (G.phase === 'wait' && G.pt > 0.8) { go('openLow'); return; }
-    if (G.phase !== 'wait') G.hurry = Math.min(2.2, G.hurry + 0.6);
+    /* 水が満ちるところは、急いでも見えるくらいの速さに */
+    var cap = G.phase === 'fill' ? 1.0 : 2.2;
+    if (G.phase !== 'wait') G.hurry = Math.min(Math.max(cap, G.hurry), G.hurry + 0.6 * (G.hurry < cap ? 1 : 0));
   };
 
   /* 場面が変わるときの音 */
