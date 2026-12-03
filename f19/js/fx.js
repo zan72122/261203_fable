@@ -80,7 +80,15 @@
       if (this.hint) {
         var h = this.hint; h.age += dt;
         var p = this.hintPos();
-        if (p) { h.trail.push({ x: p.x, y: p.y, t: h.age }); }
+        if (p) {
+          /* フレームの間があいても点線にならないよう、間を埋める */
+          var lq = h.trail[h.trail.length - 1];
+          if (lq) {
+            var gx = p.x - lq.x, gy = p.y - lq.y, ns = Math.min(8, Math.floor(Math.sqrt(gx * gx + gy * gy) / 7));
+            for (var s = 1; s <= ns; s++) { var f = s / (ns + 1); h.trail.push({ x: lq.x + gx * f, y: lq.y + gy * f, t: U.lerp(lq.t, h.age, f) }); }
+          }
+          h.trail.push({ x: p.x, y: p.y, t: h.age });
+        }
         while (h.trail.length && h.age - h.trail[0].t > 0.7) h.trail.shift();
         if (h.age > h.dur + 0.8) this.hint = null;
       }
