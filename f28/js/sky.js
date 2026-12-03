@@ -71,14 +71,14 @@
       var hg = this.hanti[1] + (this.hsun[1] - this.hanti[1]) * w;
       var hb = this.hanti[2] + (this.hsun[2] - this.hanti[2]) * w;
       var a = el < 0 ? 0 : el;
-      var t = 1 - Math.exp(-a / (7 + 6 * U.sat(e / 15)));
-      t = Math.pow(t, 0.85);
+      var t = 1 - Math.exp(-a / (4.2 + 3 * U.sat(e / 15)));
+      t = Math.pow(t, 0.8);
       var r = hr + (this.zen[0] - hr) * t, gg = hg + (this.zen[1] - hg) * t, b = hb + (this.zen[2] - hb) * t;
       /* 太陽のまわりの明るさ（前方散乱） */
       var ce = Math.cos(e * DEG), se = Math.sin(e * DEG), cl = Math.cos(a * DEG), sl = Math.sin(a * DEG);
       var cosT = ce * cl * Math.cos(daz) + se * sl, th = Math.acos(U.clamp(cosT, -1, 1));
-      var hz = 1 - 0.5 * t;
-      var gl = (0.55 * Math.exp(-th / 0.045) + 0.28 * Math.exp(-th / 0.2) + 0.09 * Math.exp(-th / 0.7)) * hz;
+      var hz = 1 - 0.6 * t;
+      var gl = (0.6 * Math.exp(-th / 0.04) + 0.22 * Math.exp(-th / 0.17) + 0.07 * Math.exp(-th / 0.6)) * hz;
       var vis = U.sstep(-4, 1, e);
       r += this.sun[0] * gl * vis * 0.5; gg += this.sun[1] * gl * vis * 0.5; b += this.sun[2] * gl * vis * 0.5;
       /* 砂ぼこり：地平線ぞいが黄土色にかすむ */
