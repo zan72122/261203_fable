@@ -21,9 +21,14 @@
     FS.audio.unlock();
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     In.taps.push({ x: e.clientX, y: e.clientY });
-    marks.push({ x: e.clientX, y: e.clientY, a: 0 });
+    // 池にさわると波紋（どの視点でも、さわった水面の所に）
+    var onPond = false, Cam = FS.cam;
+    var gp = e.clientY > (Cam.atRest ? L.hz + 8 : 0) && e.clientY < (Cam.atRest ? L.pb - 12 : L.H) ? Cam.ground(e.clientX, e.clientY) : null;
+    if (gp && gp.z < L.zFar - 2 && gp.z > L.zNear + 1) { Wt.ring(gp.x, gp.z, 1.5, 1.7); onPond = true; }
+    // しずかな池では、さわった所の模様の色で光る（左=なみの青 / まんなか=はなのピンク / 右=まるの金）
+    var calm = S.state === 'calm' || S.state === 'pump';
+    marks.push({ x: e.clientX, y: e.clientY, a: 0, h: calm && onPond && Cam.atRest ? S.zoneHue(e.clientX, L) : -1 });
     if (marks.length > 6) marks.shift();
-    if (e.clientY > L.hz + 8 && e.clientY < L.pb - 12) Wt.ring(e.clientX, e.clientY, 1.5, 1.7);   // 池にさわると波紋
     sync();
   }
   function move(e) {
@@ -68,11 +73,12 @@
     L.base = Math.round(H * 0.66);    // ノズルの並ぶ水面
     L.pb = Math.round(H * 0.825);     // 池の手前の縁
     L.deckH = H - L.pb;
-    L.ppm = Math.min(W * 0.8 / 60, (L.base - 8) / 38.6);   // 1m あたりのピクセル（幅60mの噴水）
+    FS.cam.layout(L);                 // カメラの 3 つの姿勢と、1m あたりのピクセル L.ppm（幅60mの噴水）
+    Wt.layout(L);
     makeFx();
     FS.scene.build(L);
     FS.machine.build(L);
-    Wt.layout(L, same);
+    L.deckDy = 0;
   }
   function makeFx() {
     FS.free(fx);
@@ -85,10 +91,18 @@
   window.addEventListener('orientationchange', function () { clearTimeout(rsT); rsT = setTimeout(resize, 250); });
 
   // ---- 水面への映り込み（加算レイヤーを上下反転して、さざ波でゆらす）----
+  var REFL_Z = 8;
   function reflection(t) {
-    var ms = L.ms, fs = L.fs, W = L.W;
+    var ms = L.ms, fs = L.fs, W = L.W, Cam = FS.cam, pm = Cam.pm;
+    if (pm < 0.01) return;                       // 上空からは映り込みは見えない
+    // 映す軸: 噴水の並びの少し奥（手前の噴水の映り込みとすき間ができないように）
+    var axis, bottom = L.pb + 8;
+    if (Cam.proj(0, 0, REFL_Z) <= 0) return;
+    axis = Cam.Y;
+    if (!Cam.atRest) bottom = Cam.proj(0, 0, L.zNear) > 0 ? Math.min(L.H, Cam.Y + 8) : L.H;
+    if (bottom < axis + 12) return;
     // 帯の境目をデバイスピクセルに合わせる（加算合成で重なりや隙間の筋が出ないように）
-    var byD = Math.round((L.base + 5) * ms), totalD = Math.round((L.pb + 8) * ms) - byD;
+    var byD = Math.round((axis + 5) * ms), totalD = Math.round(bottom * ms) - byD;
     var strips = 56, shD = Math.max(2, Math.ceil(totalD / strips));
     strips = Math.ceil(totalD / shD);
     var by = byD / ms, sh = shD / ms;
@@ -96,7 +110,7 @@
     ctx.globalCompositeOperation = 'lighter';
     for (var pass = 0; pass < 2; pass++) {
       var st = pass ? 2.2 : 1.0;
-      ctx.globalAlpha = pass ? 0.2 : 0.4;
+      ctx.globalAlpha = (pass ? 0.2 : 0.4) * pm;
       for (var j = 0; j < strips; j++) {
         var dy = by + j * sh, v = j / strips;
         var sy = by - (dy + sh - by) / st, shs = sh / st;
@@ -117,7 +131,10 @@
   var last = 0, t = 0, ftAvg = 16.7, slowT = 0, warm = 0, fpsShow = 60, dbg = { refl: true, fxc: true };
   function update(dt, rdt) {
     t += dt;
-    S.update(dt, L, rdt);
+    S.update(dt, L, rdt);           // 進行とカメラの姿勢
+    var Cam = FS.cam;
+    // デッキと機械: カメラが上がると下へ消える（池の縁より手前にあるので、縁より早く動く）
+    L.deckDy = Cam.atRest ? 0 : (Cam.proj(0, 0, L.zNear - 6) > 0 ? Math.max(0, Cam.Y - L.yDeck0) : L.H);
     Wt.update(dt, L, t);
     FS.machine.update(dt, L);
     FS.audio.update(dt, Wt, S);
@@ -147,11 +164,11 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineWidth = 2.4;
       for (var i = 0; i < marks.length; i++) {
-        var m = marks[i], e = 1 - (1 - m.a) * (1 - m.a), r = 16 + 44 * e;
-        ctx.globalAlpha = (1 - m.a) * 0.4;
-        ctx.drawImage(FS.softWhite, m.x - r, m.y - r, r * 2, r * 2);
+        var m = marks[i], e = 1 - (1 - m.a) * (1 - m.a), r = 16 + 44 * e, MP = m.h >= 0 ? FS.PAL[FS.hueIdx(m.h)] : null;
+        ctx.globalAlpha = (1 - m.a) * (MP ? 0.7 : 0.4);
+        ctx.drawImage(MP ? MP.glow : FS.softWhite, m.x - r, m.y - r, r * 2, r * 2);
         ctx.globalAlpha = (1 - m.a) * 0.6;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = MP ? MP.solid : '#ffffff';
         ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 6.2832); ctx.stroke();
       }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -189,6 +206,7 @@
 
   FS.buildSprites();
   Wt.build();
+  Wt.place(FS.patterns[S.pat], true);
   resize();
   requestAnimationFrame(frame);
 

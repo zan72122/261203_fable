@@ -3,6 +3,18 @@
 (function () {
   var Sc = FS.scene = {};
   var bg = null, fg = null, rip = null, tw = [], wheel = { x: 0, y: 0, R: 0 };
+  var NST = 40, stripZ = new Float32Array(NST + 1), stripS = new Float32Array(NST + 1),
+    stripX = new Float32Array(NST + 1), stripY = new Float32Array(NST + 1), stripK = new Float32Array(NST + 1);
+  // 上空から見たときの水面のきらめき（世界座標の水面に置く）
+  var NSP = 480, spX = new Float32Array(NSP), spZ = new Float32Array(NSP), spL = new Float32Array(NSP), spP = new Float32Array(NSP);
+  (function () {
+    var R = FS.rng(9090);
+    for (var i = 0; i < NSP; i++) {
+      var q = R();
+      spX[i] = (R() - 0.5) * 150; spZ[i] = -52 + R() * 118; spL[i] = 0.35 + q * q * 1.3; spP[i] = R() * 6.28;
+    }
+  })();
+  var B = { x: 0, y: 0, sx: 1, sy: 1, on: true, Yf: 0 };
   var JW = [[255, 70, 120], [255, 150, 70], [255, 215, 90], [80, 255, 165], [80, 220, 255], [100, 140, 255], [185, 120, 255], [255, 130, 225], [255, 255, 255]];
   function rgba(c, a) { return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')'; }
   Sc.rgba = rgba;
@@ -252,6 +264,20 @@
 
     buildFg(L);
     buildRipple();
+
+    // 池の帯ごとの奥行き（正面のカメラで測る）: カメラが動いたら、帯をその奥行きの所へ置きなおす
+    var Cam = FS.cam, gp;
+    var sh = (pb - hz + 2) / NST;
+    for (i = 0; i <= NST; i++) {
+      gp = Cam.ground(L.cx, hz + i * sh);
+      stripZ[i] = gp ? gp.z : 400;
+      stripS[i] = Cam.proj(0, 0, stripZ[i]);
+    }
+    L.zFar = stripZ[0];
+    gp = Cam.ground(L.cx, pb); L.zNear = gp ? gp.z : -40;
+    L.sFar = Cam.proj(0, 0, L.zFar);
+    Cam.proj(0, 10, L.zFar); L.hFar10 = hz - Cam.Y;
+    Cam.proj(0, 0, L.zNear - 6); L.yDeck0 = Cam.Y;     // デッキ（見ている人の足もと）の目安
   };
 
   // ---- 手前のデッキ（石の縁・ぬれた床・足もと灯）----
@@ -331,77 +357,164 @@
   }
 
   Sc.drawBack = function (ctx, L, t) {
-    var W = L.W, H = L.H, ms = L.ms, hz = L.hz, pb = L.pb, u = H / 1024, Wt = FS.water, i;
+    var W = L.W, H = L.H, ms = L.ms, hz = L.hz, pb = L.pb, u = H / 1024, Wt = FS.water, Cam = FS.cam, i, g;
+    var rest = Cam.atRest, pm = Cam.pm;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    ctx.drawImage(bg, 0, 0, W * ms, hz * ms, 0, 0, W, hz);
 
-    // 池: 細い帯ごとに少しずつずらして、映り込みをゆらす
-    var ag = Math.min(1, Wt.land / 1800);
-    var n = 40, ph = pb - hz + 2, sh = ph / n;
-    for (i = 0; i < n; i++) {
-      var sy = hz + i * sh, v = i / n;
-      var amp = (0.35 + 2.4 * v) * (0.55 + 1.6 * ag) * u;
-      var ox = Math.sin(t * 1.25 + i * 0.83) * amp + Math.sin(t * 2.1 - i * 0.37) * amp * 0.6;
-      ctx.drawImage(bg, 0, sy * ms, W * ms, sh * ms, ox - 5, sy, W + 10, sh + 0.5);
+    // ---- 空と遠景: 向こう岸の線が映る所へ、平行移動と拡大だけで合わせる ----
+    var sF = Cam.proj(0, 0, L.zFar), Yf = Cam.Y, Xf = Cam.X;
+    if (sF > 0) {
+      Cam.proj(0, 10, L.zFar);
+      B.sx = rest ? 1 : Math.max(1, sF / L.sFar);
+      B.sy = rest ? 1 : FS.clamp((Yf - Cam.Y) / L.hFar10, 0.3, 3);
+      B.x = rest ? 0 : Xf - L.cx * B.sx; B.y = rest ? 0 : Yf - hz * B.sy;
+    } else Yf = -1;
+    if (rest) Yf = hz;
+    B.on = Yf > 0; B.Yf = Yf;
+    if (B.on) {
+      if (rest) ctx.drawImage(bg, 0, 0, W * ms, hz * ms, 0, 0, W, hz);
+      else {
+        if (B.y > 0 || B.x > 0 || B.x + W * B.sx < W) { ctx.fillStyle = '#030716'; ctx.fillRect(0, 0, W, Math.min(H, Yf + 1)); }
+        ctx.drawImage(bg, 0, 0, W * ms, hz * ms, B.x, B.y, W * B.sx, hz * B.sy);
+      }
+    }
+
+    // ---- 池 ----
+    var wTop = B.on ? Math.max(0, Yf) : 0;
+    var ag = Math.min(1, Wt.land / 1800), sh = (pb - hz + 2) / NST;
+    var Yn = pb;
+    if (!rest) {
+      var sN = Cam.proj(0, 0, L.zNear); Yn = sN > 0 ? Cam.Y : H;
+      // 上空から見た水面の地の色
+      g = ctx.createLinearGradient(0, wTop, 0, H);
+      g.addColorStop(0, '#0b1434'); g.addColorStop(1, '#050a1d');
+      ctx.fillStyle = g; ctx.fillRect(0, wTop, W, H - wTop);
+      for (i = 0; i <= NST; i++) {
+        stripK[i] = Cam.proj(0, 0, stripZ[i]) / stripS[i];
+        stripX[i] = Cam.X; stripY[i] = Cam.Y;
+      }
+    }
+    // 正面の絵（映り込み）: 細い帯ごとに少しずつずらして、ゆらす
+    if (pm > 0.002) {
+      ctx.globalAlpha = pm;
+      for (i = 0; i < NST; i++) {
+        var sy = hz + i * sh, v = i / NST;
+        var amp = (0.35 + 2.4 * v) * (0.55 + 1.6 * ag) * u;
+        var ox = Math.sin(t * 1.25 + i * 0.83) * amp + Math.sin(t * 2.1 - i * 0.37) * amp * 0.6;
+        if (rest) { ctx.drawImage(bg, 0, sy * ms, W * ms, sh * ms, ox - 5, sy, W + 10, sh + 0.5); continue; }
+        var k = stripK[i], dh = stripY[i + 1] - stripY[i];
+        if (k <= 0 || stripK[i + 1] <= 0 || dh <= 0 || stripY[i + 1] < 0 || stripY[i] > H) continue;
+        ctx.drawImage(bg, 0, sy * ms, W * ms, sh * ms, stripX[i] + (ox - 5 - L.cx) * k, stripY[i], (W + 10) * k, dh + 0.5);
+      }
+      ctx.globalAlpha = 1;
     }
 
     ctx.globalCompositeOperation = 'lighter';
-    // 噴水の光で夜空がほんのり染まる
     var lum = Wt.lum;
-    if (lum > 0.01) {
-      var gy = L.base - H * 0.2;
-      var g = ctx.createRadialGradient(L.cx, gy, 0, L.cx, gy, W * 0.6);
-      g.addColorStop(0, rgba(Wt.rgb, 0.2 * lum)); g.addColorStop(0.5, rgba(Wt.rgb, 0.07 * lum)); g.addColorStop(1, rgba(Wt.rgb, 0));
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, hz);
-    }
-    // 観覧車の LED（ゆっくり色が回る）
-    var wx = wheel.x, wy = wheel.y, wR = wheel.R;
-    ctx.lineWidth = 1.3 * u; ctx.lineCap = 'butt';
-    var rot = t * 0.02;
-    for (var s = 0; s < 8; s++) {
-      ctx.strokeStyle = FS.PAL[FS.hueIdx(s * 45 + t * 24)].solid;
-      ctx.globalAlpha = 0.62 + 0.25 * Math.sin(t * 1.7 + s);
-      ctx.beginPath();
-      for (var k = 0; k < 5; k++) {
-        var a = (s * 5 + k) / 40 * 6.2832 + rot, ca = Math.cos(a), sa = Math.sin(a);
-        ctx.moveTo(wx + ca * wR * 0.1, wy + sa * wR * 0.1); ctx.lineTo(wx + ca * wR * 0.96, wy + sa * wR * 0.96);
+    if (!rest && pm < 0.998) {
+      // 上空から: 噴水の光が水面をそめる
+      if (lum > 0.01) {
+        var s0 = Cam.proj(0, 0, 0);
+        if (s0 > 0) {
+          var rr = 44 * s0, fl = Math.max(0.15, Math.min(1, Cam.y * s0 / Cam.f));
+          ctx.save(); ctx.translate(Cam.X, Cam.Y); ctx.scale(1, fl);
+          g = ctx.createRadialGradient(0, 0, 0, 0, 0, rr);
+          g.addColorStop(0, rgba(Wt.rgb, 0.32 * lum * (1 - pm))); g.addColorStop(0.55, rgba(Wt.rgb, 0.1 * lum * (1 - pm))); g.addColorStop(1, rgba(Wt.rgb, 0));
+          ctx.fillStyle = g; ctx.fillRect(-rr, -rr, rr * 2, rr * 2);
+          ctx.restore();
+        }
       }
-      ctx.stroke();
+      // 水面のきらめき（世界の水面に置いてあるので、カメラが動くと流れて見える）
+      ctx.lineWidth = Math.max(1, 1.3 * u); ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgb(185,212,255)';
+      for (var gi = 0; gi < 3; gi++) {
+        ctx.globalAlpha = (1 - pm) * (0.08 + 0.08 * Math.sin(t * 1.7 + gi * 2.1) + 0.12 * ag + 0.08 * lum);
+        ctx.beginPath();
+        for (i = gi; i < NSP; i += 3) {
+          var x = spX[i] + Math.sin(t * 0.35 + spP[i]) * 0.9, z = spZ[i];
+          var s1 = Cam.proj(x, 0, z);
+          if (s1 <= 0) continue;
+          var x1 = Cam.X, y1 = Cam.Y;
+          if (y1 < wTop || y1 > H + 4 || x1 < -40 || x1 > W + 40) continue;
+          Cam.proj(x + spL[i], 0, z);
+          ctx.moveTo(x1, y1); ctx.lineTo(Cam.X, Cam.Y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
-    // またたき
-    ctx.fillStyle = '#ffffff';
-    for (i = 0; i < tw.length; i++) {
-      var p = tw[i], sv = Math.sin(t * p.sp + p.ph);
-      if (sv < 0.7) continue;
-      ctx.globalAlpha = (sv - 0.7) / 0.3 * 0.95;
-      ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
-      ctx.fillRect(p.x - p.s * 1.4, p.y - p.s * 0.18, p.s * 2.8, p.s * 0.36);
-      ctx.fillRect(p.x - p.s * 0.18, p.y - p.s * 1.4, p.s * 0.36, p.s * 2.8);
+
+    // 噴水の光で夜空がほんのり染まる
+    if (lum > 0.01 && B.on) {
+      if (Cam.proj(0, 12, 0) > 0) {
+        var gx = Cam.X, gy = Cam.Y;
+        g = ctx.createRadialGradient(gx, gy, 0, gx, gy, W * 0.6 * B.sx);
+        g.addColorStop(0, rgba(Wt.rgb, 0.2 * lum)); g.addColorStop(0.5, rgba(Wt.rgb, 0.07 * lum)); g.addColorStop(1, rgba(Wt.rgb, 0));
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, Math.min(H, Yf));
+      }
     }
-    // さざ波のきらめき
-    for (var ly = 0; ly < 2; ly++) {
-      var tile = 512 * u * (ly ? 1.37 : 1), off = (t * (ly ? -9 : 14) * u) % tile;
-      if (off > 0) off -= tile;
-      ctx.globalAlpha = (ly ? 0.5 : 0.75) * (0.4 + 0.6 * ag + 0.35 * lum);
-      for (var x = off; x < W; x += tile) ctx.drawImage(rip, x, hz + 2, tile, pb - hz - 2);
+    if (B.on && Yf > 2) {
+      if (!rest) ctx.setTransform(ms * B.sx, 0, 0, ms * B.sy, ms * B.x, ms * B.y);
+      // 観覧車の LED（ゆっくり色が回る）
+      var wx = wheel.x, wy = wheel.y, wR = wheel.R;
+      ctx.lineWidth = 1.3 * u; ctx.lineCap = 'butt';
+      var rot = t * 0.02;
+      for (var s = 0; s < 8; s++) {
+        ctx.strokeStyle = FS.PAL[FS.hueIdx(s * 45 + t * 24)].solid;
+        ctx.globalAlpha = 0.62 + 0.25 * Math.sin(t * 1.7 + s);
+        ctx.beginPath();
+        for (var kk = 0; kk < 5; kk++) {
+          var a = (s * 5 + kk) / 40 * 6.2832 + rot, ca = Math.cos(a), sa = Math.sin(a);
+          ctx.moveTo(wx + ca * wR * 0.1, wy + sa * wR * 0.1); ctx.lineTo(wx + ca * wR * 0.96, wy + sa * wR * 0.96);
+        }
+        ctx.stroke();
+      }
+      // またたき
+      ctx.fillStyle = '#ffffff';
+      for (i = 0; i < tw.length; i++) {
+        var p = tw[i], sv = Math.sin(t * p.sp + p.ph);
+        if (sv < 0.7) continue;
+        ctx.globalAlpha = (sv - 0.7) / 0.3 * 0.95;
+        ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
+        ctx.fillRect(p.x - p.s * 1.4, p.y - p.s * 0.18, p.s * 2.8, p.s * 0.36);
+        ctx.fillRect(p.x - p.s * 0.18, p.y - p.s * 1.4, p.s * 0.36, p.s * 2.8);
+      }
+      if (!rest) ctx.setTransform(ms, 0, 0, ms, 0, 0);
+    }
+    // さざ波のきらめき（正面の絵）
+    if (pm > 0.002) {
+      var top = rest ? hz + 2 : Math.max(wTop, -1e4), bot = rest ? pb : Math.min(H, Yn);
+      if (bot > top + 2) {
+        for (var ly = 0; ly < 2; ly++) {
+          var tile = 512 * u * (ly ? 1.37 : 1), off = (t * (ly ? -9 : 14) * u) % tile;
+          if (off > 0) off -= tile;
+          ctx.globalAlpha = (ly ? 0.5 : 0.75) * (0.4 + 0.6 * ag + 0.35 * lum) * pm;
+          for (var xx = off; xx < W; xx += tile) ctx.drawImage(rip, xx, top, tile, bot - top);
+        }
+      }
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   };
 
+  // 手前のデッキ（カメラが上がると下へ消え、地上にもどると現れる）
   Sc.drawFront = function (ctx, L) {
+    var dy = L.deckDy || 0;
+    if (dy > L.H - L.pb + 30) return;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    ctx.drawImage(fg, 0, L.pb - 30, L.W, L.H - L.pb + 30);
+    ctx.drawImage(fg, 0, L.pb - 30 + dy, L.W, L.H - L.pb + 30);
   };
 
   // 噴水の光がデッキと機械をうっすら照らす
   Sc.drawSpill = function (ctx, L) {
-    var lum = FS.water.lum;
-    if (lum < 0.01) return;
+    var lum = FS.water.lum, dy = L.deckDy || 0;
+    if (lum < 0.01 || dy > L.H - L.pb) return;
     ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(0, dy);
     var g = ctx.createLinearGradient(0, L.pb - 8, 0, L.H);
     g.addColorStop(0, rgba(FS.water.rgb, 0.2 * lum)); g.addColorStop(0.3, rgba(FS.water.rgb, 0.07 * lum)); g.addColorStop(1, rgba(FS.water.rgb, 0.015 * lum));
     ctx.fillStyle = g; ctx.fillRect(0, L.pb - 8, L.W, L.H - L.pb + 8);
+    ctx.translate(0, -dy);
     ctx.globalCompositeOperation = 'source-over';
   };
 })();

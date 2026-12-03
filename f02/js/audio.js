@@ -150,6 +150,34 @@
     for (i = 0; i < 4; i++) tone(sp[i] + music.tr, now + 0.05 + i * 0.075, 1.6, 0.05);
     music.on = true; music.step = 0; music.next = now + 0.5;
   };
+  // 池の模様をえらんだ: 模様ごとにちがう 3 つの音（はな=上がる和音 / なみ=ゆれる / まる=くりかえす）
+  var SEL = [[72, 76, 79, 84], [74, 72, 74, 79], [79, 84, 79, 84]];
+  A.select = function (p) {
+    if (!ready()) return;
+    var now = ac.currentTime, q = SEL[p % 3];
+    for (var i = 0; i < q.length; i++) tone(q[i] + music.tr, now + 0.02 + i * 0.09, 1.2, 0.05);
+  };
+  // 視点が上空へ上がっていく: ふわっと上がる風と、のぼっていく音
+  A.rise = function () {
+    if (!ready()) return;
+    var now = ac.currentTime;
+    puff(now, 6.5, 260, 1800, 0.028);
+    var up = [60, 64, 67, 72, 76, 79];
+    for (var i = 0; i < up.length; i++) tone(up[i] + 12 + music.tr, now + 0.6 + i * 1.0, 2.4, 0.03);
+    pad(48 + music.tr, now + 0.2, 7, 0.026);
+  };
+  // 中央から外へ立ち上がるたびに、ひとつずつ高い音
+  A.bloom = function (i) {
+    if (!ready()) return;
+    var now = ac.currentTime;
+    tone(PENTA[Math.min(PENTA.length - 1, 3 + i)] + 12 + music.tr, now + 0.01, 1.5, 0.045);
+  };
+  // 外側から低くなるたびに、ひとつずつ低い音
+  A.fade = function (i) {
+    if (!ready()) return;
+    var now = ac.currentTime;
+    tone(PENTA[Math.max(0, 9 - i)] + music.tr, now + 0.01, 2.2, 0.05);
+  };
   A.showEnd = function () {
     music.on = false;
     if (!ready()) return;
@@ -159,7 +187,7 @@
   };
 
   function schedule(step, when, ts) {
-    var bar = Math.floor(step / 8) % 4, e = step % 8, tr = music.tr, fin = ts > 25;
+    var bar = Math.floor(step / 8) % 4, e = step % 8, tr = music.tr, fin = ts > FS.show.T_CLX;
     var ch = CH[bar];
     tone(ch[ARP[e]] + 12 + tr, when, 0.9, fin ? 0.046 : 0.038);
     if (e % 2 === 0) tone(MEL[bar][e / 2] + tr, when, 1.5, 0.072);
@@ -184,7 +212,7 @@
     if (music.on && S.state === 'show') {
       if (music.next < now) music.next = now + 0.03;
       while (music.next < now + 0.22) {
-        if (S.ts < S.SHOW_LEN - 2.2) schedule(music.step, music.next, S.ts);
+        if (S.ts < S.MUSIC_END) schedule(music.step, music.next, S.ts);
         music.step++; music.next += EIGHTH;
       }
     }
