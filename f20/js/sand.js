@@ -108,7 +108,7 @@
     /* 格子の行（たまり水の高さの補間用） */
     var gy = (sy - G.y0) * G.ws - 0.5, gy0 = Math.floor(gy), gfy = gy - gy0;
     if (gy0 < 0) { gy0 = 0; gfy = 0; } if (gy0 > G.bh - 2) { gy0 = G.bh - 2; gfy = 1; }
-    var pool = G.pool, bw = G.bw;
+    var pool = G.pool, pdep = G.pdep, bw = G.bw, farPool = dzz > 0.3;
     var nearDetail = fx < 0.02;
     T.chanRow(z);
     for (var c = 0; c < sw; c++) {
@@ -124,10 +124,15 @@
       /* たまり水 */
       var gxp = (c + 0.5) / sd * G.ws - 0.5, gx0 = Math.floor(gxp), gfx = gxp - gx0;
       if (gx0 < 0) { gx0 = 0; gfx = 0; } if (gx0 > bw - 2) { gx0 = bw - 2; gfx = 1; }
-      /* 近くの格子の水たまりの水面（最大）より低ければ水 */
-      var k0 = gy0 * bw + gx0, F = pool[k0];
-      if (pool[k0 + 1] > F) F = pool[k0 + 1]; if (pool[k0 + bw] > F) F = pool[k0 + bw]; if (pool[k0 + bw + 1] > F) F = pool[k0 + bw + 1];
-      var water = F - h;
+      /* 近く：格子の水たまりの水面（まわりの最大）より低ければ水。遠く：深さをなめらかに補間 */
+      var k0 = gy0 * bw + gx0, water;
+      if (farPool) {
+        water = (pdep[k0] * (1 - gfx) + pdep[k0 + 1] * gfx) * (1 - gfy) + (pdep[k0 + bw] * (1 - gfx) + pdep[k0 + bw + 1] * gfx) * gfy - 0.0015;
+      } else {
+        var F = pool[k0];
+        if (pool[k0 + 1] > F) F = pool[k0 + 1]; if (pool[k0 + bw] > F) F = pool[k0 + bw]; if (pool[k0 + bw + 1] > F) F = pool[k0 + bw + 1];
+        water = F - h;
+      }
 
       /* 砂の色（直線） */
       var nse = nearDetail ? pn(x * 3.1, z * 3.3) * 0.5 + pn(x * 17, z * 15) * 0.5 : pn(x * 0.7, z * 0.6);
@@ -180,7 +185,7 @@
       if (wet > 0.01 || water > 0.0015) {
         var gloss, fr;
         var trough = rB[c] < -0.0012 ? sstep(-0.0012, -0.0035, rB[c]) : 0;
-        var film = sstep(0.1, 0.5, pn(x / 3.2 + 4.4, z / 2.7 + 1.9)) * sstep(LH - 0.02, LH - 0.3, h);
+        var film = sstep(-0.05, 0.4, pn(x / 3.2 + 4.4, z / 2.7 + 1.9)) * sstep(LH - 0.02, LH - 0.3, h);
         trough *= film;
         if (water > 0.0015) {
           /* 水たまり・水路：鏡のように平らな水面 */
@@ -199,7 +204,7 @@
           var ci = -dv; if (ci < 0) ci = 0;
           var f5 = 1 - ci; f5 = f5 * f5 * f5 * f5 * f5;
           fr = 0.02 + 0.98 * f5;
-          gloss = (0.42 + 0.58 * trough) * wet;
+          gloss = (0.5 + 0.5 * Math.max(trough, film * 0.75)) * wet;
           /* 凸面は早く乾いて光らない */
           gloss *= 1 - 0.5 * sstep(0.0, 0.004, rB[c]);
           skyLin(Math.atan2(rx, rz), Math.asin(ry), sky);

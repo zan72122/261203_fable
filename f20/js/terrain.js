@@ -23,7 +23,7 @@
   }
 
   /* 浜から沖への断面：乾いた浜 → 波打ちぎわの斜面 → ゆるい干潟 → 沖の海 */
-  var profile = monotone([3, 10.5, 15, 40, 120, 300, 420, 900, 5000], [1.30, 0.58, 0.06, -0.25, -0.62, -1.30, -2.10, -6.0, -30]);
+  var profile = monotone([3, 9, 17, 40, 120, 300, 420, 900, 5000], [1.25, 0.72, 0.10, -0.25, -0.62, -1.30, -2.10, -6.0, -30]);
 
   var T = TD.ter = {
     L_HIGH: 0.40, L_LOW: -1.46,
@@ -108,9 +108,9 @@
   T.info = hInfo;
   function height(x, z, fx, fz) {
     var h = profile(z);
-    var flat = sstep(13.5, 18, z);
+    var flat = sstep(15, 20, z);
     /* 大きなうねり */
-    h += 0.045 * fbm(x / 11 + 3.7, z / 8.5 + 1.1, 3) * sstep(12, 22, z);
+    h += 0.045 * fbm(x / 11 + 3.7, z / 8.5 + 1.1, 3) * sstep(15, 25, z);
     /* 砂州と溝（岸と平行） */
     var bz = sstep(24, 44, z) * (1 - sstep(230, 300, z));
     var bar = 0;
@@ -128,7 +128,17 @@
     /* 中くらいのでこぼこ */
     var fm = fx > fz ? fx : fz;
     if (fm < 0.6) h += 0.012 * pn(x / 1.5 + 9.1, z / 1.25 + 2.3) * (1 - sstep(0.25, 0.6, fm)) * flat;
-    /* 浜の上の風紋はほんの少し */
+    /* 浜：歩きまわられた砂のでこぼこと、乾いた所の風紋 */
+    var bzn = 1 - sstep(15, 19, z);
+    if (bzn > 0 && fm < 0.04) {
+      var bnd = 1 - sstep(0.008, 0.035, fm);
+      h += bzn * bnd * (0.006 * pn(x * 5.5 + 3.1, z * 5.2) + 0.0035 * pn(x * 13 + 1.7, z * 12 + 5.3));
+      var dry = 1 - sstep(10.5, 12.8, z);
+      if (dry > 0) {
+        var pw = TAU / 0.07 * (x * 0.62 + z * 0.78 + 0.09 * pn(x * 0.9, z * 0.9));
+        h += dry * bnd * 0.0016 * Math.sin(pw + 0.4 * Math.sin(pw)) * U.sat(pn(x * 0.45 + 9, z * 0.5) + 0.35);
+      }
+    }
     /* 砂のさざなみ（干潟） */
     var rip = 0;
     if (flat > 0 && (fz < 0.3 || fx < 0.14)) {
@@ -208,7 +218,7 @@
           /* かかと（後ろ）と指のふくらみ */
           var vv = v / (0.82 + 0.18 * u);
           var q = u * u + vv * vv;
-          if (q < 1) d = Math.min(d, -0.014 * (1 - q) * (1 - q) * (0.75 + 0.25 * u));
+          if (q < 1.3) d = Math.min(d, -0.022 * sstep(1.0, 0.45, q) * (0.75 + 0.25 * u) + 0.004 * sstep(1.3, 1.0, q) * sstep(0.8, 1.0, q));
         } else {
           /* 3本の指 */
           var rr = sqrt(dx * dx + dz * dz); if (rr > f.L) continue;
@@ -303,5 +313,7 @@
       if (cc > 0.05) { var fl = h[i] + cc * 0.075; if (fl > F[i]) F[i] = fl; }
       pool[i] = F[i] > h[i] + 0.0005 ? F[i] : -99;
     }
+    var pdep = G.pdep = new Float32Array(N);
+    for (i = 0; i < N; i++) pdep[i] = F[i] - h[i];
   }
 })(window);

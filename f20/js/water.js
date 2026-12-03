@@ -52,16 +52,25 @@
     [12, -7, 0.25], [-13, -9, 0.2], [15, 4, 0.16], [-6, 16, 0.14], [17, -12, 0.1], [-19, 6, 0.08]], 0.07);
   var SA = 22.0, SB = 1.6;      /* タイルの大きさ（m） */
 
-  /* 泡の模様（レースのような網目） */
+  /* 泡の模様（レースのような網目：セル状ノイズの縁＋ところどころ厚い泡） */
   var FN = 128, FOAM = new Float32Array(FN * FN);
   (function () {
+    var GC = 32, CS = FN / GC, px = new Float32Array(GC * GC), py = new Float32Array(GC * GC), fillv = new Float32Array(GC * GC);
+    var rr = U.rng(5);
+    for (var k = 0; k < GC * GC; k++) { px[k] = rr() * CS; py[k] = rr() * CS; fillv[k] = rr(); }
     for (var j = 0; j < FN; j++) for (var i = 0; i < FN; i++) {
-      var u = i / FN * 8, v = j / FN * 8;
-      /* 周期的にするため円筒の上で */
-      var a = U.TAU * i / FN, b = U.TAU * j / FN;
-      var n = U.pn(Math.cos(a) * 2.5 + 10, Math.sin(a) * 2.5 + Math.cos(b) * 2.5) * 0.6 + U.pn(Math.cos(a) * 6 + 3, Math.sin(b) * 6 + Math.sin(a) * 2) * 0.4;
-      var cell = Math.abs(U.pn(Math.cos(a) * 9 + 1, Math.sin(b) * 9 + Math.sin(a) * 3 + Math.cos(b) * 3));
-      FOAM[j * FN + i] = U.sat(0.55 + n * 0.8) * (0.35 + 0.65 * sstep(0.04, 0.22, cell));
+      var ci = (i / CS) | 0, cj = (j / CS) | 0, f1 = 1e9, f2 = 1e9, id = 0;
+      for (var b = -1; b <= 1; b++) for (var a = -1; a <= 1; a++) {
+        var ca = (ci + a + GC) % GC, cb = (cj + b + GC) % GC, kk = cb * GC + ca;
+        var qx = (ci + a) * CS + px[kk], qy = (cj + b) * CS + py[kk];
+        var dx = i + 0.5 - qx, dy = j + 0.5 - qy, d = Math.sqrt(dx * dx + dy * dy);
+        if (d < f1) { f2 = f1; f1 = d; id = kk; } else if (d < f2) f2 = d;
+      }
+      var lace = sstep(1.5, 0.15, f2 - f1);
+      var fill = fillv[id] < 0.22 ? 0.75 * sstep(CS * 0.9, CS * 0.2, f1) : 0;
+      var aa = U.TAU * i / FN, bb = U.TAU * j / FN;
+      var den = 0.6 + 0.4 * U.sat(0.5 + U.pn(Math.cos(aa) * 2 + 7, Math.sin(aa) * 2 + Math.cos(bb) * 2 + Math.sin(bb)));
+      FOAM[j * FN + i] = Math.max(lace * 0.95, fill) * den;
     }
   })();
 
@@ -95,7 +104,7 @@
       this.shoreZ = new Float32Array(bw); this.shoreZs = new Float32Array(bw);
       this.colA = new Float32Array(bw);
       this.psi = new Float32Array(bw); this.colS = new Float32Array(bw); this.colUp = new Uint8Array(bw); this.colSea = new Uint8Array(bw);
-      this.colCrest = new Float32Array(bw);
+      this.colCrest = new Float32Array(bw); this.colWave = new Float32Array(bw); this.colWk = new Float32Array(bw); this.colCk = new Float32Array(bw);
       /* もやの色（方位ごと、陸より上の 1.5°） */
       var wt = SKY.wtab;
       this.t32 = new Uint32Array(200 * 101);
@@ -138,11 +147,11 @@
       this.frame = (this.frame + 1) | 0;
       var par = this.frame & 1;
       /* --- 岸の位置（前のフレームの結果をならす） --- */
-      var sz = this.shoreZ, szs = this.shoreZs, w = 3, maxS = 0;
+      var sz = this.shoreZ, szs = this.shoreZs, w = 3, maxS = 0, minS = 1e9;
       for (c = 0; c < bw; c++) {
         var s = 0, n = 0;
         for (var k = c - w; k <= c + w; k++) { if (k < 0 || k >= bw) continue; s += Math.min(sz[k], 2000); n++; }
-        szs[c] = s / n; if (szs[c] > maxS) maxS = szs[c];
+        szs[c] = s / n; if (szs[c] > maxS) maxS = szs[c]; if (szs[c] < minS) minS = szs[c];
       }
       /* --- 波の位相（列ごと） --- */
       var beach = sstep(0.78, 0.92, tn);
@@ -152,18 +161,24 @@
       var surf = 26 - 18 * beach;                      /* 砕ける帯の幅 */
       var crestW = 1.4 - 0.95 * beach;
       var faceW = crestW * 2.2;
-      var psi = this.psi, colS = this.colS, colUp = this.colUp, colA = this.colA, colC = this.colCrest;
+      var psi = this.psi, colS = this.colS, colUp = this.colUp, colA = this.colA, colC = this.colCrest, colW = this.colWave, colWk = this.colWk, colCk = this.colCk;
       for (c = 0; c < bw; c++) {
         var xs = colA[c] * Math.min(szs[c], 600);
         var ph = t / Tw + xs / 38 + 0.25 * U.pn(xs / 18, t * 0.07);
         ph -= Math.floor(ph);
         psi[c] = ph;
-        var S;
+        var S, zsC = szs[c];
+        colW[c] = -1; colC[c] = -1;
         if (ph < 0.26) { S = Math.sin(ph / 0.26 * 1.5708); colUp[c] = 1; }
         else { var u = (ph - 0.26) / 0.74; S = (1 - u); S = S * S * (1 + 0.6 * u); colUp[c] = 0; }
         colS[c] = S;
-        /* 砕ける波の位置（岸から沖へ、波が近づくほど岸へ） */
-        if (ph > 0.5) { var uu = (ph - 0.5) / 0.5; colC[c] = szs[c] + surf * (1 - uu) * (1 - uu * 0.15); } else colC[c] = -1;
+        if (ph >= 0.55 && ph < 0.8) {
+          /* うねりが近づく（まだ砕けていない） */
+          var u1 = (ph - 0.55) / 0.25; colW[c] = zsC + surf * (1 - 0.5 * u1); colWk[c] = u1;
+        } else if (ph >= 0.8) {
+          /* 砕けて白い泡の帯が岸へ進む */
+          var u2 = (ph - 0.8) / 0.2; colC[c] = zsC + surf * 0.5 * (1 - u2); colCk[c] = u2;
+        }
       }
       var foamK = (0.3 + 0.6 * beach) * (0.6 + 0.4 * A / 0.1);
       /* 波のタイルの動き（岸へ寄せるうねり、斜めのさざ波） */
@@ -179,6 +194,8 @@
         var z = G.rowZ[r], fog = this.rowFog[r];
         /* 沖の深い所は1行おきに交互に更新 */
         if (z > maxS + surf + 1 && L - this.rowMaxTop[r] > 0.3 && (r & 1) !== par) continue;
+        /* 重いときは、波打ちぎわ以外の水も1行おき */
+        if (this.interlace && (z > maxS + surf || z < minS - runR * 1.6) && (r & 1) !== par) continue;
         /* すっかり乾いていて濡れのこりもない行はそのまま */
         var dryRow = L + A < this.rowMinTop[r];
         if (dryRow && this.rowClear[r] === 1) continue;
@@ -195,10 +212,13 @@
         var rowA0 = (va0 & maskA) * nA, rowA1 = ((va0 + 1) & maskA) * nA, rowB = vb * nB;
         /* この行の波の傾き（縦方向の補間をすませておく） */
         for (var q1 = 0; q1 < nA; q1++) { rxA[q1] = xA[rowA0 + q1] + (xA[rowA1 + q1] - xA[rowA0 + q1]) * fva; rzA[q1] = zA[rowA0 + q1] + (zA[rowA1 + q1] - zA[rowA0 + q1]) * fva; }
-        for (var q2 = 0; q2 < nB; q2++) { rxB[q2] = xB[rowB + q2]; rzB[q2] = zB[rowB + q2]; }
+        var fvb = vB - Math.floor(vB), rowB1 = (((vB | 0) + 1) & maskB) * nB;
+        for (var q2 = 0; q2 < nB; q2++) { rxB[q2] = xB[rowB + q2] + (xB[rowB1 + q2] - xB[rowB + q2]) * fvb; rzB[q2] = zB[rowB + q2] + (zB[rowB1 + q2] - zB[rowB + q2]) * fvb; }
+        var bilB = this.rowLevB[r] === 0 && G.rowFx[r] < SB / NS * 0.6;
         var gzk = z > 3000 ? 0.5 : 1;
         var surfRow = z < maxS + surf;
-        var fvz = z * 9 + fv, fz0 = Math.floor(fvz), ffz = fvz - fz0, fRow0 = (fz0 & 127) * 128, fRow1 = ((fz0 + 1) & 127) * 128;
+        var fvz = z * 13 + fv, fz0 = Math.floor(fvz), ffz = fvz - fz0, fRow0 = (fz0 & 127) * 128, fRow1 = ((fz0 + 1) & 127) * 128;
+        var fvz2 = z * 27 + fv * 1.7 + 40, fz2 = Math.floor(fvz2) & 127, fRow2 = fz2 * 128;
         for (c = 0; c < bw; c++) {
           i = r * bw + c;
           var top = TOP[i];
@@ -234,8 +254,9 @@
             var ia = (uA | 0) & maskA;
             gx = rxA[ia]; gz = rzA[ia];
           }
-          var ib = ((x * invB + oBu * nB) | 0) & maskB;
-          gx += rxB[ib]; gz += rzB[ib];
+          var uB = x * invB + oBu * nB;
+          if (bilB) { var ub0 = uB | 0, fub = uB - ub0, d0 = ub0 & maskB, d1 = (ub0 + 1) & maskB; gx += rxB[d0] + (rxB[d1] - rxB[d0]) * fub; gz += rzB[d0] + (rzB[d1] - rzB[d0]) * fub; }
+          else { var ib = (uB | 0) & maskB; gx += rxB[ib]; gz += rzB[ib]; }
           /* 浅い所は波が小さい */
           if (dL < 0.25) { var calm = 0.35 + 2.6 * dL; gx *= calm; gz *= calm; }
           /* 映り込み */
@@ -253,31 +274,43 @@
           /* 波打ちぎわ・砕ける波 */
           if (surfRow && z < zs + surf) {
             var dT = Lw - H[i], fo = 0;
-            var fxu = x * 9 + fu, fx0 = fxu | 0, ffx = fxu - fx0, fa = fx0 & 127, fb = (fx0 + 1) & 127;
+            var fxu = x * 6.5 + fu, fx0 = fxu | 0, ffx = fxu - fx0, fa = fx0 & 127, fb = (fx0 + 1) & 127;
             var l0 = FOAM[fRow0 + fa] + (FOAM[fRow0 + fb] - FOAM[fRow0 + fa]) * ffx, l1 = FOAM[fRow1 + fa] + (FOAM[fRow1 + fb] - FOAM[fRow1 + fa]) * ffx;
-            var lace = l0 + (l1 - l0) * ffz;
+            var lace = (l0 + (l1 - l0) * ffz) * (0.45 + 0.55 * FOAM[fRow2 + (((x * 14 + fu * 1.3 + 77) | 0) & 127)]);
+            lace = lace * 1.35; if (lace > 1) lace = 1;
             /* はい上がる先の白いふち */
-            if (dT < edgeD) fo += (1 - dT / edgeD) * (colUp[c] === 1 ? 0.85 : 0.35) * (0.55 + 0.45 * beach) * lace;
-            var zc = colC[c];
-            if (zc > 0) {
-              var uu2 = psi[c] * 2 - 1, q = (z - zc) / crestW;
-              if (q > -2.2 && q < 2.8) {
-                var crest = EXQ[(q * q * 32) | 0] || 0;
-                if (q > 0) crest += 0.55 * (1 - q / 2.8);
-                fo += crest * uu2 * uu2 * foamK * lace;
+            if (dT < edgeD) fo += (1 - dT / edgeD) * (colUp[c] === 1 ? 0.95 : 0.4) * (0.5 + 0.5 * beach) * (0.35 + 0.65 * lace);
+            var zw = colW[c];
+            if (zw > 0) {
+              /* 立ち上がった波の面（岸側）：光が透けて青緑に明るい。頭が白くくずれはじめる */
+              var qf = (zw - z) / faceW, wk = colWk[c];
+              if (qf > -0.3 && qf < 1) {
+                var fw = qf > 0 ? qf * (1 - qf) * 4 : 0;
+                fw *= wk * (0.5 + 0.5 * beach);
+                cr += 0.012 * fw; cg += 0.050 * fw; cb += 0.044 * fw;
+                var cap = (qf < 0.15 ? 1 - Math.abs(qf - 0.0) / 0.3 : 0) * wk * wk * wk;
+                if (cap > 0) fo += cap * 0.8 * lace * foamK;
               }
-              /* 立ち上がった波の面（岸側）：光が透けて青緑に明るい */
-              var qf = (zc - z) / faceW;
-              if (qf > 0 && qf < 1) { var fw = qf * (1 - qf) * 4 * uu2 * (0.4 + 0.6 * beach); cr += 0.010 * fw; cg += 0.045 * fw; cb += 0.040 * fw; }
-            } else if (z > zs) {
-              /* 砕けたあとの泡が岸の近くに残る */
-              var dd = (z - zs) / (surf * 0.25);
-              if (dd < 4) fo += (1 - psi[c] * 2) * (1 - dd / 4) * (1 - dd / 4) * 0.35 * (0.4 + 0.6 * beach) * lace * lace;
+              /* 波の後ろ（沖側）は少し暗い */
+              if (qf < 0 && qf > -1.6) { var bk = (1 + qf / 1.6) * 0.25 * wk; cr *= 1 - bk; cg *= 1 - bk; cb *= 1 - bk; }
+            }
+            /* 砕けた泡：波が岸に着くまで帯が進み、着いたあとは同じ形のまま薄れていく */
+            var zb = zs + surf * 0.5, pp = psi[c];
+            var trailV = z < zb + 1.5 ? (0.95 - 0.55 * U.sat((z - zs) / (zb - zs))) * (z > zb - 0.5 ? 1 - (z - zb + 0.5) / 2 : 1) : 0;
+            if (pp >= 0.8) {
+              var ck = (pp - 0.8) / 0.2, zc = zs + (zb - zs) * (1 - ck), q = (z - zc) / crestW;
+              var front = 0;
+              if (q < 0) { if (q > -2.2) front = EXQ[(q * q * 32) | 0] || 0; }
+              else front = trailV;
+              if (ck < 0.15) front *= ck / 0.15;
+              fo += front * foamK * (0.2 + 0.8 * lace);
+            } else if (pp < 0.55 && trailV > 0 && z > zs - 0.6) {
+              var dcy = 1 - pp / 0.55; dcy *= dcy;
+              fo += trailV * dcy * foamK * (0.2 + 0.8 * lace);
             }
             if (fo > 0) {
               if (fo > 0.95) fo = 0.95;
-              var fl = 0.62 * fo;
-              cr = cr * (1 - fo) + fl * fo; cg = cg * (1 - fo) + fl * 0.98 * fo; cb = cb * (1 - fo) + fl * 0.95 * fo;
+              cr = cr * (1 - fo) + 0.80 * fo; cg = cg * (1 - fo) + 0.77 * fo; cb = cb * (1 - fo) + 0.72 * fo;
               al = al * (1 - fo) + fo;
             }
           }

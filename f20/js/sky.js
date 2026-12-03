@@ -223,17 +223,22 @@
         /* 照らされ方（明暗境界は少しぼかす） */
         var lam = u * lx + v * ly + w * lz;
         var lit = U.sstep(-0.10, 0.12, lam);
-        /* 海（暗い所）：よく知られた形に近い大きな斑と細かいむら */
+        /* 海（暗い所）：日本で「うさぎ」に見える並び */
+        var wu = u + 0.06 * U.pn(u * 4 + 2, v * 4), wv2 = v + 0.06 * U.pn(u * 4 + 9, v * 4 + 3);
         var mare = 0;
-        mare += blob(u, v, -0.28, -0.32, 0.30, 0.22);   /* 雨の海 */
-        mare += blob(u, v, 0.10, -0.30, 0.17, 0.15);    /* 晴れの海 */
-        mare += blob(u, v, 0.26, -0.02, 0.20, 0.16);    /* 静かの海 */
-        mare += blob(u, v, 0.52, 0.10, 0.12, 0.17);     /* 豊かの海 */
-        mare += blob(u, v, 0.55, -0.32, 0.12, 0.10);    /* 危難の海 */
-        mare += blob(u, v, -0.55, 0.05, 0.25, 0.45);    /* 嵐の大洋 */
-        mare += blob(u, v, -0.12, 0.30, 0.16, 0.12);    /* 雲の海 */
-        mare = U.sat(mare * 0.8 + 0.10 * U.fbm(u * 2.2 + 4, v * 2.2 + 1, 3));
-        var tone = 1 - 0.16 * mare + 0.025 * U.fbm(u * 7, v * 7, 2);
+        mare = Math.max(mare, blob(wu, wv2, -0.36, -0.36, 0.30, 0.24));   /* 雨の海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.14, -0.38, 0.19, 0.17));    /* 晴れの海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.00, -0.14, 0.12, 0.10));    /* 蒸気の海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.30, -0.06, 0.21, 0.17));    /* 静かの海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.64, -0.30, 0.11, 0.10));    /* 危難の海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.54, 0.13, 0.12, 0.20));     /* 豊かの海 */
+        mare = Math.max(mare, blob(wu, wv2, 0.32, 0.26, 0.10, 0.09));     /* 神酒の海 */
+        mare = Math.max(mare, blob(wu, wv2, -0.62, -0.02, 0.24, 0.42));   /* 嵐の大洋 */
+        mare = Math.max(mare, blob(wu, wv2, -0.16, 0.36, 0.17, 0.12));    /* 雲の海 */
+        mare = Math.max(mare, blob(wu, wv2, -0.44, 0.36, 0.10, 0.09));    /* 湿りの海 */
+        mare = Math.max(mare, blob(wu, wv2, -0.05, -0.72, 0.42, 0.07));   /* 氷の海 */
+        mare *= 0.85 + 0.15 * U.pn(u * 9, v * 9);
+        var tone = 1 - 0.17 * mare + 0.025 * U.fbm(u * 7, v * 7, 2);
         /* 南のクレーター（明るい点と光条） */
         var ty = Math.sqrt((u + 0.05) * (u + 0.05) + (v - 0.66) * (v - 0.66));
         tone += 0.10 * Math.exp(-ty * ty / 0.0025);
@@ -248,7 +253,7 @@
     return c;
   }
   function blob(u, v, x0, y0, rx, ry) {
-    var a = (u - x0) / (rx * 1.25), b = (v - y0) / (ry * 1.25), r = a * a + b * b;
-    return r > 1 ? 0 : U.smooth((1 - r) * 1.6) * 0.75;
+    var a = (u - x0) / rx, b = (v - y0) / ry, r = Math.sqrt(a * a + b * b);
+    return U.sstep(1.15, 0.75, r);
   }
 })(window);
