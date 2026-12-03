@@ -22,7 +22,23 @@
     this.tail = 0; this.tailV = 0;         // おさげのゆれ
     this.time = 0;
     this.clapT = 0;
+    // 体の動き: 前かがみ（lean: 左が負）、ひざを曲げる（crouch 0..1）、歩く、指さす
+    this.lean = 0; this.tLean = 0;
+    this.crouch = 0; this.tCrouch = 0;
+    this.walkPh = 0; this.walkAmt = 0; this.walkSpeed = 0;
+    this.pointAmt = 0; this.tPoint = 0; this.pointX = 0; this.pointY = 0;
   }
+  // 頭の中心（世界座標。前かがみ・しゃがみを反映）
+  Girl.prototype.headPos = function () {
+    var drop = this.crouch * 38, hipY = -112 + drop, L = 206;
+    return [this.x + Math.sin(this.lean) * L, this.footY - this.jump + hipY - Math.cos(this.lean) * L];
+  };
+  /* 歩く速さ（世界単位/秒。0 で止まる） */
+  Girl.prototype.setWalk = function (speed) { this.walkSpeed = speed; };
+  Girl.prototype.pointAt = function (on, wx, wy) {
+    this.tPoint = on ? 1 : 0;
+    if (on) { this.pointX = wx; this.pointY = wy; }
+  };
 
   Girl.prototype.setMood = function (m) {
     if (this.mood === m) return;
@@ -32,7 +48,7 @@
   };
   // 見つめる先（世界座標）
   Girl.prototype.lookAt = function (wx, wy) {
-    var hx = this.x, hy = this.footY - 318;
+    var hp = this.headPos(), hx = hp[0], hy = hp[1];
     var dx = wx - hx, dy = wy - hy;
     var d = Math.sqrt(dx * dx + dy * dy) + 1e-6;
     var m = Math.min(1, d / 160);
@@ -67,8 +83,16 @@
       this.jump = jt < 1.5 ? Math.abs(Math.sin(jt * 7.2)) * 17 * (1 - jt / 1.5) : 0;
       if (jt > 1.5) this.jumpT = -1;
     } else this.jump = 0;
+    // からだの動き
+    var kb = 1 - Math.exp(-dt * 4.5);
+    this.lean += (this.tLean - this.lean) * kb;
+    this.crouch += (this.tCrouch - this.crouch) * kb;
+    this.pointAmt += (this.tPoint - this.pointAmt) * (1 - Math.exp(-dt * 6));
+    var wa = Math.min(1, Math.abs(this.walkSpeed) / 120);
+    this.walkAmt += (wa - this.walkAmt) * (1 - Math.exp(-dt * 8));
+    this.walkPh += dt * (Math.abs(this.walkSpeed) / 38 + 2 * this.walkAmt);
     // おさげ: ばねで揺れる
-    var target = (breeze || 0) * 0.25 - this.lookX * 0.12;
+    var target = (breeze || 0) * 0.25 - this.lookX * 0.12 - this.lean * 0.8 - this.walkSpeed * 0.0012;
     this.tailV += ((target - this.tail) * 60 - this.tailV * 6) * dt;
     this.tail += this.tailV * dt;
   };
@@ -88,8 +112,8 @@
     return [mx + nx * h, my + ny * h, sx + dx, sy + dy];
   }
 
-  function arm(ctx, side, hand) {
-    var sx = side * 36, sy = -238;
+  function arm(ctx, side, hand, sy0) {
+    var sx = side * 36, sy = sy0 == null ? -238 : sy0;
     var e = elbow(sx, sy, sx + side * hand[0], sy + hand[1], 46, 46, side);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = SKIN_D; ctx.lineWidth = 20;
@@ -106,14 +130,25 @@
   // 足もとの影
   Girl.prototype.drawShadow = function (ctx) {
     ctx.fillStyle = 'rgba(90,60,30,' + (0.28 - this.jump * 0.008) + ')';
-    ctx.beginPath(); ctx.ellipse(this.x + 4, this.footY + 1, 44 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(this.x + 4 + this.lean * 30, this.footY + 1, 44 + this.crouch * 10 - this.jump * 0.6, 9, 0, 0, TAU); ctx.fill();
   };
 
   Girl.prototype.draw = function (ctx) {
     var t = this.time;
     var breath = Math.sin(t * 1.9) * 1.4;
+    var drop = this.crouch * 38;
+    var wa = this.walkAmt, bob = -Math.abs(Math.sin(this.walkPh)) * 6 * wa;
+    var lean = this.lean + (this.walkSpeed > 0 ? 1 : -1) * 0.05 * wa;
     ctx.save();
     ctx.translate(this.x, this.footY - this.jump);
+    // 上半身は腰を中心に かたむける
+    function upper() {
+      ctx.translate(0, drop + bob - 112);
+      ctx.rotate(lean);
+      ctx.translate(0, 112);
+    }
+    ctx.save();
+    upper();
 
     // --- 後ろ髪 ---
     var hx = this.lookX * 5, hy = -318 - breath + this.lookY * 3;
@@ -148,11 +183,17 @@
       ctx.beginPath(); ctx.arc(0, 2, 5, 0, TAU); ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
 
-    // --- 脚と長ぐつ ---
+    // --- 脚と長ぐつ（しゃがむと ひざが外へ、歩くと交互に上がる） ---
     for (s = -1; s <= 1; s += 2) {
-      ctx.fillStyle = s < 0 ? SKIN : SKIN_D;
-      ctx.beginPath(); ctx.roundRect(s * 18 - 10, -116, 20, 76, 8); ctx.fill();
+      var lift = wa * Math.max(0, Math.sin(this.walkPh + (s > 0 ? 0 : Math.PI))) * 13;
+      var hipX = s * 18 + Math.sin(lean) * 6, hipY = -108 + drop + bob;
+      var ankX = s * 19, ankY = -46 - lift;
+      var kneeX = (hipX + ankX) / 2 + s * this.crouch * 20, kneeY = (hipY + ankY) / 2;
+      ctx.strokeStyle = s < 0 ? SKIN : SKIN_D; ctx.lineWidth = 20; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.lineTo(ankX, ankY); ctx.stroke();
+      ctx.save(); ctx.translate(0, -lift);
       var bx = s * 19;
       var bg2 = ctx.createLinearGradient(bx - 17, 0, bx + 17, 0);
       bg2.addColorStop(0, '#ff93ae'); bg2.addColorStop(0.5, BOOT); bg2.addColorStop(1, BOOT_D);
@@ -169,8 +210,11 @@
       ctx.beginPath(); ctx.roundRect(bx - 15.5, -54, 31, 9, 4); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.beginPath(); ctx.ellipse(bx - 7, -14, 4, 8, 0.2, 0, TAU); ctx.fill();
+      ctx.restore();
     }
 
+    ctx.save();
+    upper();
     // --- ワンピース ---
     var sway = this.tail * 14;
     var dg = ctx.createLinearGradient(-80, 0, 80, 0);
@@ -203,9 +247,18 @@
       ctx.beginPath(); ctx.arc(dots[i][0] + sway * (1 - (dots[i][1] + 100) / -150), dots[i][1], 4.2, 0, TAU); ctx.fill();
     }
 
-    // --- 腕 ---
-    arm(ctx, -1, this.handL);
-    arm(ctx, 1, this.handR);
+    // --- 腕（指さすときは 片手を見ている先へのばす） ---
+    var hl = this.handL, hr = this.handR;
+    if (this.pointAmt > 0.01) {
+      var hp = this.headPos();
+      var pdx = this.pointX - this.x, pdy = this.pointY - (hp[1] + 80);
+      var pa = Math.atan2(pdy, pdx) - lean, ps = pdx >= 0 ? 1 : -1;
+      var hx2 = Math.cos(pa) * 86, hy2 = Math.sin(pa) * 86, m = this.pointAmt;
+      var ph = [BB.lerp((ps > 0 ? hr : hl)[0], hx2 * ps, m), BB.lerp((ps > 0 ? hr : hl)[1], hy2, m)];
+      if (ps > 0) hr = ph; else hl = ph;
+    }
+    arm(ctx, -1, hl);
+    arm(ctx, 1, hr);
 
     // --- 首とえり ---
     ctx.fillStyle = SKIN_D;
@@ -289,6 +342,7 @@
     // 髪のつや
     ctx.strokeStyle = HAIR_L; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(hx - 40, hy - 44); ctx.quadraticCurveTo(hx - 12, hy - 58, hx + 18, hy - 52); ctx.stroke();
+    ctx.restore();
     ctx.restore();
   };
 
