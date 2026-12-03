@@ -81,6 +81,7 @@
     G.taps++;
     G.rings.push({ x: x, y: y, t: 0 });
     var ph = G.phase;
+    if (MG.carousel) MG.carousel.touch(x, y);
     if (ph === 'idle' || ph === 'rest') { G.start(); burst(x, y, 10); return; }
     if (ph === 'start' || ph === 'ride') G.rideT += 2.2;
     burst(x, y, ph === 'climax' ? 16 : 11);

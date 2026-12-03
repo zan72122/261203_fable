@@ -315,6 +315,10 @@
           pw(RB + 0.025, a2, y2, S2); if (j) ctx.lineTo(S2.x, S2.y); else ctx.moveTo(S2.x, S2.y);
         }
         ctx.stroke();
+        /* つなぎ目の金の房 */
+        pw(RB + 0.035, a0, RB0 - (RB0 - VB) * 0.55 - 0.05, S2);
+        ctx.fillStyle = shade(COL.gold, fk, 1.05);
+        ctx.beginPath(); ctx.ellipse(S2.x, S2.y, 0.035 * S2.s, 0.06 * S2.s, 0, 0, U.TAU); ctx.fill();
       }
     }
   }
@@ -497,6 +501,18 @@
       else ctx.setTransform(d, 0, 0, d, h.sx * d, h.sy * d);
       ctx.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.w * k, sp.h * k);
     }
+    /* さわった木馬：ふわっと光る */
+    if (h.glow > 0.02) {
+      var sp2 = HS.sets[1] ? HS.sets[1][ai][h.v] : null;
+      ctx.globalCompositeOperation = 'lighter';
+      if (sp2) { ctx.globalAlpha = 0.6 * h.glow; ctx.drawImage(sp2.c, -sp2.ax * k, -sp2.ay * k, sp2.w * k, sp2.h * k); }
+      resetXf(ctx);
+      var gr = 1.25 * h.ss * h.s;
+      ctx.globalAlpha = 0.7 * h.glow;
+      ctx.drawImage(GL.warm, h.sx - gr, h.sy - gr * 0.85, gr * 2, gr * 1.7);
+      ctx.globalCompositeOperation = 'source-over';
+      h.glow *= Math.exp(-1.1 * (L.dt || 0.016));
+    }
     ctx.globalAlpha = 1;
     resetXf(ctx);
   }
@@ -578,6 +594,11 @@
         ctx.fillStyle = shade(COL.gold, fk, 1.0);
         ctx.beginPath(); ctx.ellipse(0.5, 0.5, 0.36, 0.3, 0, 0, U.TAU); ctx.fill();
         mirror(ctx, 0.2, 0.26, 0.6, 0.48, am, 1);
+        /* 鏡の左右の金の巻き飾り */
+        ctx.strokeStyle = shade(COL.gold, fk, 1.0); ctx.lineWidth = 0.028;
+        ctx.beginPath(); ctx.arc(0.1, 0.42, 0.045, -0.5, 4.2); ctx.moveTo(0.14, 0.58); ctx.arc(0.1, 0.6, 0.04, 0.5, 5.2);
+        ctx.moveTo(0.945, 0.42); ctx.arc(0.9, 0.42, 0.045, 3.6, -1.1, true); ctx.moveTo(0.86, 0.58); ctx.arc(0.9, 0.6, 0.04, 2.6, -2.1, true);
+        ctx.stroke();
       } else {
         /* 赤い地に金の唐草 */
         ctx.fillStyle = shade(COL.red, fk, 0.9);
@@ -702,6 +723,22 @@
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
+  /* さわった場所にいちばん近い（手前の）木馬を光らせる */
+  C.touch = function (x, y) {
+    var best = null, bd = 1e9;
+    for (var i = 0; i < horses.length; i++) {
+      var h = horses[i];
+      if (!h.ss) continue;
+      var r = 0.95 * h.ss * h.s, dx = x - h.sx, dy = (y - h.sy) * 1.25;
+      var dd = dx * dx + dy * dy;
+      if (dd > r * r) continue;
+      /* 手前のものを優先 */
+      var score = h.d + Math.sqrt(dd) / h.ss;
+      if (score < bd) { bd = score; best = h; }
+    }
+    if (best) best.glow = 1;
+    return best;
+  };
   C.horses = horses;
   C.RP = RP; C.PY = PY; C.RB = RB;
 })(window);

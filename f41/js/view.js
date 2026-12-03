@@ -34,14 +34,14 @@
       cam.z = 16 - 1.5 * por; cam.y = 1.6;
       var D = cam.z;
       var halfW = Math.asin(6.45 / D);
-      var top = Math.atan2(9.2 - cam.y, D), bot = Math.atan2(0 - cam.y, D - 8.6);
+      var top = Math.atan2(9.85 - cam.y, D), bot = Math.atan2(0 - cam.y, D - 8.6);
       cam.pitch = (top + bot) * 0.5 - 0.01;
-      var wfit = W * U.lerp(0.86, 1.04, por), hfit = H * 0.97;
+      var wfit = W * U.lerp(0.86, 1.1, por), hfit = H * 0.98;
       var f1 = wfit / (2 * Math.tan(halfW));
       var f2 = hfit / (Math.tan(top - cam.pitch) + Math.tan(cam.pitch - bot));
       cam.F = Math.min(f1, f2);
       /* 縦長では、空を多めに・地面を少なめに */
-      cam.cy = H * (0.5 + 0.03 * por);
+      cam.cy = H * (0.5 + 0.07 * por);
       cam.sp = Math.sin(cam.pitch); cam.cp = Math.cos(cam.pitch);
     },
     /* 世界の点 → 画面。out.d は奥行き、out.s は 1m あたりの px */

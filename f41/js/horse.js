@@ -167,10 +167,8 @@
         var strap = (Math.abs(s - 0.245) < 0.018) || (Math.abs(s - 0.045) < 0.014 && y > 0.6) ||
           (Math.abs(tt + 0.0) < 0.012 && s > 0.05 && s < 0.245 && Math.abs(z) > 0.045);
         if (strap) c = U.scale3(v.blanket, 0.9);
-        var rx = s - 0.035, ry = tt + 0.035;
-        if (Math.abs(z) > 0.05 && rx * rx + ry * ry < 0.0007) {
-          c = rx * rx + ry * ry < 0.00014 ? [0.85, 0.1, 0.25] : GOLD; metal = rx * rx + ry * ry < 0.00014 ? 0.5 : 1;
-        }
+        var rx = s - 0.045, ry = tt;
+        if (Math.abs(z) > 0.05 && rx * rx + ry * ry < 0.0005) { c = GOLD; metal = 1; }
         /* 鼻のあな */
         var nx = x - 0.985, ny = y - 0.43;
         if (Math.abs(z) > 0.025 && nx * nx + ny * ny < 0.0005) c = U.scale3(c, 0.35);
@@ -319,11 +317,12 @@
       var px = k3 * 4;
       for (v_ = 0; v_ < NV; v_++) {
         paint(v_, mt, LX[k3], LY[k3], LZ[k3], pc);
-        var met = pc[3], dif = 1 - 0.55 * met;
+        var met = pc[3], dif = 1 - 0.3 * met;
         /* 明かりあり（暖かい白熱電球の色） */
         var r = pc[0] * dif * dL * 1.0 * occl, gg = pc[1] * dif * dL * 0.88 * occl, bb = pc[2] * dif * dL * 0.68 * occl;
         var st = spL * occl, mr = met ? pc[0] : 1, mg = met ? pc[1] : 0.93, mb = met ? pc[2] : 0.8;
-        if (met) st *= 1.6;
+        /* 金ぱく：まわりじゅうの電球が映りこんで、どの向きでも明るい */
+        if (met) st = st * 1.5 + 0.22 * met * occl;
         var d = imgs[1][v_].data;
         d[px] = Math.min(255, (r + st * mr) * 255); d[px + 1] = Math.min(255, (gg + st * mg) * 255); d[px + 2] = Math.min(255, (bb + st * mb) * 255); d[px + 3] = a3 * 255;
         /* 夕方（暗い） */
