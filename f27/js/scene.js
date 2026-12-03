@@ -292,6 +292,25 @@
       ctx.beginPath(); ctx.ellipse(bx, by - Ht * s, Wd * 0.025 * s, Ht * 0.04 * s, 0, 0, U.TAU); ctx.fill();
     });
   }
+  /* 杉の葉の質感：垂れた短い葉のすじ（暗い）と、葉先の雪のつぶ（明るい）。すきとおった模様 */
+  var needle = null;
+  function needleTex() {
+    if (needle) return needle;
+    var n = 192, c = U.makeCanvas(n, n), x = c.getContext('2d'), r = U.rng(515);
+    x.lineCap = 'round';
+    for (var i = 0; i < 1400; i++) {
+      var px = r() * n, py = r() * n, L = r.range(2, 6), an = Math.PI * 0.5 + r.range(-0.7, 0.7);
+      var dark = r() < 0.72;
+      x.strokeStyle = dark ? 'rgba(6,12,12,' + r.range(0.18, 0.42).toFixed(2) + ')' : 'rgba(225,232,245,' + r.range(0.08, 0.22).toFixed(2) + ')';
+      x.lineWidth = dark ? r.range(0.8, 1.6) : r.range(0.8, 1.3);
+      for (var ox = -n; ox <= n; ox += n) for (var oy = -n; oy <= n; oy += n) {
+        if (px + ox < -8 || px + ox > n + 8 || py + oy < -8 || py + oy > n + 8) continue;
+        x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(an) * L, py + oy + Math.sin(an) * L); x.stroke();
+      }
+    }
+    needle = c;
+    return c;
+  }
   function drawTrees(ctx) {
     var r = U.rng(101), list = [];
     /* 左（竹垣のうしろ）は高い杉が並ぶ。右は少しあけて遠くの山を見せる */
@@ -681,7 +700,11 @@
     /* 奥の杉は少しぼかす（ピントは湯船と灯籠） */
     var tc = U.makeCanvas(bg.width, bg.height), tx = tc.getContext('2d');
     tx.setTransform(dpr, 0, 0, dpr, 0, 0); drawTrees(tx);
-    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(U.softBlur(tc, 1), 0, 0); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    /* 葉のこまかい質感（平らなぬりにならないように、木の上だけにのせる） */
+    tx.setTransform(1, 0, 0, 1, 0, 0);
+    var np = tx.createPattern(needleTex(), 'repeat');
+    tx.save(); tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = np; tx.fillRect(0, 0, tc.width, tc.height); tx.restore();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(U.softBlur(tc, dpr > 1.5 ? 2 : 1), 0, 0); x.setTransform(dpr, 0, 0, dpr, 0, 0);
     tc.width = tc.height = 1;
     drawShrubs(x); drawFence(x); drawLantern(x); drawLampGlow(x, 1);
     /* ふちの岩は水の上に重ねる（別の層） */
