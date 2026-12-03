@@ -72,7 +72,7 @@
       if (!c) return;
       var s = c.sOfScreen(p.X, p.Y);
       c.poke(s, amt * (weak ? 0.5 : 1));
-      c.It = Math.min(0.34, c.It + amt * 0.04 * (weak ? 0.5 : 1));
+      c.It = Math.min(0.28, c.It + amt * 0.035 * (weak ? 0.5 : 1));
       /* なぞった高さへ少しずつよる */
       if (!weak) {
         var zt = this.distForElev(e, c.hb) * Math.cos(az - c.yaw);
@@ -184,10 +184,10 @@
       snd('burst');
     },
     spawnPlan: [
-      { at: 1.6, z0: 205, yaw: 0.14, Hh: 230, I: 0.9, m: 0.5 },
-      { at: 3.2, z0: 132, yaw: -0.09, Hh: 270, I: 0.8, m: 0.6 },
-      { at: 4.6, z0: 640, yaw: 0.06, Hh: 170, I: 0.65, m: 0.25 },
-      { at: 6.0, z0: 360, yaw: -0.18, Hh: 190, I: 0.75, m: 0.4 }
+      { at: 1.6, z0: 205, yaw: 0.14, Hh: 220, I: 0.9, m: 0.55 },
+      { at: 3.2, z0: 132, yaw: -0.09, Hh: 240, I: 0.75, m: 0.45 },
+      { at: 4.6, z0: 640, yaw: 0.06, Hh: 170, I: 0.65, m: 0.3 },
+      { at: 6.0, z0: 360, yaw: -0.18, Hh: 190, I: 0.75, m: 0.6 }
     ],
     updBreakup: function (dt) {
       var T = this.phaseT, m = this.main, i, c;
@@ -216,7 +216,7 @@
       for (var i = 0; i < cs.length; i++) {
         var c = cs[i], ph = i * 1.7 + c.seed;
         /* 色が緑 ↔ 紫・ピンクに波のように変わる */
-        c.m = U.approach(c.m, U.clamp(0.42 + 0.32 * Math.sin(t * 0.21 + ph) + 0.12 * Math.sin(t * 0.53 + ph * 2), 0, 1), 0.6, dt);
+        c.m = U.approach(c.m, U.clamp(0.4 + 0.28 * Math.sin(t * 0.21 + ph) + 0.1 * Math.sin(t * 0.53 + ph * 2), 0, 1), 0.6, dt);
         c.mWave = 0.3 + 0.12 * Math.sin(t * 0.17 + ph);
         c.act = U.approach(c.act, 0.75 + 0.25 * Math.sin(t * 0.3 + ph), 0.6, dt);
         c.It = U.approach(c.It, (c === this.main ? 1.0 : 0.78) * (0.85 + 0.15 * Math.sin(t * 0.4 + ph)), 0.5, dt);

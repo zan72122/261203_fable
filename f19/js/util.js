@@ -57,6 +57,26 @@
       return s / tot;
     },
 
+    /* 表を使う速い2次元ノイズ（静止画をピクセルごとに描くとき用, 0..1） */
+    vnoise2: (function () {
+      var P = new Uint8Array(512), V2 = new Float32Array(256), r = 1234567;
+      for (var i = 0; i < 256; i++) { P[i] = i; r = (r * 16807) % 2147483647; V2[i] = r / 2147483647; }
+      for (i = 255; i > 0; i--) { r = (r * 16807) % 2147483647; var j = r % (i + 1), t = P[i]; P[i] = P[j]; P[j] = t; }
+      for (i = 0; i < 256; i++) P[i + 256] = P[i];
+      return function (x, y) {
+        var ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+        ix &= 255; iy &= 255;
+        var ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        var a = V2[P[P[ix] + iy]], b = V2[P[P[ix + 1] + iy]], c = V2[P[P[ix] + iy + 1]], d = V2[P[P[ix + 1] + iy + 1]];
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      };
+    })(),
+    vfbm2: function (x, y, oct) {
+      var s = 0, a = 0.5, tot = 0;
+      for (var i = 0; i < oct; i++) { s += a * U.vnoise2(x, y); tot += a; a *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 + 9.3; }
+      return s / tot;
+    },
+
     rgba: function (r, gg, b, a) {
       return 'rgba(' + (r < 0 ? 0 : r > 255 ? 255 : r | 0) + ',' + (gg < 0 ? 0 : gg > 255 ? 255 : gg | 0) + ',' +
         (b < 0 ? 0 : b > 255 ? 255 : b | 0) + ',' + (a < 0 ? 0 : a > 1 ? 1 : a).toFixed(3) + ')';

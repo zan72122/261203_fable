@@ -58,8 +58,9 @@
     gx.globalCompositeOperation = 'source-in';
     var gr = gx.createLinearGradient(0, 0, W, 0);
     for (i = 0; i < n; i++) {
-      var c = tn[i], a = Math.min(0.42, c.a * 0.9);
-      gr.addColorStop(i / (n - 1), U.rgba(40 + 215 * c.r, 40 + 215 * c.g, 50 + 205 * c.b, a));
+      var c = tn[i], a = 0.3 * (1 - Math.exp(-c.a / 2.5));
+      var cr = Math.pow(c.r, 1.5), cg = Math.pow(c.g, 1.5), cb = Math.pow(c.b, 1.5), cm = Math.max(cr, cg, cb, 1e-6);
+      gr.addColorStop(i / (n - 1), U.rgba(30 + 225 * cr / cm, 30 + 225 * cg / cm, 40 + 215 * cb / cm, a));
     }
     gx.fillStyle = gr; gx.fillRect(0, 0, W, H);
     gx.globalCompositeOperation = 'source-over';

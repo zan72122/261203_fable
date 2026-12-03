@@ -5,7 +5,7 @@
   var AR = g.AR, U = AR.U, V = AR.view, D2R = U.D2R;
 
   var SPR_W = 16, SPR_H = 192, NM = 14, NB = 96;
-  var sprites = [], sprAvg = [];
+  var sprites = [], sprAvg = [], haze = [], HZ_W = 32, HZ_H = 64;
 
   /* ---------- 光の柱の絵：下のふちがくっきり、上へ薄れる。m = 0（緑）→ 1（上が紫・下のふちがピンク） ---------- */
   function buildSprites() {
@@ -16,15 +16,18 @@
       var sr = 0, sg = 0, sb = 0, sa = 0;
       for (var v = 0; v < SPR_H; v++) {
         var h = 1 - (v + 0.5) / SPR_H;                      /* 0 = 下のふち, 1 = いちばん上 */
-        var rise = U.sstep(0.004 + 0.028 * m, 0.03 + 0.03 * m, h);
-        var gP = rise * (0.26 + 0.74 * Math.exp(-h / 0.1)) * Math.exp(-h / 0.45) * Math.pow(1 - h, 1.3);
-        var pP = Math.exp(-Math.pow((h - 0.56) / 0.25, 2)) * Math.pow(1 - h, 0.55) * U.sstep(0.06, 0.32, h);
-        var kP = Math.exp(-Math.pow((h - 0.018 - 0.012 * m) / (0.022 + 0.018 * m), 2));
-        var gA = 1 - 0.25 * m - 0.55 * m * U.sstep(0.08, 0.4, h);
-        var pA = 0.13 + 0.95 * m, kA = 1.05 * m;
-        var r = gP * gA * 0.27 + pP * pA * 0.66 + kP * kA * 1.0;
-        var gg = gP * gA * 1.0 + pP * pA * 0.14 + kP * kA * 0.22;
-        var b = gP * gA * 0.5 + pP * pA * 1.0 + kP * kA * 0.6;
+        var rise = U.sstep(0.004 + 0.018 * m, 0.028 + 0.02 * m, h);
+        /* 緑（557.7nm）：下のふちのすぐ上が一番明るく、上へ長く薄れる */
+        var gP = rise * (0.24 + 0.76 * Math.exp(-h / 0.09)) * Math.exp(-h / 0.5) * Math.pow(1 - h, 1.2);
+        /* 上の方の赤紫（高い所の酸素の赤＋青） */
+        var pP = Math.exp(-Math.pow((h - 0.55) / 0.26, 2)) * Math.pow(1 - h, 0.5) * U.sstep(0.1, 0.38, h);
+        /* 下のふちのピンク（窒素）：細い帯 */
+        var kP = Math.exp(-Math.pow((h - 0.012 - 0.008 * m) / (0.013 + 0.01 * m), 2));
+        var gA = 1 - 0.12 * m - 0.4 * m * U.sstep(0.12, 0.45, h);
+        var pA = 0.05 + 0.62 * m, kA = 0.8 * m;
+        var r = gP * gA * 0.24 + pP * pA * 0.62 + kP * kA * 1.0;
+        var gg = gP * gA * 1.0 + pP * pA * 0.2 + kP * kA * 0.32;
+        var b = gP * gA * 0.46 + pP * pA * 0.88 + kP * kA * 0.62;
         for (var u = 0; u < SPR_W; u++) {
           var w = 0.5 - 0.5 * Math.cos(U.TAU * (u + 0.5) / SPR_W);
           var er = r * w, eg = gg * w, eb = b * w, a = Math.max(er, eg, eb, 1e-6);
@@ -39,6 +42,21 @@
       sprites.push(c);
       var mx = Math.max(sr, sg, sb);
       sprAvg.push([sr / mx, sg / mx, sb / mx]);
+    }
+    /* 下のふちのまわりの、ぼんやりした光（拡散オーロラと大気のにじみ） */
+    haze.length = 0;
+    var hc = [[0.3, 1, 0.55], [0.9, 0.35, 0.8]];
+    for (var q = 0; q < 2; q++) {
+      var hcv = U.makeCanvas(HZ_W, HZ_H), hx = hcv.getContext('2d'), hi = hx.createImageData(HZ_W, HZ_H), hd = hi.data;
+      for (var yy = 0; yy < HZ_H; yy++) {
+        var vv = (yy + 0.5) / HZ_H - 0.5, gv = vv < 0 ? Math.exp(-vv * vv / (2 * 0.13 * 0.13)) : Math.exp(-vv * vv / (2 * 0.2 * 0.2));
+        for (var xx = 0; xx < HZ_W; xx++) {
+          var wv = 0.5 - 0.5 * Math.cos(U.TAU * (xx + 0.5) / HZ_W), al = gv * wv, oo = (yy * HZ_W + xx) * 4;
+          hd[oo] = hc[q][0] * 255; hd[oo + 1] = hc[q][1] * 255; hd[oo + 2] = hc[q][2] * 255; hd[oo + 3] = Math.round(al * 255);
+        }
+      }
+      hx.putImageData(hi, 0, 0);
+      haze.push(hcv);
     }
   }
 
@@ -182,8 +200,8 @@
       this.cv.width = W; this.cv.height = H;
       this.Wo = W; this.Ho = Math.max(8, Math.ceil(V.yh * k) + 2);
       this.O = U.makeCanvas(W, this.Ho); this.ox = this.O.getContext('2d');
-      this.S1 = U.makeCanvas(W / 2, this.Ho / 2); this.S2 = U.makeCanvas(W / 4, this.Ho / 4); this.S3 = U.makeCanvas(W / 8, this.Ho / 8);
-      this.S1x = this.S1.getContext('2d'); this.S2x = this.S2.getContext('2d'); this.S3x = this.S3.getContext('2d');
+      this.S1 = U.makeCanvas(W / 2, this.Ho / 2); this.S2 = U.makeCanvas(W / 4, this.Ho / 4); this.S3 = U.makeCanvas(W / 8, this.Ho / 8); this.S4 = U.makeCanvas(W / 16, this.Ho / 16);
+      this.S1x = this.S1.getContext('2d'); this.S2x = this.S2.getContext('2d'); this.S3x = this.S3.getContext('2d'); this.S4x = this.S4.getContext('2d');
     },
 
     /* カーテンを O に描く */
@@ -239,6 +257,15 @@
         x.setTransform(2 * ux / SPR_W, 2 * uy / SPR_W, (Bx - Tx) / SPR_H, (By - Ty) / SPR_H, Tx - ux, Ty - uy);
         x.drawImage(sprites[mi], 0, 0);
         cnt++;
+        if (q % 5 === 0) {
+          /* ぼんやりした光：幅5本分、下のふちの上下にひろがる */
+          var ha = a * 0.09, mh = c.mc[i];
+          var hux = ux * 5, huy = uy * 5, hk = Math.min(1, 90 * k / hl);
+          var ptx = Bx - hx * 0.4 * hk, pty = By - hy * 0.4 * hk;
+          x.setTransform(2 * hux / HZ_W, 2 * huy / HZ_W, hx * 0.8 * hk / HZ_H, hy * 0.8 * hk / HZ_H, ptx - hux, pty - huy);
+          if (mh < 0.97) { x.globalAlpha = ha * (1 - mh * 0.8); x.drawImage(haze[0], 0, 0); }
+          if (mh > 0.03) { x.globalAlpha = ha * mh * 0.7; x.drawImage(haze[1], 0, 0); }
+        }
         /* 雪を照らす光の集計（画面の左右で） */
         var area = a * w * 2 * hl, bi = Math.max(0, Math.min(nb - 1, (Bx / Wo * nb) | 0)), av = sprAvg[mi];
         bins[bi] += area; this.binR[bi] += area * av[0]; this.binG[bi] += area * av[1]; this.binB[bi] += area * av[2];
@@ -281,22 +308,26 @@
       s1.globalCompositeOperation = 'copy'; s1.drawImage(this.O, 0, 0, this.S1.width, this.S1.height);
       s2.globalCompositeOperation = 'copy'; s2.drawImage(this.S1, 0, 0, this.S2.width, this.S2.height);
       s3.globalCompositeOperation = 'copy'; s3.drawImage(this.S2, 0, 0, this.S3.width, this.S3.height);
+      var s4 = this.S4x;
+      s4.globalCompositeOperation = 'copy'; s4.drawImage(this.S3, 0, 0, this.S4.width, this.S4.height);
       x.globalCompositeOperation = 'lighter';
-      x.globalAlpha = 0.45; x.drawImage(this.S2, 0, 0, Wo, Ho);
-      x.globalAlpha = 0.6; x.drawImage(this.S3, 0, 0, Wo, Ho);
+      x.globalAlpha = 0.3; x.drawImage(this.S2, 0, 0, Wo, Ho);
+      x.globalAlpha = 0.42; x.drawImage(this.S3, 0, 0, Wo, Ho);
+      x.globalAlpha = 0.5; x.drawImage(this.S4, 0, 0, Wo, Ho);
       x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
 
       bx.clearRect(0, 0, B.width, B.height);
       bx.drawImage(this.O, 0, 0);
       /* 湖への映り込み（上下を返して、細い帯ごとに少しゆらす） */
       var L = AR.land, k = this.k, y0 = Math.floor(L.ys * k), y1 = Math.min(B.height, Math.ceil(L.lakeBot * k) + 2), yh2 = 2 * V.yh * k;
-      var hs = 2, rip = this.ripple;
+      var hs = 1, rip = this.ripple;
       for (var y = y0; y < y1; y += hs) {
         var sy = yh2 - y - hs;
         if (sy < 0) break;
         var rel = (y - y0) / Math.max(1, y1 - y0);
-        var amp = (0.15 + 1.6 * Math.pow(rel, 1.4)) * (1 + rip * 2.5) * k * 2;
-        var dxr = amp * (Math.sin(y * 0.83 + t * 1.1) * 0.6 + Math.sin(y * 0.31 - t * 0.7) * 0.4);
+        var amp = (0.08 + 1.5 * Math.pow(rel, 1.6)) * (1 + rip * 2.5) * k * 2;
+        var yc = y / k;
+        var dxr = amp * (Math.sin(yc * 0.45 + t * 1.1) * 0.6 + Math.sin(yc * 0.17 - t * 0.7) * 0.4);
         bx.globalAlpha = 0.8 - 0.42 * rel;
         bx.drawImage(this.O, 0, sy, Wo, hs, dxr, y, Wo, hs);
       }
