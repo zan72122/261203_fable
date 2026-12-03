@@ -34,6 +34,8 @@
     var sd = this.seed + (right ? 57 : 0);
     return 1 + 0.22 * (n2(s * 5.5 + sd * 1.7, sd * 0.37 + 11) - 0.5) + 0.08 * (n2(s * 17 + sd, sd + 3) - 0.5);
   };
+  /* 柱になったとき、先の向こうまでのびる長さ（つなぎ目をなめらかに） */
+  Form.prototype.ext = function () { return this.join > 0 ? 0.04 + this.joinR * 2.5 : 0; };
   Form.prototype.yAt = function (s) { return this.kind === 0 ? this.Ya - s : this.Ya + s; };
   Form.prototype.tipY = function () { return this.yAt(this.L); };
 
@@ -50,12 +52,12 @@
       var Rd = Math.min(R * 1.1, L * 0.5);
       var hb = L - Rd;
       var rb = R * (1 - this.taper * Math.min(1, s / (L > 0.01 ? L : 0.01)));
-      rb *= 1 + 0.02 * Math.sin(s * 31 + sd) + 0.12 * (n2(s * 5 + sd, sd) - 0.5) + 0.05 * (n2(s * 17 + sd, sd + 2) - 0.5);
+      rb *= 1 + 0.012 * Math.sin(s * 31 + sd) + 0.2 * (n2(s * 4 + sd, sd) - 0.5) + 0.07 * (n2(s * 13 + sd, sd + 2) - 0.5);
       if (s > hb) { var k = (s - hb) / Rd; r = rb * Math.pow(k < 1 ? 1 - k * k : 0, 0.42); } else r = rb;
       r += R * 0.5 * Math.exp(-s / (0.03 + R * 0.35));
     }
     if (this.join > 0) {
-      var y = this.yAt(s), w = 0.06 + this.joinR * 2.2, dj = (y - this.joinY) / w;
+      var y = this.yAt(s), w = 0.08 + this.joinR * 3, dj = (y - this.joinY) / w;
       var rj = this.join * this.joinR * Math.exp(-dj * dj * 0.8);
       if (rj > r) r = rj;
     }
@@ -66,6 +68,7 @@
     return sstep(-0.01, this.kind === 0 ? 0.05 + this.R * 0.5 : 0.02 + this.R * 0.25, s);
   };
 
+  function hsh(i) { var x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
   /* 模様（付け根を原点にした円筒の展開図） */
   Form.prototype.makeTex = function () {
     var Lm = this.Lmax + 0.25;
@@ -93,7 +96,7 @@
           var kb = 0.8 + 0.2 * sstep(0, 0.25, s);
           var ring = Math.sin(s * 120 + 3 * n2(a * 2.0, s * 5 + sd));
           var flute = n2(a * 16 + sd * 2, s * 0.7 + sd);
-          var k = kb * (1 + 0.025 * ring) * (0.86 + 0.24 * flute) * (0.92 + 0.12 * n2(a * 70 + sd, s * 70));
+          var k = kb * (1 + 0.025 * ring) * (0.86 + 0.24 * flute) * (0.94 + 0.12 * hsh(r * 131 + c * 7 + sd));
           cr *= k; cg *= k; cb *= k;
         } else {
           var pq = fbm(a * 2.5 + sd, s * 3 + sd, 3);
@@ -104,7 +107,7 @@
           var band = n2(s * 9 + sd, 0.3 + a * 0.6);
           var ring2 = Math.sin(s * 70 + 3 * n2(a * 1.5, s * 4));
           var flow = n2(a * 12 + sd * 2, s * 1.1 + sd);
-          var k2 = (0.93 + 0.08 * band) * (1 + 0.012 * ring2) * (0.85 + 0.25 * flow) * (0.9 + 0.14 * n2(a * 60 + sd, s * 60));
+          var k2 = (0.95 + 0.05 * band) * (1 + 0.006 * ring2) * (0.82 + 0.3 * flow) * (0.92 + 0.12 * hsh(r * 131 + c * 7 + sd));
           cr *= k2; cg *= k2; cb *= k2;
           t = sstep(0.09, 0.0, s) * 0.6;
           cr += (BROWN[0] - cr) * t; cg += (BROWN[1] - cg) * t; cb += (BROWN[2] - cb) * t;
@@ -117,7 +120,8 @@
   /* 画面上の範囲（CSS px） */
   Form.prototype.screenBox = function () {
     var Z = this.Z, k = V.f / Z, ax = V.sx(this.X, Z);
-    var y0 = this.kind === 0 ? this.Ya + 0.03 : this.Ya + this.L + 0.02, y1 = this.kind === 0 ? this.Ya - this.L - 0.02 : this.Ya - 0.03;
+    var ex = this.ext();
+    var y0 = this.kind === 0 ? this.Ya + 0.03 : this.Ya + this.L + 0.02 + ex, y1 = this.kind === 0 ? this.Ya - this.L - 0.02 - ex : this.Ya - 0.03;
     var rmax = 0, n = 24;
     for (var i = 0; i <= n; i++) { var r = this.radius(this.L * i / n); if (r > rmax) rmax = r; }
     if (this.join > 0) rmax = Math.max(rmax, this.join * this.joinR);
@@ -135,6 +139,14 @@
     else if (cv.width < w || cv.height < h) { cv.width = Math.max(w, cv.width); cv.height = Math.max(h, cv.height); }
     var ctx = cv.getContext('2d');
     var img = ctx.createImageData(w, h), d = img.data;
+    /* 育つ石：色（ふちの外まで不透明）と形（透明度）を分けて持つ。光は毎フレームかける */
+    var dyn = this.dynamic, mcv = null, mctx = null, mimg = null, md = null, pad = dyn ? 2.5 : 1;
+    if (dyn) {
+      mcv = this.msk;
+      if (!mcv) mcv = this.msk = U.makeCanvas(w, h);
+      else if (mcv.width < w || mcv.height < h) { mcv.width = Math.max(w, mcv.width); mcv.height = Math.max(h, mcv.height); }
+      mctx = mcv.getContext('2d'); mimg = mctx.createImageData(w, h); md = mimg.data;
+    }
     var Z = this.Z, k = b.k, axp = (b.ax - b.x0) * sp, kind = this.kind;
     var tex = this.tex, TR = this.TR, TC = this.TC, ds = this.ds, L = this.L, X = this.X;
     var shTT = C.G.shTT, cs = C.G.cs;
@@ -142,31 +154,34 @@
       var syc = b.y0 + (y + 0.5) / sp;
       var Y = (V.cy - syc) * Z / V.f;
       var s = kind === 0 ? this.Ya - Y : Y - this.Ya;
-      if (s < -0.02 || s > L + (this.join > 0 ? 0.6 : 0.002)) continue;
+      var exS = this.ext();
+      if (s < -0.02 || s > L + exS + 0.002) continue;
       var r = this.radius(s), hw = r * k * sp;
       if (hw < 0.3) continue;
       var hwL = hw * this.side(s, false), hwR = hw * this.side(s, true);
       var fade = this.fadeAt(s);
+      if (exS > 0 && s > L) fade *= sstep(L + exS, L + exS * 0.35, s);
       if (fade <= 0) continue;
       var tr = (s / ds) | 0; if (tr < 0) tr = 0; else if (tr >= TR) tr = TR - 1;
       var rowBase = tr * TC * 3;
       /* 先のほうは白く透きとおる */
       var tipW = 0, tipA = 1;
-      if (kind === 0) { var dt = L - s; tipW = Math.exp(-dt / 0.06) * 0.75; if (dt < 0.03 && this.join <= 0) tipA = 0.82; }
-      else { tipW = Math.exp(-(L - s) / 0.05) * 0.4; }
+      if (kind === 0) { var dt = L - s; tipW = Math.exp(-Math.max(0, dt) / 0.06) * 0.75; if (dt < 0.03 && this.join <= 0) tipA = 0.82; }
+      else { tipW = Math.exp(-Math.max(0, L - s) / 0.05) * 0.4; }
+      tipW *= 1 - this.join;
       var Dax = Math.sqrt(X * X + Y * Y + Z * Z);
-      var x0 = Math.max(0, Math.floor(axp - hwL - 1)), x1 = Math.min(w - 1, Math.ceil(axp + hwR + 1));
+      var x0 = Math.max(0, Math.floor(axp - hwL - pad)), x1 = Math.min(w - 1, Math.ceil(axp + hwR + pad));
       for (var x = x0; x <= x1; x++) {
         var dxp = x + 0.5 - axp, hwS = dxp < 0 ? hwL : hwR;
         var u = dxp / hwS, au = u < 0 ? -u : u;
-        if (au >= 1 + 1 / hwS) continue;
+        if (au >= 1 + pad / hwS) continue;
         var al = (1 - au) * hwS + 0.5; al = al > 1 ? 1 : al < 0 ? 0 : al;
         al *= fade * tipA;
-        if (al <= 0.01) continue;
+        if (!dyn && al <= 0.01) continue;
         /* 手前の岩にかくれる所 */
         var sxc = b.x0 + (x + 0.5) / sp;
         var st = C.tAt(sxc, syc);
-        if (st < Dax - r - 0.06) continue;
+        if (st < Dax - r - 0.06) { if (!dyn) continue; al = 0; }
         var uu = u > 1 ? 1 : u < -1 ? -1 : u;
         var tcf = AS[((uu + 1) * 256) | 0] * TC - 0.5; if (tcf < 0) tcf = 0; else if (tcf > TC - 1.001) tcf = TC - 1.001;
         var tc = tcf | 0, fr = tcf - tc;
@@ -176,13 +191,71 @@
         var cr = tex[ti] + (tex[ti + 3] - tex[ti]) * fr, cg = tex[ti + 1] + (tex[ti + 4] - tex[ti + 1]) * fr, cb = tex[ti + 2] + (tex[ti + 5] - tex[ti + 2]) * fr;
         if (tipW > 0) { cr += (242 - cr) * tipW; cg += (236 - cg) * tipW; cb += (222 - cb) * tipW; }
         var p = (y * w + x) * 4;
-        d[p] = cr * limb; d[p + 1] = cg * limb; d[p + 2] = cb * limb; d[p + 3] = al * 255;
+        d[p] = cr * limb; d[p + 1] = cg * limb; d[p + 2] = cb * limb;
+        if (dyn) { d[p + 3] = 255; md[p + 3] = al * 255; } else d[p + 3] = al * 255;
       }
     }
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.putImageData(img, 0, 0);
+    if (dyn) { mctx.clearRect(0, 0, mcv.width, mcv.height); mctx.putImageData(mimg, 0, 0); }
     this.sprX = b.x0; this.sprY = b.y0; this.sprW = w; this.sprH = h; this.sprS = sp;
     this.box = b;
+    if (dyn) this.prepLight();
+  };
+
+  /* 育つ石の光の点（画面の上に粗く並べ、形の上の位置と向きを持つ） */
+  Form.prototype.prepLight = function () {
+    var b = this.box, st = Math.max(2.5, C.G.cs * 0.8);
+    var nx = Math.ceil((b.x1 - b.x0) / st) + 3, ny = Math.ceil((b.y1 - b.y0) / st) + 3, n = nx * ny;
+    var Ls = this.lit;
+    if (!Ls || Ls.cap < n) {
+      Ls = this.lit = { cap: n, PX: new Float32Array(n), PY: new Float32Array(n), PZ: new Float32Array(n), NX: new Float32Array(n), NY: new Float32Array(n), NZ: new Float32Array(n), F: new Float32Array(n * 6), cv: U.makeCanvas(nx, ny) };
+    }
+    if (Ls.cv.width !== nx || Ls.cv.height !== ny) { Ls.cv.width = nx; Ls.cv.height = ny; }
+    Ls.ctx = Ls.cv.getContext('2d');
+    Ls.img = Ls.ctx.createImageData(nx, ny);
+    Ls.n = n; Ls.nx = nx; Ls.ny = ny; Ls.st = st; Ls.fOK = false;
+    var Z = this.Z, k = b.k, ax = b.ax, kind = this.kind, X = this.X, e = 0.012;
+    var sMax = this.L + this.ext();
+    for (var j = 0; j < ny; j++) {
+      var sy = b.y0 + (j - 1) * st;
+      var Y = (V.cy - sy) * Z / V.f;
+      var s = kind === 0 ? this.Ya - Y : Y - this.Ya;
+      if (s < 0.004) s = 0.004; else if (s > sMax) s = sMax;
+      var Yc = this.yAt(s);
+      var r = this.radius(s), hw = Math.max(0.5, r * k);
+      var dr = (this.radius(s + e) - this.radius(s - e)) / (2 * e), nyv = kind === 0 ? dr : -dr;
+      var hwL = hw * this.side(s, false), hwR = hw * this.side(s, true);
+      for (var i = 0; i < nx; i++) {
+        var idx = j * nx + i;
+        var dx = b.x0 + (i - 1) * st - ax;
+        var u = dx / (dx < 0 ? hwL : hwR);
+        if (u < -0.97) u = -0.97; else if (u > 0.97) u = 0.97;
+        var cz = Math.sqrt(1 - u * u);
+        Ls.PX[idx] = X + u * r; Ls.PY[idx] = Yc; Ls.PZ[idx] = Z - cz * r;
+        var l = Math.sqrt(1 + nyv * nyv);
+        Ls.NX[idx] = u / l; Ls.NY[idx] = nyv / l; Ls.NZ[idx] = -cz / l;
+      }
+    }
+  };
+  var litTmp = null;
+  /* 色 × 光 → 形で切りぬいて描く */
+  Form.prototype.drawLit = function (ctx) {
+    if (!this.spr || !this.lit) return;
+    var w = this.sprW, h = this.sprH, sp = this.sprS, Ls = this.lit;
+    if (!litTmp) litTmp = U.makeCanvas(w, h);
+    if (litTmp.width < w || litTmp.height < h) { litTmp.width = Math.max(w, litTmp.width); litTmp.height = Math.max(h, litTmp.height); }
+    var t = litTmp.getContext('2d');
+    t.globalCompositeOperation = 'copy';
+    t.drawImage(this.spr, 0, 0, w, h, 0, 0, w, h);
+    t.globalCompositeOperation = 'multiply';
+    t.imageSmoothingEnabled = true;
+    var o = -0.5 * Ls.st * sp;
+    t.drawImage(Ls.cv, 0, 0, Ls.nx, Ls.ny, o - Ls.st * sp, o - Ls.st * sp, Ls.nx * Ls.st * sp, Ls.ny * Ls.st * sp);
+    t.globalCompositeOperation = 'destination-in';
+    t.drawImage(this.msk, 0, 0, w, h, 0, 0, w, h);
+    t.globalCompositeOperation = 'source-over';
+    ctx.drawImage(litTmp, 0, 0, w, h, this.sprX, this.sprY, w / sp, h / sp);
   };
   Form.prototype.draw = function (ctx) {
     if (!this.spr) return;
@@ -200,8 +273,9 @@
       var syc = (j + 0.5) * cs;
       var Y = (V.cy - syc) * Z / V.f;
       var s = kind === 0 ? this.Ya - Y : Y - this.Ya;
-      if (s < 0 || s > this.L + (this.join > 0 ? 0.6 : 0)) continue;
-      if (this.fadeAt(s) < 0.5) continue;
+      if (s < 0 || s > this.L + this.ext()) continue;
+      /* 付け根（岩にとけこむところ）は岩の光のままにする */
+      if (this.fadeAt(s) < 0.92) continue;
       var r = this.radius(s), hw = r * k;
       if (hw < cs * 0.35) continue;
       var dr = (this.radius(s + e) - this.radius(s - e)) / (2 * e);
@@ -230,7 +304,7 @@
   Form.prototype.makeGlints = function (rnd) {
     var b = this.screenBox();
     var area = (b.x1 - b.x0) * (b.y1 - b.y0);
-    var n = Math.max(2, Math.min(70, Math.round(area / 55)));
+    var n = Math.max(2, Math.min(36, Math.round(area / 160)));
     var gl = this.glints = [];
     for (var i = 0; i < n; i++) {
       var s = this.L * (0.04 + 0.96 * rnd());
@@ -244,7 +318,7 @@
       nx += (rnd() - 0.5) * 0.5; ny += (rnd() - 0.5) * 0.5; nz += (rnd() - 0.5) * 0.3;
       var l = Math.sqrt(nx * nx + ny * ny + nz * nz);
       var Y = this.yAt(s);
-      gl.push({ x: this.X + Math.sin(phi) * r, y: Y, z: this.Z - Math.cos(phi) * r, nx: nx / l, ny: ny / l, nz: nz / l, w: 0.7 + 0.3 * rnd(), sz: 0.6 + rnd() * 0.9 });
+      gl.push({ x: this.X + Math.sin(phi) * r, y: Y, z: this.Z - Math.cos(phi) * r, nx: nx / l, ny: ny / l, nz: nz / l, w: 0.6 + 0.4 * rnd(), sz: 0.5 + rnd() * 0.7 });
     }
   };
 
@@ -286,6 +360,9 @@
     }
     function addTite(X, Z, L, R, opt) {
       var Ya = C.ceilY(X, Z);
+      /* 急な壁からは生えない（下を向いた天井だけ） */
+      var gx = (C.ceilY(X + 0.05, Z) - C.ceilY(X - 0.05, Z)) / 0.1, gz = (C.ceilY(X, Z + 0.05) - C.ceilY(X, Z - 0.05)) / 0.1;
+      if (gx * gx + gz * gz > 1.0) return false;
       if (!visibleAt(X, Ya - 0.05, Z)) return false;
       var fl = C.floorY(X, Z), room = Ya - Math.max(fl, C.Yw);
       if (room < 0.35) return false;

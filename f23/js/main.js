@@ -169,10 +169,12 @@
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(C.bg, 0, 0, W, H);
-    for (var i = 0; i < G.dyn.length; i++) G.dyn[i].draw(ctx);
     Lg.compute();
     Lg.apply(ctx);
-    tm.light = Lg.stat.ms;
+    /* 育つ石は形にそった光で（光の格子のギザギザが出ないように） */
+    var t2 = U.now();
+    for (var i = 0; i < G.dyn.length; i++) { var fo = G.dyn[i]; if (fo.lit) { Lg.formFrame(fo.lit); fo.drawLit(ctx); } }
+    tm.light = Lg.stat.ms + (U.now() - t2);
     Lg.drawSheen(ctx, sheenList());
     Lg.drawGlints(ctx, G.dynGlints(), G.t);
     /* 先にふくらむしずく */

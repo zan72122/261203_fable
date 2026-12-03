@@ -295,18 +295,8 @@
     var sp = Math.min(V.dpr, 1.5), n = Math.min(maxN, cand.length);
     for (var c = 0; c < n; c++) {
       var fo = cand[c].f;
-      var old = fo.cellBox;
       fo.render(sp);
       fo.rL = fo.L; fo.rR = fo.R; fo.rJ = fo.join; fo.needs = false;
-      var b = fo.box, cs = C.G.cs;
-      var nb = [Math.floor(b.x0 / cs) - 1, Math.floor(b.y0 / cs) - 1, Math.ceil(b.x1 / cs) + 1, Math.ceil(b.y1 / cs) + 1];
-      if (old) { nb[0] = Math.min(nb[0], old[0]); nb[1] = Math.min(nb[1], old[1]); nb[2] = Math.max(nb[2], old[2]); nb[3] = Math.max(nb[3], old[3]); }
-      C.restoreRect(nb[0], nb[1], nb[2], nb[3]);
-      for (var q = 0; q < this.dyn.length; q++) {
-        var o = this.dyn[q], ob = o.cellBox;
-        if (o === fo || (ob && ob[0] <= nb[2] && ob[2] >= nb[0] && ob[1] <= nb[3] && ob[3] >= nb[1])) o.raster();
-      }
-      Lg.updateRect(nb[0], nb[1], nb[2], nb[3]);
       fo.makeGlints(U.rng((fo.seed * 31 + ((fo.L * 1000) | 0)) >>> 0));
       for (var gi = 0; gi < fo.glints.length; gi++) Lg.prepGlint(fo.glints[gi]);
     }

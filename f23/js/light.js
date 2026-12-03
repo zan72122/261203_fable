@@ -42,16 +42,16 @@
   }
   buildLUT();
 
-  function staticOne(k, i) {
-    var G = C.G, Lf = FIXED[k];
-    var px = G.PX[i], py = G.PY[i], pz = G.PZ[i];
+  /* 照明 k が点 p（向き n）を照らす量（やわらかい影つき） */
+  function fixedAt(k, px, py, pz, nx, ny, nz) {
+    var Lf = FIXED[k];
     var dx = Lf.x - px, dy = Lf.y - py, dz = Lf.z - pz;
     var d2 = dx * dx + dy * dy + dz * dz, dist = Math.sqrt(d2), inv = 1 / dist;
-    var ndl = (G.NX[i] * dx + G.NY[i] * dy + G.NZ[i] * dz) * inv;
+    var ndl = (nx * dx + ny * dy + nz * dz) * inv;
     ndl = (ndl + 0.12) / 1.12;
     if (ndl <= 0) return 0;
     /* 影：照明までの間に岩があるか（やわらかいふち） */
-    var sh = 1, ox = px + G.NX[i] * 0.05, oy = py + G.NY[i] * 0.05, oz = pz + G.NZ[i] * 0.05;
+    var sh = 1, ox = px + nx * 0.05, oy = py + ny * 0.05, oz = pz + nz * 0.05;
     var n = Math.max(6, Math.min(34, (dist / 0.16) | 0)), gapAt = C.gapAt;
     for (var s = 1; s < n; s++) {
       var t = s / n, qx = ox + dx * t, qy = oy + dy * t, qz = oz + dz * t;
@@ -63,6 +63,56 @@
     if (sh <= 0) return 0;
     return ndl * sh * Lf.I / (d2 + Lf.soft);
   }
+  function staticOne(k, i) {
+    var G = C.G;
+    return fixedAt(k, G.PX[i], G.PY[i], G.PZ[i], G.NX[i], G.NY[i], G.NZ[i]);
+  }
+  Lg.fixedAt = fixedAt;
+
+  /* 育つ石の光（形にそった点ごと）。F は照明ごとの量（照明がつくまで計算しない） */
+  Lg.formFixed = function (Ls) {
+    var n = Ls.n, F = Ls.F, nf = FIXED.length;
+    for (var i = 0; i < n; i++) {
+      for (var k = 0; k < nf; k++) F[i * nf + k] = fixedAt(k, Ls.PX[i], Ls.PY[i], Ls.PZ[i], Ls.NX[i], Ls.NY[i], Ls.NZ[i]);
+    }
+    Ls.fOK = true;
+  };
+  Lg.formFrame = function (Ls) {
+    var n = Ls.n, F = Ls.F, nf = FIXED.length, w = this.w, d = Ls.img.data;
+    var any = false;
+    for (var k = 0; k < nf; k++) if (w[k] > 0.0005) any = true;
+    if (any && !Ls.fOK) this.formFixed(Ls);
+    var wr = [], wg = [], wb = [];
+    for (k = 0; k < nf; k++) { var c = FIXED[k].col, ww = any ? w[k] : 0; wr.push(ww * c[0]); wg.push(ww * c[1]); wb.push(ww * c[2]); }
+    var a0 = this.amb;
+    var la = this.lantern, lx = la.x, ly = la.y, lz = la.z;
+    var I = la.I * la.flick, cr = la.col[0] * I, cg = la.col[1] * I, cb = la.col[2] * I;
+    var r0 = la.r0 * la.r0, r1 = la.r1 * la.r1, ir = 1 / (r1 - r0);
+    var ex = this.exposure * LUTS, mx = LUTN - 1;
+    var PX = Ls.PX, PY = Ls.PY, PZ = Ls.PZ, NX = Ls.NX, NY = Ls.NY, NZ = Ls.NZ;
+    for (var i = 0, p = 0; i < n; i++, p += 4) {
+      var er = a0, eg = a0 * 0.95, eb = a0 * 0.88;
+      if (any) {
+        var b = i * nf;
+        for (k = 0; k < nf; k++) { var f = F[b + k]; if (f > 0) { er += f * wr[k]; eg += f * wg[k]; eb += f * wb[k]; } }
+      }
+      var dx = lx - PX[i], dy = ly - PY[i], dz = lz - PZ[i], d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < r1) {
+        var ndl = (NX[i] * dx + NY[i] * dy + NZ[i] * dz) / Math.sqrt(d2);
+        ndl = (ndl + 0.2) * 0.8333;
+        if (ndl > 0) {
+          var fo = 1;
+          if (d2 > r0) { fo = 1 - (d2 - r0) * ir; fo = fo * fo * (3 - 2 * fo); }
+          var a = ndl * fo / (d2 + 0.12);
+          er += a * cr; eg += a * cg; eb += a * cb;
+        }
+      }
+      var ir_ = (er * ex) | 0, ig = (eg * ex) | 0, ib = (eb * ex) | 0;
+      d[p] = LUT[ir_ > mx ? mx : ir_]; d[p + 1] = LUT[ig > mx ? mx : ig]; d[p + 2] = LUT[ib > mx ? mx : ib]; d[p + 3] = 255;
+    }
+    Ls.ctx.putImageData(Ls.img, 0, 0);
+  };
+
   /* 照明の光を格子に（全体／一部） */
   Lg.buildStatic = function () {
     var G = C.G, N = G.N;
@@ -209,8 +259,8 @@
   function makeDot() {
     var n = 32; dot = U.makeCanvas(n, n);
     var c = dot.getContext('2d'), gr = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,250,235,0.85)');
-    gr.addColorStop(0.45, 'rgba(255,230,190,0.22)'); gr.addColorStop(1, 'rgba(255,220,180,0)');
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,250,235,0.8)');
+    gr.addColorStop(0.3, 'rgba(255,235,200,0.14)'); gr.addColorStop(1, 'rgba(255,220,180,0)');
     c.fillStyle = gr; c.fillRect(0, 0, n, n);
   }
   Lg.drawGlints = function (ctx, extra, time) {
@@ -241,7 +291,7 @@
         if (s > 1.4) s = 1.4;
         var sx = gl.sx, sy = gl.sy;
         if (sx === undefined) { sx = V.sx(gl.x, gl.z); sy = V.sy(gl.y, gl.z); }
-        var sz = (1.6 + 2.6 * Math.min(1, s)) * gl.sz;
+        var sz = (1.3 + 2.2 * Math.min(1, s)) * gl.sz;
         ctx.globalAlpha = Math.min(1, s * (0.85 + 0.15 * tw));
         ctx.drawImage(dot, sx - sz, sy - sz, sz * 2, sz * 2);
         drawn++;
@@ -257,14 +307,13 @@
     var la = this.lantern, w = this.w;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
     for (var fi = 0; fi < forms.length; fi++) {
       var f = forms[fi];
       var Z = f.Z, k = V.f / Z, ax = V.sx(f.X, Z);
       var wpx = f.R * k;
       if (!f.dynamic && (wpx < 4.5 || f.kind === 1)) continue;
       var sheenK = f.kind === 1 ? 0.45 : 1;
-      var n = Math.max(4, Math.min(14, Math.round(f.L * k / 18)));
+      var n = Math.max(6, Math.min(70, Math.round(f.L * k / 3.5)));
       for (var li = -1; li < FIXED.length; li++) {
         var lx, ly, lz, I, cut = false;
         if (li < 0) { lx = la.x; ly = la.y; lz = la.z; I = la.I * la.flick; }
@@ -296,16 +345,21 @@
         if (any < 0.025) continue;
         var col = li < 0 ? la.col : FIXED[li].col;
         var cs = 'rgb(' + ((200 + 55 * col[0]) | 0) + ',' + ((200 + 55 * col[1]) | 0) + ',' + ((190 + 55 * col[2]) | 0) + ')';
-        ctx.strokeStyle = cs;
-        for (var m = 0; m < smp.length - 1; m++) {
-          var A = smp[m], B = smp[m + 1];
-          if (!A || !B) continue;
-          var aa = (A.a + B.a) * 0.5; if (aa < 0.02) continue;
-          var lw = Math.max(0.7, Math.min(A.w, B.w) * 0.22);
-          ctx.globalAlpha = aa * 0.45; ctx.lineWidth = lw * 2.4;
-          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-          ctx.globalAlpha = aa; ctx.lineWidth = lw;
-          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.fillStyle = cs;
+        /* すじは台形をつないで描く（重なりで丸い粒ができないように） */
+        for (var layer = 0; layer < 3; layer++) {
+          var wk = layer === 0 ? 1.5 : layer === 1 ? 0.75 : 0.3, ak = layer === 0 ? 0.16 : layer === 1 ? 0.3 : 0.75;
+          for (var m = 0; m < smp.length - 1; m++) {
+            var A = smp[m], B = smp[m + 1];
+            if (!A || !B) continue;
+            var aa = (A.a + B.a) * 0.5; if (aa < 0.02) continue;
+            var wa = Math.max(0.6, Math.min(5, A.w * 0.13)) * wk, wb = Math.max(0.6, Math.min(5, B.w * 0.13)) * wk;
+            ctx.globalAlpha = aa * ak;
+            ctx.beginPath();
+            ctx.moveTo(A.x - wa, A.y); ctx.lineTo(A.x + wa, A.y);
+            ctx.lineTo(B.x + wb, B.y); ctx.lineTo(B.x - wb, B.y);
+            ctx.closePath(); ctx.fill();
+          }
         }
       }
     }
