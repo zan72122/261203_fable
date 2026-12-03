@@ -175,6 +175,9 @@
     var lights = k < 0.5 ? STUDIO_L : SH.lights, amb = k < 0.5 ? STUDIO_AMB : SH.amb;
     D.render(ctx, gl, { ox: c.ox, oy: c.oy, ax: Math.cos(c.a), ay: Math.sin(c.a), s: c.s },
       { phi: gl.phi, heat: 1, emit: 0, tc: 1, sigma: gl.color.sig, dens: 1, lights: lights, amb: amb, spec: 1.0, gq: Math.min(1.4, V.gq * 1.4) });
+    /* 起き上がったら、開いた口が上から少し見える */
+    var up = U.sstep(0.35, 0.05, Math.abs(c.a - Math.PI / 2)) * U.sstep(0.5, 0.9, gl.flare);
+    if (up > 0.01) SH.drawMouth(ctx, gl, c.ox, c.oy, c.s, up);
   }
 
   function drawFx(t) {

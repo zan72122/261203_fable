@@ -200,14 +200,19 @@
 
   /* 口（上から少し見える楕円） */
   function mouth(c, v) {
-    var f = vaseFrame(v), gl = v.gl, s = f.s, a = gl.at(0.05), r = a.R * s, ri = a.Ri * s;
-    var x = f.ox, y = f.oy + 1, k = 0.2;
+    var f = vaseFrame(v);
+    SH.drawMouth(c, v.gl, f.ox, f.oy, f.s, 1);
+  }
+  SH.drawMouth = function (c, gl, x, y0, s, al) {
+    var a = gl.at(0.05), r = a.R * s, ri = a.Ri * s, y = y0 + 1, k = 0.2;
+    c.save(); c.globalAlpha = al;
     c.fillStyle = 'rgba(40,30,20,0.18)'; c.beginPath(); c.ellipse(x, y, ri, ri * k, 0, 0, 6.283); c.fill();
     c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.2;
     c.beginPath(); c.ellipse(x, y, r * 0.98, r * k, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
     c.strokeStyle = 'rgba(255,255,255,0.25)';
     c.beginPath(); c.ellipse(x, y, ri, ri * k, 0, 0.1, Math.PI - 0.1); c.stroke();
-  }
+    c.restore();
+  };
 
   SH.build = function () {
     SH.layout();
