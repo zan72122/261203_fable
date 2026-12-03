@@ -29,7 +29,69 @@
   }
   Fx.burstDust = function (rimR, n, strong) { for (var i = 0; i < n; i++) spawnDust(rimR, strong); };
 
+  /* 落ち葉：空気が動くと、いっしょに吸いこまれたり吹き出されたりする */
+  var LEAFC = ['#e9bf3c', '#f0cf58', '#e08a3a', '#c9643a', '#d9a53a'];
+  Fx.leaves = [];
+  (function () {
+    var r = PB.rng(31), i;
+    for (i = 0; i < 18; i++) {
+      var th = r() * 6.2832;
+      Fx.leaves.push({ c: Math.cos(th), s: Math.sin(th), rho: W.Rc * W.rFlat + 0.7 + r() * 4.2, z: 0, vr: 0, rot: r() * 6.28, spin: 0,
+        col: LEAFC[(r() * LEAFC.length) | 0], a: 1, hid: false, sz: 0.065 + r() * 0.04, ph: r() * 6.28 });
+    }
+  })();
+  function updateLeaves(dt, cloth, G) {
+    var L = Fx.leaves, i, p, open = cloth.rimZ > 0.3, q = open ? cloth.Q : 0, rim = cloth.rimR;
+    for (i = 0; i < L.length; i++) {
+      p = L[i];
+      if (p.hid) {
+        p.a = Math.max(0, p.a - dt * 4);
+        /* 空気が出てくるとき、いっしょに外へ */
+        if (open && cloth.Q < -12 && Fx.rnd() < dt * 1.5) { p.hid = false; p.rho = rim + 0.1; p.vr = 2 + Fx.rnd() * 2.5; p.z = 0.25; }
+        else if (G.mode === 'idle' && G.A < 0.02 && cloth.apex < 0.1 && Fx.rnd() < dt * 0.5) {
+          p.hid = false; p.rho = rim + 2.5 + Fx.rnd() * 3; p.vr = -0.6; p.z = 0.1;
+        }
+        continue;
+      }
+      p.a = Math.min(1, p.a + dt * 2);
+      var u = -q / (6.2832 * Math.max(p.rho, 2) * 1.3);          // その場所の風の速さ
+      if (u < -6) u = -6; else if (u > 5) u = 5;
+      var d = p.rho - rim, reach = Math.max(0, 1 - Math.max(0, d - 0.5) / 4.5);
+      u *= reach;
+      var windy = Math.abs(u) > 0.35;
+      p.vr += ((windy ? u * 0.85 : 0) - p.vr) * Math.min(1, dt * (windy ? 2.6 : 5));
+      p.rho += p.vr * dt;
+      var zt = windy ? Math.min(0.55, Math.abs(u) * 0.13) + Math.sin(G.time * 7 + p.ph) * 0.06 : 0;
+      p.z += (Math.max(0, zt) - p.z) * Math.min(1, dt * 5);
+      p.spin = p.vr * 3; p.rot += p.spin * dt;
+      if (p.rho < rim - 0.4 && open) p.hid = true;
+      if (!open && p.rho < rim + 0.45) { p.rho = rim + 0.45; p.vr = Math.max(p.vr, 0.3); }   // 布の上にはのらない
+      if (p.rho > 16) p.rho = 16;
+    }
+  }
+  Fx.drawLeaves = function (ctx, far) {
+    var L = this.leaves, i, p;
+    for (i = 0; i < L.length; i++) {
+      p = L[i];
+      if (p.a < 0.03 || (p.s > 0) !== far) continue;
+      cam.project(p.c * p.rho, p.s * p.rho, p.z + 0.01, o);
+      var k = cam.f / o[2], r = k * p.sz;
+      if (r < 0.8) continue;
+      ctx.globalAlpha = p.a;
+      if (p.z > 0.03) {
+        cam.project(p.c * p.rho + p.z * 0.9, p.s * p.rho + p.z * 0.4, 0, o2);
+        ctx.fillStyle = 'rgba(64,48,84,0.22)';
+        ctx.beginPath(); ctx.ellipse(o2[0], o2[1], r, r * 0.35, 0, 0, 6.2832); ctx.fill();
+      }
+      ctx.fillStyle = p.col;
+      var fl = p.z > 0.03 ? 0.3 + 0.5 * Math.abs(Math.sin(p.rot * 1.7)) : 0.42;
+      ctx.beginPath(); ctx.ellipse(o[0], o[1], r, r * fl, p.rot, 0, 6.2832); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  };
+
   Fx.update = function (dt, cloth, G) {
+    updateLeaves(dt, cloth, G);
     var i, p, q = cloth.Q, open = cloth.rimZ > 0.25;
     this.openK = PB.smooth(0.15, 0.55, cloth.rimZ);
     /* 流量に応じてすじを出す */

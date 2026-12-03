@@ -95,7 +95,7 @@
     }
     PB.Fx.update(dt, cloth, G);
     PB.Audio.update(dt, cloth, G);
-    var zt = 1 + 0.24 * PB.ease(cloth.apex / 5.4);
+    var zt = 1 + 0.32 * PB.ease(cloth.apex / 5.4);
     G.zoom += (zt - G.zoom) * (1 - Math.exp(-dt * 1.6));
   }
 
@@ -132,13 +132,13 @@
     ren.drawContact(ctx);
     kids.drawShadows(ctx);
     var Fx = PB.Fx;
-    Fx.drawDust(ctx, true); Fx.drawStreaks(ctx, true);
+    Fx.drawLeaves(ctx, true); Fx.drawDust(ctx, true); Fx.drawStreaks(ctx, true);
     kids.draw(ctx, true, G);
     ren.draw(ctx);
     Fx.drawGlints(ctx, ren);
     Fx.drawStreaks(ctx, false);
     kids.draw(ctx, false, G);
-    Fx.drawDust(ctx, false);
+    Fx.drawLeaves(ctx, false); Fx.drawDust(ctx, false);
     ctx.setTransform(PR, 0, 0, PR, 0, 0);
     Fx.drawHint(ctx, VW, VH);
     if (G.time < 0.9) {                     // はじまりは、ふわっと明るく
