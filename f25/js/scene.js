@@ -189,6 +189,22 @@
     return out;
   };
 
+  /* 崖の1点（てっぺんの雪のふち・水ぎわのえぐれ・かすみ込み） */
+  S.cliffPixel = function (xw, Y, top, nx, nz, fresh, scar, zf, out) {
+    if (scar) S.shadeScar(xw, Y, nx, nz, out);
+    else S.shadeIce(xw, Y, nx, nz, fresh, out);
+    var dt = top - Y;
+    if (dt < 0.9) { var sn = U.sstep(0.9, 0.2, dt) * (0.5 + 0.5 * N.n1(xw / 0.9, 72)); out[0] = U.lerp(out[0], 252, sn * 0.7); out[1] = U.lerp(out[1], 250, sn * 0.7); out[2] = U.lerp(out[2], 246, sn * 0.7); }
+    if (Y < 3.2) {
+      var nt = U.sstep(3.2, 0.6, Y + 0.6 * N.n1(xw / 3, 71));
+      out[0] = U.lerp(out[0], out[0] * 0.45, nt); out[1] = U.lerp(out[1], out[1] * 0.62, nt); out[2] = U.lerp(out[2], out[2] * 0.78, nt);
+    }
+    var haze = U.sat((zf - 240) / 1400) * 0.6 + 0.04;
+    out[0] = U.lerp(out[0], 214, haze); out[1] = U.lerp(out[1], 220, haze); out[2] = U.lerp(out[2], 228, haze);
+    return out;
+  };
+  S.freshAt = function (xw) { return 0.15 + 0.85 * U.sstep(16, 24, xw) * (1 - U.sstep(54, 64, xw)) + 0.25 * U.sstep(60, 200, xw); };
+
   /* 上の雪の面（塊が倒れると見える） */
   S.shadeSnow = function (u, w, out) {
     var n = N.fbm(u / 4, w / 4, 4), c = N.ridge(u / 10, w / 3, 3);

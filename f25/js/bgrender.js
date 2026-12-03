@@ -5,7 +5,7 @@
   var IB = g.IB, U = IB.U, N = IB.N, V = IB.view, cam = IB.cam, S = IB.S, L = IB.light.L;
 
   var BG = IB.bg = { ready: false, progress: 0 };
-  var jobs = [], W, H, s, f0, hy0, h0, cx;
+  var jobs = [], W, H, s, f0, hy0, h0, cx, mT = 0, H0 = 0;
   var d0, d2, img0, img2;
   var col = {};
 
@@ -102,9 +102,9 @@
         ridges.push(arr);
       }
     }
-    while (rows0 < H) {
-      var y = rows0, e = (hy0 - (y + 0.5) / s) / f0;
-      var o = y * W * 4;
+    while (rows0 < H0) {
+      var y = rows0 - mT, e = (hy0 - (y + 0.5) / s) / f0;
+      var o = rows0 * W * 4;
       for (var x = 0; x < W; x++, o += 4) {
         var a = ((x + 0.5) / s - cx) / f0;
         var done = false;
@@ -128,8 +128,8 @@
       rows0++;
       if (g.performance.now() - t0 > budget) break;
     }
-    BG.p0 = rows0 / H;
-    return rows0 >= H;
+    BG.p0 = rows0 / H0;
+    return rows0 >= H0;
   }
 
   /* ---------- 層2（氷河の崖） ---------- */
@@ -171,24 +171,12 @@
         var xw = col.x[i], zf = col.z[i], top = col.top[i], nx = col.nx[i], nz = col.nz[i];
         var yT = col.topR[i], yB = col.base[i];
         var r0 = Math.max(0, Math.floor(yT)), r1 = Math.min(H - 1, Math.ceil(yB));
-        var fresh = 0.15 + 0.85 * U.sstep(16, 24, xw) * (1 - U.sstep(54, 64, xw)) + 0.25 * U.sstep(60, 200, xw);
-        var haze = U.sat((zf - 240) / 1400) * 0.6 + 0.04;
+        var fresh = S.freshAt(xw);
         var scar = col.scar[i];
         for (var y = r0; y <= r1; y++) {
           var cy = (y + 0.5) / s;
           var Y = h0 - (cy - hy0) * zf / f0;
-          if (scar) S.shadeScar(xw, Y, nx, nz, c);
-          else S.shadeIce(xw, Y, nx, nz, fresh, c);
-          /* てっぺんの雪のふち */
-          var dt = top - Y;
-          if (dt < 0.9) { var sn = U.sstep(0.9, 0.2, dt) * (0.5 + 0.5 * N.n1(xw / 0.9, 72)); c[0] = U.lerp(c[0], 252, sn * 0.7); c[1] = U.lerp(c[1], 250, sn * 0.7); c[2] = U.lerp(c[2], 246, sn * 0.7); }
-          /* 水ぎわのえぐれ（波で削られて暗く青い） */
-          if (Y < 3.2) {
-            var nt = U.sstep(3.2, 0.6, Y + 0.6 * N.n1(xw / 3, 71));
-            c[0] = U.lerp(c[0], c[0] * 0.45, nt); c[1] = U.lerp(c[1], c[1] * 0.62, nt); c[2] = U.lerp(c[2], c[2] * 0.78, nt);
-          }
-          /* 遠いところは空気でかすむ */
-          c[0] = U.lerp(c[0], 214, haze); c[1] = U.lerp(c[1], 220, haze); c[2] = U.lerp(c[2], 228, haze);
+          S.cliffPixel(xw, Y, top, nx, nz, fresh, scar, zf, c);
           var a = 1;
           if (y === r0) a = U.sat(r0 + 1 - yT);
           if (y === r1) a = Math.min(a, U.sat(yB - r1 + 0.5));
@@ -204,8 +192,9 @@
   }
 
   /* ---------- 鏡像（その層の水ぎわで上下反転）。半分の解像度で持つ ---------- */
-  function flipLayer(src, wlRow) {
-    /* wlRow(i) は列 i の水ぎわの行（bg 画素） */
+  function flipLayer(src, wlRow, off) {
+    /* wlRow(i) は列 i の水ぎわの行（bg 画素）。off: 元の画像の上の余白の行数 */
+    off = off || 0;
     var out = new Uint8ClampedArray(W * H * 4);
     for (var i = 0; i < W; i++) {
       var b = wlRow(i);
@@ -215,7 +204,7 @@
         var sy = 2 * b - y - 1;
         if (sy < 0) break;
         var j = Math.floor(sy), ft = sy - j;
-        var o = (y * W + i) * 4, p = (j * W + i) * 4, q = p + W * 4;
+        var o = (y * W + i) * 4, p = ((j + off) * W + i) * 4, q = p + W * 4;
         if (j + 1 >= H) q = p;
         out[o] = src[p] + (src[q] - src[p]) * ft; out[o + 1] = src[p + 1] + (src[q + 1] - src[p + 1]) * ft;
         out[o + 2] = src[p + 2] + (src[q + 2] - src[p + 2]) * ft; out[o + 3] = src[p + 3] + (src[q + 3] - src[p + 3]) * ft;
@@ -231,7 +220,7 @@
   }
   function jobRefl() {
     var wl0 = (hy0 + f0 * h0 / S.DFAR) * s;
-    var r0 = flipLayer(d0, function () { return wl0; });
+    var r0 = flipLayer(d0, function () { return wl0; }, mT);
     var c0 = U.makeCanvas(W, H), x0 = c0.getContext('2d');
     x0.putImageData(new ImageData(r0, W, H), 0, 0);
     BG.R0 = half(c0);
@@ -242,7 +231,7 @@
     return true;
   }
   function jobPut() {
-    BG.L0 = U.makeCanvas(W, H); BG.L0.getContext('2d').putImageData(img0, 0, 0);
+    BG.L0 = U.makeCanvas(W, H0); BG.L0.getContext('2d').putImageData(img0, 0, 0); BG.mT = mT;
     BG.L2 = U.makeCanvas(W, H); BG.L2.getContext('2d').putImageData(img2, 0, 0);
     return true;
   }
@@ -253,13 +242,14 @@
     s = V.dpr; W = Math.round(V.W * s); H = Math.round(V.H * s);
     f0 = cam.base.f; hy0 = cam.base.hy; h0 = cam.base.h; cx = V.W * 0.5;
     BG.s = s; BG.W = W; BG.H = H;
-    img0 = new ImageData(W, H); d0 = img0.data;
+    mT = Math.round(H * 0.3); H0 = H + mT;
+    img0 = new ImageData(W, H0); d0 = img0.data;
     img2 = new ImageData(W, H); d2 = img2.data;
     rows0 = 0; cols2 = 0; ridges = null;
     buildColumns();
     BG.col = col;
     jobs = [jobL2, jobL0, jobPut, jobRefl];
-    if (IB.sprites) jobs.push(function (b) { return IB.sprites.job(b); });
+    if (IB.sprites) { IB.sprites.started = false; jobs.push(function (b) { return IB.sprites.job(b); }); }
     BG.t0 = g.performance.now();
   };
   /* budget ミリ秒だけ進める。全部終わったら true */
