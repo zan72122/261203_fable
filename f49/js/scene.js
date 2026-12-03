@@ -57,36 +57,72 @@
 
   /* ---------- 雲（わた雲。焼いた絵を3色ぶん持つ） ---------- */
   var clouds = [];
-  function bakeCloud(w, h, seed, shade, litc, glow) {
-    var sc = Math.min(1, V.dpr0) * 0.7;
-    var cw = Math.round(w * sc * 1.3), ch = Math.round(h * sc * 1.8);
-    var cv = U.canvas(cw, ch), c = cv.getContext('2d');
-    var r = U.rng(seed), puffs = [], i;
-    var baseY = ch * 0.78;
+  /* 雲の密度と光（画素ごと）。光は「太陽の方向にどれだけ雲が少ないか」で決める */
+  function cloudField(w, h, seed) {
+    var sc = Math.min(1, V.dpr0) * 0.6;
+    var cw = Math.round(w * sc * 1.25), ch = Math.round(h * sc * 1.7);
+    var r = U.rng(seed), puffs = [], i, j, nz = U.makeNoise(seed * 7 + 3);
+    var baseY = ch * 0.8, W2 = w * sc;
+    /* 大きな山 → その上に小さなこぶ（カリフラワーの形） */
+    for (i = 0; i < 16; i++) {
+      var u = r() * 2 - 1, top = Math.sqrt(Math.max(0, 1 - u * u));
+      var rad = (0.13 + 0.12 * top * (0.5 + r())) * W2 * 0.55;
+      puffs.push([cw * 0.5 + u * W2 * 0.44, baseY - rad * 0.5 - r() * top * h * sc * 0.45, rad]);
+    }
+    var n0 = puffs.length;
     for (i = 0; i < 34; i++) {
-      var u = r() * 2 - 1, x = cw * 0.5 + u * w * sc * 0.48;
-      var top = Math.sqrt(Math.max(0, 1 - u * u * 0.9));
-      var rad = (0.10 + 0.16 * top * (0.6 + 0.6 * r())) * w * sc * 0.55;
-      var y = baseY - rad * 0.6 - r() * top * h * sc * 0.55;
-      puffs.push([x, y, rad]);
+      var pp = puffs[Math.floor(r() * n0)], an = -PI * (0.1 + 0.8 * r());
+      var rr2 = pp[2] * (0.3 + 0.25 * r());
+      puffs.push([pp[0] + Math.cos(an) * pp[2] * 0.85, pp[1] + Math.sin(an) * pp[2] * 0.8, rr2]);
     }
-    function layer(col, dx, dy, k, a) {
-      for (var j = 0; j < puffs.length; j++) {
-        var p = puffs[j], rr = p[2] * k;
-        var gr = c.createRadialGradient(p[0] + dx * p[2], p[1] + dy * p[2], 0, p[0] + dx * p[2], p[1] + dy * p[2], rr);
-        gr.addColorStop(0, U.css(col, a)); gr.addColorStop(0.55, U.css(col, a * 0.85)); gr.addColorStop(1, U.css(col, 0));
-        c.fillStyle = gr; c.beginPath(); c.arc(p[0] + dx * p[2], p[1] + dy * p[2], rr, 0, TAU); c.fill();
+    var D = new Float32Array(cw * ch);
+    for (j = 0; j < ch; j++) for (i = 0; i < cw; i++) {
+      var d = 0;
+      for (var k = 0; k < puffs.length; k++) {
+        var p = puffs[k], dx = (i - p[0]) / p[2], dy = (j - p[1]) / p[2], q = dx * dx + dy * dy;
+        if (q < 3) d += Math.exp(-q * 2.2) * (k < n0 ? 1 : 0.8);
       }
+      var n = nz.fbm(i / (W2 * 0.07), j / (W2 * 0.07), 4) * 0.5;
+      d = d * (1 + n);
+      d *= U.sstep(baseY + h * sc * 0.04, baseY - h * sc * 0.1, j);
+      D[j * cw + i] = d;
     }
-    layer(shade, 0, 0.12, 1.0, 0.9);
-    layer(litc, -0.22, -0.28, 0.78, 0.8);
-    if (glow) layer(glow, -0.35, -0.35, 0.5, 0.5);
-    /* 底を平らに */
-    c.globalCompositeOperation = 'destination-out';
-    var bg = c.createLinearGradient(0, baseY - h * sc * 0.06, 0, baseY + h * sc * 0.08);
-    bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, 'rgba(0,0,0,1)');
-    c.fillStyle = bg; c.fillRect(0, baseY - h * sc * 0.06, cw, ch);
-    cv.sc = sc;
+    /* 光：面の向き（密度の傾き）＋ 太陽までの雲の厚み */
+    var Lm = new Float32Array(cw * ch), st = Math.max(2, W2 * 0.02);
+    for (j = 1; j < ch - 1; j++) for (i = 1; i < cw - 1; i++) {
+      var kk = j * cw + i;
+      var gx = D[kk + 1] - D[kk - 1], gy = D[kk + cw] - D[kk - cw];
+      var nx = -gx, ny = -gy, nzv = 0.06, nl = Math.sqrt(nx * nx + ny * ny + nzv * nzv);
+      var lam = Math.max(0, (nx * -0.62 + ny * -0.68 + nzv * 0.4) / nl);
+      var acc = 0;
+      for (var s2 = 1; s2 <= 5; s2++) {
+        var xi = Math.round(i - s2 * st * 0.7), yi = Math.round(j - s2 * st * 0.8);
+        if (xi < 0 || yi < 0) break;
+        acc += D[yi * cw + xi];
+      }
+      var tr = Math.exp(-acc * 0.2);
+      Lm[kk] = U.clamp(0.25 + 0.5 * lam + 0.45 * tr, 0, 1.2);
+    }
+    return { w: cw, h: ch, D: D, Lm: Lm, sc: sc, baseY: baseY };
+  }
+  function cloudColor(f, shade, litc, rim) {
+    var cv = U.canvas(f.w, f.h), c = cv.getContext('2d'), im = c.createImageData(f.w, f.h), d = im.data;
+    for (var j = 0; j < f.h; j++) for (var i = 0; i < f.w; i++) {
+      var k = j * f.w + i, den = f.D[k];
+      var a = U.sstep(0.22, 0.6, den);
+      if (a <= 0.002) continue;
+      var l = f.Lm[k], bot = U.sstep(f.baseY - f.h * 0.4, f.baseY, j) * 0.3;
+      var e = U.clamp(l - bot, 0, 1);
+      var edge = (1 - U.sstep(0.22, 0.5, den)) * U.sat(l);
+      var p = k * 4;
+      for (var ch2 = 0; ch2 < 3; ch2++) {
+        var v = shade[ch2] + (litc[ch2] - shade[ch2]) * e + (rim ? rim[ch2] * edge * 0.5 : 0);
+        d[p + ch2] = U.clamp(v, 0, 1) * 255;
+      }
+      d[p + 3] = a * 255;
+    }
+    c.putImageData(im, 0, 0);
+    cv.sc = f.sc;
     return cv;
   }
 
@@ -375,11 +411,29 @@
     var flat = U.canvas(w, h); flat.getContext('2d').drawImage(cv, 0, 0);
     /* 影：時計台・木・街灯（日なたの絵だけ） */
     softPoly(c, towerShadowPoly(), 0, y0, dpr, SHADE, 1, 1.2);
+    baseAO(c, y0, dpr);
     for (var t = 0; t < trees.length; t++) treeShadow(c, trees[t], y0, dpr);
     for (var l = 0; l < lamps.length; l++) lampShadow(c, lamps[l], y0, dpr);
+    baseAO(flat.getContext('2d'), y0, dpr);
     gnd.day = cv; gnd.flat = flat; gnd.y0 = y0; gnd.h = y1 - y0;
   }
   var SHADE = 'rgb(140,148,170)';
+  /* 時計台と家なみの足もとの、うすい影（接地感） */
+  function baseAO(c, y0, dpr) {
+    var o = {}, o2 = {};
+    L.world(-4.6, 0, 30, o); L.world(4.6, 0, 30, o2);
+    c.save(); c.globalCompositeOperation = 'multiply';
+    var yb = (o.y - y0) * dpr, hh = 6 * dpr;
+    var gr = c.createLinearGradient(0, yb - 1, 0, yb + hh);
+    gr.addColorStop(0, 'rgb(120,122,135)'); gr.addColorStop(1, 'rgb(255,255,255)');
+    c.fillStyle = gr; c.fillRect(o.x * dpr, yb - 1, (o2.x - o.x) * dpr, hh + 1);
+    L.world(0, 0, ZB, o);
+    yb = (o.y - y0) * dpr; hh = 3 * dpr;
+    gr = c.createLinearGradient(0, yb - 1, 0, yb + hh);
+    gr.addColorStop(0, 'rgb(150,150,160)'); gr.addColorStop(1, 'rgb(255,255,255)');
+    c.fillStyle = gr; c.fillRect(0, yb - 1, L.W * dpr, hh + 1);
+    c.restore();
+  }
 
   /* ---------- 木（プラタナス） ---------- */
   var trees = [], lamps = [];
@@ -420,7 +474,7 @@
     var r = U.rng(T0.seed * 77 + 1), i;
     /* 幹（プラタナスのまだらな樹皮） */
     var trunkTop = Hh - R0 * 1.3;
-    c.beginPath(); c.moveTo(-0.32, 0); c.lineTo(-0.2, -trunkTop); c.lineTo(0.2, -trunkTop); c.lineTo(0.34, 0); c.closePath();
+    c.beginPath(); c.moveTo(-0.42, 0); c.quadraticCurveTo(-0.24, -0.25, -0.24, -0.8); c.lineTo(-0.17, -trunkTop); c.lineTo(0.17, -trunkTop); c.lineTo(0.25, -0.8); c.quadraticCurveTo(0.25, -0.25, 0.44, 0); c.closePath();
     var tg = c.createLinearGradient(-0.35, 0, 0.35, 0);
     tg.addColorStop(0, 'rgb(170,165,140)'); tg.addColorStop(0.5, 'rgb(150,145,118)'); tg.addColorStop(1, 'rgb(92,90,80)');
     c.fillStyle = tg; c.fill();
@@ -430,38 +484,45 @@
       c.beginPath(); c.ellipse((r() - 0.5) * 0.6, -r() * trunkTop, 0.05 + r() * 0.1, 0.1 + r() * 0.2, 0, 0, TAU); c.fill();
     }
     c.restore();
-    /* 枝 */
-    c.strokeStyle = 'rgb(120,115,95)'; c.lineCap = 'round';
-    for (i = 0; i < 6; i++) {
-      var a = -PI / 2 + (r() - 0.5) * 1.6;
-      c.lineWidth = 0.14;
-      c.beginPath(); c.moveTo(0, -trunkTop + 0.2); c.quadraticCurveTo(Math.cos(a) * 0.8, -trunkTop + Math.sin(a) * 0.8, Math.cos(a) * 2, -trunkTop + Math.sin(a) * 2.2); c.stroke();
+    /* 葉のかたまりの中心 */
+    var cy = -(Hh - R0), cl = [];
+    for (i = 0; i < 11; i++) {
+      var an = r() * TAU, d = Math.sqrt(r()) * R0 * 0.62;
+      cl.push([Math.cos(an) * d * 1.1, cy + Math.sin(an) * d * 0.8 - 0.2, R0 * (0.36 + r() * 0.18)]);
     }
-    /* 葉のかたまり：暗い → 中 → 明るい（左上から光） */
-    var cy = -(Hh - R0), blobs = [];
-    for (i = 0; i < 26; i++) {
-      var an = r() * TAU, d = Math.sqrt(r()) * R0 * 0.78;
-      blobs.push([Math.cos(an) * d * 1.08, cy + Math.sin(an) * d * 0.9, R0 * (0.3 + r() * 0.22)]);
+    cl.sort(function (a, b) { return a[1] - b[1]; });
+    /* 枝（かたまりへ向かってのびる） */
+    c.strokeStyle = 'rgb(118,112,92)'; c.lineCap = 'round';
+    for (i = 0; i < cl.length; i++) {
+      c.lineWidth = 0.09 + r() * 0.06;
+      c.beginPath(); c.moveTo(0, -trunkTop + 0.3);
+      c.quadraticCurveTo(cl[i][0] * 0.3, -trunkTop - 0.4 + (cl[i][1] + trunkTop) * 0.3, cl[i][0] * 0.8, cl[i][1] + 0.3); c.stroke();
     }
-    function lay(col, dx, dy, kk, n) {
-      for (var j = 0; j < blobs.length; j++) {
-        var b = blobs[j];
+    /* 葉：かたまりごとに、奥（暗い）→ 手前（明るい）の順に小さな葉を重ねる */
+    var leafL = 0.15;
+    for (var pass = 0; pass < 3; pass++) {
+      for (i = 0; i < cl.length; i++) {
+        var C0 = cl[i], n = pass === 0 ? 150 : pass === 1 ? 170 : 110;
         for (var q = 0; q < n; q++) {
-          var an2 = r() * TAU, dd = r() * b[2] * 0.75;
-          var x = b[0] + Math.cos(an2) * dd + dx * b[2], y = b[1] + Math.sin(an2) * dd + dy * b[2];
-          c.fillStyle = col(r());
-          c.beginPath(); c.arc(x, y, b[2] * kk * (0.25 + 0.3 * r()), 0, TAU); c.fill();
+          var a2 = r() * TAU, dd = Math.sqrt(r()) * C0[2];
+          var lx = Math.cos(a2) * dd, ly = Math.sin(a2) * dd * 0.85;
+          /* 光：かたまりの左上が明るい、全体でも上が明るい */
+          var lit = (-lx * 0.6 - ly * 0.8) / C0[2];
+          var glob = (-(C0[1] + ly - cy) / R0) * 0.35 - (C0[0] + lx) / R0 * 0.2;
+          var v = U.clamp(0.45 + 0.35 * lit + glob + (r() - 0.5) * 0.25 + (pass - 1) * 0.18, 0, 1);
+          if (pass === 2 && v < 0.55) continue;
+          var R1 = Math.round(34 + v * 96), G1 = Math.round(58 + v * 112), B1 = Math.round(28 + v * 48);
+          c.fillStyle = 'rgb(' + R1 + ',' + G1 + ',' + B1 + ')';
+          var sz = leafL * (0.7 + r() * 0.6);
+          c.beginPath(); c.ellipse(C0[0] + lx, C0[1] + ly, sz, sz * 0.55, r() * PI, 0, TAU); c.fill();
         }
       }
     }
-    lay(function (v) { return 'rgb(' + Math.round(38 + v * 12) + ',' + Math.round(62 + v * 14) + ',' + Math.round(34 + v * 8) + ')'; }, 0.1, 0.12, 1, 14);
-    lay(function (v) { return 'rgb(' + Math.round(70 + v * 20) + ',' + Math.round(108 + v * 20) + ',' + Math.round(48 + v * 12) + ')'; }, -0.12, -0.1, 0.8, 12);
-    lay(function (v) { return 'rgb(' + Math.round(120 + v * 30) + ',' + Math.round(156 + v * 24) + ',' + Math.round(74 + v * 16) + ')'; }, -0.3, -0.3, 0.55, 8);
-    /* 葉のすきま（空が見える） */
+    /* ふちを少し透かす */
     c.globalCompositeOperation = 'destination-out';
-    for (i = 0; i < 26; i++) {
-      var an3 = r() * TAU, d3 = (0.35 + r() * 0.55) * R0;
-      c.beginPath(); c.arc(Math.cos(an3) * d3, cy + Math.sin(an3) * d3 * 0.85, 0.08 + r() * 0.18, 0, TAU); c.fill();
+    for (i = 0; i < 60; i++) {
+      var an3 = r() * TAU, d3 = (0.55 + r() * 0.5) * R0;
+      c.beginPath(); c.arc(Math.cos(an3) * d3 * 1.05, cy + Math.sin(an3) * d3 * 0.85, 0.05 + r() * 0.12, 0, TAU); c.fill();
     }
     c.globalCompositeOperation = 'source-over';
     cv.ox = w / 2; cv.oy = (Hh + 0.3) * k; cv.w = w; cv.h = h;
@@ -496,10 +557,12 @@
       var w = s0[0] * kk, h = s0[1] * kk;
       clouds.push({
         x: s0[2] * L.W, y: L.H * s0[3] + 20, w: w, h: h, v: (2.2 + i * 0.6) * kk,
-        day: bakeCloud(w, h, 100 + i, [0.74, 0.79, 0.88], [1, 1, 1]),
-        eve: bakeCloud(w, h, 100 + i, [0.62, 0.52, 0.62], [1.0, 0.86, 0.68], [1, 0.95, 0.8]),
-        dusk: bakeCloud(w, h, 100 + i, [0.36, 0.30, 0.44], [0.98, 0.58, 0.48], [1, 0.75, 0.55])
+        f: null
       });
+      var cf = cloudField(w, h, 100 + i), cl = clouds[clouds.length - 1];
+      cl.day = cloudColor(cf, [0.70, 0.75, 0.85], [1, 1, 1], [0.1, 0.1, 0.1]);
+      cl.eve = cloudColor(cf, [0.66, 0.54, 0.62], [1.0, 0.84, 0.66], [0.3, 0.2, 0.1]);
+      cl.dusk = cloudColor(cf, [0.38, 0.32, 0.46], [1.0, 0.62, 0.5], [0.4, 0.2, 0.1]);
     }
     /* 家なみ */
     var flat = bakeBuildings(dpr), R = flat.R;
@@ -570,7 +633,12 @@
       for (var i = 0; i < SC.wins.length; i++) {
         var wv = SC.wins[i], on = U.sat((lamps - wv.r * 0.7) * 4) * (wv.r < 0.72 ? 1 : 0);
         if (on <= 0.01) continue;
-        ctx.fillStyle = wv.shop ? 'rgba(255,190,110,' + (0.75 * on).toFixed(3) + ')' : 'rgba(255,176,92,' + (0.62 * on).toFixed(3) + ')';
+        var al = (0.3 + 0.5 * U.hash2(i, 5, 77)) * on;
+        if (wv.shop) {
+          var sg = ctx.createLinearGradient(0, wv.y, 0, wv.y + wv.h);
+          sg.addColorStop(0, 'rgba(255,205,130,' + (0.85 * al).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(230,140,70,' + (0.35 * al).toFixed(3) + ')');
+          ctx.fillStyle = sg;
+        } else ctx.fillStyle = 'rgba(255,176,92,' + (0.8 * al).toFixed(3) + ')';
         ctx.fillRect(wv.x, wv.y, wv.w, wv.h);
       }
       ctx.globalCompositeOperation = 'source-over';

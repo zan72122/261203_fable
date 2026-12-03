@@ -205,9 +205,10 @@
       ctx.save(); ctx.beginPath(); T.archPath(ctx, xc, G.stage.floor, SD.spring, SD.hw); ctx.clip();
       if (o > 0.001) {
         /* 中の明かり */
-        var lg = ctx.createRadialGradient(xc, -13.6, 0.05, xc, -13.6, 1.2);
-        lg.addColorStop(0, 'rgba(255,190,110,' + (0.35 * o).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(255,190,110,0)');
+        var lg = ctx.createRadialGradient(xc, -14.5, 0.02, xc, -14.3, 0.9);
+        lg.addColorStop(0, 'rgba(255,200,120,' + (0.32 * o).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(255,190,110,0)');
         ctx.fillStyle = lg; ctx.fillRect(xc - 0.7, -15, 1.4, 2.2);
+        ctx.beginPath(); ctx.arc(xc, -14.55, 0.05, 0, TAU); ctx.fillStyle = 'rgba(255,230,170,' + (0.9 * o).toFixed(3) + ')'; ctx.fill();
       }
       leaf(ctx, xc, SD.spring, SD.hw, xc - SD.hw, 1, SD.hw, ph, -1, GRN, true);
       leaf(ctx, xc, SD.spring, SD.hw, xc + SD.hw, -1, SD.hw, ph, -1, GRN, true);
@@ -216,9 +217,13 @@
     /* まんなかの扉の奥の明かり */
     if (st.doorC > 0.001) {
       ctx.save(); ctx.beginPath(); T.archPath(ctx, 0, G.stage.floor, G.ctr.spring, G.ctr.hw); ctx.clip();
-      var lg2 = ctx.createRadialGradient(0, -14.0, 0.05, 0, -14.0, 1.6);
-      lg2.addColorStop(0, 'rgba(255,200,120,' + (0.4 * st.doorC).toFixed(3) + ')'); lg2.addColorStop(1, 'rgba(255,190,110,0)');
+      var lg2 = ctx.createRadialGradient(0, -15.0, 0.02, 0, -14.6, 1.3);
+      lg2.addColorStop(0, 'rgba(255,205,130,' + (0.34 * st.doorC).toFixed(3) + ')'); lg2.addColorStop(1, 'rgba(255,190,110,0)');
       ctx.fillStyle = lg2; ctx.fillRect(-1, -15.6, 2, 2.9);
+      /* 天井からつるした小さなランプ */
+      ctx.strokeStyle = 'rgba(40,30,20,' + st.doorC.toFixed(3) + ')'; ctx.lineWidth = 0.015;
+      ctx.beginPath(); ctx.moveTo(0, -15.42); ctx.lineTo(0, -15.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -15.04, 0.07, 0, TAU); ctx.fillStyle = 'rgba(255,230,170,' + (0.95 * st.doorC).toFixed(3) + ')'; ctx.fill();
       ctx.restore();
     }
   };
@@ -484,12 +489,20 @@
       ctx.fillStyle = C([0.5, 0.48, 0.5], 0.9); ctx.fillRect(a.x + 0.05, c.y, 0.06, a.y - c.y);
       ctx.beginPath(); ctx.arc(a.x, a.y - 0.08, 0.06, 0, TAU); ctx.fillStyle = C([0.7, 0.64, 0.55]); ctx.fill();
     }
-    /* 床板の裏（下から見える） */
+    /* 床板の裏（下から見える。かげで暗く、格間の飾り） */
     P3(-hw, h0, 0); a = cp(); P3(hw, h0, 0); b = cp(); P3(hw, h0, B.depth); c = cp(); P3(-hw, h0, B.depth); d = cp();
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
     var gr = ctx.createLinearGradient(0, a.y, 0, c.y);
-    gr.addColorStop(0, C([0.5, 0.46, 0.42])); gr.addColorStop(1, C([0.66, 0.6, 0.52]));
+    gr.addColorStop(0, C([0.30, 0.29, 0.31])); gr.addColorStop(0.5, C([0.44, 0.42, 0.41])); gr.addColorStop(1, C([0.56, 0.52, 0.47]));
     ctx.fillStyle = gr; ctx.fill();
+    ctx.strokeStyle = C([0.25, 0.24, 0.26], 1); ctx.lineWidth = 0.02;
+    for (i = 0; i < 9; i++) {
+      var xx = -hw + 0.35 + i * (hw * 2 - 0.7) / 8;
+      P3(xx, h0, 0.12); var e1 = cp(); P3(xx, h0, B.depth - 0.12);
+      ctx.beginPath(); ctx.moveTo(e1.x, e1.y); ctx.lineTo(po.x, po.y); ctx.stroke();
+    }
+    P3(-hw + 0.2, h0, B.depth * 0.5); var m1 = cp(); P3(hw - 0.2, h0, B.depth * 0.5);
+    ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(po.x, po.y); ctx.stroke();
     /* 床板の前の面 */
     P3(-hw, fl, B.depth); a = cp(); P3(hw, fl, B.depth); b = cp();
     ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(c.x, c.y); ctx.lineTo(b.x, b.y); ctx.lineTo(a.x, a.y); ctx.closePath();

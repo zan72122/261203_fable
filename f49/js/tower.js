@@ -21,7 +21,7 @@
     stage: { h0: 12.78, h1: 15.75, hw: 3.6, floor: 12.85 },
     ctr: { hw: 0.9, spring: 14.55 },
     side: { x: 2.4, hw: 0.55, spring: 14.2 },
-    balc: { depth: 1.45, slab: 0.26, rail: 0.46, hw: 3.95 },
+    balc: { depth: 1.38, slab: 0.2, rail: 0.46, hw: 3.95 },
     c2: { h0: 15.75, h1: 16.22, hw: 3.78, p: 0.4 },
     belfry: { h0: 16.22, h1: 19.05, hw: 3.25, sill: 16.48 },
     bctr: { hw: 0.86, spring: 17.92 },
@@ -415,12 +415,15 @@
     /* 開口の中（暗い舞台裏。赤い布と金の縁） */
     function stageHole(xc, hw, spring) {
       c.save(); c.beginPath(); archPath(c, xc, ST.floor, spring, hw); c.clip();
-      c.fillStyle = vgrad(c, ST.floor, spring + hw, [[0, css([0.16, 0.06, 0.05])], [0.6, css([0.10, 0.04, 0.04])], [1, css([0.06, 0.03, 0.03])]]);
+      c.fillStyle = vgrad(c, ST.floor, spring + hw, [[0, css([0.10, 0.05, 0.04])], [0.5, css([0.05, 0.03, 0.03])], [1, css([0.03, 0.02, 0.02])]]);
       c.fillRect(xc - hw, -spring - hw, hw * 2, spring + hw - ST.floor);
-      /* 奥のカーテンのひだ */
-      for (var fx = xc - hw; fx < xc + hw; fx += 0.16) {
-        c.fillStyle = 'rgba(120,20,25,0.25)'; c.fillRect(fx, -spring - hw, 0.07, spring + hw - ST.floor);
+      /* 奥の幕（暗い赤、ひだ） */
+      for (var fx = xc - hw * 0.8; fx < xc + hw * 0.8; fx += 0.12) {
+        c.fillStyle = 'rgba(90,15,20,0.35)'; c.fillRect(fx, -spring - hw * 0.4, 0.05, spring + hw * 0.4 - ST.floor - 0.1);
       }
+      /* 奥の床（ほんのり明るい） */
+      c.fillStyle = vgrad(c, ST.floor, ST.floor + 0.35, [[0, 'rgba(120,80,50,0.5)'], [1, 'rgba(120,80,50,0)']]);
+      c.fillRect(xc - hw, -ST.floor - 0.35, hw * 2, 0.35);
       /* 側面（壁の厚み）：左は影、右は少し明るい、上の影 */
       c.fillStyle = shd(STUCCO, 0.7); c.fillRect(xc - hw, -spring - hw, 0.13, spring + hw - ST.floor);
       c.fillStyle = lit(STUCCO, 0.55); c.fillRect(xc + hw - 0.1, -spring - hw, 0.1, spring + hw - ST.floor);
