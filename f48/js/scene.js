@@ -247,6 +247,12 @@
     poly(SC.nearFlat = [], [x0, yT + 0.03, -16, 1600, yT + 0.03, -16, 1600, yT + 0.03, -10, x0, yT + 0.03, -10], asph);
     poly(SC.nearFlat, [x1, yG + 0.03, -16, x0, yT + 0.03, -16, x0, yT + 0.03, -10, x1, yG + 0.03, -10], asph);
     poly(SC.nearFlat, [-1500, yG + 0.03, -16, x1, yG + 0.03, -16, x1, yG + 0.03, -10, -1500, yG + 0.03, -10], asph);
+    /* 手前の芝生：刈ったあとのしま模様 */
+    var mow = U.hex('#87b05e');
+    for (z = -19; z > -100; z -= 9) {
+      poly(SC.nearFlat, [x0 + 3, yT + 0.02, z, 900, yT + 0.02, z, 900, yT + 0.02, z - 4.5, x0 + 3, yT + 0.02, z - 4.5], mow);
+      poly(SC.nearFlat, [x1 - 3, yG + 0.02, z, -900, yG + 0.02, z, -900, yG + 0.02, z - 4.5, x1 - 3, yG + 0.02, z - 4.5], mow);
+    }
     /* 岸のふちの黄色い線 */
     poly(SC.nearFlat, [x0, yT + 0.04, -0.45, Lc + 60, yT + 0.04, -0.45, Lc + 60, yT + 0.04, 0, x0, yT + 0.04, 0], C.yellow);
     poly(fl, [x0, yT + 0.04, Wc, Lc + 60, yT + 0.04, Wc, Lc + 60, yT + 0.04, Wc + 0.45, x0, yT + 0.04, Wc + 0.45], C.yellow);

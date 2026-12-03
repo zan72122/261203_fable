@@ -178,5 +178,40 @@
       var col = ny > 0.5 ? C.steelLight : C.steel;
       R.fillS(ctx, fp, 4, R.shade(col, R.lit(nx, ny, nz)), yClip);
     }
+    this.detail(ctx, side, yClip);
+  };
+
+  /* 扉の細部：横のけた・両はしの柱・上の通路の手すり */
+  Gate.prototype.detail = function (ctx, side, yClip) {
+    var xh = this.xh, zh = side ? D.Wc : 0, d = this.dir, n = this.nrm, L = D.leaf, t = D.gateT;
+    var b = Math.max(this.bot, yClip), tp = D.gateTop, y, u;
+    /* 見えている大きな面（v = 0 か v = t） */
+    var px = xh + d[0] * L * 0.5, pz = zh + d[1] * L * 0.5;
+    var v = R.facing(-n[0], 0, -n[1], px, tp * 0.5, pz) ? -0.06 : t + 0.06;
+    function P(uu, vv) { return [xh + d[0] * uu + n[0] * vv, zh + d[1] * uu + n[1] * vv]; }
+    var a = P(0.25, v), c = P(L - 0.25, v);
+    var lw = Math.max(0.8, cam.f / Math.max(20, R.depth(px, tp, pz)) * 0.22);
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (y = this.bot + 0.9; y < tp - 0.2; y += 1.7) if (y > b + 0.05) R.line(ctx, a[0], y, a[1], c[0], y, c[1]);
+    var e0 = P(0.35, v), e1 = P(L - 0.35, v);
+    R.line(ctx, e0[0], b, e0[1], e0[0], tp, e0[1]);
+    R.line(ctx, e1[0], b, e1[1], e1[0], tp, e1[1]);
+    ctx.strokeStyle = 'rgba(128,142,156,0.95)'; ctx.stroke();
+    ctx.beginPath();
+    for (y = this.bot + 0.9; y < tp - 0.2; y += 1.7) if (y - 0.2 > b + 0.05) R.line(ctx, a[0], y - 0.2, a[1], c[0], y - 0.2, c[1]);
+    ctx.strokeStyle = 'rgba(10,14,18,0.45)'; ctx.stroke();
+    /* 上の通路の手すり（白） */
+    ctx.beginPath();
+    var r0 = P(0, t * 0.15), r1 = P(L, t * 0.15), q0 = P(0, t * 0.85), q1 = P(L, t * 0.85);
+    R.line(ctx, r0[0], tp + 1.05, r0[1], r1[0], tp + 1.05, r1[1]);
+    R.line(ctx, q0[0], tp + 1.05, q0[1], q1[0], tp + 1.05, q1[1]);
+    for (u = 0; u <= L; u += 1.6) {
+      var k0 = P(u, t * 0.15), k1 = P(u, t * 0.85);
+      R.line(ctx, k0[0], tp, k0[1], k0[0], tp + 1.05, k0[1]);
+      R.line(ctx, k1[0], tp, k1[1], k1[0], tp + 1.05, k1[1]);
+    }
+    ctx.strokeStyle = 'rgba(240,240,232,0.95)'; ctx.lineWidth = Math.max(0.7, lw * 0.6); ctx.stroke();
+    ctx.lineWidth = 0.8;
   };
 })(window);

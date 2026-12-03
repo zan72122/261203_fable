@@ -67,7 +67,7 @@
     var i;
     /* はじめ：船のまわりに、やさしく広がる輪（さわってね） */
     if (G.phase === 'wait' && G.pt > 2.2 && G.t > 1.5) {
-      var b = S.screenBox(), cx = (b.x0 + b.x1) * 0.5, cy = (b.y0 + b.y1) * 0.5, rr = Math.max(50, Math.min(220, (b.x1 - b.x0) * 0.32));
+      var b = S.screenBox(), cx = (b.x0 + b.x1) * 0.5, cy = b.y0 * 0.62 + b.y1 * 0.38, rr = Math.max(50, Math.min(220, (b.x1 - b.x0) * 0.32));
       var k = U.sstep(2.2, 3.2, G.pt);
       for (i = 0; i < 2; i++) {
         var u = ((G.t * 0.55 + i * 0.5) % 1);
