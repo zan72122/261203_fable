@@ -67,7 +67,7 @@
     hit: function (v, r) {
       if (!ok || !scale) return;
       var now = ac.currentTime;
-      if (now - lastPing < 0.07) return;
+      if (now - lastPing < 0.12) return;
       lastPing = now;
       var size = Math.max(0, Math.min(1, (0.06 - r) / 0.035));           // small grain -> high note
       var idx = Math.round(size * (scale.length - 3) + Math.random() * 2);

@@ -50,7 +50,7 @@
   /* ---------------- the wheel ---------------- */
   var ROCK = 0, ADV = 1;
   var wheel = { t: 0, theta: 0, omega: 0, chamber: 0, off: 0, offRaw: 0, offVel: 0, mode: ROCK,
-                advT: 0, advDur: 1, advFrom: 0, advTo: 0, advDir: 1, advMid: false, advances: 0, lastAdv: 0, settleUntil: 0, firstAdvAt: -1 };
+                advT: 0, advDur: 1, advFrom: 0, advTo: 0, advDir: 1, advMid: false, advances: 0, lastAdv: 0, settleUntil: 0, firstAdvAt: -1, real: 0, firstAdvReal: -1 };
   var pointers = {}, nPointers = 0, idle = 0, everTouched = false, dragSign = 1;
   var sway = { on: false, from: 0, to: 0, t: 0, dur: 3.2, hold: 0 };
   var hint = { alpha: 0, show: true };
@@ -78,7 +78,7 @@
       }
       if (u >= 1) {
         w.chamber += w.advDir; w.theta = w.chamber * P.DELTA; w.off = 0; w.offRaw = 0; w.offVel = 0; w.mode = ROCK;
-        w.settleUntil = w.t + 1.0; w.advances++; w.lastAdv = w.t; if (w.firstAdvAt < 0) w.firstAdvAt = w.t;
+        w.settleUntil = w.t + 1.0; w.advances++; w.lastAdv = w.t; if (w.firstAdvAt < 0) { w.firstAdvAt = w.t; w.firstAdvReal = w.real; }
         idle = Math.min(idle, 1.5);
         K.Audio.tock();
       }
@@ -104,7 +104,7 @@
         }
       }
       if (w.mode === ROCK) {
-        if (w.advances === 0 ? w.t >= FIRST_AUTO : (idle >= AUTO_IDLE && w.t - w.lastAdv >= AUTO_GAP)) startAdvance(1);
+        if (w.advances === 0 ? w.real >= FIRST_AUTO : (idle >= AUTO_IDLE && w.t - w.lastAdv >= AUTO_GAP)) startAdvance(1);
       }
       if (w.mode === ROCK) {
         acc = W0 * W0 * (tgt - w.off) - 2 * W0 * w.offVel;
@@ -161,6 +161,10 @@
   }
   ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart'].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  // iOS only lets sound start from the end of a touch, so offer it every chance
+  ['touchend', 'pointerup', 'mouseup', 'click', 'keydown'].forEach(function (n) {
+    document.addEventListener(n, function () { K.Audio.unlock(); }, true);
   });
 
   /* ---------------- drawing ---------------- */
@@ -287,6 +291,7 @@
     requestAnimationFrame(frame);
     var dtMs = now - last; last = now;
     if (document.hidden || !L) return;
+    wheel.real += Math.min(1, Math.max(0, dtMs / 1000));     // wall clock while the page is visible
     var dt = Math.min(0.05, Math.max(0, dtMs / 1000)), steps = 0, i, c, hitV = 0, hitR = 0, energy = 0, awake = false;
     accum += dt;
     var cur = chamberIndex(wheel.chamber), nxt = chamberIndex(wheel.chamber + wheel.advDir);
@@ -328,7 +333,7 @@
   var rsT = 0;
   window.addEventListener('resize', function () { clearTimeout(rsT); rsT = setTimeout(resize, 120); });
   window.addEventListener('orientationchange', function () { clearTimeout(rsT); rsT = setTimeout(resize, 250); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) K.Audio.suspend(); else { last = performance.now(); force = 3; } });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) K.Audio.suspend(); else { last = performance.now(); force = 3; K.Audio.unlock(); } });
 
   resize();
   K.Audio.setScale(K.CHAMBERS[0].scale);

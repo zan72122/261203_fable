@@ -85,15 +85,14 @@
     gr.addColorStop(0, rgb(C, 0.4)); gr.addColorStop(0.6, rgb(C, 1)); gr.addColorStop(0.88, rgb(C, 2.4)); gr.addColorStop(1, rgb(C, 5, 0.85));
     circ(g, 0, 0, 1); g.fillStyle = gr; g.fill();
     g.save(); circ(g, 0, 0, 0.93); g.clip();
-    g.rotate(o.rnd() * TAU);
-    var rib = function (w, a, d, x0, y0, x1, y1, x2, y2, x3, y3) {
-      g.lineCap = 'round'; g.lineWidth = w; g.strokeStyle = rgba(T, d, a);
-      g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x1, y1, x2, y2, x3, y3); g.stroke();
+    // two broad waves of colour running through the clear glass, like a striped marble
+    g.rotate(o.rnd() * TAU); g.lineCap = 'butt';
+    var wave = function (y, w, d, a) {
+      g.lineWidth = w; g.strokeStyle = rgba(T, d, a);
+      g.beginPath(); g.moveTo(-1.1, y - 0.16); g.bezierCurveTo(-0.4, y - 0.42, 0.4, y + 0.42, 1.1, y + 0.16); g.stroke();
     };
-    rib(0.3, 0.55, 0.9, -0.62, -0.3, -0.1, -0.75, 0.15, 0.7, 0.62, 0.22);
-    rib(0.17, 0.9, 1.3, -0.62, -0.3, -0.1, -0.75, 0.15, 0.7, 0.62, 0.22);
-    rib(0.12, 0.8, 1.1, -0.5, 0.42, -0.2, 0.2, -0.05, 0.5, 0.2, 0.7);
-    rib(0.08, 0.7, 0.8, 0.1, -0.62, 0.4, -0.5, 0.55, -0.3, 0.6, -0.1);
+    wave(-0.3, 0.34, 0.8, 0.6); wave(-0.3, 0.2, 1.3, 0.9);
+    wave(0.34, 0.26, 0.8, 0.55); wave(0.34, 0.13, 1.2, 0.85);
     g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 0.1; g.beginPath(); g.arc(0, 0, 0.74, 0.5, 1.3); g.stroke();
     bubbles(g, C, o.rnd, 2, 0.6);
     g.restore();
