@@ -27,6 +27,7 @@
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.25;
     comp.connect(c.destination);
     master = c.createGain(); master.gain.value = 0.85; master.connect(comp);
+    A._out = comp;
     /* 広場の響き（合成した残響） */
     rev = c.createConvolver();
     var len = Math.round(c.sampleRate * 2.6), ib = c.createBuffer(2, len, c.sampleRate);

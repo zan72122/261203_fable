@@ -23,7 +23,7 @@
     P.gnd = U.keyed(K.gnd, S, true);
     P.sunA = U.keyed(K.sunA, S);
     /* 絵の切りかえの重み：a1 昼→夕方、a2 夕方→たそがれ */
-    P.a1 = U.sstep(0.15, 1.15, S); P.a2 = U.sstep(1.15, 2.05, S);
+    P.a1 = U.sstep(0.15, 1.15, S); P.a2 = U.sstep(1.15, 1.95, S);
     return P;
   };
 
@@ -603,11 +603,12 @@
   };
   /* 昼 → 夕方 → たそがれ の絵を重ねて切りかえる */
   function xfade(ctx, o, P, x, y, w, h) {
-    if (P.a2 < 0.999) {
-      ctx.globalAlpha = 1; ctx.drawImage(o.day, x, y, w, h);
-      if (P.a1 > 0.001) { ctx.globalAlpha = P.a1; ctx.drawImage(o.eve, x, y, w, h); }
-    } else { ctx.globalAlpha = 1; ctx.drawImage(o.eve, x, y, w, h); }
-    if (P.a2 > 0.001) { ctx.globalAlpha = P.a2; ctx.drawImage(o.dusk, x, y, w, h); }
+    /* 重ねるのは隣りあう2枚だけ（半透明のふちが濃くならないように） */
+    ctx.globalAlpha = 1;
+    if (P.a2 >= 0.997) ctx.drawImage(o.dusk, x, y, w, h);
+    else if (P.a2 > 0.003) { ctx.drawImage(o.eve, x, y, w, h); ctx.globalAlpha = P.a2; ctx.drawImage(o.dusk, x, y, w, h); }
+    else if (P.a1 >= 0.997) ctx.drawImage(o.eve, x, y, w, h);
+    else { ctx.drawImage(o.day, x, y, w, h); if (P.a1 > 0.003) { ctx.globalAlpha = P.a1; ctx.drawImage(o.eve, x, y, w, h); } }
     ctx.globalAlpha = 1;
   }
   SC.xfade = xfade;

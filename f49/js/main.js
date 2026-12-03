@@ -80,7 +80,21 @@
     SC.drawLamps(ctx, P, lamps);
     SC.drawLampGlow(ctx, lamps);
     if (KT.birds) KT.birds.drawFree(ctx, P);
+    drawVignette(P);
     drawRipples();
+  }
+  /* 写真のような周辺のかげり */
+  var vig = null, vigW = 0, vigH = 0;
+  function drawVignette(P) {
+    ctx.save(); ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    if (!vig || vigW !== L.W || vigH !== L.H) {
+      vigW = L.W; vigH = L.H;
+      var r = Math.sqrt(L.W * L.W + L.H * L.H) * 0.5;
+      vig = ctx.createRadialGradient(L.W / 2, L.H * 0.45, r * 0.45, L.W / 2, L.H * 0.45, r * 1.05);
+      vig.addColorStop(0, 'rgba(20,20,40,0)'); vig.addColorStop(1, 'rgba(20,20,40,0.22)');
+    }
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, L.W, L.H);
+    ctx.restore();
   }
 
   /* さわる合図：文字盤のまわりに、やさしく広がる輪（文字は使わない） */
@@ -133,9 +147,11 @@
 
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
+  var qFix = parseFloat(KT.param('q', '0')) || 0;
+  if (qFix > 0) { V.quality = qFix; V.resize(); }
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); }
   function adapt(ms, now) {
-    if (document.hidden) return;
+    if (document.hidden || qFix > 0) return;
     ft.push(ms); if (ft.length > 120) ft.shift();
     if (now - lastAdapt < 4000 || ft.length < 120) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
@@ -146,6 +162,7 @@
     else lastAdapt = now;
   }
   var autotap = KT.param('autotap', '');
+  var speed = Math.max(1, Math.round(parseFloat(KT.param('speed', '1')) || 1));
   var atT = 0;
   function autoTap(dt) {
     atT -= dt; if (atT > 0) return;
@@ -162,9 +179,11 @@
     t += dt;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
     var t0 = g.performance.now();
-    if (autotap) autoTap(dt);
-    GM.update(dt);
-    if (KT.birds) KT.birds.update(dt);
+    for (var sp = 0; sp < speed; sp++) {
+      if (autotap) autoTap(dt);
+      GM.update(dt);
+      if (KT.birds) KT.birds.update(dt);
+    }
     if (KT.audio) KT.audio.update(dt, GM);
     var t1 = g.performance.now();
     render(dt);

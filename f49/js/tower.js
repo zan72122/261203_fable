@@ -508,6 +508,16 @@
 
     /* 銅ぶきの屋根（緑青） */
     roof(c, s);
+    /* 全体の光のむら：左上が明るく、下は広場や家なみにさえぎられて少し暗い */
+    c.save();
+    c.globalCompositeOperation = 'source-atop';
+    var lg = c.createLinearGradient(-5, -26, 5, 0);
+    lg.addColorStop(0, 'rgba(255,250,235,0.10)'); lg.addColorStop(0.5, 'rgba(255,250,235,0)'); lg.addColorStop(1, 'rgba(40,45,70,0.10)');
+    c.fillStyle = lg; c.fillRect(-5, -26, 10, 26.6);
+    var bg = c.createLinearGradient(0, 0, 0, -6);
+    bg.addColorStop(0, 'rgba(50,50,70,0.16)'); bg.addColorStop(1, 'rgba(50,50,70,0)');
+    c.fillStyle = bg; c.fillRect(-5, -6, 10, 6.6);
+    c.restore();
     T.day = cv;
     return cv;
   };
