@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#04070f">
+<title>オーロラ</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #04070f;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; position: fixed; inset: 0; }
+  canvas { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh;
+    pointer-events: none; -webkit-user-select: none; user-select: none; outline: none; }
+  #fx { pointer-events: auto; touch-action: none; }
+</style>
+</head>
+<body>
+<!-- 下から: 空と星 / オーロラと湖の映り込み / 山・湖岸・雪原・木 / 雪に当たる光 / またたき・流れ星・指の光 -->
+<canvas id="sky" style="z-index:0"></canvas>
+<canvas id="aur" style="z-index:1"></canvas>
+<canvas id="land" style="z-index:2"></canvas>
+<canvas id="glow" style="z-index:3"></canvas>
+<canvas id="fx" style="z-index:4" aria-label="オーロラ"></canvas>
+<script src="js/util.js"></script>
+<script src="js/view.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/land.js"></script>
+<script src="js/aurora.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
