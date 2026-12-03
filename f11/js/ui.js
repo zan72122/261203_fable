@@ -11,7 +11,7 @@
   };
   UI.inButton = function (x, y) {
     const dx = x - UI.bx, dy = y - UI.by;
-    return dx * dx + dy * dy < 152 * 152 || (Math.abs(dx) < 140 && y > UI.by - 176);
+    return dx * dx + dy * dy < 152 * 152 || (Math.abs(dx) < 140 && y > UI.by - 194);
   };
 
   /* ---------- 操作盤（静的レイヤー）---------- */
@@ -35,7 +35,7 @@
     for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(bxp, byp - 8 - i * 6, 14.5, 4.2, 0, 0, Math.PI); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(bxp - 14, byp - 6); ctx.quadraticCurveTo(bxp - 60, byp + 26, bxp - 84, y1 + 6); ctx.stroke();
     /* 箱（機械の黄色）: 側面 → 正面 */
-    const bx0 = cx - 128, bw = 256, bt = cy - 172;
+    const bx0 = cx - 128, bw = 256, bt = cy - 190;
     ctx.fillStyle = css(tone(P, MAT.yellowDark, k * 0.7)); HB.poly(ctx, [[bx0 - 20, bt + 30], [bx0, bt + 6], [bx0, y1], [bx0 - 20, y1]]); ctx.fill();
     g = ctx.createLinearGradient(bx0, 0, bx0 + bw, 0);
     g.addColorStop(0, css(tone(P, hex('#ffc93a'), k))); g.addColorStop(0.5, css(tone(P, MAT.yellow, k))); g.addColorStop(1, css(tone(P, hex('#e09a14'), k * 0.9)));
@@ -57,8 +57,8 @@
       ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(q[0], q[1], 4.4, 0, HB.TAU); ctx.fill();
     });
     /* 上の小窓（橋のようすを映す）の枠 */
-    ctx.fillStyle = css(tone(P, hex('#3b434c'), k)); HB.rr(ctx, cx - 92, bt + 30, 184, 56, 12); ctx.fill();
-    ctx.fillStyle = css([12, 26, 44]); HB.rr(ctx, cx - 86, bt + 36, 172, 44, 8); ctx.fill();
+    ctx.fillStyle = css(tone(P, hex('#3b434c'), k)); HB.rr(ctx, cx - 92, bt + 24, 184, 56, 12); ctx.fill();
+    ctx.fillStyle = css([12, 26, 44]); HB.rr(ctx, cx - 86, bt + 30, 172, 44, 8); ctx.fill();
     /* ボタンの台座（クロムの輪） */
     const R = UI.R;
     g = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
@@ -108,16 +108,15 @@
   };
   /* 小窓: 小さな橋が本物と同じ角度で動く */
   UI.drawMimic = function (ctx, P, ang, mode, t) {
-    const cx = UI.bx, y = UI.by - 172 + 70, w = 60;
-    ctx.save(); HB.rr(ctx, cx - 86, UI.by - 136, 172, 44, 8); ctx.clip();
-    ctx.fillStyle = css([40, 110, 170], 0.55); ctx.fillRect(cx - 86, y + 2, 172, 12);
+    const cx = UI.bx, y = UI.by - 127, pl = cx - 33, pr = cx + 26, lp = 37, lc = 22;
+    ctx.save(); HB.rr(ctx, cx - 86, UI.by - 160, 172, 44, 8); ctx.clip();
+    ctx.fillStyle = css([40, 110, 170], 0.55); ctx.fillRect(cx - 86, y + 3, 172, 12);
     ctx.lineCap = 'round'; ctx.strokeStyle = css([150, 215, 255]); ctx.lineWidth = 5;
-    HB.line(ctx, cx - 82, y, cx - w, y); HB.line(ctx, cx + w, y, cx + 82, y);
-    const lp = 75, lc = 45;
+    HB.line(ctx, cx - 82, y, pl, y); HB.line(ctx, pr, y, cx + 82, y);
     ctx.strokeStyle = css([120, 200, 255]);
-    HB.line(ctx, cx - w, y, cx - w + Math.cos(ang) * lp, y - Math.sin(ang) * lp);
-    HB.line(ctx, cx + w, y, cx + w - Math.cos(ang) * lc, y - Math.sin(ang) * lc);
-    ctx.fillStyle = css(MAT.yellow); ctx.beginPath(); ctx.arc(cx - w, y, 4.5, 0, HB.TAU); ctx.arc(cx + w, y, 4.5, 0, HB.TAU); ctx.fill();
+    HB.line(ctx, pl, y, pl + Math.cos(ang) * lp, y - Math.sin(ang) * lp);
+    HB.line(ctx, pr, y, pr - Math.cos(ang) * lc, y - Math.sin(ang) * lc);
+    ctx.fillStyle = css(MAT.yellow); ctx.beginPath(); ctx.arc(pl, y, 4.5, 0, HB.TAU); ctx.arc(pr, y, 4.5, 0, HB.TAU); ctx.fill();
     ctx.restore();
   };
 
@@ -194,10 +193,16 @@
     FX.shells.push({ x: x + (Math.random() - 0.5) * 20, y: 0, tx: x, ty: yT, t: 0, dur: 1.0 + Math.random() * 0.3, c: (Math.random() * FWC.length) | 0 });
   };
   function burst(s) {
-    const n = 64, c = s.c, c2 = (c + 1 + ((Math.random() * 4) | 0)) % FWC.length, big = 0.8 + Math.random() * 0.6;
-    for (let i = 0; i < n && FX.fw.length < 520; i++) {
-      const a = i / n * HB.TAU + Math.random() * 0.1, v = (i % 2 ? 105 : 62) * big * (0.92 + Math.random() * 0.16);
-      FX.fw.push({ x: s.tx, y: s.ty, px: s.tx, py: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: 1.7 + Math.random() * 0.6, c: i % 2 ? c : c2 });
+    /* 0: 菊（三重の輪） 1: 輪と芯 2: しだれ柳 */
+    const type = (Math.random() * 3) | 0, c = type === 2 ? 0 : s.c, c2 = (c + 1 + ((Math.random() * 4) | 0)) % FWC.length, big = 0.85 + Math.random() * 0.45;
+    const n = type === 2 ? 72 : 96;
+    for (let i = 0; i < n && FX.fw.length < 720; i++) {
+      const a = i / n * HB.TAU + Math.random() * 0.08, ring = i % 3;
+      let v, col = c, life = 1.8 + Math.random() * 0.6, g = 26;
+      if (type === 2) { v = (50 + Math.random() * 130) * big; life = 2.5 + Math.random() * 0.9; g = 64; }
+      else if (type === 1) { v = (ring === 0 ? 66 : 182) * big * (0.97 + Math.random() * 0.06); col = ring === 0 ? c2 : c; }
+      else { v = (ring === 0 ? 182 : (ring === 1 ? 128 : 74)) * big * (0.92 + Math.random() * 0.16); col = ring === 1 ? c2 : c; }
+      FX.fw.push({ x: s.tx, y: s.ty, px: s.tx, py: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: life, c: col, g: g });
     }
     FX.flashes.push({ x: s.tx, y: s.ty, age: 0, c: c });
     if (HB.audio) HB.audio.firework();
@@ -210,7 +215,7 @@
     a = FX.drops; for (let i = a.length - 1; i >= 0; i--) { const p = a[i]; p.vy += 260 * dt; p.y += p.vy * dt; p.x += p.vx * dt; if (p.y > cam.yw) { HB.water.addRipple(p.x / cam.S, cam.D - 0.4, 0.35, 1.3); a.splice(i, 1); } }
     a = FX.shells; for (let i = a.length - 1; i >= 0; i--) { const s = a[i]; s.t += dt; const u = Math.min(1, s.t / s.dur), e = 1 - (1 - u) * (1 - u); s.py = s.y; s.y = lerp(0, s.ty, e); if (u >= 1) { burst(s); a.splice(i, 1); } }
     a = FX.fw; const dr = Math.pow(0.34, dt);
-    for (let i = a.length - 1; i >= 0; i--) { const p = a[i]; p.age += dt; p.px = p.x; p.py = p.y; p.vx *= dr; p.vy = p.vy * dr + 26 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.age > p.life) a.splice(i, 1); }
+    for (let i = a.length - 1; i >= 0; i--) { const p = a[i]; p.age += dt; p.px = p.x; p.py = p.y; p.vx *= dr; p.vy = p.vy * dr + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.age > p.life) a.splice(i, 1); }
     a = FX.flashes; for (let i = a.length - 1; i >= 0; i--) { a[i].age += dt; if (a[i].age > 0.5) a.splice(i, 1); }
     a = FX.gulls; const v = HB.view;
     for (let i = a.length - 1; i >= 0; i--) {
@@ -242,16 +247,21 @@
   FX.drawFireworks = function (ctx) {
     if (!FX.fw.length && !FX.shells.length && !FX.flashes.length) return;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    for (let i = 0; i < FX.flashes.length; i++) { const f = FX.flashes[i]; HB.glow(ctx, f.x, f.y, 150 * (0.4 + f.age * 1.6), FWC[f.c], 0.5 * (1 - f.age / 0.5)); }
-    ctx.strokeStyle = 'rgba(255,230,180,0.8)'; ctx.lineWidth = 2;
-    ctx.beginPath(); for (let i = 0; i < FX.shells.length; i++) { const s = FX.shells[i]; ctx.moveTo(s.x, s.y + 14); ctx.lineTo(s.x, s.y); } ctx.stroke();
+    for (let i = 0; i < FX.flashes.length; i++) { const f = FX.flashes[i]; HB.glow(ctx, f.x, f.y, 260 * (0.4 + f.age * 1.6), FWC[f.c], 0.5 * (1 - f.age / 0.5)); }
+    ctx.strokeStyle = 'rgba(255,230,180,0.8)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); for (let i = 0; i < FX.shells.length; i++) { const s = FX.shells[i]; ctx.moveTo(s.x + Math.sin(s.y * 0.2) * 1.5, s.y + 26); ctx.lineTo(s.x, s.y); } ctx.stroke();
     for (let c = 0; c < FWC.length; c++) for (let b = 0; b < 3; b++) {
       let any = false; ctx.beginPath();
       for (let i = 0; i < FX.fw.length; i++) {
         const p = FX.fw[i]; if (p.c !== c) continue; const u = p.age / p.life; if (((u * 3) | 0) !== b) continue;
-        ctx.moveTo(p.px - p.vx * 0.03, p.py - p.vy * 0.03); ctx.lineTo(p.x, p.y); any = true;
+        if (b === 2 && ((p.age * 13 + i) | 0) % 3 === 0) continue;   // 消えぎわのちらちら
+        ctx.moveTo(p.x - p.vx * 0.10 - 0.6, p.y - p.vy * 0.10); ctx.lineTo(p.x, p.y); any = true;
       }
-      if (any) { ctx.strokeStyle = css(FWC[c], b === 0 ? 0.95 : (b === 1 ? 0.7 : 0.32)); ctx.lineWidth = b === 0 ? 2.6 : (b === 1 ? 2.1 : 1.6); ctx.stroke(); }
+      if (any) {
+        const al = b === 0 ? 0.95 : (b === 1 ? 0.7 : 0.34), lw = b === 0 ? 3.2 : (b === 1 ? 2.6 : 2.0);
+        ctx.strokeStyle = css(FWC[c], al * 0.22); ctx.lineWidth = lw * 3.4; ctx.stroke();   // にじむ光
+        ctx.strokeStyle = css(FWC[c], al); ctx.lineWidth = lw; ctx.stroke();
+      }
     }
     ctx.restore();
   };

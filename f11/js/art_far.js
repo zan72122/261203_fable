@@ -16,7 +16,7 @@
     const p = HB.view.px * (res || 1), c = HB.mk(w * p, h * p), ctx = c.getContext('2d');
     ctx.scale(p, p);
     const r = HB.rng(seed);
-    const lit = P.far(P.cloudLit, hz), sh = P.far(P.cloudShade, hz);
+    const lit = P.far(P.cloudLit, hz), sh = P.back > 0.5 ? HB.mix(P.far(P.cloudShade, hz), P.far(P.cloudLit, hz), 0.5) : P.far(P.cloudShade, hz);
     const base = h * 0.80, cx = w / 2;
     /* 光の向き: 昼は上から、夕方は太陽の方向（下から照らされる） */
     let lx = P.lightX * 0.55, ly = -0.85;

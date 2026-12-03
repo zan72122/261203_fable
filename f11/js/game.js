@@ -149,7 +149,10 @@
     } else if (st === 'CLEAR') {
       G.bellT -= dt; if (G.bellN > 0 && G.bellT <= 0) { A.bell(); G.bellN--; G.bellT = 0.62; }
       if (Pp.cleared()) G.gate = Math.min(1, G.gate + dt / 1.2);
-      if (G.gate >= 1 && ship.mode === 'wait') { setState('LIFT'); A.chime(1); G.readyFx = 1; }
+      if (G.gate >= 1 && ship.mode === 'wait') {
+        setState('LIFT'); A.chime(1); G.readyFx = 1;
+        pointers.forEach(p => { if (p.machine) { G.fresh = true; G.latch = 0.3; } });   // 押したまま待っていたら、そのまま上がりはじめる
+      }
     } else if (st === 'LIFT' || st === 'LOWER') {
       G.idle += dt;
       /* 60秒以内に必ず大きく開く: さわらなくても係員（おてほんの手）がボタンを押す */
@@ -167,7 +170,7 @@
     } else if (st === 'FINALE') {
       /* 夜のしめくくり: 海峡の花火 */
       G.fwT -= dt;
-      if (G.stT < 12.5 && G.fwT <= 0) { const v = HB.view; FX.shell(lerp(-430, 430, Math.random()), lerp(Math.max(v.y0 + 70, -360), -170, Math.random())); G.fwT = 0.45 + Math.random() * 0.6; }
+      if (G.stT < 12.5 && G.fwT <= 0) { const v = HB.view; FX.shell(lerp(-400, 330, Math.random()), lerp(Math.max(v.y0 + 150, -300), -190, Math.random())); G.fwT = 0.55 + Math.random() * 0.6; }
       if (G.stT > 16) { G.voyage = 0; G.got = []; G.popT = 9; gotoTod(0); setState('DAWN'); }
     } else if (st === 'DAWN') {
       if (G.stT > 5.5) { spawnShip(false); setState('ARRIVE'); }
@@ -193,7 +196,7 @@
     G.shake = Math.max(0, G.shake - dt * 5); G.readyFx = Math.max(0, G.readyFx - dt * 1.5);
     for (let i = ships.length - 1; i >= 0; i--) {
       const s = ships[i]; updShip(s, dt, t);
-      if ((s.dir > 0 && s.z > 322) || (s.dir < 0 && s.z < 12.3)) { if (s.wake.pts.length === 0 || s.dir > 0) { ships.splice(i, 1); } }
+      if ((s.dir > 0 && s.z > 322) || (s.dir < 0 && s.z < 12.3)) ships.splice(i, 1);
     }
     G.cargoX += dt * 4.2; if (G.cargoX > 1500) G.cargoX = -1500;
     for (let i = 0; i < clouds.length; i++) { const d = HB.CLOUD_DEF[i]; clouds[i].x += d.sp * dt * 0.6; if (clouds[i].x > HB.view.x1 + 60) clouds[i].x = HB.view.x0 - d.w - 60; }
@@ -316,7 +319,7 @@
     let s;
     if (UI.inButton(x, y)) { rec.machine = true; pressMachine(); }
     else if ((s = hitShip(x, y))) { if (!s.tootT || G.T - s.tootT > 0.9) { s.tootT = G.T; toot(s, 1); } if (liftable()) G.miss++; }
-    else if (inBridge(x, y)) { rec.machine = true; pressMachine(); }
+    else if (liftable() && inBridge(x, y)) { rec.machine = true; pressMachine(); }
     else if (y > HB.FAR_WL + 6) { rec.water = true; W.addRippleAt(x, y, 1); A.plip(); if (liftable()) G.miss++; }
     else { FX.gull(x, y); A.gull(); if (liftable()) G.miss++; }
   }
@@ -368,7 +371,7 @@
     const v0 = parseInt(qs.get('voyage') || '0', 10) || 0;
     G.voyage = clamp(v0, 0, VOY.length - 1);
     setup(false);
-    for (let i = 0; i < G.voyage; i++) G.got.push(VOY[i].ship);
+    for (let i = 0; i < G.voyage; i++) { G.got.push(VOY[i].ship); if (!shipSprites[VOY[i].ship]) shipSprites[VOY[i].ship] = HB.buildShip(Pc, VOY[i].ship); }
     spawnShip(true);
     started = true;
     requestAnimationFrame(ts => { last = ts; requestAnimationFrame(frame); });
