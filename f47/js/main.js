@@ -11,11 +11,29 @@
   /* 確認用：?ms=N で海の大きな面の細かさを固定 */
   var msFix = parseInt(SB.param('ms', '0'), 10) || 0;
   if (msFix) SE.ms = msFix;
+  else SE.ms = (g.innerWidth || 1024) > 1100 ? 6 : 5;
   function doResize() {
     V.resize(); K.resize(); I.resize(); SE.resize(); SUB.resize();
     K.update(G.S, 0, true); I.S = -1; I.update(G.S);
   }
   doResize();
+  /* 最初に一度、盛り上がり・泡・波の輪のある海を計算しておく（途中で急に重くならないように） */
+  (function warm() {
+    var d = SE.dome, keep = { A: d.A, boil: d.boil, slick: d.slick };
+    d.A = 2; d.boil = 0.6; d.slick = 0.6;
+    d.blobs.push({ X: d.X, Z: d.Z, R: 3, vx: 0, vz: 0, age: 0.5, life: 2, a: 0.4 });
+    SE.addRing(d.X, d.Z, { r0: 10, v: 3, lam: 6, amp: 0.2, w: 3, life: 5 });
+    SE.addRing(0, 40, { r0: 1, v: 1, lam: 0.6, amp: 0.03, w: 0.4, life: 3 });
+    var rings = SE.rings.slice(), blobs = d.blobs.slice();
+    for (var k = 0; k < 14; k++) {
+      /* 盛り上がり・泡・輪を入れたり消したりして、どの道すじも速く走るようにする */
+      d.A = k % 3 === 2 ? 0 : k % 3 === 1 ? 0.05 : 2;
+      SE.rings.length = 0; if (k % 2 === 0) for (var r = 0; r < rings.length; r++) SE.rings.push(rings[r]);
+      d.blobs.length = 0; if (k % 4 < 2) d.blobs.push(blobs[0]);
+      SE.drawBase(ctx, k * 0.1);
+    }
+    d.A = keep.A; d.boil = keep.boil; d.slick = keep.slick; d.blobs.length = 0; SE.rings.length = 0;
+  })();
   SB.startMs = g.performance.now() - t00;
 
   /* 確認用：?t=秒 でその時刻まで一気に進める、?auto=1 でずっとでたらめにさわる、?speed=N */

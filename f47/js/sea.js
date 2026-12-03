@@ -92,6 +92,7 @@
       rdep[j] = Math.atan(dy / cam.f);               /* 見下ろす角度 */
     }
     buildStrips();
+    prewarm();
     S.waterKey = '';
   };
 
@@ -117,15 +118,18 @@
     var rings = S.rings, nr = rings.length;
     for (j = 0; j < mh; j++) {
       var z = rz[j], dX = ms * z / f, X0 = (0.5 * ms - cx) * z / f, fz = rfz[j];
-      var lost = 0;
+      var lost = 0, nc = 0;
       for (n = 0; n < NC; n++) {
         var c = SW[n];
         var att = Math.exp(-0.5 * ((c.kx * dX) * (c.kx * dX) + (c.kz * fz) * (c.kz * fz)));
         var ak = c.a * cl * c.k;
         lost += ak * ak * 0.5 * (1 - att * att);
-        AX[n] = c.a * cl * c.kx * att; AZ[n] = c.a * cl * c.kz * att;
+        /* 遠くて見えない波（画素より細かい）は計算しない */
+        if (ak * att < 6e-4) continue;
+        AX[nc] = c.a * cl * c.kx * att; AZ[nc] = c.a * cl * c.kz * att;
         var ph = c.kx * X0 + c.kz * z - c.w * t + c.ph, dph = c.kx * dX;
-        CC[n] = Math.cos(ph); SS[n] = Math.sin(ph); CD[n] = Math.cos(dph); SD[n] = Math.sin(dph);
+        CC[nc] = Math.cos(ph); SS[nc] = Math.sin(ph); CD[nc] = Math.cos(dph); SD[nc] = Math.sin(dph);
+        nc++;
       }
       var sigBase = S.sigFine * (0.55 + 0.45 * cl) + lost;
       var graze = rgz[j];
@@ -146,7 +150,7 @@
       if (march) inDome = true;
       for (i = 0; i < mw; i++, idx++) {
         var X = X0 + i * dX, sx = 0, sz = 0;
-        for (n = 0; n < NC; n++) {
+        for (n = 0; n < nc; n++) {
           var cc = CC[n], ss = SS[n];
           sx += AX[n] * cc; sz += AZ[n] * cc;
           CC[n] = cc * CD[n] - ss * SD[n]; SS[n] = ss * CD[n] + cc * SD[n];
@@ -308,6 +312,17 @@
     return m;
   }
 
+  /* 使う縮小版を先に作っておく（最初のフレームが重くならないように） */
+  function prewarm() {
+    if (!tiles.length) return;
+    var f = cam.f, h = cam.h, dpr = V.dpr;
+    for (var n = 0; n < tiles.length; n++) for (var k = 0; k < strips.length; k++) {
+      var z = strips[k].z, sxp = f * tiles[n].def.T / (TN * z), syp = sxp * h / z, lu = 0, lv = 0, ax = sxp * dpr, ay = syp * dpr;
+      while (ax < 0.7 && lu < 4) { ax *= 2; lu++; }
+      while (ay < 0.7 && lv < 6) { ay *= 2; lv++; }
+      getMip(tiles[n], lu, lv);
+    }
+  }
   /* 横帯：手前は帯をうすくして模様のずれが見えないように */
   var strips = [];
   var ZMAX = 2600;

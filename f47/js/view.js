@@ -31,7 +31,7 @@
     fit: function () {
       var W = V.W, H = V.H;
       cam.W = W; cam.H = H;
-      cam.f = Math.min(W * 1.42, H * 2.15);
+      cam.f = W >= H ? Math.min(W * 1.42, H * 2.15) : W * 1.62;
       cam.cx = W * 0.5;
       cam.yh = H * (W >= H ? 0.37 : 0.42);
     },

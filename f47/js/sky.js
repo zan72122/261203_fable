@@ -110,12 +110,13 @@
     baked = true;
   }
 
-  /* S が変わったら空の絵を塗りなおす（雲の色も時間帯で変わる） */
-  var tmp = [0, 0, 0];
-  function paint() {
-    var p = K.pal, i, j, k = 0;
+  /* S が変わったら空の絵を塗りなおす（雲の色も時間帯で変わる）。
+     重いので数行ずつ塗り、ぜんぶ塗れたら入れかえる（途中の絵は見せない） */
+  var tmp = [0, 0, 0], paintRow = -1;
+  function paintRows(j0, j1) {
+    var p = K.pal, i, j, k = j0 * sw;
     var lr = p.cLit[0], lg = p.cLit[1], lb = p.cLit[2], dr = p.cShd[0], dg = p.cShd[1], db = p.cShd[2];
-    for (j = 0; j < sh; j++) {
+    for (j = j0; j < j1; j++) {
       var e = elev[j];
       for (i = 0; i < sw; i++, k++) {
         var a = azim[i];
@@ -135,8 +136,8 @@
         buf[k] = (255 << 24) | ((B > 255 ? 255 : B) << 16) | ((G > 255 ? 255 : G) << 8) | (R > 255 ? 255 : R);
       }
     }
-    skyCx.putImageData(img, 0, 0);
   }
+  function paint() { paintRows(0, sh); skyCx.putImageData(img, 0, 0); paintRow = -1; }
 
   /* ---------- 海の映り込み用の表：仰角（平方根で細かく）× 方位 ---------- */
   var NE = 72, NA = 40, EMAX = 0.45, AMAX = 0.8;
@@ -156,16 +157,24 @@
     }
   }
 
-  var paintWait = 0;
   K.update = function (S, dt, force) {
     if (!baked) return;
-    paintWait -= dt;
-    if (force || K.S < 0 || (Math.abs(S - K.S) > 0.002 && paintWait <= 0)) {
-      K.S = S; K.pal = K.palette(S);
-      K.sunE = K.sunElev(S);
-      paint(); buildLut();
-      paintWait = 0.12;
-      K.changed = true;
+    if (force || K.S < 0) {
+      K.S = S; K.pal = K.palette(S); K.sunE = K.sunElev(S);
+      paint(); buildLut(); K.changed = true;
+      return;
+    }
+    /* 塗っている途中：時間の許すかぎり続ける */
+    if (paintRow >= 0) {
+      var t0 = g.performance.now();
+      while (paintRow < sh && g.performance.now() - t0 < 2.2) { var j1 = Math.min(sh, paintRow + 6); paintRows(paintRow, j1); paintRow = j1; }
+      if (paintRow >= sh) { skyCx.putImageData(img, 0, 0); paintRow = -1; }
+      return;
+    }
+    if (Math.abs(S - K.S) > 0.002) {
+      K.S = S; K.pal = K.palette(S); K.sunE = K.sunElev(S);
+      buildLut(); K.changed = true;
+      paintRow = 0;
     }
   };
 
