@@ -95,10 +95,11 @@
       rainT = 1 - G.smooth(0, 7, S.pt);
       windT = G.lerp(0.7, 0.2, G.smooth(0, 12, S.pt));
       var u = G.smooth(3, 33, S.pt);
-      S.cover = G.lerp(1, 0.56, G.smooth(3, 20, S.pt));
+      // 雲が切れて動きだす → 日がさす → 虹。雲が画面の外へ出たあとで、残りの雲も白くもどる
+      S.cover = G.lerp(1, 0.56, G.smooth(2.5, 15, S.pt)) - 0.31 * G.smooth(23, 34, S.pt);
       S.shiftX = W * 1.6 * u * u;
-      S.rainbow = G.smooth(10, 16, S.pt) * (1 - G.smooth(27, 34, S.pt));
-      S.clearSun = G.smooth(5, 15, S.pt);
+      S.rainbow = G.smooth(11, 17, S.pt) * (1 - G.smooth(27, 34, S.pt));
+      S.clearSun = G.smooth(7, 16, S.pt);
       if (S.pt > 35) { S.cycle++; S.cover = 0; S.shiftX = 0; S.mainK = 0; S.rainbow = 0; setPhase(PH.SUNNY); }
     }
     S.rain = G.approach(S.rain, rainT, 1.6, dt);

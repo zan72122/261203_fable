@@ -191,9 +191,13 @@
     var size = (R * 2 + 24), cv = G.makeCanvas(size * rs, size * rs), c = cv.getContext('2d');
     c.setTransform(rs, 0, 0, rs, size * rs / 2, size * rs / 2);
     var r = G.rng(seed), i;
-    var bg = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 0.74);
-    bg.addColorStop(0, col([34, 78, 44], mode, 0.95)); bg.addColorStop(0.75, col([34, 78, 44], mode, 0.8)); bg.addColorStop(1, col([34, 78, 44], mode, 0));
-    c.fillStyle = bg; c.beginPath(); c.arc(0, 0, R * 0.76, 0, 6.2832); c.fill();
+    // 葉の奥のかげ。葉のつく範囲と同じ形で少し小さくし、ふちは葉でかくれるようにする（ぼかさない）
+    c.fillStyle = col([34, 78, 44], mode, 0.92); c.beginPath();
+    for (i = 0; i <= 40; i++) {
+      var ba = i / 40 * 6.2832, bd = R * (0.82 + 0.16 * Math.sin(ba * 3 + seed)) * 0.74;
+      c.lineTo(Math.cos(ba) * bd, Math.sin(ba) * bd);
+    }
+    c.closePath(); c.fill();
     var leaves = [];
     for (i = 0; i < 340; i++) {
       var a = r() * 6.2832, d = Math.pow(r(), 0.60) * R * (0.82 + 0.16 * Math.sin(a * 3 + seed));

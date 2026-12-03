@@ -82,7 +82,7 @@
     // 頭と耳
     c.moveTo(hx + 30, -106); c.ellipse(hx, -106, 30, 26, 0, 0, 6.2832);
     c.moveTo(hx - 28, -112); c.lineTo(hx - 26 - er * 5, -148 + er * 3); c.lineTo(hx - 5, -128); c.closePath();
-    c.moveTo(hx + 28, -112); c.lineTo(hx + 26 + er * 5, -148 + er * 3); c.lineTo(hx + 5, -128); c.closePath();
+    c.moveTo(hx + 28, -112); c.lineTo(hx + 5, -128); c.lineTo(hx + 26 + er * 5, -148 + er * 3); c.closePath(); // 頭と同じ回り方向（逆だと重なりが抜ける）
   }
   function tailPath(c, sway) {
     c.beginPath(); c.moveTo(30, -9);
