@@ -214,9 +214,9 @@
       ctx.restore();
       /* 水ぎわの白いふち */
       ctx.save(); ctx.translate(tv.x, tv.y); ctx.scale(1, sq);
-      ctx.strokeStyle = 'rgba(230,245,245,' + (0.28 * (1 - Math.min(1, o.hop * 3))).toFixed(3) + ')';
-      ctx.lineWidth = Math.max(1, size * 0.04);
-      ctx.beginPath(); ctx.arc(0, 0, size * (o.ring ? 0.5 : 0.42), 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(230,245,245,' + (0.16 * (1 - Math.min(1, o.hop * 3))).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, size * 0.03);
+      ctx.beginPath(); ctx.arc(0, 0, size * (o.ring ? 0.5 : 0.4), 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
       ctx.restore();
     }
   };

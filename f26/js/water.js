@@ -6,7 +6,7 @@
 (function (g) {
   'use strict';
   var UZ = g.UZ, U = UZ.U, cam = UZ.cam, V = UZ.view, F = UZ.flow, TAU = U.TAU;
-  var Wt = UZ.water = { s: 3, ready: false, period: 5.5, calm: 0, foamTau: 8, chop: 1 };
+  var Wt = UZ.water = { s: 3, asp: 0.6, ready: false, period: 5.5, calm: 0, foamTau: 8, chop: 1 };
 
   /* ================= テクスチャ ================= */
   var NT = 256, TEX_M = 20, LACE_M = 13, ROUGH_N = 64, ROUGH_M = 150;
@@ -114,13 +114,13 @@
   }
 
   /* ================= バッファ ================= */
-  var Wb = 0, Hb = 0, y0 = 0, s = 3, jStart = 0;
-  var pdx, pdy, pdz, pwx, pwz, pt, plod, plodL, phz, pch, pnf;
+  var Wb = 0, Hb = 0, y0 = 0, s = 3, sv = 3, jStart = 0;
+  var pdx, pdy, pdz, pwx, pwz, pt, plod, plodL, pmw, phz, pch, pnf;
   var GW = 0, GH = 0, mL = 8, mB = 3, gn = 0;
   var nwx, nwz, nfar, nvx, nvz, nprof, ns1, nc1, ns2, nc2, nsh;
   var uAx, uAz, uBx, uBz, fo, uAx2, uAz2, uBx2, uBz2, fo2;
   var ageA = 0, ageB = 0, offA = [0, 0], offB = [37, 11];
-  var mirror = null, img = null, buf32 = null, cv = null, cx2 = null;
+  var mirror = null, mirB = null, img = null, buf32 = null, cv = null, cx2 = null;
   var FR = new Float32Array(256);
   for (var q = 0; q < 256; q++) { var cc = q / 255, m5 = Math.pow(1 - cc, 5); FR[q] = 0.02 + 0.98 * m5; }
 
@@ -140,6 +140,20 @@
     }
     return o2;
   }
+  /* 縦方向にぼかした鏡像（遠くの海：細かい波が映り込みを縦ににじませる） */
+  function vblur(d, w, h, r) {
+    var o = new Uint8ClampedArray(d.length), n = 2 * r + 1;
+    for (var i = 0; i < w; i++) for (var c = 0; c < 3; c++) {
+      var acc = 0, j;
+      for (j = -r; j <= r; j++) acc += d[(U.clamp(j, 0, h - 1) * w + i) * 4 + c];
+      for (j = 0; j < h; j++) {
+        o[(j * w + i) * 4 + c] = acc / n;
+        acc += d[(Math.min(h - 1, j + r + 1) * w + i) * 4 + c] - d[(Math.max(0, j - r) * w + i) * 4 + c];
+      }
+    }
+    for (var k = 3; k < o.length; k += 4) o[k] = 255;
+    return o;
+  }
   Wt.resize = function () {
     if (!nmX.length) buildTextures();
     var W = V.W, H = V.H;
@@ -147,15 +161,17 @@
     /* 水面の画素数がおよそ Wt.target になるように */
     var sb = Math.sqrt(W * (H - y0) / Wt.target);
     s = Wt.s = U.clamp(sb / Math.max(0.45, V.quality), 2.2, 6.5);
-    Wb = Math.ceil(W / s); Hb = Math.ceil((H - y0) / s);
+    /* 画素は横長（遠くの海は縦につぶれて見えるので、縦を細かく）。数は同じ */
+    sv = s * Math.sqrt(Wt.asp); s = s / Math.sqrt(Wt.asp); Wt.sv = sv; Wt.sx = s;
+    Wb = Math.ceil(W / s); Hb = Math.ceil((H - y0) / sv);
     var n = Wb * Hb;
     pdx = new Float32Array(n); pdy = new Float32Array(n); pdz = new Float32Array(n);
     pwx = new Float32Array(n); pwz = new Float32Array(n); pt = new Float32Array(n);
-    plod = new Uint8Array(n); plodL = new Uint8Array(n); phz = new Float32Array(n); pch = new Float32Array(n); pnf = new Float32Array(n);
+    plod = new Uint8Array(n); plodL = new Uint8Array(n); pmw = new Uint8Array(n); phz = new Float32Array(n); pch = new Float32Array(n); pnf = new Float32Array(n);
     var o = {};
     jStart = Hb;
     for (var j = 0; j < Hb; j++) for (var i = 0; i < Wb; i++) {
-      var k = j * Wb + i, sx = (i + 0.5) * s, sy = y0 + (j + 0.5) * s;
+      var k = j * Wb + i, sx = (i + 0.5) * s, sy = y0 + (j + 0.5) * sv;
       var a = (sx - cam.cx) / cam.f, b = -(sy - cam.cy) / cam.f;
       var dx = a, dy = -cam.sinT + b * cam.cosT, dz = cam.cosT + b * cam.sinT, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       dx /= l; dy /= l; dz /= l;
@@ -165,10 +181,11 @@
       var t = Math.min(7000, -cam.Hc / dy);
       pt[k] = t; pwx[k] = dx * t; pwz[k] = dz * t;
       /* 画素の足あと（横×縦の幾何平均）からミップを決める */
-      var fw = s * t / cam.f, fd = fw / Math.max(0.02, -dy);
+      var fw = s * t / cam.f, fd = sv * t / cam.f / Math.max(0.02, -dy);
       var fp = Math.sqrt(fw * fd) * 1.1;
       plod[k] = U.clamp(Math.round(Math.log(fp * 1.5 / (TEX_M / NT)) / Math.LN2), 0, NMIP - 1);
-      plodL[k] = U.clamp(Math.round(Math.log(fp * 0.8 / (LACE_M / NT)) / Math.LN2), 0, NMIP - 1);
+      pmw[k] = Math.round(255 * U.sstep(0.3, 1.4, fp));
+      plodL[k] = U.clamp(Math.round(Math.log(fp * 1.15 / (LACE_M / NT)) / Math.LN2), 0, NMIP - 1);
       phz[k] = U.clamp(1 - Math.exp(-t / 2200), 0, 0.97);
       pch[k] = F.prof(F.ncoord(pwx[k], pwz[k]));
       pnf[k] = 1 / (1 + Math.pow(fp / 1.4, 1.3));
@@ -182,7 +199,7 @@
     uAx2 = new Float32Array(gn); uAz2 = new Float32Array(gn); uBx2 = new Float32Array(gn); uBz2 = new Float32Array(gn); fo2 = new Float32Array(gn);
     for (var gj = 0; gj < GH; gj++) for (var gi = 0; gi < GW; gi++) {
       var id = gj * GW + gi, px = (gi - mL) * 2, py = gj * 2;
-      var sx2 = (px + 0.5) * s, sy2 = y0 + (py + 0.5) * s;
+      var sx2 = (px + 0.5) * s, sy2 = y0 + (py + 0.5) * sv;
       var w = cam.toWater(sx2, Math.max(sy2, cam.hy + 2), o);
       var wx = w.x, wz = w.z;
       if (wz > 6000) { wx *= 6000 / wz; wz = 6000; }
@@ -196,7 +213,8 @@
       fo[id] = 0;
     }
     /* 映り込み（鏡像）と出力画像 */
-    mirror = blurRGBA(UZ.scene.buildMirror(Wb, Hb, y0, s), Wb, Hb);
+    mirror = blurRGBA(UZ.scene.buildMirror(Wb, Hb, y0, s, sv), Wb, Hb);
+    mirB = vblur(vblur(mirror, Wb, Hb, 2), Wb, Hb, 2);
     cv = U.makeCanvas(Wb, Hb); cx2 = cv.getContext('2d');
     img = cx2.createImageData(Wb, Hb); buf32 = new Uint32Array(img.data.buffer);
     Wt.ready = true;
@@ -253,7 +271,7 @@
     var f_ = cam.f, ccx = cam.cx, ccy = cam.cy, Hc = cam.Hc, sT = cam.sinT, cT = cam.cosT;
     var tau = Wt.foamTau, dec = Math.exp(-dt / tau);
     var gwMax = GW - 1.001, ghMax = GH - 1.001;
-    var sh = Sx * Sx, inv2s = 0.5 / s;
+    var sh = Sx * Sx, inv2s = 0.5 / s, inv2v = 0.5 / sv;
     for (var gj = 0; gj < GH; gj++) {
       for (var gi = 0; gi < GW; gi++) {
         id = gj * GW + gi;
@@ -264,7 +282,7 @@
           continue;
         }
         var zc = Hc * sT + bz * cT, yc = -Hc * cT + bz * sT;
-        var gx = (ccx + f_ * bx / zc) * inv2s - 0.25 + mL, gy = (ccy - f_ * yc / zc - y0) * inv2s - 0.25;
+        var gx = (ccx + f_ * bx / zc) * inv2s - 0.25 + mL, gy = (ccy - f_ * yc / zc - y0) * inv2v - 0.25;
         if (gx >= 0 && gy >= 0 && gx < gwMax && gy < ghMax && zc > 0.5) {
           var i0 = gx | 0, j0 = gy | 0, fx = gx - i0, fy = gy - j0, q0 = j0 * GW + i0, q1 = q0 + 1, q2_ = q0 + GW, q3 = q2_ + 1;
           var w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
@@ -327,7 +345,7 @@
     var a = cam.P(x - R, 0, z - R, pa), b = cam.P(x + R, 0, z - R, pb), c = cam.P(x - R, 0, z + R, pc), d = cam.P(x + R, 0, z + R, pd);
     var sx0 = Math.min(a.x, c.x), sx1 = Math.max(b.x, d.x), sy0 = Math.min(c.y, d.y), sy1 = Math.max(a.y, b.y);
     pp.i0 = Math.max(0, Math.floor((sx0 / s - 0.5) * 0.5 + mL)); pp.i1 = Math.min(GW - 1, Math.ceil((sx1 / s - 0.5) * 0.5 + mL));
-    pp.j0 = Math.max(0, Math.floor(((sy0 - y0) / s - 0.5) * 0.5)); pp.j1 = Math.min(GH - 1, Math.ceil(((sy1 - y0) / s - 0.5) * 0.5));
+    pp.j0 = Math.max(0, Math.floor(((sy0 - y0) / sv - 0.5) * 0.5)); pp.j1 = Math.min(GH - 1, Math.ceil(((sy1 - y0) / sv - 0.5) * 0.5));
     return pp;
   }
   function addBlob(x, z, R, amt, cap) {
@@ -367,14 +385,14 @@
       dXa[nd] = AX[k]; dZa[nd] = AZ[k]; dDa[nd] = AD[k] / (1 - qc); dRa[nd] = ARC[k]; dCa[nd] = Rc2; dQa[nd] = qc; dOa[nd] = AD[k]; nd++;
       var Rc = Math.sqrt(Rc2);
       var pn = cam.P(AX[k], 0, AZ[k] - Rc, pa), pf = cam.P(AX[k], 0, AZ[k] + Rc, pb), pl = cam.P(AX[k] - Rc, 0, AZ[k] - Rc, pc), pr = cam.P(AX[k] + Rc, 0, AZ[k] - Rc, pd);
-      bx0 = Math.min(bx0, pl.x / s - 1); bx1 = Math.max(bx1, pr.x / s + 1); by0 = Math.min(by0, (pf.y - y0) / s - 1); by1 = Math.max(by1, (pn.y - y0) / s + 1);
+      bx0 = Math.min(bx0, pl.x / s - 1); bx1 = Math.max(bx1, pr.x / s + 1); by0 = Math.min(by0, (pf.y - y0) / sv - 1); by1 = Math.max(by1, (pn.y - y0) / sv + 1);
     }
     var T = Wt.period, wA = 1 - Math.abs(1 - 2 * ageA / T), wB = 1 - wA;
     var chop = Wt.chop;
     var invT = NT / TEX_M, invL = NT / LACE_M, invR = ROUGH_N / ROUGH_M;
     var sx_ = sun.x, sy_ = sun.y, sz_ = sun.z;
-    var Kr = cam.f / s * 0.9;
-    var mir = mirror, out = buf32;
+    var Kr = cam.f / s * 0.9, Krv = cam.f / sv * 0.9;
+    var mir = mirror, mb = mirB, out = buf32;
     var dR = DEEP[0], dG = DEEP[1], dB = DEEP[2], mR = MID[0] - dR, mG = MID[1] - dG, mBc = MID[2] - dB;
     var aR = AER[0], aG = AER[1], aB = AER[2];
     var hR = HZ[0], hG = HZ[1], hB = HZ[2];
@@ -444,7 +462,7 @@
         if (cosi < 0.02) cosi = 0.02;
         var Fr = FR[(cosi * 255) | 0];
         /* 映り込み（鏡像を法線でずらして読む） */
-        var rxp = i + ((Nx * Kr * (0.15 - ddy * 1.6)) | 0), ryp = j - ((Nz * Kr * 0.55) | 0);
+        var rxp = i + ((Nx * Kr * (0.15 - ddy * 1.6)) | 0), ryp = j - ((Nz * Krv * 0.55) | 0);
         if (rxp < 0) rxp = 0; else if (rxp >= Wb) rxp = Wb - 1;
         if (ryp < 0) ryp = 0; else if (ryp >= Hb) ryp = Hb - 1;
         var mi = (ryp * Wb + rxp) * 4;
@@ -456,7 +474,8 @@
         var bR = (dR + mR * mid) * up, bG = (dG + mG * mid) * up, bB = (dB + mBc * mid) * up;
         bR += (aR - bR) * aer * 0.7; bG += (aG - bG) * aer * 0.7; bB += (aB - bB) * aer * 0.7;
         if (deep > 0) { var dk = 1 - 0.62 * deep * (0.4 + 0.6 * deep); bR *= dk; bG *= dk; bB *= dk; }
-        var rR = mir[mi], rG = mir[mi + 1], rB = mir[mi + 2];
+        var rR = mir[mi], rG = mir[mi + 1], rB = mir[mi + 2], mw = pmw[k];
+        if (mw) { mw *= 0.0039216; rR += (mb[mi] - rR) * mw; rG += (mb[mi + 1] - rG) * mw; rB += (mb[mi + 2] - rB) * mw; }
         if (deep > 0) {
           /* くぼみの中では、映るのは空ではなく向こう側の水の壁 */
           var oc = deep * 1.8; if (oc > 1) oc = 1;
@@ -472,7 +491,7 @@
           var ll = plodL[k], LA = lace[ll], lsz = NT >> ll, lm = lsz - 1, lsc = invL / (1 << ll);
           var la = LA[(((ax * lsc * 0.55) | 0) & lm) + ((((az * lsc) | 0) & lm) * lsz)] * wA + LA[(((bx * lsc * 0.55) | 0) & lm) + ((((bz * lsc) | 0) & lm) * lsz)] * wB;
           la *= 0.0039216;
-          var cov = (foam * 1.45 - (1 - la)) * 2.3;
+          var cov = (foam * 1.45 - (1 - la)) * 1.9;
           if (cov > 0) {
             if (cov > 1) cov = 1;
             cov *= 0.94;
@@ -493,7 +512,7 @@
     if (!Wt.ready) return;
     ctx.imageSmoothingEnabled = true;
     try { ctx.imageSmoothingQuality = 'high'; } catch (e) {}
-    ctx.drawImage(cv, 0, 0, Wb, Hb, 0, y0, Wb * s, Hb * s);
+    ctx.drawImage(cv, 0, 0, Wb, Hb, 0, y0, Wb * s, Hb * sv);
   };
 
   /* 海面の泡の量（浮かぶもの・音のため） */
@@ -501,7 +520,7 @@
   Wt.bench = function (n) { var t0 = performance.now(); for (var i = 0; i < n; i++) Wt.render(); return (performance.now() - t0) / n; };
   Wt.foamAt = function (x, z) {
     if (!Wt.ready) return 0;
-    var p = cam.P(x, 0, z, pa), gx = (p.x / s - 0.5) * 0.5 + mL, gy = ((p.y - y0) / s - 0.5) * 0.5;
+    var p = cam.P(x, 0, z, pa), gx = (p.x / s - 0.5) * 0.5 + mL, gy = ((p.y - y0) / sv - 0.5) * 0.5;
     if (gx < 0 || gy < 0 || gx >= GW - 1.001 || gy >= GH - 1.001) return 0;
     return sampleGrid(fo, gx, gy);
   };

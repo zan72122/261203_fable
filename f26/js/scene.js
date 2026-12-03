@@ -351,10 +351,11 @@
   };
 
   /* 鏡像（反射）を水面バッファの解像度で作る。y0: 水面バッファの上端（CSS px）、s: CSS px / 画素 */
-  S.buildMirror = function (Wb, Hb, y0, s) {
+  S.buildMirror = function (Wb, Hb, y0, s, sv) {
     var cv = U.makeCanvas(Wb, Hb), c = cv.getContext('2d');
-    c.setTransform(1 / s, 0, 0, 1 / s, 0, -y0 / s);
-    drawSky(c, true, V.W, y0, y0 + Hb * s);
+    sv = sv || s;
+    c.setTransform(1 / s, 0, 0, 1 / sv, 0, -y0 / sv);
+    drawSky(c, true, V.W, y0, y0 + Hb * sv);
     drawFront(c, true);
     return c.getImageData(0, 0, Wb, Hb).data;
   };

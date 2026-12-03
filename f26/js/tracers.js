@@ -30,6 +30,7 @@
   var emitT = 0;
   T.update = function (dt) {
     var i, k;
+    T.updateScars(dt);
     /* 出口から生まれる */
     for (k = 0; k < F.vort.length; k++) {
       var o = F.vort[k];
@@ -79,6 +80,7 @@
   for (var q0 = 0; q0 < NB; q0++) { bx.push([]); }
   var ALPH = [0.1, 0.18, 0.28, 0.4, 0.52], WID = [1.0, 1.6, 2.4];
   T.draw = function (ctx) {
+    T.drawScars(ctx);
     var i, k, b, big = F.big;
     for (k = 0; k < NB; k++) bx[k].length = 0;
     for (i = 0; i < N; i++) {
@@ -113,6 +115,72 @@
       ctx.strokeStyle = 'rgba(240,248,248,' + ALPH[(k / 3) | 0] + ')';
       ctx.lineWidth = WID[k % 3];
       ctx.stroke();
+    }
+  };
+  /* ---------- 渦の跡の泡：らせんの形に残る泡 ----------
+     ・海面の泡（water.js の泡の場）にらせんの形で泡を置く → レースのような泡になって流れにほどける
+     ・その上に、ところどころ切れた細い白いすじ。点は流れにゆっくり運ばれる */
+  var scars = [];
+  T.scar = function (cx, cz, rc, spin) {
+    var arms = 3, a0 = Math.random() * TAU, g = { t: 0, L: U.rand(26, 32), st: [] };
+    for (var m = 0; m < arms; m++) {
+      for (var k = 0; k < 5; k++) {
+        var u0 = U.rand(0, 0.3), u1 = U.rand(0.65, 1), n = 30, off = U.rand(-1, 1), xs = [], zs = [];
+        var dth = U.rand(-0.15, 0.15);
+        for (var q = 0; q < n; q++) {
+          var u = u0 + (u1 - u0) * q / (n - 1), rr = rc * (0.55 + 2.9 * u) + off * 0.5 + U.rand(-0.12, 0.12);
+          var th = a0 + m * TAU / arms + dth - spin * u * 3.0;
+          xs.push(cx + Math.cos(th) * rr); zs.push(cz + Math.sin(th) * rr);
+          if (q % 2 === k % 2 && UZ.water) UZ.water.addFoam(xs[q], zs[q], U.rand(0.6, 1.2), U.rand(0.15, 0.3));
+        }
+        /* 切れ目と、区間ごとの濃さ */
+        var segs = [], q0 = 0;
+        while (q0 < n - 2) {
+          var len = 5 + ((Math.random() * 10) | 0), q1 = Math.min(n - 1, q0 + len);
+          segs.push(q0, q1, U.rand(0.35, 1), U.rand(0.6, 1.35));
+          q0 = q1 + (Math.random() < 0.5 ? 0 : 1 + ((Math.random() * 2) | 0));
+        }
+        g.st.push({ x: xs, z: zs, seg: segs, w: U.rand(0.08, 0.2), a: U.rand(0.18, 0.4) });
+      }
+    }
+    scars.push(g);
+    if (scars.length > 3) scars.shift();
+  };
+  T.updateScars = function (dt) {
+    for (var i = scars.length - 1; i >= 0; i--) {
+      var g = scars[i]; g.t += dt;
+      if (g.t > g.L) { scars.splice(i, 1); continue; }
+      for (var j = 0; j < g.st.length; j++) {
+        var st = g.st[j];
+        for (var q = 0; q < st.x.length; q++) { F.vel(st.x[q], st.z[q], tv); st.x[q] += tv.x * dt * 0.85; st.z[q] += tv.z * dt * 0.85; }
+      }
+    }
+  };
+  var sxs = new Float32Array(64), sys = new Float32Array(64), sp2 = {};
+  T.drawScars = function (ctx) {
+    if (!scars.length) return;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var i = 0; i < scars.length; i++) {
+      var g = scars[i], A = Math.min(1, g.t / 3) * Math.pow(U.sat((g.L - g.t) / 18), 1.5);
+      if (A <= 0.01) continue;
+      for (var j = 0; j < g.st.length; j++) {
+        var st = g.st[j], n = st.x.length, q;
+        for (q = 0; q < n; q++) { cam.P(st.x[q], 0, st.z[q], sp2); sxs[q] = sp2.x; sys[q] = sp2.y; }
+        var sc = cam.scaleAt(st.x[n >> 1], st.z[n >> 1]);
+        var lw = st.w * sc * (1 + g.t * 0.015);
+        for (var e = 0; e < st.seg.length; e += 4) {
+          var al = st.a * st.seg[e + 2] * A, w = lw * st.seg[e + 3];
+          ctx.beginPath(); ctx.moveTo(sxs[st.seg[e]], sys[st.seg[e]]);
+          for (q = st.seg[e] + 1; q <= st.seg[e + 1]; q++) {
+            /* 流れで引きのばされたところは切る */
+            var ddx = st.x[q] - st.x[q - 1], ddz = st.z[q] - st.z[q - 1];
+            if (ddx * ddx + ddz * ddz > 6) ctx.moveTo(sxs[q], sys[q]); else ctx.lineTo(sxs[q], sys[q]);
+          }
+          /* うすく広がった泡と、芯 */
+          ctx.strokeStyle = 'rgba(232,244,244,' + (al * 0.22).toFixed(3) + ')'; ctx.lineWidth = Math.max(1.6, w * 3.2); ctx.stroke();
+          ctx.strokeStyle = 'rgba(244,250,250,' + al.toFixed(3) + ')'; ctx.lineWidth = Math.max(0.7, w); ctx.stroke();
+        }
+      }
     }
   };
   T.clear = function () { for (var i = 0; i < N; i++) if (alive[i]) { alive[i] = 0; free.push(i); } T.n = 0; };

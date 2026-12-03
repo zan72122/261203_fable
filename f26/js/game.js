@@ -85,7 +85,10 @@
           b.rc = U.approach(b.rc, G.bigRc, 0.3, dt);
           b.ax += F.dir * 0.12 * dt;
         }
-        if (tc >= CLIMAX_LEN) { setPhase('ebb'); if (UZ.audio) UZ.audio.play('turn'); }
+        if (tc >= CLIMAX_LEN) {
+          setPhase('ebb'); if (UZ.audio) UZ.audio.play('turn');
+          if (b && UZ.tracers) UZ.tracers.scar(b.x, b.z, b.rc, b.G > 0 ? 1 : -1);
+        }
         break;
       case 'ebb':
         /* 潮が変わる：流れが弱まり、渦が小さくなる。泡は長く残る */
@@ -97,6 +100,7 @@
         if (b) {
           b.G *= Math.exp(-dt * 0.17);
           b.rc = U.approach(b.rc, 6.5, 0.15, dt);
+          if (!G.scar2 && tc > 7 && UZ.tracers) { G.scar2 = true; UZ.tracers.scar(b.x, b.z, b.rc * 0.8, b.G > 0 ? 1 : -1); }
           if (Math.abs(b.G) < 14) { b.big = false; b.life = 0; F.big = null; log('bigGone'); }
         }
         if (tc >= EBB_LEN) {
@@ -110,7 +114,7 @@
         Wt.foamTau = 40;
         if (tc >= SLACK_LEN) {
           /* 潮の向きが変わって、また流れはじめる */
-          F.dir = -F.dir; G.cycle++; G.energy = 0; G.cycleStart = G.time; G.boost = 1;
+          F.dir = -F.dir; G.cycle++; G.energy = 0; G.cycleStart = G.time; G.boost = 1; G.scar2 = false;
           setPhase('build');
         }
         break;
