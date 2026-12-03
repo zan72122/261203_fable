@@ -228,11 +228,31 @@
     }
   }
 
+  /* 弁から吹き出す白いすじ（粒のつなぎ目をなめらかに） */
+  function jet(ctx, x, y, dir, L, k, t, ph) {
+    L *= 1 + 0.12 * Math.sin(t * 6.3 + ph) + 0.06 * Math.sin(t * 11.1 + ph * 2);
+    var g = ctx.createLinearGradient(x, -y, x + dir * L, -y + L * 0.3);
+    g.addColorStop(0, 'rgba(255,255,255,' + (0.8 * k).toFixed(3) + ')');
+    g.addColorStop(0.5, 'rgba(250,252,255,' + (0.4 * k).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(245,248,252,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x, -y - 0.3);
+    ctx.quadraticCurveTo(x + dir * L * 0.5, -y - 0.5 - L * 0.1, x + dir * L, -y - L * 0.08);
+    ctx.lineTo(x + dir * L, -y + L * 0.42);
+    ctx.quadraticCurveTo(x + dir * L * 0.45, -y + L * 0.16, x, -y + 0.3);
+    ctx.closePath(); ctx.fill();
+  }
   /* 発射台の上（発射台の変換の中で呼ぶ） */
   R.drawOnPad = function (ctx, mx) {
     if (R.state !== 'pad') return;
     ctx.save(); ctx.translate(mx, -(RK.pad.DECK + 0.3));
     drawBody(ctx, true);
+    var k = Math.min(1, (RK.game.steamK || 0) / 2.2), t = RK.time;
+    if (k > 0.02) {
+      jet(ctx, 2.0, 36.6, 1, 7 + 3 * k, k, t, 0);
+      jet(ctx, -2.0, 25.5, -1, 5 + 2.5 * k, k * 0.85, t, 1.7);
+      jet(ctx, -2.0, 43.4, -1, 4 + 2 * k, k * 0.7, t, 3.1);
+    }
     ctx.restore();
   };
   R.drawPadFlames = function (ctx) {
@@ -267,6 +287,7 @@
     ctx.setTransform(d, 0, 0, d, 0, 0);
     /* 雲の中では見えない */
     var hide = Math.max(RK.sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28), RK.sky.inPass(o.wx + o.dx * 50, o.wy + o.dy * 50, o.wz + o.dz * 50) * 0.7);
+    hide = Math.min(1, hide * 1.8);
     if (drawWhat !== 'flame') {
       if (big > 3 && hide < 0.98) {
         ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.kl);
@@ -280,7 +301,7 @@
     }
     /* 炎と光 */
     ctx.globalCompositeOperation = 'lighter';
-    var hideF = RK.sky.inPass(o.wx - o.dx * 10, o.wy - o.dy * 10, o.wz - o.dz * 10);
+    var hideF = Math.min(1, 1.8 * RK.sky.inPass(o.wx - o.dx * 10, o.wy - o.dy * 10, o.wz - o.dz * 10));
     if (big > 6 && hideF < 0.95) {
       ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.kl);
       ctx.globalAlpha = 1 - hideF;

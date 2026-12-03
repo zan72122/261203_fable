@@ -94,9 +94,9 @@
       var s = st[i], d = 1e6;
       cam.proj(Math.sin(s.az) * Math.cos(s.el) * d, Math.sin(s.el) * d, Math.cos(s.az) * Math.cos(s.el) * d, P);
       if (P.z <= 0 || P.x < 0 || P.x > V.W || P.y < 0 || P.y > V.H) continue;
-      var a = (0.25 + 0.75 * s.m) * (0.8 + 0.2 * Math.sin(t * 3 + s.tw)) * U.smooth(0.01, 0.08, s.el);
+      var a = (0.5 + 0.5 * s.m) * (0.8 + 0.2 * Math.sin(t * 3 + s.tw)) * U.smooth(0.01, 0.08, s.el);
       ctx.globalAlpha = a;
-      var rr = 0.5 + s.m * 1.1;
+      var rr = 0.9 + s.m * 1.6;
       ctx.fillRect(P.x - rr * 0.5, P.y - rr * 0.5, rr, rr);
     }
     ctx.globalAlpha = 1;
@@ -150,7 +150,7 @@
     SPR.push(cumulus(23, 512, 224, { n: 64, peak: 0.6, widthK: 0.33, puffK: 0.9 }));
     SPR.push(cumulus(37, 512, 192, { n: 60, peak: 0.4, widthK: 0.4, puffK: 0.8 }));
     SPR.push(cumulus(41, 384, 160, { n: 40, peak: 0.5, widthK: 0.25, puffK: 0.85 }));
-    SPR.push(cumulus(53, 768, 448, { n: 130, peak: 0.5, widthK: 0.3, puffK: 1.05 }));   /* ロケットが抜ける雲 */
+    SPR.push(cumulus(53, 1024, 600, { n: 170, peak: 0.5, widthK: 0.3, puffK: 1.05 }));   /* ロケットが抜ける雲 */
     var r = U.rng(5), cl = this.clouds;
     /* 中くらいの距離の積雲（高さ 1〜2km） */
     var spots = [[-2600, 4200], [2200, 6500], [-700, 9800], [4800, 3900], [-5200, 7400], [3300, 12500], [-1800, 15000],

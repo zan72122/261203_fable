@@ -104,7 +104,7 @@
     var col = RK.spr.COL[this.btnCol] || RK.spr.COL.white, gl = U.clamp(this.btnGlow, 0, 1);
     var oy = pr * br * 0.1, rB = br * (0.92 - pr * 0.03);
     var dg = ctx.createRadialGradient(bx - rB * 0.3, by - rB * 0.38 + oy, rB * 0.08, bx, by + oy, rB);
-    var base = [Math.min(255, 190 + col[0] * 0.25 * gl + 40 * gl), Math.min(255, 70 + col[1] * 0.6 * gl), Math.min(255, 60 + col[2] * 0.6 * gl)];
+    var base = U.mix([176, 44, 40], col, 0.78 * gl, [0, 0, 0]);
     if (this.btnCol === 'white') base = [Math.min(255, 200 + 55 * gl), 64 + 90 * gl, 56 + 70 * gl];
     dg.addColorStop(0, U.rgb([Math.min(255, base[0] + 50), Math.min(255, base[1] + 80), Math.min(255, base[2] + 70)]));
     dg.addColorStop(0.55, U.rgb(base));

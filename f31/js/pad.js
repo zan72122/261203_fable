@@ -244,6 +244,30 @@
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   };
 
+  /* 夜：投光器に照らされたロケットと塔（色づけのあとにもう一度、明るく描く） */
+  pad.drawFloodLit = function (ctx, rocketDraw) {
+    var k = this.flood;
+    this.begin(ctx);
+    ctx.globalAlpha = 0.35 * k;
+    ctx.drawImage(towerImg, this.mlX + TX0, -DECK - TH, TW, TH);
+    if (rocketDraw) {
+      /* 光のすじ */
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'lighter';
+      var fl = [-36, 56];
+      for (var i = 0; i < 2; i++) {
+        var fx = fl[i], g = ctx.createLinearGradient(fx, -42, this.mlX, -30);
+        g.addColorStop(0, 'rgba(200,215,255,' + (0.06 * k).toFixed(3) + ')'); g.addColorStop(1, 'rgba(200,215,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx, -42); ctx.lineTo(this.mlX - 4, -70); ctx.lineTo(this.mlX + 4, -12); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.72 * k;
+      rocketDraw(ctx, this.mlX);
+    }
+    ctx.globalAlpha = 1;
+    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+  };
+
   /* ---------- 明かり（色でカウントダウン） ---------- */
   var LIGHTS = [[13, 26], [22, 26], [13, 46], [22, 46], [13, 66], [22, 66], [17.5, 97.5], [-17, 10.3], [26, 10.3], [-8.2, 14.2], [8.2, 14.2]];
   pad.lightPos = LIGHTS;

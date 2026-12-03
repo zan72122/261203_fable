@@ -25,6 +25,7 @@
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     sky.drawBack(ctx);
+    if (sky.env.night > 0.5) sky.drawStars(ctx);
     sky.drawClouds(ctx);
     RK.land.draw(ctx);
     sm.draw(ctx, false);
@@ -34,7 +35,7 @@
     sm.draw(ctx, true);
     sky.drawTint(ctx);
     /* ここから光（色づけの上に足す） */
-    if (sky.env.night > 0.5) sky.drawStars(ctx);
+    if (pad.flood > 0.01 && sky.env.night > 0.5) pad.drawFloodLit(ctx, R.state === 'pad' ? R.drawOnPad : null);
     pad.drawLights(ctx);
     R.drawPadFlames(ctx);
     R.drawFlight(ctx, 'flame');
@@ -65,8 +66,8 @@
       var o = R.screen(SC), c = sky.pass;
       var inside = Math.max(sky.inPass(o.wx, o.wy, o.wz), sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28));
       if (inside > 0.01) {
-        var gr = Math.max(40, 230 * o.k);
-        ctx.globalAlpha = Math.min(1, inside * lum * (0.55 + 0.4 * night));
+        var gr = Math.max(40, (150 + 80 * night) * o.k);
+        ctx.globalAlpha = Math.min(1, inside * lum * (0.26 + 0.6 * night));
         ctx.drawImage(RK.spr.glows.fire, o.x - gr, o.y + 10 * o.k - gr, gr * 2, gr * 2);
       }
     }
