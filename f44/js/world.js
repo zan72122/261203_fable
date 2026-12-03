@@ -40,6 +40,8 @@
   W.init = function () {
     var x, i, z;
     W.lights.length = 0; W.polys.length = 0;
+    W.blds = [];
+    function B(x, z, w, d, h, col, win, roof) { W.blds.push({ x: x, z: z, w: w, d: d, h: h, col: col, win: win, roof: roof || 0 }); }
     var RZ = W.RZ, hw = W.RW / 2, TZ = W.TZ, tw = W.TW / 2;
     /* 向こう側の誘導路 */
     P(quad(W.RX0 + 100, RZ + 150 - tw, W.RX1 - 150, RZ + 150 + tw), [0.30, 0.30, 0.31], 'pave');
@@ -59,8 +61,11 @@
       x = -500 - i * 520;
       P(quad(x - tw - 3, TZ, x + tw + 3, RZ - hw), [0.31, 0.31, 0.32], 'pave');
     }
+    /* 陸側の道路と駐車場 */
+    P(quad(-2700, -95, -380, -66), [0.24, 0.24, 0.25], 'pave');
+    P(quad(-1520, -430, -680, -140), [0.26, 0.26, 0.27], 'pave');
     /* 手前のエプロン（明るいコンクリート） */
-    P(quad(-900, 22, 700, TZ - tw - 6), [0.47, 0.47, 0.46], 'apron');
+    P(quad(-1750, 8, 900, TZ - tw - 6), [0.47, 0.47, 0.46], 'apron');
 
     /* 白いしるし：滑走路の端のしま（ピアノの鍵盤のような） */
     var mk = [0.86, 0.86, 0.84];
@@ -122,26 +127,40 @@
     for (x = W.CX - tw; x <= W.CX + tw + 0.1; x += 3.3) W.stopBar.push(L(x, 0.3, W.HZ - 2, 'stop', 0.85));
     /* エプロンの照明塔（あたたかい色の大きな明かり） */
     W.masts = [];
-    for (x = -700; x <= 600; x += 220) {
-      W.masts.push({ x: x, z: 40 });
-      L(x, 28, 40, 'apron', 4.2, { mast: 1 });
+    var MP = [[-640, 30], [-940, 30], [-1240, 30], [-1540, 30], [560, 30], [820, 30], [-1000, 650], [-700, 640], [-300, 620], [120, 640]];
+    for (i = 0; i < MP.length; i++) {
+      W.masts.push({ x: MP[i][0], z: MP[i][1] });
+      L(MP[i][0], 28, MP[i][1], 'apron', 4.2, { mast: 1 });
     }
+    /* ゲートの前にとまっている飛行機と、搭乗橋 */
+    W.parked = [
+      { x: -820, z: 66, hdg: Math.PI, livery: 1, ph: 0.3, lights: { beacon: 0, nav: 1, strobe: 0, land: 0, taxi: 0, logo: 1, cabin: 0.7 } },
+      { x: -1090, z: 66, hdg: Math.PI, livery: 2, ph: 1.1, lights: { beacon: 0, nav: 1, strobe: 0, land: 0, taxi: 0, logo: 1, cabin: 0.5 } },
+      { x: -1360, z: 66, hdg: Math.PI, livery: 0, ph: 2.2, lights: { beacon: 0, nav: 1, strobe: 0, land: 0, taxi: 0, logo: 1, cabin: 0.6 } }
+    ];
+    W.bridges = [];
+    for (i = 0; i < W.parked.length; i++) { W.parked[i].bridge = { x: W.parked[i].x + 4.6, z0: 8, z1: 66 - 25.3 }; W.bridges.push(W.parked[i].bridge); }
     /* 風見（吹き流し） */
-    W.sock = { x: W.RX1 - 260, z: RZ - hw - 60 };
-    L(W.sock.x, 6.5, W.sock.z, 'white', 0.7, { dim: 0.7 });
+    W.sock = { x: -60, z: RZ + hw + 45 };
+    L(W.sock.x, 5.2, W.sock.z, 'white', 0.6, { dim: 0.6 });
 
     /* ---------- 建物 ---------- */
-    W.blds = [];
-    function B(x, z, w, d, h, col, win, roof) { W.blds.push({ x: x, z: z, w: w, d: d, h: h, col: col, win: win, roof: roof || 0 }); }
     /* 向こう側の格納庫と建物 */
-    B(-420, 560, 150, 70, 34, [0.42, 0.44, 0.47], 0.25, 1);
-    B(-620, 560, 150, 70, 34, [0.44, 0.45, 0.48], 0.25, 1);
-    B(-160, 520, 90, 40, 18, [0.38, 0.36, 0.34], 0.7);
-    B(80, 540, 140, 50, 22, [0.40, 0.40, 0.42], 0.6);
-    B(-1100, 600, 220, 80, 30, [0.40, 0.42, 0.45], 0.3, 1);
-    B(-1600, 580, 120, 60, 20, [0.37, 0.37, 0.40], 0.6);
-    B(420, 600, 200, 60, 16, [0.38, 0.38, 0.40], 0.6);
-    B(-2300, 620, 160, 60, 26, [0.40, 0.41, 0.44], 0.4, 1);
+    B(-430, 590, 120, 70, 25, [0.31, 0.33, 0.36], 0.25, 1);
+    B(-570, 590, 120, 70, 25, [0.33, 0.34, 0.37], 0.25, 1);
+    B(-160, 540, 80, 36, 14, [0.36, 0.34, 0.31], 0.8);
+    B(90, 560, 120, 44, 17, [0.34, 0.34, 0.36], 0.7);
+    B(-1150, 620, 180, 80, 24, [0.31, 0.33, 0.36], 0.3, 1);
+    B(-1600, 600, 110, 50, 15, [0.34, 0.33, 0.33], 0.7);
+    B(440, 620, 170, 50, 12, [0.34, 0.34, 0.36], 0.7);
+    B(-2300, 640, 150, 60, 22, [0.31, 0.33, 0.36], 0.4, 1);
+    /* 屋根の角の赤い灯（高い建物のしるし） */
+    for (i = 0; i < W.blds.length; i++) {
+      var bb = W.blds[i];
+      if (bb.h < 16) continue;
+      L(bb.x - bb.w / 2 + 1, bb.h + (bb.roof ? bb.h * 0.22 : 0) + 0.5, bb.z - bb.d / 2 + 1, 'red', 0.7);
+      L(bb.x + bb.w / 2 - 1, bb.h + (bb.roof ? bb.h * 0.22 : 0) + 0.5, bb.z - bb.d / 2 + 1, 'red', 0.7);
+    }
     /* 管制塔 */
     W.tower = { x: -260, z: 470, h: 62 };
     L(-260, W.tower.h + 13, 470, 'red', 1.3, { blink: 1 });
@@ -151,13 +170,33 @@
       var az = (-60 + rnd() * 190) * D, dist = 3500 + Math.pow(rnd(), 0.7) * 14000;
       W.city.push({ x: Math.sin(az) * dist, z: Math.cos(az) * dist, y: rnd() * 30, c: rnd() < 0.7 ? 0 : 1, ph: rnd() * 10, s: 0.5 + rnd() * 0.8 });
     }
-    /* 遠くの建物と木のならび（地平線のでこぼこ） */
-    W.sky = [];
-    var az0 = -180;
-    for (az = az0; az < 180; az += 0.6) {
-      var a2 = az * D, n = 0.5 + 0.5 * Math.sin(az * 0.21) * Math.sin(az * 0.047 + 1);
-      var hh = 0.12 + 0.18 * rnd() + (rnd() < 0.08 + 0.15 * n ? rnd() * 0.35 : 0);
-      W.sky.push([a2, hh * D]);
+    /* 南西の町（夕日の左下）：たくさんの明かり */
+    for (i = 0; i < 420; i++) {
+      var az2 = (-150 + rnd() * 52) * D, dist2 = 1800 + Math.pow(rnd(), 0.8) * 9000;
+      W.city.push({ x: Math.sin(az2) * dist2, z: Math.cos(az2) * dist2, y: rnd() < 0.15 ? rnd() * 60 : rnd() * 15, c: rnd() < 0.65 ? 0 : 1, ph: rnd() * 10, s: 0.5 + rnd() * 0.8 });
+    }
+    /* 空港の陸側（南西）：道路と駐車場の街灯、ホテル */
+    for (x = -420; x > -2600; x -= 45) { L(x, 9, -70, 'apron', 1.1, { street: 1 }); L(x, 9, -96, 'apron', 1.1, { street: 1 }); }
+    for (x = -700; x > -1500; x -= 55) for (z = -150; z > -420; z -= 60) L(x, 8, z, x % 110 === 0 ? 'white' : 'apron', 0.95, { street: 1 });
+    for (i = 0; i < 40; i++) { var t2 = i / 40; L(-500 - t2 * 2600, 9, -110 - t2 * 900, 'apron', 1.0, { street: 1 }); }
+    B(-1700, -260, 70, 30, 42, [0.55, 0.52, 0.48], 0.9);
+    B(-2050, -420, 90, 30, 30, [0.5, 0.5, 0.52], 0.9);
+    B(-1250, -560, 60, 30, 55, [0.52, 0.5, 0.5], 0.9);
+    /* 町を通る道（車のライトが動く） */
+    W.road = { x0: -420, z0: -83, x1: -2600, z1: -83 };
+    W.cars = [];
+    for (i = 0; i < 26; i++) W.cars.push({ u: rnd(), sp: (0.010 + rnd() * 0.006) * (i % 2 ? 1 : -1), lane: i % 2 });
+    /* 地平線：遠くの低い山（なめらか）と、手前の木や建物のでこぼこ */
+    W.sky = []; W.sky2 = [];
+    var hn = U.makeNoise(91);
+    for (az = -180; az < 180; az += 0.5) {
+      var a2 = az * D;
+      W.sky.push([a2, (0.18 + 0.55 * Math.max(0, hn.fbm(az * 0.02, 3.3, 4) + 0.15)) * D]);
+    }
+    for (az = -180; az < 180; az += 0.22) {
+      var a3 = az * D, bump = hn(az * 0.9, 7.7), blk = Math.floor(az / 1.3);
+      var hh = 0.06 + 0.07 * (0.5 + 0.5 * hn(az * 0.15, 1.1)) + (Math.abs(Math.sin(blk * 12.9898) * 43758.5453 % 1) < 0.25 ? 0.12 * (0.5 + 0.5 * bump) : 0.03 * bump);
+      W.sky2.push([a3, hh * D]);
     }
     makeGlow();
   };
@@ -198,21 +237,29 @@
   var poly = [];
   /* 地平線のでこぼこ（遠くの建物・木）。太陽はこのうしろに沈む */
   W.drawSkyline = function (ctx) {
-    var P2 = SK.pal, hz = cam.horizonY();
-    var c = U.mix3(U.scale3(P2.hAnti, 0.5), P2.grass, 0.4);
-    ctx.fillStyle = U.css(c);
+    var P2 = SK.pal;
+    /* 遠くの山：空にとけるかすみの色 */
+    var far = U.mix3(U.mix3(P2.hAnti, P2.hSun, 0.35), P2.zen, 0.25);
+    ridge(ctx, W.sky, U.css(U.tone(U.scale3(far, 0.78))));
+    /* 手前の木や建物：もっと暗い */
+    var near = U.mix3(U.scale3(P2.hAnti, 0.42), P2.grass, 0.5);
+    ridge(ctx, W.sky2, U.css(U.tone(near)));
+  };
+  function ridge(ctx, arr, col) {
+    var hz = cam.horizonY();
+    ctx.fillStyle = col;
     ctx.beginPath();
-    var started = false, half = Math.atan(cam.W * 0.5 / cam.f) + 0.05;
-    for (var i = 0; i < W.sky.length; i++) {
-      var s = W.sky[i], da = U.adiff(s[0], cam.yaw);
+    var started = false, half = Math.atan(cam.W * 0.5 / cam.f) + 0.03, lx = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var s = arr[i], da = U.adiff(s[0], cam.yaw);
       if (Math.abs(da) > half) continue;
       cam.dirToScreen(s[0], s[1], pt);
       if (pt.s <= 0) continue;
-      if (!started) { ctx.moveTo(pt.x, hz + 4); started = true; }
-      ctx.lineTo(pt.x, pt.y);
+      if (!started) { ctx.moveTo(pt.x, hz + 6); started = true; }
+      ctx.lineTo(pt.x, pt.y); lx = pt.x;
     }
-    if (started) { ctx.lineTo(pt.x, hz + 4); ctx.closePath(); ctx.fill(); }
-  };
+    if (started) { ctx.lineTo(lx, hz + 6); ctx.closePath(); ctx.fill(); }
+  }
 
   /* 地面の形：舗装・しるし */
   W.drawGround = function (ctx, night) {
@@ -242,6 +289,36 @@
     ctx.globalAlpha = 1;
   };
 
+  /* エプロンのコンクリートの継ぎ目と、黄色い線（近くだけ） */
+  var la = [0, 0, 0], lb = [0, 0, 0];
+  function seg(ctx, x0, z0, x1, z1) {
+    cam.toCam(x0, 0.03, z0, la); cam.toCam(x1, 0.03, z1, lb);
+    var n = cam.near;
+    if (la[2] < n && lb[2] < n) return;
+    if (la[2] < n) { var t = (n - la[2]) / (lb[2] - la[2]); la[0] += (lb[0] - la[0]) * t; la[1] += (lb[1] - la[1]) * t; la[2] = n; }
+    if (lb[2] < n) { var t2 = (n - lb[2]) / (la[2] - lb[2]); lb[0] += (la[0] - lb[0]) * t2; lb[1] += (la[1] - lb[1]) * t2; lb[2] = n; }
+    ctx.moveTo(cam.W * 0.5 + la[0] * cam.f / la[2], cam.H * 0.5 - la[1] * cam.f / la[2]);
+    ctx.lineTo(cam.W * 0.5 + lb[0] * cam.f / lb[2], cam.H * 0.5 - lb[1] * cam.f / lb[2]);
+  }
+  W.drawApronLines = function (ctx) {
+    var P2 = SK.pal, x, z;
+    var amb = U.add3(U.scale3(P2.ambTop, 0.75), U.scale3(P2.sun, Math.max(0, SK.dir[1]) * 2 + 0.12));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = U.css(U.tone(U.mul3([0.30, 0.30, 0.30], amb)), 0.6);
+    ctx.beginPath();
+    var xc = Math.round(cam.x / 12) * 12;
+    for (x = -1740; x <= 890; x += 12) if (Math.abs(x - xc) < 700) seg(ctx, x, 8, x, W.TZ - W.TW / 2 - 6);
+    for (z = 20; z < W.TZ - W.TW / 2 - 6; z += 12) seg(ctx, Math.max(-1740, xc - 700), z, Math.min(890, xc + 700), z);
+    ctx.stroke();
+    /* 黄色い線：駐機場への導入線とエプロンの通り道 */
+    ctx.strokeStyle = U.css(U.tone(U.mul3([0.85, 0.66, 0.18], amb)), 0.8);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    seg(ctx, -1740, 72, 890, 72);
+    for (var i = 0; i < W.parked.length; i++) seg(ctx, W.parked[i].x, 30, W.parked[i].x, 72);
+    ctx.stroke();
+  };
+
   /* 建物（箱）：見える面だけ。窓の明かり */
   var bp = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   function face(ctx, pts4, col) {
@@ -249,38 +326,51 @@
     ctx.fillStyle = col; V.path(ctx, poly); ctx.fill(); return true;
   }
   function setq(a, b, c, d) { bp[0] = a; bp[1] = b; bp[2] = c; bp[3] = d; return bp; }
+  var hzC = [0, 0, 0];
   W.drawBuildings = function (ctx, night, t) {
     var P2 = SK.pal, list = W.blds.slice();
     list.sort(function (a, b) { return (b.z - cam.z) * (b.z - cam.z) + (b.x - cam.x) * (b.x - cam.x) - ((a.z - cam.z) * (a.z - cam.z) + (a.x - cam.x) * (a.x - cam.x)); });
     for (var i = 0; i < list.length; i++) {
       var b = list[i], x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, h = b.h;
-      /* 正面（南向き）・横（東か西）・屋根 */
-      var lit = Math.max(0, -SK.dir[2]) * 0.5;
-      var front = U.add3(U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 0.55), U.scale3(P2.sun, lit))), [0, 0, 0]);
-      var side = U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 0.42), U.scale3(P2.sun, Math.max(0, -SK.dir[0]) * 0.6)));
-      var roof = U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 0.8), U.scale3(P2.sun, Math.max(0, SK.dir[1]))));
-      /* 西の面 */
+      /* 正面（南向き）・横（東か西）・屋根。遠いほど地平線のかすみの色にとける */
+      var lit = Math.max(0, -SK.dir[2]) * 0.6 + 0.08;
+      var dd = Math.sqrt((b.x - cam.x) * (b.x - cam.x) + (b.z - cam.z) * (b.z - cam.z));
+      var baz = Math.atan2(b.x - cam.x, b.z - cam.z);
+      SK.color(Math.sin(baz) * 0.9999, 0.012, Math.cos(baz) * 0.9999, hzC);
+      hzC[0] *= 0.72; hzC[1] *= 0.72; hzC[2] *= 0.76;
+      var hk = (1 - Math.exp(-dd / 3800)) * 0.85;
+      var front = U.mix3(U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 0.9), U.scale3(P2.sun, lit))), hzC, hk);
+      var side = U.mix3(U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 0.75), U.scale3(P2.sun, Math.max(0, -SK.dir[0]) * 0.8))), hzC, hk);
+      var roof = U.mix3(U.mul3(b.col, U.add3(U.scale3(P2.ambTop, 1.05), U.scale3(P2.sun, Math.max(0, SK.dir[1]) + 0.05))), hzC, hk);
       if (cam.x < x0) face(ctx, setq([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0]), U.css(U.tone(side)));
-      if (cam.x > x1) face(ctx, setq([x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0]), U.css(U.tone(U.scale3(side, 0.75))));
-      face(ctx, setq([x0, 0, z0], [x1, 0, z0], [x1, h, z0], [x0, h, z0]), U.css(U.tone(front)));
+      if (cam.x > x1) face(ctx, setq([x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0]), U.css(U.tone(U.mix3(U.scale3(side, 0.7), hzC, hk * 0.5))));
+      var zf = cam.z < z0 ? z0 : z1, zo = zf + (zf === z0 ? -0.3 : 0.3);
+      face(ctx, setq([x0, 0, zf], [x1, 0, zf], [x1, h, zf], [x0, h, zf]), U.css(U.tone(front)));
       if (b.roof) {
-        /* かまぼこ屋根 */
+        /* ゆるい屋根と、大きな扉（縦のすじ） */
         var rh = h * 0.22;
         face(ctx, setq([x0, h, z0], [x1, h, z0], [x1, h + rh, b.z], [x0, h + rh, b.z]), U.css(U.tone(roof)));
-        /* 大きな扉の明かり */
-        if (night > 0.15) {
-          ctx.globalAlpha = U.sstep(0.15, 0.6, night) * 0.8;
-          face(ctx, setq([x0 + b.w * 0.1, 0, z0 - 0.3], [x1 - b.w * 0.1, 0, z0 - 0.3], [x1 - b.w * 0.1, h * 0.8, z0 - 0.3], [x0 + b.w * 0.1, h * 0.8, z0 - 0.3]), 'rgb(255,214,160)');
-          ctx.globalAlpha = 1;
+        var door = U.mix3(U.scale3(front, 0.78), [1.0, 0.84, 0.62], 0.12 + 0.55 * U.sstep(0.1, 0.6, night));
+        face(ctx, setq([x0 + b.w * 0.06, 0, zo], [x1 - b.w * 0.06, 0, zo], [x1 - b.w * 0.06, h * 0.78, zo], [x0 + b.w * 0.06, h * 0.78, zo]), U.css(U.tone(door)));
+        ctx.strokeStyle = U.css(U.tone(U.scale3(front, 0.6)), 0.6); ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (var k2 = 1; k2 < 8; k2++) {
+          var xd = x0 + b.w * 0.06 + (b.w * 0.88) * k2 / 8;
+          cam.proj(xd, 0, zo, pt); var ax = pt.x, ay = pt.y;
+          cam.proj(xd, h * 0.78, zo, pt);
+          if (pt.s > 0) { ctx.moveTo(ax, ay); ctx.lineTo(pt.x, pt.y); }
         }
-      } else if (night > 0.05) {
-        /* 窓の帯 */
-        ctx.globalAlpha = U.sstep(0.05, 0.5, night) * b.win;
-        for (var fl = 0; fl < Math.floor(h / 4.5); fl++) {
-          var y0 = 2 + fl * 4.5;
-          face(ctx, setq([x0 + 3, y0, z0 - 0.3], [x1 - 3, y0, z0 - 0.3], [x1 - 3, y0 + 1.6, z0 - 0.3], [x0 + 3, y0 + 1.6, z0 - 0.3]), fl % 2 ? 'rgb(255,226,180)' : 'rgb(230,240,255)');
+        ctx.stroke();
+      } else {
+        /* 窓の帯（夕方から明かりがつく） */
+        ctx.globalAlpha = (0.25 + 0.75 * U.sstep(0.0, 0.5, night)) * b.win;
+        for (var fl = 0; fl < Math.floor(h / 4.2); fl++) {
+          var y0 = 1.8 + fl * 4.2;
+          face(ctx, setq([x0 + 3, y0, zo], [x1 - 3, y0, zo], [x1 - 3, y0 + 1.5, zo], [x0 + 3, y0 + 1.5, zo]), fl % 2 ? 'rgb(255,226,180)' : 'rgb(232,240,255)');
         }
         ctx.globalAlpha = 1;
+        /* 屋上のふち */
+        face(ctx, setq([x0, h, zo], [x1, h, zo], [x1, h + 0.8, zo], [x0, h + 0.8, zo]), U.css(U.tone(U.scale3(front, 0.7))));
       }
     }
     drawTower(ctx, night);
@@ -313,7 +403,7 @@
   /* 吹き流し：赤白のしま。風でゆれる */
   W.drawSock = function (ctx, t) {
     var s = W.sock, P2 = SK.pal;
-    var a = cam.proj(s.x, 0, s.z, {}), b = cam.proj(s.x, 6.5, s.z, pt);
+    var a = cam.proj(s.x, 0, s.z, {}), b = cam.proj(s.x, 5.2, s.z, pt);
     if (a.s <= 0) return;
     ctx.strokeStyle = U.css(U.tone(U.mul3([0.7, 0.7, 0.7], P2.ambTop)));
     ctx.lineWidth = Math.max(0.8, 0.15 * a.s);
@@ -322,8 +412,8 @@
     var base = U.add3(U.scale3(P2.ambTop, 0.9), U.scale3(P2.sun, 0.7));
     for (var i = 0; i < 5; i++) {
       var u0 = i / 5, u1 = (i + 1) / 5;
-      var p0 = cam.proj(s.x + u0 * 7, 6.4 - u0 * 0.9 + wob * u0, s.z - u0 * 2, {}), p1 = cam.proj(s.x + u1 * 7, 6.4 - u1 * 0.9 + wob * u1, s.z - u1 * 2, {});
-      var r0 = (0.75 - u0 * 0.3) * p0.s, r1 = (0.75 - u1 * 0.3) * p1.s;
+      var p0 = cam.proj(s.x + u0 * 3.6, 5.1 - u0 * 0.5 + wob * u0 * 0.5, s.z - u0 * 1.2, {}), p1 = cam.proj(s.x + u1 * 3.6, 5.1 - u1 * 0.5 + wob * u1 * 0.5, s.z - u1 * 1.2, {});
+      var r0 = (0.45 - u0 * 0.2) * p0.s, r1 = (0.45 - u1 * 0.2) * p1.s;
       ctx.fillStyle = U.css(U.tone(U.mul3(i % 2 ? [0.95, 0.95, 0.95] : [1, 0.35, 0.1], base)));
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y - r0); ctx.lineTo(p1.x, p1.y - r1); ctx.lineTo(p1.x, p1.y + r1); ctx.lineTo(p0.x, p0.y + r0); ctx.closePath(); ctx.fill();
     }
@@ -349,6 +439,7 @@
         if (ph > 0 && ph < 0.06) a += 2.5;
       }
       if (l.mast) a *= 0.55 + 0.45 * night;
+      if (l.street) a *= U.sstep(0.02, 0.5, night);
       /* 遠い灯は小さく、でも消えない */
       var sz = sz0 * l.s * (0.6 + Math.min(1.6, 250 / Math.max(60, lp.d)));
       if (l.mast) sz = Math.max(sz, 8 * l.s * lp.s * 0.6);
@@ -359,6 +450,24 @@
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  };
+
+  /* 照明塔の光がエプロンを照らす（暗くなるほど目立つ） */
+  W.drawPools = function (ctx, night) {
+    if (night < 0.05) return;
+    var a0 = U.sstep(0.05, 0.7, night) * 0.5;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < W.masts.length; i++) {
+      var m = W.masts[i];
+      var o = cam.proj(m.x, 0.1, m.z + 18, {});
+      if (o.s <= 0 || o.x < -600 || o.x > cam.W + 600) continue;
+      var pu = cam.proj(m.x + 55, 0.1, m.z + 18, {}), pw = cam.proj(m.x, 0.1, m.z + 18 + 40, {});
+      ctx.globalAlpha = a0;
+      ctx.setTransform(V.dpr * (pu.x - o.x) / 32, V.dpr * (pu.y - o.y) / 32, V.dpr * (pw.x - o.x) / 32, V.dpr * (pw.y - o.y) / 32, V.dpr * o.x, V.dpr * o.y);
+      ctx.drawImage(W.tint.apron, -32, -32, 64, 64);
+    }
+    ctx.restore();
   };
 
   /* 遠くの町の明かり */
@@ -379,27 +488,52 @@
     ctx.globalCompositeOperation = 'source-over';
   };
 
-  /* 展望デッキの手すり（いちばん手前） */
-  W.drawRail = function (ctx) {
+  /* 道を走る車のライト（白い前の灯・赤い後ろの灯） */
+  W.drawCars = function (ctx, dt, night) {
+    if (night < 0.1) return;
+    var r = W.road, a0 = U.sstep(0.1, 0.6, night);
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < W.cars.length; i++) {
+      var c = W.cars[i];
+      c.u = (c.u + c.sp * dt + 1) % 1;
+      var x = r.x0 + (r.x1 - r.x0) * c.u + c.lane * 8, z = r.z0 + (r.z1 - r.z0) * c.u;
+      cam.proj(x, 2, z, lp);
+      if (lp.s <= 0 || lp.x < 0 || lp.x > cam.W || lp.y < 0 || lp.y > cam.H) continue;
+      ctx.globalAlpha = a0 * 0.8;
+      var sz = 2.4 * Math.max(1, cam.zoom * 0.6);
+      ctx.drawImage(c.sp > 0 ? W.tint.white : W.tint.red, lp.x - sz, lp.y - sz, sz * 2, sz * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
+  /* 西のターミナルの屋根と東の端（ガラスに明かり） */
+  W.drawTerminal = function (ctx, night) {
     var P2 = SK.pal;
-    var col = U.mul3([0.55, 0.57, 0.6], U.add3(U.scale3(P2.ambTop, 0.6), U.scale3(P2.sun, 0.3)));
-    var dk = U.css(U.tone(U.scale3(col, 0.55)));
-    /* 手すりは z=3.2 に沿って東西にのびる */
-    var zr = 3.2, yTop = cam.y - 1.05, yBot = cam.y - 2.2;
-    var x0 = cam.x - 60, x1 = cam.x + 60;
-    /* ガラスの板（うすく空を映す） */
-    if (V.projPoly([[x0, yBot, zr], [x1, yBot, zr], [x1, yTop, zr], [x0, yTop, zr]], poly) >= 3) {
-      ctx.fillStyle = U.css(U.tone(U.scale3(P2.ambTop, 0.6)), 0.18);
-      V.path(ctx, poly); ctx.fill();
+    var tc = U.mul3([0.5, 0.5, 0.52], U.add3(U.scale3(P2.ambTop, 1.0), U.scale3(P2.sun, 0.1)));
+    face(ctx, setq([-1560, 12.5, -40], [-380, 12.5, -40], [-380, 12.5, 8], [-1560, 12.5, 8]), U.css(U.tone(tc)));
+    face(ctx, setq([-380, 0, -40], [-380, 0, 8], [-380, 12.5, 8], [-380, 12.5, -40]), U.css(U.tone(U.scale3(tc, 0.8))));
+    if (night > 0.02) {
+      ctx.globalAlpha = U.sstep(0.02, 0.4, night) * 0.85;
+      face(ctx, setq([-379.8, 3, -36], [-379.8, 3, 5], [-379.8, 10, 5], [-379.8, 10, -36]), 'rgb(255,220,165)');
+      ctx.globalAlpha = 1;
     }
-    /* 上の手すり（太い） */
-    if (V.projPoly([[x0, yTop - 0.05, zr - 0.05], [x1, yTop - 0.05, zr - 0.05], [x1, yTop + 0.06, zr - 0.05], [x0, yTop + 0.06, zr - 0.05]], poly) >= 3) {
-      ctx.fillStyle = U.css(U.tone(col)); V.path(ctx, poly); ctx.fill();
+  };
+  /* 搭乗橋（とまっている飛行機へのびる通路）。窓に明かり */
+  W.drawBridge = function (ctx, night, b) {
+    if (!b) return;
+    var P2 = SK.pal;
+    var col = U.mul3([0.55, 0.56, 0.58], U.add3(U.scale3(P2.ambTop, 0.9), U.scale3(P2.sun, 0.25)));
+    var x0 = b.x - 1.6, x1 = b.x + 1.6, y0 = 4.2, y1 = 7.2;
+    /* 東の面（こちらから見える） */
+    face(ctx, setq([x1, y0, b.z0], [x1, y0, b.z1], [x1, y1, b.z1], [x1, y1, b.z0]), U.css(U.tone(col)));
+    face(ctx, setq([x0, y1, b.z0], [x1, y1, b.z0], [x1, y1, b.z1], [x0, y1, b.z1]), U.css(U.tone(U.scale3(col, 1.1))));
+    if (night > 0.05) {
+      ctx.globalAlpha = U.sstep(0.05, 0.5, night) * 0.9;
+      face(ctx, setq([x1 + 0.05, 5.3, b.z0 + 2], [x1 + 0.05, 5.3, b.z1 - 1], [x1 + 0.05, 6.4, b.z1 - 1], [x1 + 0.05, 6.4, b.z0 + 2]), 'rgb(255,222,170)');
+      ctx.globalAlpha = 1;
     }
-    /* 柱 */
-    ctx.fillStyle = dk;
-    for (var x = Math.floor(x0 / 2.4) * 2.4; x < x1; x += 2.4) {
-      if (V.projPoly([[x - 0.04, yBot - 2, zr], [x + 0.04, yBot - 2, zr], [x + 0.04, yTop, zr], [x - 0.04, yTop, zr]], poly) >= 3) { V.path(ctx, poly); ctx.fill(); }
-    }
+    /* 支える脚 */
+    face(ctx, setq([x1 - 0.3, 0, b.z1 - 3], [x1, 0, b.z1 - 3], [x1, y0, b.z1 - 3], [x1 - 0.3, y0, b.z1 - 3]), U.css(U.tone(U.scale3(col, 0.6))));
   };
 })(window);

@@ -183,11 +183,16 @@
   }
 
   /* ---------- 状態 ---------- */
+  /* 色ごとの形（一度だけ作って取っておく） */
+  var cache = {};
+  function meshes(li) {
+    li = li % PL.liveries.length;
+    if (!cache[li]) { var liv = PL.liveries[li]; cache[li] = { liv: liv, hi: prep(build(true, liv)), lo: prep(build(false, liv)) }; }
+    return cache[li];
+  }
   PL.init = function (liveryIndex) {
-    var liv = PL.liveries[liveryIndex % PL.liveries.length];
-    PL.liv = liv;
-    PL.hi = prep(build(true, liv));
-    PL.lo = prep(build(false, liv));
+    var m = meshes(liveryIndex);
+    PL.liv = m.liv; PL.hi = m.hi; PL.lo = m.lo;
     /* 状態：位置（主脚の真下）・向き・機首の上げ・かたむき */
     PL.x = 0; PL.y = 0; PL.z = 0; PL.hdg = 0; PL.pitch = 0; PL.roll = 0;
     PL.gear = 0;          /* 0：出ている → 1：しまった */
@@ -603,6 +608,24 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /* 雲の中で光るストロボ：雲がぼうっと明るくなる */
+  PL.cloudGlow = function (ctx, t, W, cover) {
+    if (cover < 0.05) return;
+    var sp2 = (t * 0.85) % 1, st = (sp2 < 0.05 || (sp2 > 0.1 && sp2 < 0.15)) ? 1 : 0;
+    var a = Math.max(st * PL.lights.strobe, PL.flash > 0 ? 1 : 0) * cover;
+    var ph = (t * 1.1) % 1, bc = ph < 0.15 ? 1 - ph / 0.15 : 0;
+    axes();
+    PL.toWorld(0, FC, 0, tp);
+    var p = cam.proj(tp[0], tp[1], tp[2], {});
+    if (p.s <= 0) return;
+    var r = Math.max(18, 160 * p.s);
+    ctx.globalCompositeOperation = 'lighter';
+    if (a > 0) { ctx.globalAlpha = 0.45 * a; ctx.drawImage(W.glow, p.x - r, p.y - r, r * 2, r * 2); }
+    if (bc > 0) { ctx.globalAlpha = 0.3 * bc * cover; ctx.drawImage(W.tint.red, p.x - r * 0.6, p.y - r * 0.6, r * 1.2, r * 1.2); }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
   /* 機体の大きさ（画面の px）と、目からの距離 */
   PL.screenSize = function () {
     var dx = PL.x - cam.x, dy = PL.y + FC - cam.y, dz = PL.z - cam.z;
@@ -612,8 +635,20 @@
   PL.depth = function () { var p = cam.proj(PL.x, PL.y + FC, PL.z, {}); return p.d; };
   PL.center = function (out) { axes(); PL.toWorld(1, FC, 0, out); return out; };
 
+  /* とまっている飛行機（ゲートの前）：状態を入れかえて同じように描く */
+  var KEYS = ['x', 'y', 'z', 'hdg', 'pitch', 'roll', 'gear', 'flex', 'lights', 'liv', 'hi', 'lo', 'flash'];
+  var saved = {};
+  PL.drawOther = function (ctx, t, W, st) {
+    var m = meshes(st.livery), k;
+    for (k = 0; k < KEYS.length; k++) saved[KEYS[k]] = PL[KEYS[k]];
+    PL.x = st.x; PL.y = 0; PL.z = st.z; PL.hdg = st.hdg; PL.pitch = 0; PL.roll = 0; PL.gear = 0; PL.flex = -0.25;
+    PL.lights = st.lights; PL.liv = m.liv; PL.hi = m.hi; PL.lo = m.lo; PL.flash = 0;
+    PL.draw(ctx, t + st.ph, W, 1, true);
+    for (k = 0; k < KEYS.length; k++) PL[KEYS[k]] = saved[KEYS[k]];
+  };
+
   /* 全体：alpha は雲の中に入ったときのうすさ */
-  PL.draw = function (ctx, t, W, alpha) {
+  PL.draw = function (ctx, t, W, alpha, parked) {
     axes();
     /* 目の位置（機体の座標） */
     var dx = cam.x - PL.x, dy = cam.y - PL.y, dz = cam.z - PL.z;
@@ -623,7 +658,7 @@
     /* 尾翼を照らすライト */
     var lg = PL.lights.logo * (0.08 + 0.3 * P.night);
     emisFin[0] = lg * 0.9; emisFin[1] = lg * 0.85; emisFin[2] = lg * 0.75;
-    if (PL.y < 20) { drawShadow(ctx); drawLightPool(ctx, W.glow); }
+    if (PL.y < 20) { drawShadow(ctx); if (!parked) drawLightPool(ctx, W.glow); }
     if (alpha === undefined) alpha = 1;
     if (ss.size < 4) {
       /* とても小さいとき：灯火だけ */

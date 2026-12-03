@@ -42,19 +42,34 @@
     W.drawSkyline(ctx);
     W.drawCity(ctx, t, night);
     W.drawGround(ctx, night);
+    W.drawApronLines(ctx);
+    W.drawPools(ctx, night);
     W.drawBuildings(ctx, night, t);
+    W.drawCars(ctx, lastDt, night);
     W.drawSock(ctx, t);
     var pdep = PL.depth();
     W.drawLights(ctx, t, night, pdep, 1e9, G);
+    /* ゲートの飛行機（遠いものから） */
+    drawParked(pdep, 1e9, t);
     /* 雲の中に入ると、うすく見える */
     PL.center(pcen);
     var cover = air ? CL.cover(pcen[0], pcen[1], pcen[2]) : 0;
     PL.draw(ctx, t, W, 1 - cover * 0.9);
+    drawParked(0, pdep, t);
     W.drawLights(ctx, t, night, 0, pdep, G);
-    if (air) CL.draw(ctx, -1, pd);
-    W.drawRail(ctx);
+    if (air) { CL.draw(ctx, -1, pd); PL.cloudGlow(ctx, t, W, cover); }
     drawUI();
   }
+
+  var pk = {};
+  function drawParked(minD, maxD, t) {
+    var list = W.parked, i;
+    var ds = [];
+    for (i = 0; i < list.length; i++) { cam.proj(list[i].x, 5, list[i].z, pk); if (pk.d >= minD && pk.d < maxD && pk.s > 0 && pk.x > -400 && pk.x < cam.W + 400) ds.push([pk.d, list[i]]); }
+    ds.sort(function (a, b) { return b[0] - a[0]; });
+    for (i = 0; i < ds.length; i++) PL.drawOther(ctx, t, W, ds[i][1]);
+  }
+  var lastDt = 0.016;
 
   /* さわったところの合図（文字は使わない） */
   function ring(x, y, r, a, lw) {
@@ -130,7 +145,7 @@
   function frame(now) {
     g.requestAnimationFrame(frame);
     if (!last) last = now;
-    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; lastDt = dt;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) doResize(); }
     var t0 = g.performance.now();
     var steps = speed > 1 ? Math.round(speed) : 1;

@@ -9,8 +9,8 @@
   G.AUTO_START = 5;       /* さわらなくても、この秒数で動きだす */
   G.VR = 68;              /* 機首を上げる速さ（m/s） */
   G.SUN0 = 3.6;           /* はじめの太陽の高さ（度） */
-  G.SUN_RATE = 0.058;     /* 1秒に沈む角度（度） */
-  G.LOOP_AFTER = 62;      /* 飛び立ってから、次の飛行機まで（秒） */
+  G.SUN_RATE = 0.05;      /* 1秒に沈む角度（度） */
+  G.LOOP_AFTER = 78;      /* 飛び立ってから、次の飛行機まで（秒） */
 
   var RT = 30;            /* 誘導路から滑走路へ曲がる半径 */
   var livery = 0;
@@ -28,7 +28,9 @@
     G.sunEl = G.SUN0;
     SK.update(G.sunEl);
     /* カメラは飛行機を見ている */
-    G.camYaw = Math.atan2(PL.x - cam.x, PL.z - cam.z) - 3 * D; G.camPitch = -1.6 * D; G.camZoom = 1.75;
+    G.camYaw = Math.atan2(PL.x - cam.x, PL.z - cam.z) - 2 * D; G.camPitch = -1.2 * D;
+    var d0 = Math.sqrt((PL.x - cam.x) * (PL.x - cam.x) + (PL.z - cam.z) * (PL.z - cam.z));
+    G.camZoom = U.clamp(0.46 * cam.W / (62 * cam.f0 / d0), 1.05, 3.0);
     G.sLine = (W.RZ - RT) - G.z0;          /* まっすぐ北へ */
     G.sArc = G.sLine + Math.PI / 2 * RT;   /* 左へ曲がって滑走路の上へ */
   };
@@ -112,8 +114,8 @@
       if (ta > 6) PL.lights.taxi = Math.max(0, PL.lights.taxi - dt);
       if (ta > G.LOOP_AFTER && !G.fadeDir) G.fadeDir = 1;
     }
-    /* 夕日が沈んでいく */
-    G.sunEl = G.SUN0 - G.t * G.SUN_RATE;
+    /* 夕日が沈んでいく（飛び立ったあとは少し早く、空港の明かりが目立ってくる） */
+    G.sunEl = G.SUN0 - Math.min(G.t, 50) * G.SUN_RATE - Math.max(0, G.t - 50) * 0.08;
     SK.update(G.sunEl);
     G.boost = U.approach(G.boost, 0, 0.35, dt);
     PL.flash = Math.max(0, PL.flash - dt);
@@ -147,7 +149,7 @@
     /* 飛行機を画面のどの高さに置くか */
     var fracY = ph === 'climb' ? U.lerp(0.6, 0.42, U.sstep(0, 12, ta)) : 0.6;
     /* 大きさ：画面の横はばのどれくらいに見せるか */
-    var want = ph === 'wait' || ph === 'taxi' ? 0.37 : ph === 'climb' ? U.lerp(0.33, 0.04, U.sstep(4, 40, ta)) : 0.33;
+    var want = ph === 'wait' ? 0.46 : ph === 'taxi' ? U.lerp(0.46, 0.36, U.sat((G.s - G.sLine + 10) / 40)) : ph === 'climb' ? U.lerp(0.33, 0.04, U.sstep(4, 40, ta)) : 0.33;
     var zT = want * cam.W / (62 * cam.f0 / dist);
     zT = U.clamp(zT, 1.05, ph === 'climb' ? U.lerp(3.2, 1.35, U.sstep(32, 58, ta)) : 3.0);
     /* 余韻：だんだん引いて、空港の明かりと空を見せる */
@@ -160,7 +162,7 @@
     G.camYaw += U.adiff(yT2, G.camYaw) * (1 - Math.exp(-yawRate * dt));
     var pitchT = el - Math.atan((fracY - 0.5) * cam.H / cam.f) * -1;
     pitchT = el + Math.atan((fracY - 0.5) * cam.H / cam.f);
-    if (ph === 'climb') pitchT = U.lerp(pitchT, Math.max(1.5 * D, el * 0.55), after);
+    if (ph === 'climb') pitchT = U.lerp(pitchT, Math.max(el - 1.5 * D, Math.atan(0.2 * cam.H / cam.f)), after);
     pitchT = U.clamp(pitchT, -4 * D, 14 * D);
     G.camPitch += (pitchT - G.camPitch) * (1 - Math.exp(-1.4 * dt));
     /* 手で持っているような、わずかなゆれ */

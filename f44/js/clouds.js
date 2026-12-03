@@ -8,6 +8,8 @@
   var CL = AP.clouds = { list: [] };
   var noise = U.makeNoise(4401);
 
+  /* 絵のふちでは必ず 0（四角い線が出ないように） */
+  function edge(u, v) { return U.sstep(0, 0.1, u) * U.sstep(1, 0.9, u) * U.sstep(0, 0.12, v) * U.sstep(1, 0.92, v); }
   /* かたちを作る。kind: 'cu'（わた雲）'sc'（横に広い雲のかたまり）'ci'（すじ雲） */
   function makeShape(kind, w, h, seed) {
     var r = U.rng(seed), n = w * h, den = new Float32Array(n), i, x, y;
@@ -18,31 +20,36 @@
         var env = Math.sin(Math.PI * u) * Math.exp(-Math.pow((v - 0.5 - 0.18 * Math.sin(u * 5 + ox)) / 0.24, 2));
         var nn = noise.fbm(u * 3 + ox, v * 14 + oy, 4) * 0.5 + 0.5;
         var st = noise.fbm(u * 9 + ox * 2, v * 3, 3) * 0.5 + 0.5;
-        den[y * w + x] = U.sat((env * (0.55 + 0.6 * nn) * st - 0.18) * 1.6) * 0.7;
+        den[y * w + x] = U.sat((env * (0.55 + 0.6 * nn) * st - 0.18) * 1.6) * 0.7 * edge(u, v);
       }
       return den;
     }
-    /* 底のそろった、もこもこの塊をいくつか並べる */
+    /* 底のそろった、もこもこの塊をいくつか並べる（絵のふちには届かない大きさで） */
     var blobs = [], nb = kind === 'cu' ? 4 + Math.floor(r() * 3) : 7 + Math.floor(r() * 5);
-    var base = kind === 'cu' ? 0.82 : 0.72;
+    var base = kind === 'cu' ? 0.8 : 0.7;
+    var asp = w / h, sx = kind === 'cu' ? 2 : 2.6;
     for (i = 0; i < nb; i++) {
-      var bx = 0.14 + 0.72 * (nb === 1 ? 0.5 : i / (nb - 1)) + r.range(-0.05, 0.05);
+      var bx = 0.24 + 0.52 * (i / (nb - 1)) + r.range(-0.03, 0.03);
       var mid = 1 - Math.abs(bx - 0.5) * 2;
-      var br = kind === 'cu' ? (0.16 + 0.2 * mid) * r.range(0.8, 1.2) : (0.18 + 0.16 * mid) * r.range(0.7, 1.25);
-      blobs.push([bx, base - br * (kind === 'cu' ? 1.0 : 0.65) * r.range(0.75, 1.1), br]);
+      var br = kind === 'cu' ? (0.17 + 0.2 * mid) * r.range(0.8, 1.15) : (0.16 + 0.15 * mid) * r.range(0.75, 1.2);
+      /* 横にはみ出さない */
+      br = Math.min(br, (Math.min(bx, 1 - bx) - 0.05) * asp / sx);
+      blobs.push([bx, base - br * (kind === 'cu' ? 0.95 : 0.6) * r.range(0.75, 1.1), br]);
     }
-    var asp = w / h;
     for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
       var u2 = x / w, v2 = y / h, e = 0;
       for (i = 0; i < nb; i++) {
-        var b = blobs[i], dx = (u2 - b[0]) * asp / (kind === 'cu' ? 2 : 2.6), dy = (v2 - b[1]) / (kind === 'cu' ? 1 : 1.25);
+        var b = blobs[i], dx = (u2 - b[0]) * asp / sx, dy = (v2 - b[1]) / (kind === 'cu' ? 1 : 1.25);
         var q = 1 - (dx * dx + dy * dy) / (b[2] * b[2]);
         if (q > e) e = q;
       }
       var nz = noise.fbm(u2 * asp * 2.2 + ox, v2 * 2.6 + oy, 5);
+      var nz2 = noise.fbm(u2 * asp * 7 + oy, v2 * 8 + ox, 3);
       var bottom = U.sstep(base + 0.05, base - 0.04, v2);
-      var dd = (e * 1.5 + nz * 0.75 - 0.2) * bottom;
-      den[y * w + x] = U.sat(dd * 2.2);
+      /* ざらざらは塊のまわりだけ（外に雲のかけらを作らない） */
+      var near = U.sat(e * 4 + 0.15);
+      var dd = (e * 1.45 + (nz * 0.7 + nz2 * 0.2) * near - 0.24) * bottom;
+      den[y * w + x] = U.sat(dd * 1.5) * edge(u2, v2);
     }
     return den;
   }
@@ -63,15 +70,38 @@
     return out;
   }
 
+  /* もこもこの向き：ぼかしたこさの傾き（光の来る方を向いた面が明るい） */
+  function relief(c) {
+    var w = c.sw, h = c.sh, den = c.den, n = w * h, bl = new Float32Array(n), tmp2 = new Float32Array(n), R = 3, x, y, k;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var s = 0, m = 0;
+      for (k = -R; k <= R; k++) { var xx = x + k; if (xx >= 0 && xx < w) { s += den[y * w + xx]; m++; } }
+      tmp2[y * w + x] = s / m;
+    }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var s2 = 0, m2 = 0;
+      for (k = -R; k <= R; k++) { var yy = y + k; if (yy >= 0 && yy < h) { s2 += tmp2[yy * w + x]; m2++; } }
+      bl[y * w + x] = s2 / m2;
+    }
+    c.gx = new Float32Array(n); c.gy = new Float32Array(n);
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      var i = y * w + x;
+      c.gx[i] = (bl[i + 1] - bl[i - 1]) * 4; c.gy[i] = (bl[i + w] - bl[i - w]) * 4;
+    }
+  }
+
   function Cloud(o) {
     this.kind = o.kind; this.x = o.x; this.y = o.y; this.z = o.z; this.wm = o.wm; this.hm = o.hm;
-    var sw = o.kind === 'cu' ? 150 : o.kind === 'sc' ? 220 : 240, sh = o.kind === 'cu' ? 80 : o.kind === 'sc' ? 64 : 44;
+    var sw = o.kind === 'cu' ? 224 : o.kind === 'sc' ? 320 : 288, sh = o.kind === 'cu' ? 112 : o.kind === 'sc' ? 96 : 56;
     this.sw = sw; this.sh = sh;
     this.den = makeShape(o.kind, sw, sh, o.seed);
     var st = o.kind === 'ci' ? 2.5 : 3.2;
     this.tl = transmit(this.den, sw, sh, -st, st * 0.35);   /* 左下から */
     this.tr = transmit(this.den, sw, sh, st, st * 0.35);    /* 右下から */
     this.tb = transmit(this.den, sw, sh, 0, st);            /* 真下から */
+    relief(this);
+    this.pf = new Float32Array(sw * sh);
+    for (var yy = 0; yy < sh; yy++) for (var xx = 0; xx < sw; xx++) this.pf[yy * sw + xx] = noise.fbm(xx / sw * 14 * sw / sh * 0.5 + o.seed % 97, yy / sh * 7, 3);
     this.cv = document.createElement('canvas'); this.cv.width = sw; this.cv.height = sh;
     this.cx = this.cv.getContext('2d');
     this.img = this.cx.createImageData(sw, sh);
@@ -85,16 +115,17 @@
       L.push(new Cloud({ kind: kind, x: Math.sin(az) * dist, z: Math.cos(az) * dist, y: alt, wm: wm, hm: hm, seed: Math.floor(r() * 1e6) }));
     }
     var i, az;
-    /* 西（夕日の方）：飛行機が上がっていく先。雲の間を通る */
-    add('cu', -88 * D, 6200, 1150, 1500, 700);
-    add('cu', -104 * D, 8200, 1350, 2300, 950);
-    add('sc', -95 * D, 11000, 1500, 4200, 900);
-    add('cu', -78 * D, 9800, 1250, 1900, 800);
-    add('cu', -113 * D, 12500, 1600, 2600, 1000);
-    add('sc', -70 * D, 15000, 1800, 5200, 1000);
-    add('sc', -122 * D, 17000, 1900, 6000, 1100);
+    /* 西（夕日の方）：飛行機が上がっていく先。ひくい雲の間を通っていく */
+    add('cu', -99 * D, 5600, 540, 1500, 480);
+    add('cu', -93.5 * D, 4300, 650, 900, 320);
+    add('cu', -106 * D, 8400, 880, 2300, 650);
+    add('sc', -87 * D, 7200, 1000, 2900, 640);
+    add('cu', -113 * D, 10500, 1150, 2600, 760);
+    add('sc', -98 * D, 13000, 1500, 5200, 900);
+    add('sc', -76 * D, 12500, 1500, 4600, 900);
+    add('sc', -124 * D, 15000, 1700, 5600, 1000);
     add('ci', -96 * D, 26000, 6500, 16000, 2200);
-    add('ci', -60 * D, 30000, 7000, 18000, 2400);
+    add('ci', -66 * D, 30000, 7000, 18000, 2400);
     /* 北から東：夕日に照らされてもも色に光る */
     for (i = 0; i < 9; i++) {
       az = (-40 + i * 17 + r.range(-6, 6)) * D;
@@ -116,10 +147,10 @@
     var se = SK.sunEl + dip;
     var lit = U.sstep(-0.6 * D, 0.8 * D, se);
     var redden = U.sstep(4 * D, -0.4 * D, se);
-    sunC[0] = 1.25 * lit; sunC[1] = (0.86 - 0.5 * redden) * lit; sunC[2] = (0.62 - 0.42 * redden) * lit;
+    sunC[0] = 1.35 * lit; sunC[1] = (0.80 - 0.42 * redden) * lit; sunC[2] = (0.55 - 0.30 * redden) * lit;
     /* 日の当たらない側：空の色を少し暗く */
     SK.color(Math.sin(az) * 0.95, 0.3, Math.cos(az) * 0.95, ambC);
-    ambC[0] = ambC[0] * 0.55 + 0.03; ambC[1] = ambC[1] * 0.55 + 0.03; ambC[2] = ambC[2] * 0.62 + 0.05;
+    ambC[0] = ambC[0] * 0.5 + 0.03; ambC[1] = ambC[1] * 0.5 + 0.035; ambC[2] = ambC[2] * 0.6 + 0.06;
     /* 遠いほど、うしろの空の色にとける */
     var el = Math.atan2(c.y, dist);
     SK.color(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el), hazC);
@@ -130,21 +161,31 @@
     var back = U.sat(Math.cos(da));          /* 1：雲の向こうに太陽 */
     var wl = U.sat(-side) * (1 - back * 0.7), wr = U.sat(side) * (1 - back * 0.7), wb = 1 - wl - wr;
     var front = 1 - back;
-    var d = c.img.data, den = c.den, tl = c.tl, tr = c.tr, tb = c.tb, n = c.sw * c.sh, k = 0;
-    var dk = c.kind === 'ci' ? 0.6 : 1;
+    var d = c.img.data, den = c.den, tl = c.tl, tr = c.tr, tb = c.tb, gx = c.gx, gy = c.gy, pf = c.pf, n = c.sw * c.sh, k = 0;
+    var dk = c.kind === 'ci' ? 0.75 : 1;
+    /* 光の来る向き（絵の上で。y は下が＋） */
+    var lx = U.clamp(side * 1.2, -0.8, 0.8) * (1 - back * 0.5), ly = 0.75;
+    var ll = Math.sqrt(lx * lx + ly * ly); lx /= ll; ly /= ll;
     for (var i = 0; i < n; i++, k += 4) {
       var a = den[i];
       if (a < 0.004) { d[k + 3] = 0; continue; }
-      var l = tl[i] * wl + tr[i] * wr + tb[i] * wb;
-      /* 逆光のときは、うすいふちが光る */
-      var rim = back * Math.pow(1 - a, 2) * 1.2;
-      var s = l * (0.35 + 0.65 * front) + rim;
+      /* 日は雲より低い：下から照らされる（底が明るく、上はかげ）。横からの光もまぜる */
+      var l = tb[i] * (1 - wl - wr) + tl[i] * wl + tr[i] * wr;
+      var lb = Math.pow(tb[i], 0.55);
+      /* もこもこ：光の来る方（下と、太陽のある横）を向いた所が明るい */
+      var rel = -(gx[i] * lx + gy[i] * ly);
+      rel = rel > 1 ? 1 : rel < -1 ? -1 : rel;
+      /* 逆光のときは、うすいふちが光る（銀のふち） */
+      var rim = back * Math.pow(1 - a, 1.5) * 1.5;
+      var s = lb * (0.45 + 0.5 * back) + l * 0.2 + (0.3 + 0.7 * rel) * (0.42 - 0.25 * back) + front * 0.15 + rim;
+      s *= 0.78 + 0.4 * (pf[i] + 0.5) * (0.5 + 0.5 * a);
+      if (s < 0) s = 0;
       var cr = ambC[0] + sunC[0] * s, cg = ambC[1] + sunC[1] * s, cb = ambC[2] + sunC[2] * s;
       cr += (hazC[0] - cr) * haze; cg += (hazC[1] - cg) * haze; cb += (hazC[2] - cb) * haze;
       tmp[0] = cr; tmp[1] = cg; tmp[2] = cb;
       var t = U.tone(tmp);
       d[k] = t[0] * 255; d[k + 1] = t[1] * 255; d[k + 2] = t[2] * 255;
-      d[k + 3] = Math.min(1, a * 1.25) * 255 * dk * (1 - haze * 0.5);
+      d[k + 3] = Math.min(1, a * 1.3) * 255 * dk * (1 - haze * 0.5);
     }
     c.cx.putImageData(c.img, 0, 0);
   }
