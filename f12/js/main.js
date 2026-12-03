@@ -8,78 +8,93 @@
   var cloth = new PB.Cloth(W.Rc);
   var ren = new PB.ClothRenderer(cloth);
   var kids = new PB.Kids(W.kids, ren);
+  var Chore = PB.Chore;
   var ctrl = { rimR: cloth.rimR, rimZ: cloth.rimZ, Pext: 0, cGap: 0.35, cLeak: 0.35, Pkeep: 0 };
 
+  /* 進行：play（予兆→波の手番をくり返す）→ lift（みんなで持ち上げ）→ seal（縁を押さえて空気を閉じこめる）
+   *       → show（巨大ドーム）→ reset（余韻：低く持ったまま下がり、空気がぬけて平らにもどる）→ 次の回の play */
   var G = PB.game = {
-    mode: 'idle', modeT: 0, time: 0, A: 0, zT: W.zDown, rimZ: W.zDown,
-    pointers: 0, tapLatch: 0, autoHold: false, idle: 0,
-    giant: false, everGiant: false, firstGiantAt: -1, fullT: 0, zoom: 1, px: 0, py: 0,
-    excite: 0, cheer: 0, gustT: 2, rimSpeed: 0, thumped: false
+    mode: 'play', modeT: 0, time: 0, A: 0, zT: W.zHold, rimZ: W.zHold,
+    pointers: 0, trig: 0, trigNew: false, tapTh: 0, byTap: false, idle: 0, everTap: false, hintWant: 0,
+    giant: false, everGiant: false, firstGiantAt: -1, giants: 0, roundStart: 0, fullT: 0, zoom: 1, px: 0, py: 0,
+    excite: 0, cheer: 0, gustT: 2, rimSpeed: 0, thumped: false, giantTimes: []
   };
 
   function setMode(m) {
-    var prev = G.mode; G.mode = m; G.modeT = 0;
+    G.mode = m; G.modeT = 0;
     var Au = PB.Audio;
-    if (m === 'lift') { Au.event(G.autoHold && G.pointers === 0 ? 'whistle' : 'lift'); if (G.autoHold && G.pointers === 0) Au.event('lift'); }
+    if (m === 'lift') { Au.event(G.byTap ? 'lift' : 'whistle'); if (!G.byTap) Au.event('lift'); }
     else if (m === 'show') Au.event('giant');
-    else if (m === 'idle' && prev === 'seal') Au.event('seal');
     else if (m === 'reset') Au.event('reset');
   }
+
+  /* 最後の手番「みんなで」が始まったら、ここへ */
+  Chore.init(kids, ren, {
+    climax: function (byTap, th) {
+      G.byTap = byTap;
+      kids.setOriginAngle(byTap ? th : PB.sectAngle(0));
+      kids.spread = 0.14;                       // ほとんど一斉に
+      ren.clearWaves();
+      setMode('lift');
+    }
+  });
+  Chore.startRound();
 
   /* 1コマぶんの進行（dt は固定 1/60） */
   function tick(dt) {
     G.time += dt; G.modeT += dt; G.idle += dt;
-    if (G.tapLatch > 0) G.tapLatch -= dt;
-    var hold = G.pointers > 0 || G.tapLatch > 0 || G.autoHold;
-
-    /* 60秒以内に必ず大きなドームになる仕掛け：
-       しばらく触られなければ、子どもたちが自分で持ち上げはじめる */
-    if (G.mode === 'idle' && !G.autoHold) {
-      if (G.idle > (G.everGiant ? 16 : 9)) G.autoHold = true;
-      if (!G.everGiant && G.time > 42) G.autoHold = true;
-    }
+    if (G.trig > 0) G.trig -= dt;
+    if (G.pointers > 0 && G.trig < 0.12) G.trig = 0.12;   // おしっぱなしでも合図になる
 
     ctrl.cGap = 0.35; ctrl.cLeak = 0.35; ctrl.Pext = 0; ctrl.Pkeep = 0;
     switch (G.mode) {
-      case 'idle':
-        G.zT = W.zDown;
-        if (G.A > 0.02) { ctrl.Pkeep = 9; } else { ctrl.cLeak = 25; }
-        if (hold) setMode('lift');
+      case 'play': {
+        G.zT = W.zHold;
+        /* 持ち上げた所から布の下へ少し空気が入り、布全体がふわっと息をする */
+        var upN = 0, gi;
+        for (gi = 0; gi < 8; gi++) if (Chore.up[gi] > 0) upN++;
+        ctrl.Pext = Math.min(3.2, upN * 0.9);
+        Chore.update(dt, G);
         break;
+      }
       case 'lift':
+        /* 一度始まったら、さわり続けなくても最後まで持ち上げる */
         G.zT = W.zUp; ctrl.Pext = 12;
         G.A = Math.min(1, G.A + dt / 3.2 * PB.smooth(0.5, 1.2, G.rimZ));
         G.thumped = false;
         if (G.A >= 1) {
           G.fullT += dt;
           if (cloth.P > 7.5 || G.fullT > 1.2) { G.giant = true; setMode('seal'); }
-        } else if (!hold && G.modeT > 0.5) { G.giant = false; setMode('seal'); }
+        }
         break;
       case 'seal':
         G.zT = W.zDown; ctrl.Pext = 14; ctrl.Pkeep = 11; G.fullT = 0;
         if (!G.thumped && G.rimZ < 0.16) { G.thumped = true; PB.Audio.event('thump'); PB.Fx.burstDust(kids.meanR, 26, 1); }
         if (G.rimZ < 0.1 && G.modeT > 0.5) {
-          if (G.giant) {
-            setMode('show'); G.autoHold = false; G.everGiant = true; G.idle = 0;
-            if (G.firstGiantAt < 0) G.firstGiantAt = G.time;
-          } else { setMode('idle'); G.idle = Math.min(G.idle, 2); }
+          setMode('show'); G.everGiant = true; G.giants++;
+          G.giantTimes.push(+(G.time - G.roundStart).toFixed(1));
+          if (G.firstGiantAt < 0) G.firstGiantAt = G.time;
         }
         break;
       case 'show':
         G.zT = W.zDown; ctrl.Pkeep = 11;
-        if (G.modeT > 15) setMode('reset');
+        if (G.modeT > 10) setMode('reset');
         break;
       case 'reset':
-        if (G.modeT < 5.0) {
-          G.zT = 0.9; G.A = Math.max(0, G.A - dt / 4.4);
-        } else { G.zT = W.zDown; ctrl.cLeak = 25; }
-        if (hold && G.modeT > 0.8 && G.pointers > 0) { setMode('lift'); break; }
-        if (G.modeT > 6.5 && cloth.apex < 0.12) { G.A = 0; G.giant = false; G.idle = 0; setMode('idle'); }
+        /* 余韻：みんなで布を低く持ったまま少しずつ下がる。すきまと布から空気がぬけていく */
+        if (G.modeT < 4.8) {
+          G.zT = W.zLow; G.A = Math.max(0, G.A - dt / 4.6); ctrl.cLeak = 2.6;
+        } else { G.zT = W.zHold; ctrl.cLeak = 30; G.A = 0; }
+        if ((G.modeT > 6.5 && cloth.dome < 0.15) || G.modeT > 12) {
+          G.A = 0; G.giant = false; kids.spread = 0.34;
+          G.roundStart = G.time; Chore.startRound(); setMode('play');
+        }
         break;
     }
     /* 子どもたちの手が布の縁を動かす */
     var rT = W.Rc * PB.lerp(W.rFlat, W.rDome, PB.ease(G.A));
-    kids.update(dt, G.zT, rT, G.time);
+    kids.update(dt, G.zT, rT, G.time, G.mode === 'play');
+    ren.stepWaves(dt);
     G.rimSpeed = (kids.meanZ - G.rimZ) / dt;
     G.rimZ = kids.meanZ;
     ctrl.rimZ = kids.meanZ; ctrl.rimR = kids.meanR;
@@ -93,6 +108,9 @@
       G.gustT = 1.6 + Math.random() * 2.6;
       if (cloth.apex > 1.0) { var ga = Math.random() * 6.283; cloth.poke(Math.cos(ga), Math.sin(ga) * 0.5, 0.35 + Math.random() * 0.3); }
     }
+    /* さわってね の手：予兆が出ているのに、しばらくだれもさわらないとき */
+    G.hintWant = (G.mode === 'play' && Chore.phase === 'omen' && Chore.phT > 1.0 && G.pointers === 0 &&
+                  G.idle > (G.everTap ? 12 : 1.0)) ? 1 : 0;
     PB.Fx.update(dt, cloth, G);
     PB.Audio.update(dt, cloth, G);
     var zt = 1 + 0.32 * PB.ease(cloth.apex / 5.4);
@@ -139,7 +157,9 @@
     Fx.drawStreaks(ctx, false);
     kids.draw(ctx, false, G);
     Fx.drawLeaves(ctx, false); Fx.drawDust(ctx, false);
+    Fx.drawStars(ctx);
     ctx.setTransform(PR, 0, 0, PR, 0, 0);
+    Fx.drawTouches(ctx);
     Fx.drawHint(ctx, VW, VH);
     if (G.time < 0.9) {                     // はじまりは、ふわっと明るく
       ctx.fillStyle = 'rgba(255,255,255,' + (1 - PB.ease(G.time / 0.9)).toFixed(3) + ')';
@@ -177,15 +197,28 @@
     if (stepped) render();
   }
 
-  /* ---- 入力：画面のどこをさわっても「持ち上げる」 ---- */
+  /* 画面の点 → 地面の上の向き（布の中心から見た角度）。地平線より上なら、いちばん奥とみなす */
+  function groundAngle(px, py) {
+    cam.project(0, 0, 1.6, o3);
+    var z = G.zoom, sx = o3[0] + (px - o3[0]) / z, sy = o3[1] + (py - o3[1]) / z;
+    var a = (sx - cam.cx) / cam.f, b = (cam.cy - sy) / cam.f, cp = cam.cp, sp = cam.sp, H = cam.H;
+    var den = b * cp - sp, dy;
+    dy = den < -0.02 ? -H * (cp + b * sp) / den : 40;
+    if (dy > 40) dy = 40;
+    var d = dy * cp + H * sp, x = a * d, y = dy - cam.D;
+    return Math.atan2(y, x);
+  }
+
+  /* ---- 入力：画面のどこをさわっても「せーの」の合図になる ---- */
   var active = {};
   function down(e) {
     e.preventDefault();
     if (active[e.pointerId]) return;
     active[e.pointerId] = 1; G.pointers++;
-    G.tapLatch = 1.8; G.idle = 0; G.px = e.clientX; G.py = e.clientY;
-    if (G.mode === 'idle' || G.mode === 'reset') kids.setOrigin(e.clientX, e.clientY);
+    G.idle = 0; G.px = e.clientX; G.py = e.clientY; G.everTap = true;
+    G.trig = 1.0; G.trigNew = true; G.tapTh = groundAngle(e.clientX, e.clientY);
     if (PB.Audio) PB.Audio.unlock();
+    PB.Fx.touch(e.clientX, e.clientY);
     if (G.mode === 'show' || G.mode === 'seal') {
       cloth.poke((e.clientX / VW - 0.5) * -2, 0.6, 1.4);
       PB.Audio.event('poke', e.clientX / VW);
@@ -215,9 +248,16 @@
   /* 検証用 */
   PB.debug = {
     advance: function (sec) { var n = Math.round(sec * 60); for (var i = 0; i < n; i++) tick(STEP); render(); },
-    press: function () { G.pointers = 1; G.tapLatch = 1.8; G.idle = 0; },
+    step: function () { tick(STEP); },
+    /* th: さわった向き（省略時は画面の点 px,py から） */
+    press: function (th, px, py) {
+      G.pointers = 1; G.trig = 1.0; G.trigNew = true; G.idle = 0; G.everTap = true;
+      G.tapTh = th != null ? th : groundAngle(px, py);
+    },
+    tap: function (th) { this.press(th); G.pointers = 0; },
     release: function () { G.pointers = 0; },
-    cloth: cloth, ren: ren, kids: kids, render: render
+    groundAngle: groundAngle,
+    cloth: cloth, ren: ren, kids: kids, render: render, chore: Chore
   };
 
   resize();

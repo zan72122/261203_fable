@@ -82,6 +82,23 @@
       o.connect(gn); o.start(t); o.stop(t + dur + 0.1);
     }
   }
+  /* 木をたたくような短い音 */
+  function tok(f, vol) {
+    if (!A.ok) return;
+    var t = ac.currentTime, o = ac.createOscillator(), gn = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(f * 1.04, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol, t + 0.008); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(gn); gn.connect(master); o.start(t); o.stop(t + 0.3);
+  }
+  /* ふわっと風がすいこまれる音 */
+  function whoosh(vol) {
+    if (!A.ok) return;
+    var t = ac.currentTime, src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gn = ac.createGain();
+    src.buffer = noiseBuf; bp.type = 'bandpass'; bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(900, t + 0.35); bp.frequency.exponentialRampToValueAtTime(500, t + 0.7);
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol, t + 0.12); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+    src.connect(bp); bp.connect(gn); gn.connect(master); src.start(t, Math.random() * 1.5); src.stop(t + 0.8);
+  }
   function chirp(when) {
     var t = ac.currentTime + when, i;
     for (i = 0; i < 3; i++) {
@@ -133,6 +150,25 @@
         note(SCALE[5 + ((Math.random() * 5) | 0)], 0.05, 0.02, 0.7);
         break;
       case 'reset': note(SCALE[4], 0.06, 0, 1.2); note(SCALE[2], 0.06, 0.25, 1.2); note(SCALE[0], 0.06, 0.5, 1.6); break;
+      /* 予兆：腰を落とした色の音を、低く小さく「とん」（色ごとに音の高さが決まっている） */
+      case 'omen':
+        tok(SCALE[Math.min(7, v | 0)] * 0.5, (arguments[2] || 1) >= 1 ? 0.07 : 0.035);
+        break;
+      /* 波：その色（一周する波では順番）の音を明るく＋布の下へ風がすいこまれる音 */
+      case 'wave':
+        note(SCALE[Math.min(10, v | 0)], 0.085 * Math.min(1.3, arguments[2] || 1), 0, 1.1);
+        whoosh(0.05 * Math.min(1.4, arguments[2] || 1));
+        break;
+      case 'meet':                        // 両側からの波が出会った
+        note(SCALE[5], 0.09, 0, 1.4); note(SCALE[7], 0.08, 0.02, 1.4); note(SCALE[9], 0.06, 0.12, 1.6);
+        break;
+      case 'bonus':                       // 予想があたった：きらきら
+        for (i = 0; i < 4; i++) note(SCALE[6 + i] * 2, 0.03, 0.18 + i * 0.07, 0.5);
+        break;
+      case 'gather':                      // みんなで腰を落とす：やわらかい低い和音で「せーの…」
+        pad([130.81, 164.81, 196.0], 0.035, 0, 2.6);
+        tok(SCALE[0] * 0.5, 0.06);
+        break;
     }
   };
 
