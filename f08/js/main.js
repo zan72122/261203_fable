@@ -636,6 +636,7 @@
 
   /* ---------------- ループ ---------------- */
   var last = 0, slow = 0, hold = 0, paused = false;
+  var avg = 0.0167, qBase = 0, qLock = false;
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) { last = now; return; }
@@ -648,9 +649,19 @@
     frame++;
     // 重い端末では内部解像度を一段ずつ下げる
     hold -= raw;
-    if (hold <= 0) {
+    avg += (raw - avg) * 0.05;
+    if (hold <= 0 && !qLock) {
       if (raw > 0.024) slow++; else slow = Math.max(0, slow - 1);
-      if (slow > 50 && qs > 0.6) { qs = Math.max(0.6, qs - 0.15); applyCanvasSize(); slow = 0; hold = 2.5; }
+      if (slow > 50) {
+        if (qs > 0.6) {
+          if (qs >= 1) qBase = avg;
+          qs = Math.max(0.6, qs - 0.15); applyCanvasSize(); slow = 0; hold = 2.5;
+        } else {
+          // 一番下まで下げても速くならないなら（省電力で30コマに抑えられている等）、元の細かさにもどして固定
+          if (avg > qBase * 0.88) { qs = 1; applyCanvasSize(); }
+          qLock = true;
+        }
+      }
     }
   }
   document.addEventListener('visibilitychange', function () {

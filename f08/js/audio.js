@@ -7,7 +7,7 @@
   var SCALE = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
 
   A.unlock = function () {
-    if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running' && !document.hidden) { try { ctx.resume(); } catch (e) {} } return; }
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { ctx = new AC(); } catch (e) { ctx = null; return; }
@@ -66,7 +66,7 @@
   };
 
   A.suspend = function () { if (ctx && ctx.state === 'running') ctx.suspend(); };
-  A.resume = function () { if (ctx && ctx.state === 'suspended') ctx.resume(); };
+  A.resume = function () { if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} } };
 
   A.setRain = function (v) {
     if (!ctx) return;
