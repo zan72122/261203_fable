@@ -56,7 +56,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#5c86c0'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     drawLayer(BG.L0, S.DFAR, BG.mT, BG.s0);
-    /* 2. 海 */
+    /* 2. 海（水の中がすっかり見えているときは水面の反射は見えないので省く） */
+    W.hideSurface = G.uw > 0.99;
     W.draw(ctx);
     /* 3. 氷河の崖 */
     drawLayer(BG.L2, S.ZC, 0);

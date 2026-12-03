@@ -70,7 +70,8 @@
     if (!refl || !BG.R0) return;
     var c = rctx, bs = BG.s;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = '#8fa7bd'; c.fillRect(0, 0, refl.width, refl.height);
+    /* 下地は鏡像の空のはしと同じ色（さかいめが見えないように） */
+    c.fillStyle = '#8cabd3'; c.fillRect(0, 0, refl.width, refl.height);
     /* R0, R2 は背景の半分の解像度 */
     cam.layerT(S.DFAR, lt);
     c.setTransform(lt.k * 2 / BG.s0 * rs, 0, 0, lt.k * 2 / BG.s0 * rs, (lt.ox + W.M) * rs, lt.oy * rs);
@@ -84,10 +85,10 @@
 
   /* ---------- 水面 ---------- */
   var WAVES = [
-    { k: U.TAU / 46, a: 0.008, dir: 0.15, ph: 0 },
-    { k: U.TAU / 17, a: 0.0045, dir: -0.5, ph: 2 },
-    { k: U.TAU / 6.5, a: 0.003, dir: 0.9, ph: 4 },
-    { k: U.TAU / 2.6, a: 0.0022, dir: -1.2, ph: 1 }
+    { k: U.TAU / 46, a: 0.0055, dir: 0.15, ph: 0 },
+    { k: U.TAU / 17, a: 0.003, dir: -0.5, ph: 2 },
+    { k: U.TAU / 6.5, a: 0.0018, dir: 0.9, ph: 4 },
+    { k: U.TAU / 2.6, a: 0.0012, dir: -1.2, ph: 1 }
   ];
   W.draw = function (ctx) {
     var dpr = V.dpr, Wd = V.W, H = V.H, hy = cam.hy, f = cam.f, t = W.t;
@@ -98,7 +99,7 @@
     gr.addColorStop(0, '#5f7a8a'); gr.addColorStop(0.25, '#2d4a58'); gr.addColorStop(1, '#11232c');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = gr; ctx.fillRect(0, top * dpr, Wd * dpr, (H - top) * dpr + 2);
-    if (!refl) return;
+    if (!refl || W.hideSurface) return;
     /* 反射を横の帯にしてゆらす */
     var e = W.energy(), calm = W.calm;
     var y = top, M = W.M;
@@ -111,7 +112,7 @@
       for (var i = 0; i < WAVES.length; i++) {
         var wv = WAVES[i];
         var lamPx = f * Math.max(0.05, cam.h) * (U.TAU / wv.k) / (dz * dz);
-        var aa = U.sstep(hs * 1.5, hs * 5, lamPx);
+        var aa = U.sstep(hs * 2.5, hs * 8, lamPx);
         var om = Math.sqrt(9.8 * wv.k);
         var ph = wv.k * z - om * t + wv.ph + wv.dir * Math.sin(t * 0.13 + i);
         sl += wv.a * aa * Math.cos(ph);

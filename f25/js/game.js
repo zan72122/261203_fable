@@ -45,7 +45,7 @@
     if (G.phase === 'play') {
       var c = G.cliffAt(x, y);
       /* なぞった長さで進む（崖の上ほどよく進む。どこをなぞってもよい） */
-      G.Pin += d / (V.W * (c ? 2.6 : 5.2));
+      G.Pin += d / (V.W * (c ? 4.0 : 8.0));
       T.chipAcc += d / 70;
       if (c && T.chipAcc > 1) { T.chipAcc = 0; G.dropChip(c.x + (rnd() - 0.5) * 4, c.top); G.surfaceCrack(c.x, c.Y); }
       if (c && rnd() < 0.25) { var a = A(); if (a) a.creak(0.25 + G.P * 0.5); }

@@ -120,7 +120,7 @@
     o.pit = (N.hash(h + 1.3) - 0.5) * 0.4;
     o.dep = c.d + (N.hash(h + 2.9) - 0.5) * 3.2;
     var fb = N.hash(h + 4.1);
-    o.blue = fb < 0.16 ? 0.45 + 0.45 * N.hash(h + 5.3) : c.blue * 0.3 + 0.12 * N.hash(h + 6.7);
+    o.blue = c.blue * 0.3 + 0.1 * N.hash(h + 6.7) + (fb < 0.16 ? 0.12 : 0);
     return o;
   }
   var B0 = {}, B1 = {}, BP = {};
@@ -153,7 +153,9 @@
     var fp = (U.lerp((N.hash(cf.id + 9.1) + N.hash(cf.id2 + 9.1)) * 0.5, N.hash(cf.id + 9.1), fw) - 0.5) * 0.2;
     var und = N.n2(u / 5.5 + 11, Y / 7) * 0.32;
     var fine = N.n2(u * 0.9, Y / 3.4) * 0.12 + N.n2(u * 2.6, Y / 1.6) * 0.06;
-    var ang = B0.yaw + round + fine + fy + und;
+    /* 柱の面は高さによってふくらんだりへこんだりする（板のように平らに見えないように） */
+    var bulge = 0.28 * N.n2(c.k * 3.17 + 0.5, Y / 10) + 0.12 * N.n2(c.k * 1.9 + 7, Y / 3.5);
+    var ang = B0.yaw + round + fine + fy + und + bulge;
     var ca = Math.cos(ang), sa = Math.sin(ang);
     var tgx = -nz, tgz = nx;
     var mx = nx * ca + tgx * sa, mz = nz * ca + tgz * sa;
@@ -183,7 +185,9 @@
     var gapv = gw > 0 ? 1 - U.sstep(0, gw, lx) : 0;
     occ *= 1 - 0.7 * gapv;
     /* 色：白っぽい氷。新しい段だけ青い */
-    var blue = U.sat(B0.blue + fresh * 0.5 + 0.12 * N.fbm(u / 9 + 3.1, Y / 12, 2));
+    /* 青い氷の部分は段や柱の形にそろわない、ふぞろいなまだら */
+    var bp = N.fbm(u / 17 + 0.1 * Y / 9, Y / 19 + 4.2, 3) + 0.08 * N.n2(u / 4, Y / 5);
+    var blue = U.sat(B0.blue + fresh * 0.5 + 0.12 * N.fbm(u / 9 + 3.1, Y / 12, 2) + 0.45 * U.sstep(0.12, 0.5, bp));
     blue *= 0.7 + 0.3 * U.sstep(0, 25, Y);
     var streak = N.n2(u * 1.4, Y / 16) * 0.5 + 0.5;
     var ar = U.lerp(238, 120, blue) - 8 * streak, ag = U.lerp(241, 186, blue) - 5 * streak, ab = U.lerp(244, 226, blue) - 2 * streak;

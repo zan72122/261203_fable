@@ -27,7 +27,8 @@
     base: { x: 0, h: 14, z: 0, f: 1200, hy: 410 },
     layout: function () {
       var W = V.W, H = V.H, port = H > W * 1.05;
-      var f = Math.min(W * 0.88, H * 1.17);
+      /* たて長の画面では少し寄って、崖が小さくなりすぎないように */
+      var f = port ? Math.min(W * 1.12, H * 1.0) : Math.min(W * 0.88, H * 1.17);
       var hy = H * (port ? 0.43 : 0.405);
       this.base.f = f; this.base.hy = hy; this.base.x = 0; this.base.h = 14; this.base.z = 0;
       this.cx = W * 0.5;

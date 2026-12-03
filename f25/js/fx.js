@@ -130,7 +130,8 @@
       var d2 = Math.exp(-(P.vr[i] ? 0.62 : 1.1) * dt);
       P.vx[i] *= d2; P.vz[i] *= d2; P.vy[i] = P.vy[i] * d2 + (P.vr[i] ? -6.5 * U.sat(P.age[i] - 0.9) * U.sat(4 - P.age[i]) : 0.15) * dt;
       P.x[i] += (P.vx[i] + 0.4) * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt;
-      P.sz[i] += dt * (P.vr[i] ? 1.6 + P.sz[i] * 0.09 : 0.8 + P.sz[i] * 0.06);
+      /* ふくらむ（大きくなりすぎると重いので上限） */
+      if (P.sz[i] < 22) P.sz[i] += dt * (P.vr[i] ? 1.5 + P.sz[i] * 0.07 : 0.8 + P.sz[i] * 0.05);
       if (P.age[i] > P.life[i]) P.kill(i);
     }
     P = FX.chp;
@@ -218,6 +219,7 @@
     for (i = 0; i < P.n; i++) {
       cam.P(P.x[i], P.y[i], P.z[i], pr);
       var rr = P.sz[i] * pr.s * bs;
+      if (mirror && rr < 0.8) continue;
       a = P.a[i] * U.sat(1.5 - P.age[i] / P.life[i] * 1.5);
       var yv = mirror ? 2 * wlFn(P.z[i]) - pr.y : pr.y;
       ctx.globalAlpha = a * (mirror ? 0.35 : 0.9);
@@ -244,6 +246,7 @@
       if (pr.d < 2) continue;
       var f = P.age[i] / P.life[i];
       a = P.a[i] * U.sat(P.age[i] * 3) * (1 - f) * (1 - f);
+      if (a < (mirror ? 0.05 : 0.015)) continue;
       var w = P.sz[i] * pr.s * bs;
       var ym = mirror ? 2 * wlFn(P.z[i]) - pr.y : pr.y;
       ctx.globalAlpha = a * (mirror ? 0.4 : 1);
