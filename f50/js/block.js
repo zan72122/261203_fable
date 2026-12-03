@@ -128,10 +128,15 @@
       var tz = dz > 0 ? (B.z1 - pz) / dz : dz < 0 ? (B.z0 - pz) / dz : 1e9;
       var te = Math.min(tx, ty, tz), ea = te === tx ? 0 : te === ty ? 1 : 2;
       /* 中のにごり（まんなかの最後に凍ったところ）を通るか */
-      for (var sI = 1; sI <= 5; sI++) {
-        var f = te * sI / 6, qx = px + dx * f, qy = py + dy * f, qz = pz + dz * f;
-        var core = Math.exp(-(qz * qz) / 0.0004) * U.sstep(0.3, 0.12, Math.abs(qx)) * U.sstep(B.y0 + 0.03, B.y0 + 0.14, qy) * U.sstep(B.y1 - 0.02, B.y1 - 0.12, qy);
-        if (core > 0.01) milk += core * (0.6 + 0.4 * nz(qx * 30, qy * 30)) * te / 6;
+      /* にごりは z=0 の薄い板：光線が板を横切る点で、厚みの分をまとめて足す（点でしらべると、しまもようになる） */
+      if (Math.abs(dz) > 1e-4) {
+        var f = -pz / dz;
+        if (f > 0 && f < te) {
+          var qx = px + dx * f, qy = py + dy * f;
+          var rad = 0.26 + 0.05 * nz(qy * 7 + 2, 4.5), hy = B.y1 - 0.11 + 0.03 * nz(qx * 6, 8.5);
+          var core = U.sstep(rad, rad - 0.16, Math.abs(qx)) * U.sstep(B.y0 + 0.03, B.y0 + 0.15, qy) * U.sstep(hy + 0.06, hy - 0.04, qy);
+          if (core > 0.01) milk += core * (0.55 + 0.45 * nz(qx * 14, qy * 14)) * 0.035 / Math.max(0.2, Math.abs(dz));
+        }
       }
       path += te;
       px += dx * te; py += dy * te; pz += dz * te;
@@ -301,12 +306,20 @@
     /* しずく：明るい点と、通ったあとの細いすじ */
     var pa = [0, 0, 0], pb = [0, 0, 0];
     for (var si = 0; si < sweat.length; si++) {
-      var sw = sweat[si];
-      sweatPos(sw, 0, pa); sweatPos(sw, Math.min(sw.v, 0.25), pb);
-      c.strokeStyle = 'rgba(225,242,252,0.18)'; c.lineWidth = 1.5;
-      c.beginPath(); c.moveTo(pb[0], pb[1]); c.lineTo(pa[0], pa[1]); c.stroke();
-      c.fillStyle = 'rgba(245,252,255,0.85)';
-      c.beginPath(); c.arc(pa[0], pa[1], 1.6, 0, U.TAU); c.fill();
+      var sw = sweat[si], kk = Math.min(sw.v, 0.3);
+      /* ぬれたすじ：上ほどうすく、少しくねる */
+      sweatPos(sw, kk, pb); sweatPos(sw, 0, pa);
+      var gr = c.createLinearGradient(pb[0], pb[1], pa[0], pa[1]);
+      gr.addColorStop(0, 'rgba(225,242,252,0)'); gr.addColorStop(1, 'rgba(225,242,252,0.16)');
+      c.strokeStyle = gr; c.lineWidth = 2.2; c.lineCap = 'round';
+      c.beginPath();
+      for (var sk = 0; sk <= 6; sk++) { sweatPos(sw, kk * (1 - sk / 6), pb); if (sk) c.lineTo(pb[0], pb[1]); else c.moveTo(pb[0], pb[1]); }
+      c.stroke();
+      /* しずく：うすい水の玉と、小さな光 */
+      c.fillStyle = 'rgba(205,228,242,0.3)';
+      c.beginPath(); c.ellipse(pa[0], pa[1] + 0.6, 2.3, 3, 0, 0, U.TAU); c.fill();
+      c.fillStyle = 'rgba(250,253,255,0.8)';
+      c.beginPath(); c.arc(pa[0] - 0.7, pa[1] - 0.4, 0.9, 0, U.TAU); c.fill();
     }
     /* ぬれた表面のつや：ふちの明るい線 */
     c.lineJoin = 'round';

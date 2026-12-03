@@ -239,7 +239,7 @@
       /* 日だまりの中だけ */
       c.beginPath(); pathPoly(c, f); c.clip();
       c.globalCompositeOperation = 'lighter';
-      c.fillStyle = U.rgba(220, 238, 250, 0.09 * sun * rv); c.fillRect(0, 0, V.W, V.H);
+      c.fillStyle = U.rgba(220, 238, 250, 0.11 * sun * rv); c.fillRect(0, 0, V.W, V.H);
       if (!L.causPat) L.causPat = c.createPattern(caustic, 'repeat');
       var A = V.localAffine([-0.6, 0, -0.4], [1, 0, 0], [0, 0, 1]), sc = 0.26 / 256;
       for (var ly = 0; ly < 2; ly++) {
@@ -247,7 +247,7 @@
         var ox = Math.sin(t * 0.21 + ly * 2) * 40 + t * (ly ? 3 : -2), oz = Math.cos(t * 0.17 + ly) * 40 + t * 1.5;
         c.translate(ox, oz);
         if (ly) c.scale(1.37, 1.21);
-        c.globalAlpha = (ly ? 0.13 : 0.2) * sun * rv;
+        c.globalAlpha = (ly ? 0.11 : 0.16) * sun * rv;
         c.fillStyle = L.causPat; c.fillRect(-ox - 1200, -oz - 1200, 2400, 2400);
         c.setTransform(d, 0, 0, d, 0, 0);
       }
