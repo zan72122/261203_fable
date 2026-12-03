@@ -4,22 +4,29 @@
   var RK = g.RK, U = RK.U, V = RK.view, TAU = U.TAU;
   var pn = RK.panel = {
     lamps: [0, 0, 0, 0],      /* それぞれの明るさ 0..1 */
-    btnCol: 'white', btnGlow: 0.3, press: 0, hint: 0, pulse: 0
+    btnCol: 'white', btnGlow: 0.3, press: 0, hint: 0, pulse: 0, show: 1
   };
   pn.LAMP = [[60, 235, 110], [255, 222, 60], [255, 145, 40], [255, 62, 48]];
   pn.LAMPKEY = ['green', 'yellow', 'orange', 'red'];
 
   pn.layout = function () {
-    var W = V.W, H = V.H, u = Math.min(W, H) / 10;
+    var W = V.W, H = V.H, u = Math.min(W, H) / 10.5;
     this.u = u;
-    if (V.portrait) { this.cx = W * 0.5; this.cy = H - 1.55 * u; }
-    else { this.cx = W - 2.75 * u; this.cy = H - 1.45 * u; }
+    if (V.portrait) { this.cx = W * 0.5; this.cy0 = H - 1.55 * u; }
+    else { this.cx = W - 2.75 * u; this.cy0 = H - 1.45 * u; }
     this.br = 0.86 * u;                       /* ボタンの半径 */
-    this.bx = this.cx; this.by = this.cy + 0.32 * u;
     this.w = 4.6 * u; this.h = 3.2 * u;
+    this.place();
   };
 
+  /* 打ち上げの間は下へしまう */
+  pn.place = function () {
+    var k = U.easeInOut(this.show);
+    this.cy = this.cy0 + (1 - k) * (this.h + this.u * 1.4);
+    this.bx = this.cx; this.by = this.cy + 0.32 * this.u;
+  };
   pn.hit = function (x, y) {
+    if (this.show < 0.6) return false;
     var dx = x - this.bx, dy = y - this.by;
     if (dx * dx + dy * dy < Math.pow(this.br * 2.0, 2)) return true;
     return x > this.cx - this.w / 2 - this.u * 0.3 && x < this.cx + this.w / 2 + this.u * 0.3 && y > this.cy - this.h * 0.55;
@@ -32,6 +39,8 @@
   }
 
   pn.draw = function (ctx) {
+    this.place();
+    if (this.show < 0.003) return;
     var u = this.u, cx = this.cx, cy = this.cy, W2 = this.w / 2, t = RK.time || 0;
     var night = RK.sky.env.night;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);

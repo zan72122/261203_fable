@@ -32,7 +32,6 @@
     RK.trail.draw(ctx);
     R.drawFlight(ctx, 'body');
     sm.draw(ctx, true);
-    sky.drawPass(ctx);
     sky.drawTint(ctx);
     /* ここから光（色づけの上に足す） */
     if (sky.env.night > 0.5) sky.drawStars(ctx);
@@ -55,19 +54,19 @@
     R.worldBase(WB);
     cam.proj(WB.x, WB.y - 6, WB.z, PB);
     if (PB.z <= 1) return;
-    var rad = Math.max(40, 160 * PB.s);
+    var rad = Math.max(40, (110 + 90 * night) * PB.s);
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, lum * (0.35 + 0.55 * night) * (0.9 + 0.1 * Math.random()));
+    ctx.globalAlpha = Math.min(1, lum * (0.16 + 0.74 * night) * (0.9 + 0.1 * Math.random()));
     ctx.drawImage(RK.spr.glows.fire, PB.x - rad, PB.y - rad, rad * 2, rad * 2);
     /* 雲の中の光 */
     var pr = sky.passRect();
     if (pr && R.state === 'flight') {
       var o = R.screen(SC), c = sky.pass;
-      var inside = U.smooth(c.y - 140, c.y + 60, o.alt) * (1 - U.smooth(c.y + 380, c.y + 620, o.alt));
+      var inside = Math.max(sky.inPass(o.wx, o.wy, o.wz), sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28));
       if (inside > 0.01) {
-        var gr = Math.max(60, 700 * o.k);
-        ctx.globalAlpha = Math.min(1, inside * lum * 0.9);
+        var gr = Math.max(40, 230 * o.k);
+        ctx.globalAlpha = Math.min(1, inside * lum * (0.55 + 0.4 * night));
         ctx.drawImage(RK.spr.glows.fire, o.x - gr, o.y + 10 * o.k - gr, gr * 2, gr * 2);
       }
     }

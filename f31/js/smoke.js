@@ -3,7 +3,7 @@
   'use strict';
   var RK = g.RK, U = RK.U, V = RK.view, cam = RK.cam;
   var STEAM = 0, SMOKE = 1, SPARK = 2, ICE = 3, FIRE = 4;
-  var sm = RK.smoke = { list: [], STEAM: STEAM, SMOKE: SMOKE, SPARK: SPARK, ICE: ICE, FIRE: FIRE, MAX: 560 };
+  var sm = RK.smoke = { list: [], STEAM: STEAM, SMOKE: SMOKE, SPARK: SPARK, ICE: ICE, FIRE: FIRE, MAX: 700 };
   var pool = U.pool(function () { return {}; });
   var P = {};
 
@@ -61,8 +61,8 @@
   };
 
   function alphaOf(p) {
-    var t = p.life / p.L, fi = p.kind === FIRE ? 0.05 : p.kind === STEAM ? 0.12 : 0.04;
-    return p.a * Math.min(1, t / fi) * (1 - U.smooth(p.kind === SMOKE ? 0.35 : 0.3, 1, t));
+    var t = p.life / p.L, fi = p.kind === FIRE ? 0.05 : p.kind === STEAM ? 0.03 : 0.04;
+    return p.a * Math.min(1, t / fi) * (1 - U.smooth(p.kind === SMOKE ? 0.35 : 0.12, 1, t));
   }
 
   /* front: 発射台より手前の粒だけ / 奥の粒だけ */
@@ -87,8 +87,15 @@
       if (P.x + hx < 0 || P.x - hx > Wd || P.y + hx < 0 || P.y - hx > Hd) continue;
       var a = alphaOf(p); if (a < 0.01) continue;
       ctx.globalAlpha = a;
-      var im = p.kind === STEAM ? S.steams[p.sp & 3] : S.puffs[p.sp];
-      ctx.drawImage(im, P.x - hx, P.y - hx, sz, sz);
+      if (p.kind === STEAM) { ctx.drawImage(S.steams[p.sp & 3], P.x - hx, P.y - hx, sz, sz); continue; }
+      /* 炎のそばはオレンジに照らされる */
+      var w = p.warm * RK.game.glow;
+      if (w > 0.03) {
+        ctx.globalAlpha = a * (1 - 0.8 * Math.min(1, w));
+        ctx.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
+        ctx.globalAlpha = a * 0.8 * Math.min(1, w);
+        ctx.drawImage(S.warms[p.sp], P.x - hx, P.y - hx, sz, sz);
+      } else ctx.drawImage(S.puffs[p.sp], P.x - hx, P.y - hx, sz, sz);
     }
     ctx.globalAlpha = 1;
   };
@@ -111,7 +118,7 @@
         cam.proj(p.x, p.y, p.z, P);
         if (P.z <= 1) continue;
         var s2 = 2 * p.r * P.s * 1.1;
-        ctx.globalAlpha = Math.min(1, p.warm) * alphaOf(p) * 0.55;
+        ctx.globalAlpha = Math.min(1, p.warm) * alphaOf(p) * 0.3 * (0.3 + RK.sky.env.night);
         ctx.drawImage(S.glows.fire, P.x - s2 / 2, P.y - s2 / 2, s2, s2);
       }
     }

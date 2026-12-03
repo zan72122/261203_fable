@@ -5,7 +5,6 @@
   var tr = RK.trail = { pts: [], acc: 0 };
   var pool = U.pool(function () { return {}; });
   var W = {}, P = {};
-  var SX = new Float32Array(4096), SY = new Float32Array(4096), SW = new Float32Array(4096), SA = new Float32Array(4096), SOK = new Uint8Array(4096);
 
   tr.clear = function () { for (var i = 0; i < this.pts.length; i++) pool.put(this.pts[i]); this.pts.length = 0; };
 
@@ -13,7 +12,7 @@
   tr.add = function (x, y, z, w0, a, L, sp) {
     var p = pool.get();
     p.x = x; p.y = y; p.z = z; p.w0 = w0; p.a = a; p.L = L; p.sp = sp; p.age = 0;
-    p.n = 0.7 + Math.random() * 0.6;
+    p.n = 0.7 + Math.random() * 0.6; p.si = (Math.random() * 5) | 0;
     this.pts.push(p);
     if (this.pts.length > 1800) this.thin();
   };
@@ -37,53 +36,39 @@
     a.length = n;
   };
 
-  var LIT = [255, 255, 255], SHD = [170, 178, 196];
-  function ribbon(ctx, n, wk, off, col, ak) {
-    /* 12点ずつに分けて、それぞれの濃さで塗る */
-    var CH = 12;
-    for (var s = 0; s < n - 1; s += CH) {
-      var e = Math.min(n - 1, s + CH), aa = 0, cnt = 0, i;
-      for (i = s; i <= e; i++) { if (!SOK[i]) break; aa += SA[i]; cnt++; }
-      if (i <= e || cnt === 0) continue;
-      aa = aa / cnt * ak;
-      if (aa < 0.008) continue;
-      ctx.beginPath();
-      for (i = s; i <= e; i++) {
-        var tx, ty;
-        var i0 = i > 0 ? i - 1 : i, i1 = i < n - 1 ? i + 1 : i;
-        tx = SX[i1] - SX[i0]; ty = SY[i1] - SY[i0];
-        var l = Math.sqrt(tx * tx + ty * ty) || 1, nx = -ty / l, ny = tx / l, hw = SW[i] * wk;
-        var cx = SX[i] - hw * off, cy = SY[i] - hw * off;
-        if (i === s) ctx.moveTo(cx + nx * hw, cy + ny * hw); else ctx.lineTo(cx + nx * hw, cy + ny * hw);
-      }
-      for (i = e; i >= s; i--) {
-        var j0 = i > 0 ? i - 1 : i, j1 = i < n - 1 ? i + 1 : i;
-        var ux = SX[j1] - SX[j0], uy = SY[j1] - SY[j0];
-        var m = Math.sqrt(ux * ux + uy * uy) || 1, mx = -uy / m, my = ux / m, hv = SW[i] * wk;
-        ctx.lineTo(SX[i] - hv * off - mx * hv, SY[i] - hv * off - my * hv);
-      }
-      ctx.closePath();
-      ctx.fillStyle = U.rgb(col, aa);
-      ctx.fill();
-    }
-  }
-
+  /* もこもこの粒を、重なりすぎない間かくで並べて描く（細く遠いところは線で） */
   tr.draw = function (ctx) {
-    var a = this.pts, n = Math.min(a.length, 4096);
+    var a = this.pts, n = a.length;
     if (n < 2) return;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-    for (var i = 0; i < n; i++) {
+    var S = RK.spr.puffs, sky = RK.sky, Wd = V.W, Hd = V.H, DECK = RK.pad.DECK;
+    var lx = -1e9, ly = -1e9, lsz = 0, thin = 0;
+    ctx.strokeStyle = 'rgba(244,246,250,0.6)'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (var i = n - 1; i >= 0; i--) {
       var p = a[i];
       cam.proj(p.x, p.y, p.z, P);
-      SOK[i] = P.z > 2 ? 1 : 0;
-      SX[i] = P.x; SY[i] = P.y;
-      var w = (p.w0 + p.sp * p.age) * (0.85 + 0.3 * p.n);
-      SW[i] = Math.max(0.5, 0.5 * w * P.s);
-      /* 低いところは煙の粒にまかせる */
-      var lowK = U.smooth(90, 320, p.y - RK.pad.DECK);
-      SA[i] = p.a * lowK * (1 - U.smooth(p.L * 0.45, p.L, p.age)) * Math.min(1, p.age * 4 + 0.25);
+      if (P.z <= 2) { lx = -1e9; continue; }
+      var w = (p.w0 + p.sp * p.age) * (0.8 + 0.4 * p.n);
+      var sz = w * P.s * 1.7;
+      var al = p.a * U.smooth(25, 140, p.y - DECK) * (1 - U.smooth(p.L * 0.4, p.L, p.age));
+      if (sky.pass) al *= 1 - 0.9 * sky.inPass(p.x, p.y, p.z);
+      if (al < 0.01) { lx = -1e9; continue; }
+      if (sz < 3) {
+        /* 遠くの細い筋 */
+        if (lx > -1e8 && lsz < 3) { ctx.lineTo(P.x, P.y); thin++; } else ctx.moveTo(P.x, P.y);
+        lx = P.x; ly = P.y; lsz = sz;
+        continue;
+      }
+      var dx = P.x - lx, dy = P.y - ly, sp = 0.3 * Math.min(sz, lsz || sz);
+      if (dx * dx + dy * dy < sp * sp) continue;
+      lx = P.x; ly = P.y; lsz = sz;
+      var h = sz * 0.5;
+      if (P.x + h < 0 || P.x - h > Wd || P.y + h < 0 || P.y - h > Hd) continue;
+      ctx.globalAlpha = Math.min(1, al * 0.55);
+      ctx.drawImage(S[p.si], P.x - h, P.y - h, sz, sz);
     }
-    ribbon(ctx, n, 1.0, 0, SHD, 0.7);
-    ribbon(ctx, n, 0.72, 0.22, LIT, 0.85);
+    ctx.globalAlpha = 1;
+    if (thin) { ctx.lineWidth = 1.7; ctx.stroke(); }
   };
 })(window);

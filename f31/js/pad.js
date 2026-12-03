@@ -182,9 +182,11 @@
     ctx.fillStyle = '#7b8189'; ctx.fillRect(mx - 9.5, -DECK - 4.2, 3.2, 4.2); ctx.fillRect(mx + 6.4, -DECK - 4.2, 3.2, 4.2);
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(mx - 9.5, -DECK - 4.2, 3.2, 0.3); ctx.fillRect(mx + 6.4, -DECK - 4.2, 3.2, 0.3);
     if (sc > 0) {
-      var sg = ctx.createLinearGradient(0, -DECK - 14, 0, -3);
-      sg.addColorStop(0, 'rgba(30,26,22,0)'); sg.addColorStop(0.5, 'rgba(30,26,22,' + (0.35 * sc).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(30,26,22,' + (0.55 * sc).toFixed(3) + ')');
-      ctx.fillStyle = sg; ctx.fillRect(mx - 17, -DECK - 14, 43, DECK + 11);
+      /* すす：台の上面と側面を黒っぽく */
+      var sg = ctx.createLinearGradient(mx - 17, 0, mx + 26, 0);
+      sg.addColorStop(0, 'rgba(30,26,22,' + (0.25 * sc).toFixed(3) + ')'); sg.addColorStop(0.4, 'rgba(30,26,22,' + (0.55 * sc).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(30,26,22,' + (0.2 * sc).toFixed(3) + ')');
+      ctx.fillStyle = sg; ctx.fillRect(mx - 17, -DECK, 43, DECK - 3);
+      ctx.fillRect(mx - 9.5, -DECK - 4.2, 3.2, 4.2); ctx.fillRect(mx + 6.4, -DECK - 4.2, 3.2, 4.2);
     }
   }
 
@@ -251,12 +253,21 @@
     this.begin(ctx); ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     if (lv > 0.01 && this.lightCol) {
-      var im = S.glows[this.lightCol];
+      var im = S.glows[this.lightCol], col = S.COL[this.lightCol];
+      /* ランプそのもの（はっきりした色の丸） */
+      ctx.globalCompositeOperation = 'source-over';
+      for (var k = 0; k < LIGHTS.length; k++) {
+        this.toScreen(this.mlX + LIGHTS[k][0], LIGHTS[k][1], Q);
+        var rr = Math.max(2.2, 0.75 * Q.s) * (k === 6 ? 1.3 : 1);
+        ctx.fillStyle = U.rgb([40 + (col[0] - 40) * lv, 40 + (col[1] - 40) * lv, 40 + (col[2] - 40) * lv]);
+        ctx.beginPath(); ctx.arc(Q.x, Q.y, rr, 0, TAU); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'lighter';
       for (var i = 0; i < LIGHTS.length; i++) {
         var L = LIGHTS[i];
         this.toScreen(this.mlX + L[0], L[1], Q);
-        var R = Math.max(5, 5.5 * Q.s) * (i === 6 ? 1.4 : 1);
-        ctx.globalAlpha = lv;
+        var R = Math.max(7, 6.5 * Q.s) * (i === 6 ? 1.4 : 1);
+        ctx.globalAlpha = lv * 0.8;
         ctx.drawImage(im, Q.x - R, Q.y - R, R * 2, R * 2);
       }
     }

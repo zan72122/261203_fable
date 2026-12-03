@@ -43,7 +43,7 @@
         var o = R.screen(RS), tf = R.tf;
         if (tf < R.T_SEP + 2.5) {
           /* ロケットを追う。大きさはだんだん小さめに */
-          var Lr = H * U.lerp(0.36, 0.2, U.smooth(4, 20, tf));
+          var Lr = H * (U.lerp(0.36, 0.13, U.smooth(4, 14, tf)) + 0.05 * U.smooth(R.T_SEP - 5, R.T_SEP - 1, tf));
           var Ft = U.clamp(Lr * o.dist / R.LEN, Fp * 0.74, H * 34);
           cam.aim(0, 34, PZ, 0.5, 0.44, Fp * 0.74, aimO);
           var mx = o.wx + o.dx * R.LEN * 0.5, my = o.wy + o.dy * R.LEN * 0.5, mz = o.wz + o.dz * R.LEN * 0.5;
@@ -52,8 +52,8 @@
           return tf < 6 ? 2.5 : 5;
         }
         /* 広く：発射台から空の点まで */
-        var Fw = V.portrait ? H * 0.62 : H * 0.85;
-        cam.aim(0, 0, PZ, V.portrait ? 0.34 : 0.38, 0.92, Fw, tgt);
+        var Fw = V.portrait ? H * 0.6 : H * 0.84;
+        cam.aim(0, 0, PZ, V.portrait ? 0.2 : 0.24, 0.92, Fw, tgt);
         return 0.55;
       case 'after':
         padFrame(Fp * 0.55, V.portrait ? 0.52 : 0.6);
@@ -125,7 +125,10 @@
       /* ロケットのあたりなら蒸気がぷしゅっ */
       if (R.state === 'pad') {
         pad.toScreen(pad.mlX, pad.DECK + 30, RSC);
-        if (Math.abs(x - RSC.x) < 12 * RSC.s && Math.abs(y - RSC.y) < 32 * RSC.s) { ventPuff(pad.mlX + (x < RSC.x ? -2.1 : 2.1), pad.DECK + 0.3 + U.clamp(pad.DECK + 30 + (RSC.y - y) / RSC.s - pad.DECK, 6, 50), x < RSC.x ? -1 : 1, 6); A.play('vent'); }
+        if (Math.abs(x - RSC.x) < 14 * RSC.s && Math.abs(y - RSC.y) < 34 * RSC.s) {
+          var wy = U.clamp(pad.DECK + 30 + (RSC.y - y) / RSC.s, pad.DECK + 6, pad.DECK + 52), dir = x < RSC.x ? -1 : 1;
+          ventPuff(pad.mlX + dir * 2.2, wy, dir, 7); A.play('vent');
+        }
       }
       if (this.missN >= 3) { this.missN = 0; this.press(); }
     } else if (this.phase === 'after' && this.afterT > 14) {
@@ -148,22 +151,25 @@
     var k = G.steamK; if (k < 0.02 || R.state !== 'pad') return;
     var bx = pad.mlX, by = pad.DECK + 0.3, n, i;
     /* 1段目の上の弁：右へ吹き出して、冷たいので下へたれる */
-    n = every('lox', 6 * k, dt);
-    for (i = 0; i < n; i++) sm.add(sm.STEAM, bx + 2.2, by + 36.6, PZ + U.rand(-1.5, 1.5), U.rand(3, 7), U.rand(-0.6, 0.6), U.rand(-1, 1), U.rand(0.4, 0.8), U.rand(1.2, 2.0), U.rand(0.4, 0.6), U.rand(3.5, 5.5), 0.55, -1.4);
+    n = every('lox', 10 * k, dt);
+    for (i = 0; i < n; i++) sm.add(sm.STEAM, bx + 2.3, by + 36.6, PZ + U.rand(-1.5, 1.5), U.rand(7, 12), U.rand(-0.6, 0.6), U.rand(-1, 1), U.rand(0.6, 1.0), U.rand(2.2, 3.4), U.rand(0.75, 0.95), U.rand(4.5, 6.5), 0.9, -1.6);
+    /* タンクの間の弁：左へ */
+    n = every('itk', 4 * k, dt);
+    for (i = 0; i < n; i++) sm.add(sm.STEAM, bx - 2.3, by + 25.5, PZ + U.rand(-1, 1), U.rand(-10, -5), U.rand(-0.4, 0.4), U.rand(-1, 1), U.rand(0.5, 0.9), U.rand(1.8, 2.8), U.rand(0.65, 0.85), U.rand(3.5, 5), 0.9, -1.4);
     /* 2段目の弁：左へ */
-    n = every('lh2', 2.5 * k, dt);
-    for (i = 0; i < n; i++) sm.add(sm.STEAM, bx - 2.2, by + 43.4, PZ + U.rand(-1, 1), U.rand(-5, -2), U.rand(-0.3, 0.8), U.rand(-1, 1), U.rand(0.3, 0.6), U.rand(0.9, 1.5), U.rand(0.35, 0.5), U.rand(3, 4.5), 0.6, -0.8);
+    n = every('lh2', 3.5 * k, dt);
+    for (i = 0; i < n; i++) sm.add(sm.STEAM, bx - 2.3, by + 43.4, PZ + U.rand(-1, 1), U.rand(-6, -2.5), U.rand(-0.3, 0.8), U.rand(-1, 1), U.rand(0.5, 0.9), U.rand(1.3, 2.2), U.rand(0.5, 0.7), U.rand(3, 4.5), 0.6, -0.9);
     /* 冷たいタンクの表面からうすく流れおちる */
-    n = every('frost', 9 * k, dt);
+    n = every('frost', 10 * k, dt);
     for (i = 0; i < n; i++) {
       var side = Math.random() < 0.5 ? -1 : 1, yy = by + U.rand(6, 36);
-      sm.add(sm.STEAM, bx + side * 2.1, yy, PZ + (Math.random() < 0.5 ? -2.5 : 2.5), side * U.rand(0.2, 1.2), U.rand(-2, -0.5), 0, U.rand(0.3, 0.6), U.rand(0.5, 1.0), U.rand(0.18, 0.32), U.rand(2.5, 4), 1.0, -2.2);
+      sm.add(sm.STEAM, bx + side * 2.2, yy, PZ + (Math.random() < 0.5 ? -2.5 : 2.5), side * U.rand(0.3, 1.4), U.rand(-2.5, -0.8), 0, U.rand(0.45, 0.8), U.rand(0.7, 1.3), U.rand(0.3, 0.45), U.rand(2.5, 4), 1.0, -2.4);
     }
-    /* 台の上：たまった冷気が縁からこぼれる */
-    n = every('deck', 3.5 * k, dt);
+    /* 台の上：たまった冷気が縁からこぼれて地面をはう */
+    n = every('deck', 7 * k, dt);
     for (i = 0; i < n; i++) {
-      var dx = U.rand(-9, 9);
-      sm.add(sm.STEAM, bx + dx, pad.DECK + 0.8, PZ + U.rand(-4, 4), dx * 0.25 + U.rand(-1, 1), U.rand(-0.5, 0.2), 0, U.rand(1, 1.8), U.rand(1.2, 2.2), U.rand(0.22, 0.36), U.rand(5, 7), 0.5, -0.5);
+      var dx = U.rand(-10, 10);
+      sm.add(sm.STEAM, bx + dx, pad.DECK + 1, PZ + U.rand(-4, 4), dx * 0.3 + U.rand(-1, 1), U.rand(-0.6, 0.2), 0, U.rand(2.2, 3.6), U.rand(2.2, 3.6), U.rand(0.55, 0.72), U.rand(7, 10), 0.45, -0.6);
     }
     /* へその緒の継ぎ目から少し */
     if (pad.arm < 0.3) {
@@ -178,20 +184,23 @@
       sm.add(sm.SPARK, bx + sx + U.rand(-0.6, 0.6), pad.DECK + U.rand(-0.4, 0.6), PZ - 2, U.rand(-9, 9), U.rand(-1, 7), U.rand(-3, 3), 0.12, 0, U.rand(0.7, 1), U.rand(0.4, 0.9), 0.8, 0);
     }
   }
-  /* 炎の溝の口から横へ広がる煙 */
+  /* 炎の溝の口から横へ広がる煙（左右かわりばんこに） */
+  var trSide = 1, fiSide = 1;
   function emitTrench(dt, rate, speed, fire) {
     var n = every('trench', rate, dt);
     for (var i = 0; i < n; i++) {
-      var side = (i & 1) ? 1 : -1, x0 = side < 0 ? pad.trenchL : pad.trenchR;
+      trSide = -trSide;
+      var side = trSide, x0 = side < 0 ? pad.trenchL : pad.trenchR;
       var v = speed * U.rand(0.6, 1.1);
       var p = sm.add(sm.SMOKE, x0 + side * U.rand(0, 4), U.rand(2, 6), PZ + U.rand(-12, 12), side * v, U.rand(1, 6), U.rand(-6, 6),
-        U.rand(4, 7), U.rand(5, 9), U.rand(0.8, 0.95), U.rand(28, 40), U.rand(0.25, 0.4), U.rand(1.0, 2.5));
+        U.rand(5, 8), U.rand(6, 10), U.rand(0.85, 0.97), U.rand(60, 90), U.rand(0.25, 0.4), U.rand(0.8, 2.2));
       if (p) p.warm = fire ? 1 : 0.3;
     }
     if (fire > 0.01) {
       var m = every('fire', 50 * fire, dt);
       for (var j = 0; j < m; j++) {
-        var sd = (j & 1) ? 1 : -1, xx = sd < 0 ? pad.trenchL : pad.trenchR;
+        fiSide = -fiSide;
+        var sd = fiSide, xx = sd < 0 ? pad.trenchL : pad.trenchR;
         sm.add(sm.FIRE, xx, U.rand(1.5, 4), PZ - 3, sd * U.rand(40, 70), U.rand(0, 8), 0, U.rand(3, 5), 12, U.rand(0.6, 1) * fire, U.rand(0.25, 0.5), 0.5, 0);
       }
     }
@@ -208,7 +217,7 @@
       var d = U.rand(0, 1) * tail;
       var x = WB.x - WB.dx * d, y = WB.y - WB.dy * d, z = WB.z - WB.dz * d;
       var p = sm.add(sm.SMOKE, x + U.rand(-2, 2), Math.max(3, y), z + U.rand(-3, 3), U.rand(-4, 4) - WB.dx * 20, -WB.dy * U.rand(10, 25), U.rand(-4, 4),
-        4 + alt * 0.015 + U.rand(0, 2), U.rand(3, 5), U.rand(0.85, 0.95), U.rand(30, 45), 0.7, 0.8);
+        4 + alt * 0.015 + U.rand(0, 2), U.rand(3, 5), U.rand(0.85, 0.95), U.rand(60, 80), 0.7, 0.8);
       if (p) p.warm = 0.8;
     }
   }
@@ -216,7 +225,7 @@
   var trAcc = 0;
   function emitTrail(dt) {
     R.worldBase(WB);
-    var alt = WB.y - pad.DECK; if (alt < 40) return;
+    var alt = WB.y - pad.DECK; if (alt < 25) return;
     trAcc += dt;
     var step = 0.05;
     while (trAcc >= step) {
@@ -224,7 +233,7 @@
       var srb = R.srbOn && R.srb > 0.05;
       var back = srb ? 20 + Math.min(50, alt / 40) : 14;
       RK.trail.add(WB.x - WB.dx * back + U.rand(-1, 1), WB.y - WB.dy * back, WB.z - WB.dz * back,
-        srb ? 7 * (0.5 + 0.5 * R.srb) : 2.6, srb ? 0.95 : 0.42, srb ? 150 : 70, srb ? 0.75 : 0.5);
+        srb ? 9 * (0.5 + 0.5 * R.srb) : 4, srb ? 1 : 0.55, srb ? 160 : 90, srb ? 1.0 : 0.6);
     }
   }
   /* 打ち上げのあと：ぬれて熱い台から湯気 */
@@ -246,6 +255,9 @@
     G.hintBoost = Math.max(0, G.hintBoost - dt);
     pn.press = U.damp(pn.press, 0, 9, dt);
     G.flash = Math.max(0, G.flash - dt * 1.2);
+    /* ボタンの台：打ち上げの間はしまう */
+    var showT = (G.phase === 'ign' && G.ignT > 1.2) || G.phase === 'fadeout' || G.phase === 'swap' || (G.phase === 'after' && G.afterT < 10) ? 0 : 1;
+    pn.show = U.clamp(pn.show + (showT ? dt / 0.9 : -dt / 1.2), 0, 1);
 
     var steamT = 0, hum = 0, water = 0, rumbleSrc = 0;
     switch (G.phase) {

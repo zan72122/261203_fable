@@ -55,14 +55,19 @@
     var tx = cx + r * 0.42;
     x.fillStyle = 'rgba(120,60,24,0.55)'; x.fillRect(tx, Y(37.4), 0.38 * RS, 31.8 * RS);
     x.fillStyle = 'rgba(255,215,170,0.35)'; x.fillRect(tx, Y(37.4), 0.08 * RS, 31.8 * RS);
-    /* 霜（白くまだらに） */
-    for (var j = 0; j < 70; j++) {
-      var fy = rr() < 0.55 ? 26.5 + rr() * 10.5 : 6 + rr() * 8.5;
-      var fx = cx + (rr() * 2 - 1) * r * 0.9;
-      var fa = 0.25 + rr() * 0.35;
-      x.fillStyle = 'rgba(244,248,252,' + fa.toFixed(2) + ')';
-      x.beginPath(); x.ellipse(fx, Y(fy), (0.15 + rr() * 0.45) * RS, (0.3 + rr() * 1.2) * RS, 0, 0, TAU); x.fill();
+    /* 霜：タンクの下の方に細い筋と、継ぎ目に沿った白い帯（控えめに） */
+    for (var j = 0; j < 46; j++) {
+      var fy = rr() < 0.6 ? 26.4 + rr() * 3.5 : 5.8 + rr() * 3.2;
+      var fx = cx + (rr() * 2 - 1) * r * 0.85;
+      x.fillStyle = 'rgba(246,249,252,' + (0.1 + rr() * 0.16).toFixed(2) + ')';
+      x.fillRect(fx, Y(fy + 0.6 + rr() * 2.4), (0.06 + rr() * 0.14) * RS, (0.6 + rr() * 2.4) * RS);
     }
+    var fb = x.createLinearGradient(0, Y(27.6), 0, Y(25.8));
+    fb.addColorStop(0, 'rgba(246,249,252,0)'); fb.addColorStop(1, 'rgba(246,249,252,0.32)');
+    x.fillStyle = fb; x.fillRect(cx - r, Y(27.6), 2 * r, 1.8 * RS);
+    fb = x.createLinearGradient(0, Y(7.6), 0, Y(5.6));
+    fb.addColorStop(0, 'rgba(246,249,252,0)'); fb.addColorStop(1, 'rgba(246,249,252,0.28)');
+    x.fillStyle = fb; x.fillRect(cx - r, Y(7.6), 2 * r, 2.0 * RS);
     /* 段間部（黒） */
     x.fillStyle = cyl(x, cx - r, cx + r, DARK); x.fillRect(cx - r, Y(41.6), 2 * r, 3.6 * RS);
     x.fillStyle = 'rgba(255,255,255,0.16)';
@@ -116,7 +121,7 @@
   /* ---------- 飛び方（決まった筋書き。起動時に表にしておく） ---------- */
   var DT = 1 / 30, TMAX = 140, TR = [];
   R.T_CLOUD = 19.5; R.T_SEP = 27; R.T_BURN = 25.2;
-  var HEAD = 24 * DEG;
+  var HEAD = 55 * DEG;
   function accel(t) {
     if (t < R.T_BURN) return 2.4 + 17 * U.smooth(0, 22, t);
     if (t < R.T_SEP) return U.lerp(19.4, 7, U.smooth(R.T_BURN, R.T_SEP, t));
@@ -158,7 +163,7 @@
     buildTraj();
     /* 通りぬける雲は T_CLOUD のころの位置に */
     var s = R.sample(R.T_CLOUD, [0, 0, 0, 0, 0, 0, 0]);
-    RK.sky.placePass(s[0] + 40, s[1] + RK.pad.DECK - 120, s[2] + RK.PAD_Z);
+    RK.sky.placePass(s[0] + 30, s[1] + RK.pad.DECK - 70, s[2] + RK.PAD_Z + 20);
   };
   R.reset = function () {
     this.state = 'pad'; this.tf = 0; this.srbOn = true; this.main = 0; this.srb = 0; this.seps = null; this.frost = 1;
@@ -213,9 +218,9 @@
   function drawFlames(ctx, t, alt) {
     var spread = 1 + Math.min(2.5, alt / 2500);
     var onPad = alt < 30;
-    if (R.main > 0.01) plume(ctx, (onPad ? 9 : 26) * spread, 1.8, 3.2 * spread, R.main, 'core', t);
+    if (R.main > 0.01) plume(ctx, (onPad ? 12 : 34) * spread, 1.8, 3.4 * spread, R.main, 'core', t);
     if (R.srb > 0.01 && R.srbOn) {
-      var L = (onPad ? 12 : 30 + Math.min(40, alt / 30)) * spread * (0.6 + 0.4 * R.srb);
+      var L = (onPad ? 16 : 52 + Math.min(60, alt / 25)) * spread * (0.5 + 0.5 * R.srb);
       ctx.save(); ctx.translate(-SX, -SB);
       plume(ctx, L, 1.5, 4.2 * spread, R.srb, 'srb', t); ctx.restore();
       ctx.save(); ctx.translate(SX, -SB);
@@ -247,7 +252,8 @@
     cam.proj(B.x, B.y, B.z, PB);
     cam.proj(B.x + B.dx * LEN, B.y + B.dy * LEN, B.z + B.dz * LEN, PN);
     var vx = PN.x - PB.x, vy = PN.y - PB.y, l = Math.sqrt(vx * vx + vy * vy) || 1e-6;
-    o.x = PB.x; o.y = PB.y; o.ang = Math.atan2(vx, -vy); o.k = l / LEN; o.z = PB.z;
+    /* 横幅は距離で、長さは見かけ（向こうへ飛ぶと短く見える）を少しだけ */
+    o.x = PB.x; o.y = PB.y; o.ang = Math.atan2(vx, -vy); o.k = PB.s; o.kl = Math.max(l / LEN, PB.s * 0.8); o.z = PB.z;
     o.cx = (PB.x + PN.x) / 2; o.cy = (PB.y + PN.y) / 2; o.alt = B.y; o.dist = Math.sqrt((B.x) * (B.x) + (B.y - RK.EYE) * (B.y - RK.EYE) + B.z * B.z);
     o.wx = B.x; o.wy = B.y; o.wz = B.z; o.dx = B.dx; o.dy = B.dy; o.dz = B.dz; o.v = B.v;
     return o;
@@ -257,12 +263,16 @@
     if (R.state !== 'flight') return;
     var o = R.screen(SC), d = V.dpr, t = RK.time;
     if (o.z <= 1) return;
-    var big = o.k * LEN;
+    var big = o.kl * LEN;
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    /* 雲の中では見えない */
+    var hide = Math.max(RK.sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28), RK.sky.inPass(o.wx + o.dx * 50, o.wy + o.dy * 50, o.wz + o.dz * 50) * 0.7);
     if (drawWhat !== 'flame') {
-      if (big > 3) {
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.k);
+      if (big > 3 && hide < 0.98) {
+        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.kl);
+        ctx.globalAlpha = 1 - hide;
         drawBody(ctx, R.srbOn);
+        ctx.globalAlpha = 1;
         ctx.restore();
       }
       drawSeps(ctx, o, false);
@@ -270,18 +280,22 @@
     }
     /* 炎と光 */
     ctx.globalCompositeOperation = 'lighter';
-    if (big > 6) {
-      ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.k);
+    var hideF = RK.sky.inPass(o.wx - o.dx * 10, o.wy - o.dy * 10, o.wz - o.dz * 10);
+    if (big > 6 && hideF < 0.95) {
+      ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.kl);
+      ctx.globalAlpha = 1 - hideF;
       drawFlames(ctx, t, o.alt);
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
     drawSeps(ctx, o, true);
     /* 遠くからは光の点 */
     var lum = Math.max(R.main * 0.55, R.srbOn ? R.srb : 0);
     if (lum > 0.01) {
-      var Rg = Math.max(5, Math.min(220, o.k * 70)) * (R.srbOn ? 1 : 0.6);
-      var gx = o.x - Math.sin(o.ang) * o.k * 8, gy = o.y + Math.cos(o.ang) * o.k * 8;
-      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.7 : 1);
+      var night = RK.sky.env.night;
+      var Rg = Math.max(5, Math.min(260, o.k * (50 + 40 * night))) * (R.srbOn ? 1 : 0.6);
+      var gx = o.x - Math.sin(o.ang) * o.k * 10, gy = o.y + Math.cos(o.ang) * o.k * 10;
+      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.3 + 0.6 * night : 1);
       ctx.drawImage(RK.spr.glows.fire, gx - Rg, gy - Rg, Rg * 2, Rg * 2);
       if (big <= 6) { ctx.globalAlpha = Math.min(1, lum); var r2 = Math.max(2.2, Rg * 0.35); ctx.drawImage(RK.spr.glows.white, gx - r2, gy - r2, r2 * 2, r2 * 2); }
       ctx.globalAlpha = 1;
@@ -297,7 +311,7 @@
   function drawSeps(ctx, o, flame) {
     var sp = R.seps; if (!sp || sp.t > 9) return;
     var ts = sp.t;
-    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.k);
+    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.k, o.kl);
     for (var k = -1; k <= 1; k += 2) {
       var lx = k * (SX + 1.6 * ts + 0.9 * ts * ts), ly = -(0.5 * 16 * ts * ts + 2 * ts);
       var rot = k * (0.22 * ts + 0.05 * ts * ts);

@@ -150,7 +150,7 @@
     SPR.push(cumulus(23, 512, 224, { n: 64, peak: 0.6, widthK: 0.33, puffK: 0.9 }));
     SPR.push(cumulus(37, 512, 192, { n: 60, peak: 0.4, widthK: 0.4, puffK: 0.8 }));
     SPR.push(cumulus(41, 384, 160, { n: 40, peak: 0.5, widthK: 0.25, puffK: 0.85 }));
-    SPR.push(cumulus(53, 512, 320, { n: 90, peak: 0.5, widthK: 0.3, puffK: 1.1 }));   /* ロケットが抜ける雲 */
+    SPR.push(cumulus(53, 768, 448, { n: 130, peak: 0.5, widthK: 0.3, puffK: 1.05 }));   /* ロケットが抜ける雲 */
     var r = U.rng(5), cl = this.clouds;
     /* 中くらいの距離の積雲（高さ 1〜2km） */
     var spots = [[-2600, 4200], [2200, 6500], [-700, 9800], [4800, 3900], [-5200, 7400], [3300, 12500], [-1800, 15000],
@@ -163,13 +163,24 @@
   };
   /* ロケットが通りぬける雲（軌道が決まってから置く） */
   sky.placePass = function (x, y, z) {
-    this.pass = { x: x, y: y, z: z, w: 1500, spr: SPR[4], far: 0 };
+    var w = 430, hm = w * SPR[4].height / SPR[4].width * 0.86;
+    this.pass = { x: x, y: y, z: z, w: w, spr: SPR[4], far: 0, hm: hm };
+  };
+  /* 雲の中にどれだけ入っているか（0..1） */
+  sky.inPass = function (x, y, z) {
+    var c = this.pass; if (!c) return 0;
+    var dx = (x - c.x) / (c.w * 0.4), dy = (y - (c.y + c.hm * 0.45)) / (c.hm * 0.52), dz = (z - c.z) / (c.w * 0.3);
+    var d = dx * dx + dy * dy + dz * dz;
+    return 1 - U.smooth(0.55, 1, d);
   };
 
   function drawCloud(ctx, c, P, alpha) {
     cam.proj(c.x, c.y, c.z, P);
     if (P.z <= 10) return false;
     var w = c.w * P.s, im = c.spr, h = w * im.height / im.width;
+    /* 見上げると下側が見えて、少しつぶれて見える */
+    var el = Math.atan2(c.y - RK.EYE, Math.sqrt(c.x * c.x + c.z * c.z));
+    h *= 0.55 + 0.45 * Math.cos(el);
     var x0 = P.x - w * 0.5, y0 = P.y - h * 0.86;
     if (x0 > V.W || x0 + w < 0 || y0 > V.H || y0 + h < 0 || w < 2) return false;
     ctx.globalAlpha = alpha;
@@ -181,23 +192,8 @@
     for (var i = 0; i < cl.length; i++) {
       drawCloud(ctx, cl[i], P, (e.night > 0.5 ? 0.22 : 0.95) * (1 - 0.4 * cl[i].far));
     }
+    if (this.pass) drawCloud(ctx, this.pass, P, e.night > 0.5 ? 0.3 : 0.97);
     ctx.globalAlpha = 1;
-  };
-  /* 通りぬける雲（ロケットと煙の上に重ねる）。glow は 中にいる炎の明るさ */
-  sky.drawPass = function (ctx, gx, gy, glow, gs) {
-    var c = this.pass; if (!c) return;
-    var e = this.env;
-    if (!drawCloud(ctx, c, P, e.night > 0.5 ? 0.35 : 0.97)) { ctx.globalAlpha = 1; return; }
-    ctx.globalAlpha = 1;
-    if (glow > 0.01) {
-      ctx.globalCompositeOperation = 'lighter';
-      var R = gs;
-      ctx.globalAlpha = Math.min(1, glow);
-      ctx.drawImage(RK.spr.glows.fire, gx - R, gy - R, R * 2, R * 2);
-      ctx.globalAlpha = Math.min(1, glow * 0.6);
-      ctx.drawImage(RK.spr.glows.white, gx - R * 0.4, gy - R * 0.4, R * 0.8, R * 0.8);
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    }
   };
   sky.passRect = function () {
     var c = this.pass; if (!c) return null;
