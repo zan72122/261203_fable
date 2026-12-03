@@ -121,13 +121,23 @@
   document.addEventListener('visibilitychange', function () { AG.audio.pause(document.hidden); last = 0; });
 
   /* ---------- 重いときは解像度を下げる ---------- */
-  var ft = [], lastAdapt = 0;
+  /* たまに出る長いフレーム（花の絵を作るときなど）は除いて平均をとる。
+     下げたあとは、その手前の画質までしか戻さない（行ったり来たりしない） */
+  var ft = [], lastAdapt = 0, ceil = 1;
+  function setQuality(q) {
+    V.quality = q; lastAdapt = g.performance.now(); ft.length = 0;
+    V.resize(); AG.can.resize(); AG.packs.build(); AG.supportPick.layout();
+  }
   function adapt(ms, now) {
-    ft.push(ms); if (ft.length > 90) ft.shift();
-    if (now - lastAdapt < 3000 || ft.length < 90) return;
-    var avg = 0; for (var i = 0; i < ft.length; i++) avg += ft[i]; avg /= ft.length;
-    if (avg > 21 && V.quality > 0.45) { V.quality *= 0.82; lastAdapt = now; ft.length = 0; doResize(); }
-    else if (avg < 13 && V.quality < 1) { V.quality = Math.min(1, V.quality * 1.15); lastAdapt = now; ft.length = 0; doResize(); }
+    if (document.hidden) return;
+    ft.push(ms); if (ft.length > 120) ft.shift();
+    if (now - lastAdapt < 4000 || ft.length < 120) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
+    for (var i = 0; i < n; i++) avg += a[i];
+    avg /= n;
+    if (avg > 22 && V.quality > 0.45) { ceil = V.quality * 0.95; setQuality(V.quality * 0.82); }
+    else if (avg < 17.6 && V.quality < ceil - 0.01) setQuality(Math.min(ceil, V.quality * 1.12));
+    else lastAdapt = now;
   }
 
   var last = 0;

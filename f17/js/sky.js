@@ -90,13 +90,14 @@
           x.beginPath(); x.arc(bx, by, br, 0, U.TAU); x.fill();
         }
       }
+      var top = hor;
       for (j = 0; j < 2; j++) {
         var far = j === 0;
         for (i = 0; i < (far ? 14 : 12); i++) {
           var tx = (i + rnd() * 0.8) / (far ? 14 : 12) * W * 1.1 - W * 0.05;
           var ty = hor - (far ? rnd() * H * 0.14 + H * 0.12 : rnd() * H * 0.1 + H * 0.07);
           var r = (far ? 50 : 70) + rnd() * (far ? 50 : 60);
-          crown(tx, ty, r, far);
+          crown(tx, ty, r, far); top = Math.min(top, ty - r * 1.2);
         }
       }
       /* 生け垣と庭 */
@@ -137,6 +138,8 @@
       lx.drawImage(b, 0, 0, this.land.width, this.land.height);
       lx.globalCompositeOperation = 'source-over'; lx.globalAlpha = 1;
       this.bokeh = null;
+      /* 木の上の空っぽの部分は描かない（毎フレームの塗りを減らす） */
+      this.landTop = U.clamp(top - 40, 0, H * 0.5) / H;
     },
 
     buildStars: function () {
@@ -299,7 +302,8 @@
         ctx.fillRect(0, 0, W, H * 0.64);
       }
       /* 遠景 */
-      ctx.drawImage(this.land, 0, 0, W, H);
+      var lt = this.landTop || 0, lh = this.land.height, sy = Math.floor(lh * lt);
+      ctx.drawImage(this.land, 0, sy, this.land.width, lh - sy, 0, H * sy / lh, W, H * (lh - sy) / lh);
       /* 遠景の明るさ */
       var dark = 1 - this.amb;
       if (dark > 0.01) {
