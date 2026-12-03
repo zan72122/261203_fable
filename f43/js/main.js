@@ -1,0 +1,136 @@
+/* 新幹線 — 起動・描く順番・入力・メインループ */
+(function (g) {
+  'use strict';
+  var SK = g.SK, U = SK.U, V = SK.view, cam = SK.cam, S = SK.sky, ST = SK.station, TN = SK.train, F = SK.fx, G = SK.game, AU = SK.audio;
+  var canvas = document.getElementById('c');
+  V.init(canvas);
+  var ctx = V.ctx;
+  var speed = parseFloat(SK.param('speed', '1')); if (isNaN(speed)) speed = 1;
+  if (SK.param('freeze', '')) speed = 0;
+  var autotap = SK.param('autotap', '');
+
+  G.init();
+  var t0 = U.now();
+  S.bakePanorama();
+  SK.bakeMs = U.now() - t0;
+  F.init();
+  ST.trainShadowFn = null;
+
+  function step(dt) {
+    G.update(dt);
+    F.update(dt, G.train, G.t);
+    if (G.train) G.train.shutter = 1 / 60;
+    var ev = G.events; G.events = [];
+    for (var i = 0; i < ev.length; i++) AU.event(ev[i][0], ev[i][1]);
+  }
+  /* 確かめ用：?t=秒 でその時刻まで進める、?tap=秒 で最初にさわる時刻 */
+  var skip = parseFloat(SK.param('t', '0')) || 0, tapAt = parseFloat(SK.param('tap', '-1'));
+  if (skip > 0) {
+    var tapped = false;
+    for (var s = 0; s < skip * 60; s++) {
+      if (!tapped && tapAt >= 0 && G.t >= tapAt) { G.tap(-100, -100); tapped = true; }
+      step(1 / 60);
+    }
+    S.recolor(true);
+  }
+
+  function render() {
+    var W = V.W, H = V.H, t = G.t, tr = G.train;
+    cam.update();
+    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    S.drawSky(ctx, W, H);
+    S.drawPanorama(ctx, W);
+    S.drawHorizonHaze(ctx, W);
+    ST.drawFar(ctx, t);
+    ST.drawTracks(ctx);
+    if (tr) TN.drawShadow(ctx, tr, 0.42 * S.pal.sunI);
+    F.drawLeaves(ctx, true);
+    if (tr) TN.draw(ctx, tr, t);
+    F.drawDust(ctx);
+    ST.drawNearPoles(ctx);
+    ST.drawWires(ctx);
+    ST.drawNear(ctx, t);
+    F.drawLeaves(ctx, false);
+    if (tr) TN.drawGlare(ctx, tr, t);
+    drawUI(t);
+  }
+
+  var hintA = 0;
+  function drawUI(t) {
+    /* はじめ：ホームの床に合図の輪（さわる前だけ） */
+    var want = (G.phase === 'wait' && G.idle > 3 && G.taps === 0 && G.passes === 0) ? 1 : 0;
+    hintA += (want - hintA) * 0.05;
+    F.drawHint(ctx, hintA, t);
+    F.drawRings(ctx);
+    /* 夜は全体を少し落ちつかせる（周辺を暗く） */
+    var vg = 0.18 + 0.2 * S.pal.night;
+    var gr = ctx.createRadialGradient(V.W / 2, V.H / 2, Math.min(V.W, V.H) * 0.45, V.W / 2, V.H / 2, Math.max(V.W, V.H) * 0.8);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(10,12,20,' + vg.toFixed(3) + ')');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, V.W, V.H);
+  }
+
+  /* ---------- 入力（どこをさわってもよい） ---------- */
+  function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    AU.unlock();
+    var p = pos(e);
+    G.tap(p.x, p.y);
+  }, { passive: false });
+  document.addEventListener('touchend', function () { AU.unlock(); }, { passive: true });
+  canvas.addEventListener('pointerup', function () { AU.unlock(); });
+  ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu'].forEach(function (n) {
+    document.addEventListener(n, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  });
+
+  /* ---------- 画面サイズ ---------- */
+  var resizeT = 0;
+  g.addEventListener('resize', function () { resizeT = 0.25; });
+  document.addEventListener('visibilitychange', function () { AU.pause(document.hidden); last = 0; });
+
+  /* ---------- 重いときは解像度を下げる ---------- */
+  var ft = [], lastAdapt = 0, ceil = 1;
+  function setQuality(q) { V.quality = q; lastAdapt = U.now(); ft.length = 0; V.resize(); }
+  function adapt(ms, now) {
+    if (document.hidden) return;
+    ft.push(ms); if (ft.length > 90) ft.shift();
+    if (now - lastAdapt < 3000 || ft.length < 90) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
+    for (var i = 0; i < n; i++) avg += a[i];
+    avg /= n;
+    if (avg > 21 && V.quality > 0.5) { ceil = V.quality * 0.96; setQuality(V.quality * 0.84); }
+    else if (avg < 15 && V.quality < ceil - 0.01) setQuality(Math.min(ceil, V.quality * 1.1));
+    else lastAdapt = now;
+  }
+
+  var atT = 0;
+  function autoTap(dt) {
+    atT -= dt; if (atT > 0) return;
+    atT = autotap === 'fast' ? 0.25 : 1.3;
+    G.tap(Math.random() * V.W, Math.random() * V.H);
+  }
+
+  var last = 0;
+  SK.stats = { upd: 0, ren: 0, n: 0, frames: [] };
+  function frame(now) {
+    g.requestAnimationFrame(frame);
+    if (!last) last = now;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) V.resize(); }
+    var a = U.now();
+    var steps = speed > 1 ? Math.round(speed) : speed > 0 ? 1 : 0;
+    for (var s = 0; s < steps; s++) { if (autotap) autoTap(dt); step(dt); }
+    if (G.train) G.train.shutter = Math.min(1 / 45, Math.max(1 / 90, dt));
+    S.recolor(false);
+    AU.update(dt, G);
+    var b = U.now();
+    render();
+    var c = U.now();
+    var st = SK.stats; st.upd += b - a; st.ren += c - b; st.n++;
+    st.frames.push(c - a); if (st.frames.length > 600) st.frames.shift();
+    adapt(dt * 1000, now);
+  }
+  g.requestAnimationFrame(frame);
+  SK.render = render;
+})(window);
