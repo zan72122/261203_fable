@@ -316,7 +316,7 @@
       var night = RK.sky.env.night;
       var Rg = Math.max(5, Math.min(260, o.k * (50 + 40 * night))) * (R.srbOn ? 1 : 0.6);
       var gx = o.x - Math.sin(o.ang) * o.k * 10, gy = o.y + Math.cos(o.ang) * o.k * 10;
-      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.3 + 0.6 * night : 1);
+      ctx.globalAlpha = Math.min(1, lum) * (big > 6 ? 0.3 + 0.6 * night : 1) * (1 - 0.8 * hideF);
       ctx.drawImage(RK.spr.glows.fire, gx - Rg, gy - Rg, Rg * 2, Rg * 2);
       if (big <= 6) { ctx.globalAlpha = Math.min(1, lum); var r2 = Math.max(2.2, Rg * 0.35); ctx.drawImage(RK.spr.glows.white, gx - r2, gy - r2, r2 * 2, r2 * 2); }
       ctx.globalAlpha = 1;

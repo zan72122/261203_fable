@@ -58,16 +58,18 @@
     var rad = Math.max(40, (110 + 90 * night) * PB.s);
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, lum * (0.16 + 0.74 * night) * (0.9 + 0.1 * Math.random()));
+    /* 雲の中では光がにじんで広がる */
+    var inside = 0, o = null;
+    if (sky.passRect() && R.state === 'flight') {
+      o = R.screen(SC);
+      inside = Math.max(sky.inPass(o.wx, o.wy, o.wz), sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28));
+    }
+    ctx.globalAlpha = Math.min(1, lum * (0.16 + 0.74 * night) * (0.9 + 0.1 * Math.random()) * (1 - 0.8 * Math.min(1, inside * 1.8)));
     ctx.drawImage(RK.spr.glows.fire, PB.x - rad, PB.y - rad, rad * 2, rad * 2);
-    /* 雲の中の光 */
-    var pr = sky.passRect();
-    if (pr && R.state === 'flight') {
-      var o = R.screen(SC), c = sky.pass;
-      var inside = Math.max(sky.inPass(o.wx, o.wy, o.wz), sky.inPass(o.wx + o.dx * 28, o.wy + o.dy * 28, o.wz + o.dz * 28));
+    if (o) {
       if (inside > 0.01) {
-        var gr = Math.max(40, (150 + 80 * night) * o.k);
-        ctx.globalAlpha = Math.min(1, inside * lum * (0.26 + 0.6 * night));
+        var gr = Math.max(40, (150 + 170 * night) * o.k);
+        ctx.globalAlpha = Math.min(1, inside * lum * (0.26 + 0.24 * night));
         ctx.drawImage(RK.spr.glows.fire, o.x - gr, o.y + 10 * o.k - gr, gr * 2, gr * 2);
       }
     }
