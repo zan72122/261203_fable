@@ -1,8 +1,8 @@
 # f17 アサガオ — PROGRESS
 
-- updated: 2026-12-03 03:50 UTC
+- updated: 2026-12-03 03:51 UTC
 - branch: claude/awesome-cannon-70ofbi
-- status: 仕上げ中（遊べる状態。完成に向けて要件の再点検と作り込み）
+- status: 完成（この環境で確かめられる範囲は確認済み。残りは iPad 実機での確認のみ）
 
 ## Phase 0（再確認 2026-12-03 03:28 UTC）
 - モデル切り替え後に再開。リポジトリ zan72122/261203_fable、作業ブランチ claude/awesome-cannon-70ofbi を確認。
@@ -51,6 +51,27 @@
   重いときは自動で解像度を下げる（上限 約340万画素）。たまの長いフレームは除いて判断し、下げたら手前の画質までしか戻さない。
   ソフトウェア描画での内訳: 空と遠景が最大、次に夜・夕方の色づけ（どちらも全画面の塗り1〜2回）。JS の処理は1フレーム約1〜2ms。
 - 縦向き（1024×1366）でも崩れずに遊べる（はじめの鉢は少し小さめ）。
+
+## 完成報告（ファイルと行数）
+| ファイル | 行数 |
+|---|---|
+| index.html | 36 |
+| js/util.js | 86 |
+| js/view.js | 76 |
+| js/sky.js | 382 |
+| js/pot.js | 332 |
+| js/leafspr.js | 184 |
+| js/flower.js | 252 |
+| js/support.js | 232 |
+| js/plant.js | 505 |
+| js/plantdraw.js | 487 |
+| js/tools.js | 335 |
+| js/extras.js | 216 |
+| js/audio.js | 137 |
+| js/game.js | 530 |
+| js/main.js | 157 |
+| 合計（コード） | 3947 |
+（ほかに PROGRESS.md）
 
 ## next
 - 実機（iPad Pro 2020）での手ざわり・音量・フレームレートの確認（この環境では実機がないため未確認）。
