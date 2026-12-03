@@ -234,19 +234,19 @@
       var depth = b * (thin ? 1.0 : 1.7) * (0.35 + 0.65 * prof);
       for (y = 0; y < H; y++) {
         i = y * W + x;
-        var fib = nz.fbm(x / 90, y / 3.6 + 30, 4), fib2 = nz.fbm(x / 30, y / 2 + 70, 3);
+        var fib = nz.fbm(x / 90, y / 7 + 30, 4), fib2 = nz.fbm(x / 30, y / 3.5 + 70, 3);
         var vv = (y + 0.5 - top) / depth;
         if (vv < -0.2) continue;
-        var al = U.sstep(-0.02, 0.06, (y + 0.5 - top) / b) * U.sstep(1.0, 0.35, vv + fib * 0.25);
+        var al = U.sstep(-0.02, 0.06, (y + 0.5 - top) / b) * U.sstep(1.0, 0.62, vv + fib * 0.2);
         al *= U.sstep(1.0, thin ? 0.55 : 0.75, au + fib * 0.18 + fib2 * 0.05);
         if (thin) al *= 0.75 + 0.25 * fib;
         if (al <= 0.003) continue;
         A[i] = al; ins[i] = 1;
-        var tex = 1 + 0.10 * fib + 0.05 * fib2;
+        var tex = 1 + 0.07 * fib + 0.04 * fib2;
         /* 上の面は空からの光で明るく、下の面は暗い */
-        Am[i] = (0.74 + 0.24 * Math.exp(-Math.max(0, vv) * 4)) * tex;
-        Dd[i] = U.clamp((Math.exp(-Math.max(0, vv) * 1.8) * 0.78 + 0.22) * (0.85 + 0.15 * fib) * tex, 0, 1);
-        Ds[i] = U.clamp((Math.exp(-Math.max(0, vv) * 2.2) * 0.85 + 0.15) * (0.75 + 0.25 * (1 - u) * 0.5) * tex, 0, 1);
+        Am[i] = (0.8 + 0.22 * Math.exp(-Math.max(0, vv) * 3)) * tex;
+        Dd[i] = U.clamp((Math.exp(-Math.max(0, vv) * 1.15) * 0.8 + 0.26) * (0.88 + 0.12 * fib) * tex, 0, 1);
+        Ds[i] = U.clamp((Math.exp(-Math.max(0, vv) * 1.7) * 0.88 + 0.16) * (0.75 + 0.25 * (1 - u) * 0.5) * tex, 0, 1);
       }
     }
     v.A = A; v.Dd = Dd; v.Ds = Ds; v.Am = Am; v.inside = ins;

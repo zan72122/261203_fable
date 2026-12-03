@@ -197,7 +197,9 @@
     var T = C.main, cx = T.cx(C.tropo), az = T.az, list = [], x;
     for (x = -5.6; x <= 19; x += 2.1) {
       var dx = x + rnd.range(-0.5, 0.5);
-      list.push({ dx: dx, dz: -1.3 + rnd.range(-0.4, 0.4), d: Math.abs(dx) * (dx < 0 ? 1.6 : 1), type: 'edge' });
+      /* かなとこは柱から四方へ広がるので、手前のふちは柱の前（こちら側）にある。風下ほど幅が広い */
+      var hw = dx >= 0 ? 3.9 + 0.08 * dx : 3.9 * Math.max(0.3, 1 + dx / 7);
+      list.push({ dx: dx, dz: -hw + rnd.range(-0.3, 0.3), d: Math.abs(dx) * (dx < 0 ? 1.6 : 1), type: 'edge' });
     }
     /* 柱の上の、きのこの笠のような張り出し（塔とかなとこをつなぐ） */
     for (var k = 0; k < 9; k++) {
@@ -229,7 +231,8 @@
         p.v = SP.under[A.made % 2]; p.under = true;
         p.rx = rnd.range(3.2, 4.2); p.ry = 0.9;
       }
-      p.ytop = C.tropo + 0.3 + it.dx * 0.018 + rnd.range(-0.06, 0.06);
+      /* 手前のふちは見上げると高く見えるので、少しだけおさえて板の上の線をそろえる */
+      p.ytop = (C.tropo + 0.3 + it.dx * 0.012 + rnd.range(-0.06, 0.06)) * Math.sqrt((A.az + it.dz) / A.az);
       p.slide = 2.5;
     }
   }
@@ -356,7 +359,7 @@
       var ro = q.kind === 'anvil' ? q.ry : q.r * 0.8, sum = 0;
       O[0] = q.x + lx * ro; O[1] = q.y + ly * ro; O[2] = q.z + lz * ro;
       for (j = 0; j < cyl.length; j++) if (cyl[j].T !== q.T || q.kind === 'anvil') sum += rayCyl(O, L, cyl[j]) * (q.kind === 'anvil' ? 0.3 : 1);
-      var anvK = q.kind === 'anvil' ? 0 : 0.35;
+      var anvK = q.kind === 'anvil' ? 0 : 0.28;
       for (j = 0; j < anv.length; j++) {
         var a = anv[j]; if (a === q) continue;
         var k = a.rx / Math.max(0.2, a.ry * 0.9), dx = a.x - O[0], dy = (a.y - O[1]) * k, dz = a.z - O[2];
