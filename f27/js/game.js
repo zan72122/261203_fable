@@ -98,13 +98,13 @@
     else afterStage(dt);
 
     /* ふだんの湯けむり（場所によってむらがある） */
-    emitAcc += dt * St.density * (5 + St.grow * 10 + St.gust * 4);
+    emitAcc += dt * St.density * (6.5 + St.grow * 9 + St.gust * 4);
     while (emitAcc > 1) {
       emitAcc -= 1;
       var p = G.randomSurface();
       var hot = U.noise2(p.x * 0.8 + G.T * 0.05, p.z * 0.8, 3);
       if (hot < 0.35 && Math.random() < 0.6) continue;
-      St.emit(p.x, p.z, { a: U.rand(0.22, 0.4) * (0.7 + hot * 0.6) });
+      St.emit(p.x, p.z, { a: U.rand(0.24, 0.4) * (0.75 + hot * 0.6) });
     }
     /* 湯面をはう、うすい霧 */
     hazeAcc += dt * (1.6 + St.grow * 2);

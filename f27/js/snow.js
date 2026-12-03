@@ -110,7 +110,7 @@
       if (Math.random() < dt * 30) Sn.dust.push({ x: c.x + U.rand(-0.05, 0.05), y: c.y, z: c.z + U.rand(-0.05, 0.05), vx: c.vx * 0.3 + U.rand(-0.1, 0.1), vy: c.vy * 0.15, t: 0, L: U.rand(0.8, 1.6), r: U.rand(0.004, 0.01) });
       if (c.y <= 0.02) {
         if (W.inPool(c.x, c.z)) {
-          W.poke(c.x, c.z, -0.018 * c.size / 0.12, 0.05 + c.size * 0.3);
+          W.poke(c.x, c.z, -0.009 * c.size / 0.12, 0.07 + c.size * 0.4);
           c.floating = true; c.t = 0; c.y = 0;
           if (Sn.onClump) Sn.onClump(c);
         } else Sn.clumps.splice(i, 1);

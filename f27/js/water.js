@@ -313,7 +313,7 @@
         var Rb = R[q00 + 2] * w00 + R[q10 + 2] * w10 + R[q01 + 2] * w01 + R[q11 + 2] * w11;
         /* 灯りのようにとても明るいものは、映り込みでも明るく光る */
         var lum = Rr + Rg + Rb;
-        if (lum > 480 && Rr > Rb * 1.25) { var bk = 1 + (lum - 480) * 0.012; if (bk > 2.3) bk = 2.3; Rr *= bk; Rg *= bk; Rb *= bk; }
+        if (lum > 540 && Rr > Rb * 1.05) { var bk = 1 + (lum - 540) * 0.011; if (bk > 2.3) bk = 2.3; Rr *= bk; Rg *= 1 + (bk - 1) * 0.55; Rb *= 1 + (bk - 1) * 0.05; }
         /* 底の透け */
         var tx = (i + nx * KT) | 0, ty = (j + nz * KT) | 0;
         if (tx < 0) tx = 0; else if (tx >= w) tx = w - 1;
