@@ -29,7 +29,7 @@
   };
   var dHead = 0;
   /* ---- 霧 ---- */
-  var NM = 150, M = {
+  var NM = 220, M = {
     x: new Float32Array(NM), y: new Float32Array(NM), z: new Float32Array(NM),
     vx: new Float32Array(NM), vy: new Float32Array(NM), vz: new Float32Array(NM),
     r: new Float32Array(NM), age: new Float32Array(NM), life: new Float32Array(NM), a: new Float32Array(NM)
@@ -97,6 +97,11 @@
     Dp.x[i] = x; Dp.y[i] = y; Dp.z[i] = z; Dp.vx[i] = vx; Dp.vy[i] = vy; Dp.vz[i] = vz;
     Dp.sz[i] = sz; Dp.k[i] = k; Dp.splash[i] = splash; Dp.life[i] = life;
   }
+  function addVeil(x, y, z, r, a, life) {
+    addMist(x, y, z, r, a, life);
+    var i = (mHead + NM - 1) % NM;
+    M.vx[i] *= 0.35; M.vz[i] *= 0.35; M.vy[i] = 0.08 + rnd() * 0.1;
+  }
   function addMist(x, y, z, r, a, life) {
     var i = mHead; mHead = (mHead + 1) % NM;
     M.x[i] = x; M.y[i] = y; M.z[i] = z; M.r[i] = r; M.a[i] = a; M.age[i] = 0; M.life[i] = life;
@@ -109,12 +114,16 @@
     W.pressure = U.approach(W.pressure, W.open, W.open > W.pressure ? 0.9 : 1.6, dt);
     if (W.open < 0.5 && W.pressure < 0.03) W.pressure = 0;
     var i, hits = 0, wx = W.wind.x, wy = W.wind.y, wz = W.wind.z;
-    /* 水のかたまり */
+    /* 水のかたまり（フレームが長いときは細かく分けて動かす） */
+    var nsub = Math.max(1, Math.ceil(dt / 0.0175)), h = dt / nsub;
     for (i = 0; i < NP; i++) {
       if (!P.on[i]) continue;
-      var a = P.age[i], k = kOf(a), rx = P.vx[i] - wx, ry = P.vy[i] - wy, rz = P.vz[i] - wz, sp = Math.sqrt(rx * rx + ry * ry + rz * rz);
-      P.vx[i] -= k * sp * rx * dt; P.vy[i] -= (GRAV + k * sp * ry) * dt; P.vz[i] -= k * sp * rz * dt;
-      P.x[i] += P.vx[i] * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt;
+      var a = P.age[i];
+      for (var sb = 0; sb < nsub; sb++) {
+        var k = kOf(a + sb * h), rx = P.vx[i] - wx, ry = P.vy[i] - wy, rz = P.vz[i] - wz, sp = Math.sqrt(rx * rx + ry * ry + rz * rz);
+        P.vx[i] -= k * sp * rx * h; P.vy[i] -= (GRAV + k * sp * ry) * h; P.vz[i] -= k * sp * rz * h;
+        P.x[i] += P.vx[i] * h; P.y[i] += P.vy[i] * h; P.z[i] += P.vz[i] * h;
+      }
       P.age[i] = a + dt;
       /* ちぎれて、しずくを落とす */
       var shedRate = 7.5 * U.sstep(0.28, 1.3, a);
@@ -165,6 +174,15 @@
       }
     }
     W.hitRate = U.approach(W.hitRate, hits / Math.max(dt, 1e-3), 3, dt);
+    /* 落ちたあたりには、ゆっくり残る霧のベールができる（止めたあとも少し残る＝虹が見える） */
+    if (W.land.n > 0 && W.pressure > 0.4) {
+      W.veilT = (W.veilT || 0) - dt;
+      if (W.veilT <= 0) {
+        W.veilT = 0.16;
+        var hh = Math.pow(rnd(), 1.6) * 9;
+        addVeil(W.land.x + rnd.gauss() * 3.5 - 1, hh + 0.8, W.land.z + rnd.gauss() * 2.5 - 1.5, rnd.range(2.8, 4.2), rnd.range(0.035, 0.06), rnd.range(13, 18));
+      }
+    }
     /* 地面の水は広がっていく（手前にも水たまりができる） */
     if (W.land.n > 0 && W.pressure > 0.2) {
       W.spread = Math.min(1, (W.spread || 0) + dt / 22);
@@ -172,8 +190,8 @@
       if (W.spreadT <= 0) {
         W.spreadT = 0.05;
         /* 広場はわずかに手前の排水溝へ傾いているので、水は手前へ流れてくる */
-        var R = 2 + 15 * W.spread, ang2 = rnd() * U.TAU, rr = Math.sqrt(rnd()) * R;
-        GR.wetAt(W.land.x + Math.cos(ang2) * rr * 1.1 - R * 0.15, W.land.z + Math.sin(ang2) * rr * 0.6 - R * 0.72, rnd.range(1.5, 3.4), 0.09);
+        var R = 2 + 19 * W.spread, ang2 = rnd() * U.TAU, rr = Math.sqrt(rnd()) * R;
+        GR.wetAt(W.land.x + Math.cos(ang2) * rr * 1.1 - R * 0.2, W.land.z + Math.sin(ang2) * rr * 0.55 - R * 0.75, rnd.range(1.2, 3.0), 0.1);
       }
     }
     /* 霧 */
@@ -342,7 +360,7 @@
       var th = 30 + i * 0.05, r = 0, gg = 0, b = 0;
       for (k = 0; k < waves.length; k++) {
         var d1 = (th - waves[k][0]) / 0.42, e1 = Math.exp(-d1 * d1);
-        var th2 = 50.4 + (42.37 - waves[k][0]) * 1.75, d2 = (th - th2) / 0.6, e2 = 0.36 * Math.exp(-d2 * d2);
+        var th2 = 50.4 + (42.37 - waves[k][0]) * 1.75, d2 = (th - th2) / 0.6, e2 = 0.2 * Math.exp(-d2 * d2);
         var c = waves[k][1];
         r += c[0] * (e1 + e2); gg += c[1] * (e1 + e2); b += c[2] * (e1 + e2);
       }
@@ -370,7 +388,7 @@
         if (idx < 0 || idx >= 600) { d[p + 3] = 0; continue; }
         var r = lut[idx * 3] * sr, gg = lut[idx * 3 + 1] * sg, b = lut[idx * 3 + 2] * sb, m = Math.max(r, gg, b);
         if (m < 0.004) { d[p + 3] = 0; continue; }
-        d[p] = r / m * 255; d[p + 1] = gg / m * 255; d[p + 2] = b / m * 255; d[p + 3] = Math.min(255, m * 255 * 1.8);
+        d[p] = r / m * 255; d[p + 1] = gg / m * 255; d[p + 2] = b / m * 255; d[p + 3] = Math.min(255, m * 255 * 1.5);
       }
     }
     bx.putImageData(im, 0, 0);

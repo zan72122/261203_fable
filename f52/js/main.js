@@ -57,7 +57,7 @@
     GR.drawGround(ctx);
     T.drawShadows(ctx);
     if (GR.wetAmt > 0) {
-      GR.drawWet(ctx, 0.42);
+      GR.drawWet(ctx, 0.5);
       renderReflection();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 0.92;
