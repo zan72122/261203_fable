@@ -17,6 +17,7 @@
     for (var i = 0; i < S.blocks.length; i++) S.blocks[i].reset();
     G.cracksW = []; G.trail = []; BE.list = []; W.rings = []; FX.clear();
     G.P = 0; G.Pin = 0; G.pt = 0; G.idle = 0; G.cur = 0; G.camU = 0; G.camMode = 'base';
+    G.impactT = undefined; G.newBerg = null; G.bergAt = null; G.blockChipT = 0; G.uw = 0; G.shake = 0;
     cam.reset();
   };
   G.block = function () { return S.blocks[G.cur]; };
@@ -177,6 +178,13 @@
         FX.bubble(nb.x + (rnd() - 0.5) * 60, -2 - rnd() * 30, nb.z - 25, 0.03 + rnd() * 0.1);
       }
       if (a && rnd() < dt * 0.8) a.fizz(0.25);
+      /* ゆっくり見たあと、しばらく触らなければ霧につつまれて最初から */
+      if (G.pt > 30 && G.idle > 10) { G.phase = 'outro'; G.pt = 0; }
+    }
+    if (G.phase === 'outro') {
+      G.fog = U.smooth(G.pt / 2.5);
+      if (G.idle < 0.1 && G.pt < 2) { G.phase = 'under'; G.pt = 20; G.fog = 0; }
+      else if (G.pt > 2.8) { G.init(); G.round++; G.phase = 'intro'; G.pt = 0; G.fog = 1; }
     }
     /* 揺れ */
     G.shake = Math.max(0, G.shake - dt * 0.35);
