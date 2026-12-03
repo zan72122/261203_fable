@@ -36,6 +36,7 @@
     M.draw(ctx);
     TD.sand.draw(ctx);
     TD.water.draw(ctx);
+    TD.life.draw(ctx, GM);
     TD.fx.draw(ctx);
     drawHint();
   }

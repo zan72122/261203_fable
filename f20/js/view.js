@@ -28,7 +28,7 @@
     Hc: 6.0, f: 1000, p: 0.18, cx: 0, cy: 0, yh: 300, cosp: 1, sinp: 0,
     setup: function (W, H) {
       this.cx = W * 0.5; this.cy = H * 0.5;
-      this.f = Math.min(1.07 * H, 0.96 * W);
+      this.f = Math.min(1.07 * H, 1.25 * W);
       this.yh = Math.round(H * (W > H ? 0.30 : 0.29));
       this.p = Math.atan((this.cy - this.yh) / this.f);
       this.cosp = Math.cos(this.p); this.sinp = Math.sin(this.p);

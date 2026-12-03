@@ -127,7 +127,7 @@
       /* 近く：格子の水たまりの水面（まわりの最大）より低ければ水。遠く：深さをなめらかに補間 */
       var k0 = gy0 * bw + gx0, water;
       if (farPool) {
-        water = (pdep[k0] * (1 - gfx) + pdep[k0 + 1] * gfx) * (1 - gfy) + (pdep[k0 + bw] * (1 - gfx) + pdep[k0 + bw + 1] * gfx) * gfy - 0.0015;
+        water = (pdep[k0] * (1 - gfx) + pdep[k0 + 1] * gfx) * (1 - gfy) + (pdep[k0 + bw] * (1 - gfx) + pdep[k0 + bw + 1] * gfx) * gfy - 0.0015 - 0.0012 * Math.min(8, dzz);
       } else {
         var F = pool[k0];
         if (pool[k0 + 1] > F) F = pool[k0 + 1]; if (pool[k0 + bw] > F) F = pool[k0 + bw]; if (pool[k0 + bw + 1] > F) F = pool[k0 + bw + 1];

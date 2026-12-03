@@ -286,8 +286,8 @@
               var qf = (zw - z) / faceW, wk = colWk[c];
               if (qf > -0.3 && qf < 1) {
                 var fw = qf > 0 ? qf * (1 - qf) * 4 : 0;
-                fw *= wk * (0.5 + 0.5 * beach);
-                cr += 0.012 * fw; cg += 0.050 * fw; cb += 0.044 * fw;
+                fw *= fw * wk * (0.3 + 0.7 * beach) * (dL < 0.5 ? dL * 2 : 1);
+                cr += 0.008 * fw; cg += 0.030 * fw; cb += 0.027 * fw;
                 var cap = (qf < 0.15 ? 1 - Math.abs(qf - 0.0) / 0.3 : 0) * wk * wk * wk;
                 if (cap > 0) fo += cap * 0.8 * lace * foamK;
               }
