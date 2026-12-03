@@ -98,6 +98,77 @@
     }
   }
 
+  // 石畳の小道：手前（窓の下）から奥の生け垣へ、ゆるく曲がる。石は手前ほど大きく、奥ほど細い
+  var PATH = [[0.47, 0.97], [0.37, 0.85], [0.45, 0.75], [0.565, 0.692]];
+  function pathAt(L, y) { // 高さ y での小道の中心 x と幅
+    var lo = 0, hi = 1, t = 0.5, i, P = PATH, H = L.H;
+    for (i = 0; i < 26; i++) {
+      t = (lo + hi) / 2;
+      var u = 1 - t, py = (u * u * u * P[0][1] + 3 * u * u * t * P[1][1] + 3 * u * t * t * P[2][1] + t * t * t * P[3][1]) * H;
+      if (py > y) lo = t; else hi = t;
+    }
+    var v = 1 - t, px = (v * v * v * P[0][0] + 3 * v * v * t * P[1][0] + 3 * v * t * t * P[2][0] + t * t * t * P[3][0]) * L.W;
+    var d = G.clamp01((y - H * 0.672) / (H * 0.328));
+    return [px, L.W * (0.055 + 0.21 * d), d];
+  }
+  S.pathAt = pathAt;
+  function paintPath(c, L, mode) {
+    var H = L.H, r = G.rng(4321), y1 = H * 0.975, yEnd = H * 0.694, i, k, rows = [];
+    // 行に分ける（奥ほど低い行）
+    while (y1 > yEnd) {
+      var q = pathAt(L, y1), sq = 0.20 + 0.24 * q[2];
+      var h = Math.max(4, q[1] * 0.36 * sq * (0.85 + 0.3 * r()));
+      var y0 = Math.max(yEnd, y1 - h);
+      rows.push([y0, y1]); y1 = y0;
+    }
+    // 目地（石と石のあいだの土とこけ）
+    c.fillStyle = col([128, 116, 94], mode);
+    c.beginPath();
+    for (i = 0; i <= 40; i++) { var yy = yEnd + (H * 0.975 - yEnd) * i / 40, a = pathAt(L, yy); if (i === 0) c.moveTo(a[0] - a[1] * 0.52, yy); else c.lineTo(a[0] - a[1] * 0.52, yy); }
+    for (i = 40; i >= 0; i--) { var yb = yEnd + (H * 0.975 - yEnd) * i / 40, b2 = pathAt(L, yb); c.lineTo(b2[0] + b2[1] * 0.52, yb); }
+    c.closePath(); c.fill();
+    for (i = 0; i < 260; i++) {
+      var my = yEnd + (H * 0.975 - yEnd) * Math.pow(r(), 0.8), m = pathAt(L, my), ms = 0.8 + 2.2 * m[2];
+      c.fillStyle = col(r() < 0.6 ? [96, 132, 70] : [74, 104, 58], mode, 0.8);
+      c.beginPath(); c.ellipse(m[0] + (r() - 0.5) * m[1], my, ms * (1 + r()), ms * 0.6, 0, 0, 6.2832); c.fill();
+    }
+    var PAL = [[184, 176, 162], [170, 166, 156], [192, 184, 168], [162, 156, 146], [178, 170, 154], [196, 190, 178]];
+    for (k = 0; k < rows.length; k++) {
+      var ya = rows[k][0], yb2 = rows[k][1], A = pathAt(L, ya), B = pathAt(L, yb2);
+      var d = (A[2] + B[2]) / 2, gap = Math.max(1.0, 1.2 + 2.6 * d);
+      var n = A[1] > L.W * 0.12 ? (r() < 0.45 ? 3 : 2) : (r() < 0.6 ? 2 : 1);
+      var cuts = [-0.5];
+      for (i = 1; i < n; i++) cuts.push(-0.5 + i / n + (r() - 0.5) * 0.35 / n);
+      cuts.push(0.5);
+      for (i = 0; i < n; i++) {
+        var uL = cuts[i], uR = cuts[i + 1], jx = 0.10 * (uR - uL), jy = 0.14 * (yb2 - ya);
+        var pts = [[A[0] + uL * A[1] + (r() - 0.5) * jx * A[1], ya + (r() - 0.5) * jy], [A[0] + uR * A[1] + (r() - 0.5) * jx * A[1], ya + (r() - 0.5) * jy],
+                   [B[0] + uR * B[1] + (r() - 0.5) * jx * B[1], yb2 + (r() - 0.5) * jy], [B[0] + uL * B[1] + (r() - 0.5) * jx * B[1], yb2 + (r() - 0.5) * jy]];
+        var cx = 0, cy = 0, j;
+        for (j = 0; j < 4; j++) { cx += pts[j][0] / 4; cy += pts[j][1] / 4; }
+        for (j = 0; j < 4; j++) { // 目地のぶん内側へ
+          var vx = cx - pts[j][0], vy = cy - pts[j][1], vl = Math.hypot(vx, vy * 2.2) || 1;
+          pts[j][0] += vx / vl * gap * 1.3; pts[j][1] += vy / vl * gap * 0.6;
+        }
+        var base = PAL[(r() * PAL.length) | 0], br = 0.92 + r() * 0.16;
+        var top = [base[0] * br + 14, base[1] * br + 14, base[2] * br + 12], bot = [base[0] * br * 0.86, base[1] * br * 0.86, base[2] * br * 0.88];
+        var gg = c.createLinearGradient(0, ya, 0, yb2);
+        gg.addColorStop(0, col(top, mode)); gg.addColorStop(1, col(bot, mode));
+        c.fillStyle = gg;
+        c.beginPath(); c.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2);
+        for (j = 1; j <= 4; j++) { var p0 = pts[j % 4], p1 = pts[(j + 1) % 4]; c.quadraticCurveTo(p0[0], p0[1], (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2); }
+        c.closePath(); c.fill();
+        c.strokeStyle = col([96, 86, 74], mode, 0.35); c.lineWidth = 1; c.stroke();
+        // 石の小さな粒
+        var sw = Math.abs(pts[1][0] - pts[0][0]);
+        for (j = 0; j < 3 + sw / 14; j++) {
+          c.fillStyle = col(r() < 0.5 ? [120, 112, 102] : [222, 216, 204], mode, 0.45);
+          c.beginPath(); c.ellipse(cx + (r() - 0.5) * sw * 0.7, cy + (r() - 0.5) * (yb2 - ya) * 0.5, 0.6 + d * 1.4, 0.4 + d * 0.8, 0, 0, 6.2832); c.fill();
+        }
+      }
+    }
+  }
+
   function paintNear(c, L, mode) {
     var W = L.W, H = L.H, r = G.rng(777), i, x, y, t;
     var y0 = H * 0.672;
@@ -114,6 +185,7 @@
       rg.addColorStop(0, col(dk ? [150, 124, 92] : [236, 218, 184], mode, 0.20)); rg.addColorStop(1, col(dk ? [150, 124, 92] : [236, 218, 184], mode, 0));
       c.save(); c.translate(x, y); c.scale(rx, ry); c.fillStyle = rg; c.beginPath(); c.arc(0, 0, 1, 0, 6.2832); c.fill(); c.restore();
     }
+    paintPath(c, L, mode);
     // 水たまりになるくぼみ（ほんの少し暗い）
     var P = G.rain.puddles;
     for (i = 0; i < P.length; i++) {

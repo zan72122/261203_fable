@@ -4,19 +4,11 @@
   var R = G.rain = {};
   var L, rs, rnd = G.rng(909);
   R.puddles = [];
-  // x, y, 半径（画面比）
-  var PDEF = [[0.395, 0.775, 0.088], [0.655, 0.738, 0.062], [0.535, 0.868, 0.125], [0.225, 0.868, 0.068], [0.50, 0.715, 0.040], [0.80, 0.708, 0.034]];
-
+  // 水たまりは庭のくぼみ（G.garden.basins）そのもの。くぼみごとに水の量（f）がちがう
   R.initPuddles = function (Lx) {
     L = Lx;
-    var r = G.rng(1234), y0 = L.H * 0.672;
-    R.puddles = [];
-    for (var i = 0; i < PDEF.length; i++) {
-      var d = PDEF[i], depth = (d[1] * L.H - y0) / (L.H - y0);
-      var hm = [];
-      for (var k = 2; k <= 5; k++) hm.push([(r() - 0.5) * 0.5 / k, r() * 6.2832]);
-      R.puddles.push({ x: d[0] * L.W, y: d[1] * L.H, R: d[2] * L.W, sq: 0.20 + 0.24 * depth, depth: depth, hm: hm, path: null, pv: -1, g: 0, rip: [] });
-    }
+    G.garden.init(L);
+    R.puddles = G.garden.basins; rimDirty = true;
   };
 
   function prad(p, th) {
@@ -25,12 +17,15 @@
     return v;
   }
   function rebuildPath(p, v) {
-    var g = 0.30 + 0.70 * Math.pow(v, 0.7), n = 30, pts = [], i;
+    var g = G.garden.gOf(v), n = 30, pts = [], i;
     p.g = g; p.pv = v;
     for (i = 0; i < n; i++) {
       var th = i / n * 6.2832, rr = p.R * g * prad(p, th) * (1 + 0.05 * Math.sin(th * 7 + v * 5));
       pts.push([p.x + Math.cos(th) * rr, p.y + Math.sin(th) * rr * p.sq]);
     }
+    var ex = 0, ey = 0;
+    for (i = 0; i < n; i++) { ex = Math.max(ex, Math.abs(pts[i][0] - p.x)); ey = Math.max(ey, Math.abs(pts[i][1] - p.y)); }
+    p.ex = ex + 3; p.ey = ey + 3;   // 水たまりの外形の広がり（映り込みはこの範囲だけ描く）
     var path = new Path2D();
     path.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
     for (i = 0; i < n; i++) {
@@ -38,7 +33,7 @@
       path.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     }
     path.closePath();
-    p.path = path;
+    p.path = path; p.tg = null; rimDirty = true;
   }
 
   // ---- 雨すじ ----
@@ -72,6 +67,7 @@
 
   var ang = 0.1, active = [0, 0, 0];
   var ripAcc = 0, splAcc = 0, spotAcc = 0, sillAcc = 0;
+  var rimAll = null, rimDirty = true;   // 見えている水たまりのふちをまとめた形（ふちは1回で描く）
 
   // st: {rain, wet, puddle, wind, time}
   R.update = function (dt, st) {
@@ -117,14 +113,15 @@
     var P = R.puddles, p, q;
     if (st.puddle > 0.02 && rain > 0.004) {
       ripAcc += dt * (2 + 46 * rain);
+      var tot = 0; for (i = 0; i < P.length; i++) tot += (P[i].gv || 0) * (P[i].gv || 0) * P[i].R * P[i].R * P[i].sq;
+      if (tot <= 0) ripAcc = 0;   // まだ水たまりがない：波紋をためこまない
       while (ripAcc >= 1) {
         ripAcc -= 1;
-        var tot = 0; for (i = 0; i < P.length; i++) tot += P[i].R * P[i].R * P[i].sq;
         var pick = rnd() * tot;
-        for (i = 0; i < P.length; i++) { pick -= P[i].R * P[i].R * P[i].sq; if (pick <= 0) break; }
+        for (i = 0; i < P.length; i++) { pick -= (P[i].gv || 0) * (P[i].gv || 0) * P[i].R * P[i].R * P[i].sq; if (pick <= 0) break; }
         p = P[Math.min(i, P.length - 1)];
-        if (p.rip.length < 14 && p.g > 0) {
-          var th = rnd() * 6.2832, rho = Math.sqrt(rnd()) * 0.9 * p.R * p.g * prad(p, th);
+        if (p.rip.length < 14 && p.gv > 0) {
+          var th = rnd() * 6.2832, rho = Math.sqrt(rnd()) * 0.9 * p.R * p.gv * prad(p, th);
           p.rip.push({ x: p.x + Math.cos(th) * rho, y: p.y + Math.sin(th) * rho * p.sq, t: 0, life: 0.75 + rnd() * 0.5, m: 0.7 + rnd() * 0.6 });
         }
       }
@@ -169,49 +166,64 @@
 
   // 水たまり：空と雲と稲妻が映る。env: {cloudCanvas（空こみ）, reflect(ctx)}
   R.drawPuddles = function (ctx, st, env) {
-    var P = R.puddles, v = st.puddle, i, q;
-    if (v <= 0.02) return;
+    var P = R.puddles, i, q, p;
     var k = 0.74, yh = L.yh;
     for (i = 0; i < P.length; i++) {
-      var p = P[i];
-      var pv = G.clamp01(v * (0.8 + 0.3 * ((i * 37) % 10) / 10) - 0.02 * i);
-      if (pv <= 0.01) continue;
+      p = P[i];
+      var pv = Math.min(1.06, p.f), vis = pv > 0.012;
+      if (vis !== !!p.vis) { p.vis = vis; rimDirty = true; }
+      if (!vis) { p.g = 0; p.pv = pv; continue; }
       if (Math.abs(pv - p.pv) > 0.004 || !p.path) rebuildPath(p, pv);
-      // ぬれたふち
-      ctx.strokeStyle = 'rgba(40,28,18,0.30)'; ctx.lineWidth = 5; ctx.stroke(p.path);
+    }
+    if (rimDirty) {
+      rimAll = new Path2D(); rimDirty = false;
+      for (i = 0; i < P.length; i++) if (P[i].vis) rimAll.addPath(P[i].path);
+    }
+    // ぬれたふち（全部まとめて）
+    ctx.strokeStyle = 'rgba(40,28,18,0.30)'; ctx.lineWidth = 5; ctx.stroke(rimAll);
+    for (i = 0; i < P.length; i++) {
+      p = P[i];
+      if (!p.vis) continue;
       ctx.save();
       ctx.clip(p.path);
-      var bx = p.x - p.R * 1.4, bw = p.R * 2.8, by = p.y - p.R * p.sq * 1.5, bh = p.R * p.sq * 3;
+      var bx = p.x - p.ex, bw = p.ex * 2, by = p.y - p.ey, bh = p.ey * 2;   // いまの水たまりの大きさだけ
       // 上下をひっくり返して空を描く（地平線を軸にした鏡）
       ctx.setTransform(rs, 0, 0, -k * rs, 0, yh * (1 + k) * rs);
       var sy0 = yh - (by + bh - yh) / k, sy1 = yh - (by - yh) / k;
       var cc = env.cloudCanvas, sc = cc.width / L.W;
       ctx.drawImage(cc, bx * sc, sy0 * sc, bw * sc, (sy1 - sy0) * sc, bx, sy0, bw, sy1 - sy0);
-      if (env.reflect) env.reflect(ctx);
+      if (env.reflect) env.reflect(ctx, bx, sy0, bw, sy1 - sy0);
       ctx.setTransform(rs, 0, 0, rs, 0, 0);
-      // 水のにごりと、手前ほど底が見えて暗い
-      var tg = ctx.createLinearGradient(0, by, 0, by + bh);
-      tg.addColorStop(0, 'rgba(84,66,46,0.20)'); tg.addColorStop(1, 'rgba(60,46,32,0.50)');
+      // 水のにごりと、手前ほど底が見えて暗い（形が変わるまで使い回す）
+      var tg = p.tg;
+      if (!tg) {
+        tg = p.tg = ctx.createLinearGradient(0, by, 0, by + bh);
+        if (p.shallow) { tg.addColorStop(0, 'rgba(96,76,54,0.26)'); tg.addColorStop(1, 'rgba(84,64,44,0.44)'); }   // 浅い：底の土が少し見える
+        else { tg.addColorStop(0, 'rgba(84,66,46,0.20)'); tg.addColorStop(1, 'rgba(60,46,32,0.50)'); }
+      }
       ctx.fillStyle = tg; ctx.fillRect(bx, by, bw, bh);
-      // 波紋
+      // 波紋（ほとんど見えない薄い輪は描かない）
       var ds = 0.55 + 0.9 * p.depth;
       for (q = 0; q < p.rip.length; q++) {
         var rp = p.rip[q], u = rp.t / rp.life, rr = (5 + 44 * u) * ds * rp.m;
         var al = (1 - u) * (1 - u) * 0.55;
+        if (al < 0.012) continue;
         ctx.lineWidth = 1.2 + 1.2 * (1 - u);
         ctx.strokeStyle = 'rgba(226,234,244,' + al.toFixed(3) + ')';
         ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
-        ctx.strokeStyle = 'rgba(20,24,34,' + (al * 0.6).toFixed(3) + ')';
-        ctx.beginPath(); ctx.ellipse(rp.x, rp.y + 1.6, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
-        if (u > 0.3) {
-          ctx.strokeStyle = 'rgba(226,234,244,' + (al * 0.6).toFixed(3) + ')';
-          ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr * 0.5, rr * 0.5 * p.sq, 0, 0, 6.2832); ctx.stroke();
+        if (al > 0.05) {
+          ctx.strokeStyle = 'rgba(20,24,34,' + (al * 0.6).toFixed(3) + ')';
+          ctx.beginPath(); ctx.ellipse(rp.x, rp.y + 1.6, rr, rr * p.sq, 0, 0, 6.2832); ctx.stroke();
+          if (u > 0.3) {
+            ctx.strokeStyle = 'rgba(226,234,244,' + (al * 0.6).toFixed(3) + ')';
+            ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rr * 0.5, rr * 0.5 * p.sq, 0, 0, 6.2832); ctx.stroke();
+          }
         }
       }
       ctx.restore();
-      // 奥のふちの光
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.10 + 0.10 * (1 - st.dark)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke(p.path);
     }
+    // 奥のふちの光（全部まとめて）
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.10 + 0.10 * (1 - st.dark)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke(rimAll);
   };
 
   R.drawSplashes = function (ctx, st) {

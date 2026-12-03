@@ -3,7 +3,8 @@
 'use strict';
 (function () {
   var X = G.glass = {};
-  var L, rs, cv, c, bead, runners = [], acc = 0, racc = 0, fadeT = 0, amount = 0;
+  var L, rs, cv, c, bead, brush, fogG, runners = [], acc = 0, racc = 0, fadeT = 0, amount = 0;
+  X.fogA = 0;   // 窓の下のほうのくもり具合（めやす）
   var rnd = Math.random;
 
   function makeBead(S) {
@@ -25,7 +26,15 @@
     cv = G.makeCanvas(L.W * rs, L.H * rs); c = cv.getContext('2d');
     c.setTransform(rs, 0, 0, rs, 0, 0);
     bead = makeBead(56);
-    runners = []; acc = 0; racc = 0; amount = 0;
+    runners = []; acc = 0; racc = 0; amount = 0; X.fogA = 0;
+    // ぬぐう指（ふちのやわらかい丸）
+    brush = G.makeCanvas(64, 64); var bk = brush.getContext('2d'), bg = bk.createRadialGradient(32, 32, 0, 32, 32, 32);
+    bg.addColorStop(0, 'rgba(0,0,0,1)'); bg.addColorStop(0.55, 'rgba(0,0,0,0.9)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+    bk.fillStyle = bg; bk.fillRect(0, 0, 64, 64);
+    // 雨の日の窓のくもり：下のほうほど濃い（雷の空はくもらせない）
+    var y0 = L.ft, y1 = L.viewB;
+    fogG = c.createLinearGradient(0, y0 + (y1 - y0) * 0.36, 0, y1);
+    fogG.addColorStop(0, 'rgba(214,222,232,0)'); fogG.addColorStop(0.45, 'rgba(214,222,232,0.014)'); fogG.addColorStop(1, 'rgba(214,222,232,0.032)');
   };
 
   X.update = function (dt, st) {
@@ -51,10 +60,15 @@
       else { q.vy = G.approach(q.vy, q.vmax, 2.2, dt); if (rnd() < dt * 0.55) q.stick = 0.15 + rnd() * 0.9; }
       var dy = q.vy * dt;
       if (dy > 0.02) {
-        q.y += dy; q.x += Math.sin(q.y * 0.043 + q.ph) * dy * 0.24;
-        c.globalCompositeOperation = 'destination-out';
-        c.beginPath(); c.arc(q.x, q.y - q.r * 0.3, q.r * 1.3, 0, 6.2832); c.fill();
-        c.globalCompositeOperation = 'source-over';
+        // ほぼまっすぐ落ちる（ときどき少しだけ横にずれる）。通り道は、くもりを半分ほどだけぬぐう
+        q.y += dy; q.x += Math.sin(q.y * 0.021 + q.ph) * dy * 0.07;
+        q.st = (q.st || 0) + dy;
+        if (q.st > q.r * 0.6) {
+          q.st = 0;
+          c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.32;
+          c.beginPath(); c.arc(q.x, q.y - q.r * 0.3, q.r * 1.05, 0, 6.2832); c.fill();
+          c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+        }
         q.tr += dy;
         if (q.tr > 10 + rnd() * 16) {
           q.tr = 0; r = 0.8 + rnd() * 1.3;
@@ -71,10 +85,25 @@
       var f = rain > 0.02 ? 0.03 : 0.05 + 0.06 * (1 - st.gloom);
       c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,' + f.toFixed(3) + ')';
       c.fillRect(0, 0, W, L.H); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000';
+      X.fogA *= 1 - f;
+      if (rain > 0.08 && X.fogA < 0.42) { var fk = Math.min(1, rain * 1.6); c.globalAlpha = fk; c.fillStyle = fogG; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.globalAlpha = 1; c.fillStyle = '#000'; X.fogA += 0.032 * fk * (1 - X.fogA); }
       if (rain <= 0.02) {
         amount = Math.max(0, amount - f * 0.5);
         if (amount <= 0) c.clearRect(0, 0, W, L.H);
       }
+    }
+  };
+
+  // 指でぬぐう：通ったところの水滴とくもりをとる。a = 強さ（0..1）
+  X.wipe = function (xa, ya, xb, yb, a) {
+    if (!c || (amount <= 0 && !runners.length)) return;
+    var k = Math.min(L.W, L.H) / 1024, r = 44 * k, d = Math.hypot(xb - xa, yb - ya), n = Math.max(1, Math.ceil(d / (r * 0.35))), i;
+    c.globalCompositeOperation = 'destination-out'; c.globalAlpha = a === undefined ? 1 : a;
+    for (i = 0; i <= n; i++) { var t = i / n; c.drawImage(brush, xa + (xb - xa) * t - r, ya + (yb - ya) * t - r, r * 2, r * 2); }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    for (i = runners.length - 1; i >= 0; i--) { // ぬぐった所を流れていた大きなしずくも消える
+      var q = runners[i], u = G.clamp01(((q.x - xa) * (xb - xa) + (q.y - ya) * (yb - ya)) / (d * d || 1));
+      if (Math.hypot(q.x - (xa + (xb - xa) * u), q.y - (ya + (yb - ya) * u)) < r * 0.8 && (a === undefined || a > 0.5)) runners.splice(i, 1);
     }
   };
 

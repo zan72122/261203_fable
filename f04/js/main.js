@@ -11,7 +11,7 @@
   var S = G.S = {
     phase: PH.SUNNY, pt: 0, time: 0, cycle: 0,
     cover: 0, dark: 0, gloom: 0, rain: 0, wet: 0, puddle: 0, charge: 0, wind: 0.12, flash: 0,
-    driftX: 0, shiftX: 0, mainK: 1, boost: 0, bolts: 0, stormT: 0, rainbow: 0, calm: 0,
+    driftX: 0, shiftX: 0, mainK: 1, boost: 0, bolts: 0, stormT: 0, rainbow: 0, calm: 0, surge: 0,
     lastTouch: -99, touchedEver: false, thunderAt: -1, veilCol: [122, 132, 146]
   };
   G.PH = PH;
@@ -38,6 +38,7 @@
     G.lightning.init(L, RS, G.clouds.CW, G.clouds.CH);
     if (G.glass) G.glass.init(L, RS);
     if (G.room) G.room.build(L, RS);
+    G.leaf.init(L, RS);
     G.clouds.full = true;
     ready = true;
   }
@@ -49,6 +50,7 @@
     if (G.lightning.active) return;
     G.lightning.strike(x, L.H * 0.60);
     S.charge = 0; S.bolts++;
+    S.surge = 1;   // 稲妻のあと、ひとしきり雨が強まる（庭を流れる水が増える）
     S.thunderAt = S.time + 1.25 + Math.random() * 0.5;
     if (G.audio) G.audio.zap();
   }
@@ -77,7 +79,7 @@
     } else if (ph === PH.STORM) {
       S.stormT += dt;
       windT = 0.78 + 0.2 * G.noise1(S.time * 0.3);
-      rainT = 0.9 + 0.1 * G.noise1(S.time * 0.23 + 9);
+      rainT = (0.9 + 0.1 * G.noise1(S.time * 0.23 + 9)) * G.garden.rainK + 0.14 * S.surge;
       if (G.lightning.active) S.calm = 0;
       else {
         S.calm += dt;
@@ -106,8 +108,9 @@
       S.shiftX = W * 1.6 * u * u;
       S.rainbow = G.smooth(11, 17, S.pt) * (1 - G.smooth(27, 34, S.pt));
       S.clearSun = G.smooth(7, 16, S.pt);
-      if (S.pt > 35) { S.cycle++; S.cover = 0; S.shiftX = 0; S.mainK = 0; S.rainbow = 0; setPhase(PH.SUNNY); }
+      if (S.pt > 35) { S.cycle++; S.cover = 0; S.shiftX = 0; S.mainK = 0; S.rainbow = 0; setPhase(PH.SUNNY); G.garden.plan(S.cycle); }
     }
+    S.surge = G.approach(S.surge, 0, 0.45, dt);
     S.rain = G.approach(S.rain, rainT, 1.6, dt);
     if (S.rain < 0.003 && rainT === 0) S.rain = 0;
     S.wind = G.approach(S.wind, windT, 0.8, dt);
@@ -125,6 +128,8 @@
       S.wet = Math.max(0, S.wet - 0.024 * dt * (1 - S.gloom));
       S.puddle = Math.max(0, S.puddle - 0.004 * dt * (1 - S.gloom));
     }
+    G.garden.update(dt, S);
+    G.leaf.update(dt, S);
     G.rain.update(dt, S);
     G.lightning.update(dt, S);
     S.flash = G.lightning.flash;
@@ -141,7 +146,7 @@
   // ---- 入力 ----
   function touch(x, y, tap) {
     S.touchedEver = true; S.lastTouch = S.time; S.lastX = x;
-    if (tap) rings.push({ x: x, y: y, t: 0 });
+    if (tap) { rings.push({ x: x, y: y, t: 0 }); G.leaf.poke(x, y); }
     var ph = S.phase;
     if (ph === PH.SUNNY) { if (S.mainK > 0.6) { setPhase(PH.BUILD); S.boost += 0.05; } if (tap && G.audio) G.audio.puff(0); }
     else if (ph === PH.BUILD) { S.boost += tap ? 0.05 : 0.012; if (tap && G.audio) G.audio.puff(S.cover); }
@@ -161,13 +166,17 @@
     if (G.audio) G.audio.unlock();
     var p = pos(e);
     if (!pointers[e.pointerId]) nDown++;
-    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time, d: S.time };
+    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time, d: S.time, wx: p.x, wy: p.y };
+    if (G.glass) G.glass.wipe(p.x, p.y, p.x, p.y, 0.8);
     touch(p.x, p.y, true);
   }
   function onMove(e) {
     var q = pointers[e.pointerId]; if (!q) return;
     e.preventDefault();
     var p = pos(e), dx = p.x - q.x, dy = p.y - q.y;
+    // 窓をぬぐう（指の通ったところすべて）
+    if (G.glass) { G.glass.wipe(q.wx, q.wy, p.x, p.y); if (G.glass.fogA > 0.12 && Math.hypot(p.x - q.wx, p.y - q.wy) > 6) S.wipedC = S.cycle; }
+    q.wx = p.x; q.wy = p.y;
     if (dx * dx + dy * dy > 900 && S.time - q.t > 0.09) { q.x = p.x; q.y = p.y; q.t = S.time; touch(p.x, p.y, false); }
   }
   function onUp(e) { if (pointers[e.pointerId]) { delete pointers[e.pointerId]; nDown = Math.max(0, nDown - 1); } if (G.audio) G.audio.unlock(); }
@@ -183,7 +192,10 @@
 
   // ---- 描画 ----
   var envR = { reflect: null };
-  function reflectFn(c) { G.lightning.drawGlow(c, 0.8); G.lightning.drawBolt(c, 0.75); }
+  function reflectFn(c, bx, by, bw, bh) {
+    if (S.rainbow > 0.004) drawRainbow(c, bx, by, bw, bh);   // 雨あがり：水たまりに虹が映る
+    if (G.lightning.glowOn || G.lightning.active) { G.lightning.drawGlow(c, 0.8); G.lightning.drawBolt(c, 0.75); }
+  }
 
   function render() {
     var sa = S.gloom;   // 景色の「雷雨版」の濃さ
@@ -193,7 +205,7 @@
     var cl = G.clouds;
     ctx.drawImage(cl.canvas, 0, 0, cl.CW, cl.CH, 0, 0, W, L.skyH);
     // 虹（雨あがり、去っていく雲を背に）
-    if (S.rainbow > 0.004) drawRainbow();
+    if (S.rainbow > 0.004) drawRainbow(ctx, 0, 0, W, L.skyH);
     // 雲の中の光と稲妻
     G.lightning.composeGlow(cl.glowMask);
     G.lightning.drawGlow(ctx);
@@ -204,8 +216,10 @@
     // 庭
     G.scenery.drawNear(ctx, L, sa);
     G.rain.drawWet(ctx, S);
-    envR.cloudCanvas = cl.canvas; envR.reflect = G.lightning.glowOn || G.lightning.active ? reflectFn : null;
+    G.garden.drawStreams(ctx, S);
+    envR.cloudCanvas = cl.canvas; envR.reflect = G.lightning.glowOn || G.lightning.active || S.rainbow > 0.004 ? reflectFn : null;
     G.rain.drawPuddles(ctx, S, envR);
+    G.leaf.draw(ctx, S);
     if (S.flash > 0.01 && S.wet > 0.05) { // ぬれた地面が稲妻の光を返す
       var bx = G.lightning.boltEndX || W / 2;
       var fg = ctx.createRadialGradient(bx, L.H * 0.672, 0, bx, L.H * 0.672, W * 0.5);
@@ -230,7 +244,7 @@
   }
 
   var rainbowGrad = null, rbKey = '';
-  function drawRainbow() {
+  function drawRainbow(c, bx, by, bw, bh) {
     var cx = W * 0.60, cy = H * 0.86, r1 = W * 0.50, r0 = r1 * 0.905;
     var key = W + 'x' + H;
     if (rbKey !== key) {
@@ -239,9 +253,9 @@
       for (var i = 0; i < cs.length; i++) rainbowGrad.addColorStop(i / (cs.length - 1), cs[i]);
       rbKey = key;
     }
-    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = S.rainbow * 0.5;
-    ctx.fillStyle = rainbowGrad; ctx.fillRect(0, 0, W, L.skyH);
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    c.globalCompositeOperation = 'screen'; c.globalAlpha = S.rainbow * 0.5;
+    c.fillStyle = rainbowGrad; c.fillRect(bx, by, bw, bh);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 
   function drawRings() {
@@ -254,15 +268,28 @@
   }
 
   // 文字のかわりの合図（さわってね）
-  var hintA = 0, hintX = 0, hintY = 0;
+  var hintA = 0, hintX = 0, hintY = 0, hintWipe = false, wipeX = -1;
   function updateHint(dt) {
-    var want = 0;
-    if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
+    var want = 0, wantWipe = false;
+    // 窓がくもってきたら：葉っぱの前の窓をぬぐってみせる手（ほんとうに少しぬぐう）
+    if ((S.phase === PH.RAIN && S.pt > 3.5 || S.phase === PH.STORM && S.stormT < 9) && S.wipedC !== S.cycle && G.glass && G.glass.fogA > 0.10 && S.time - S.lastTouch > 3) wantWipe = true;
+    if (wantWipe) { want = 1; hintX = G.approach(hintX, G.leaf.x, 3, dt); hintY = G.approach(hintY, G.leaf.y + 16, 3, dt); }
+    else if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
       if (!S.touchedEver && S.time > 2.2 && S.mainK > 0.85) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
     } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
+    if (wantWipe !== hintWipe) { if (hintA < 0.05) { hintWipe = wantWipe; wipeX = -1; if (wantWipe) { hintX = G.leaf.x; hintY = G.leaf.y + 16; } } else want = 0; }
     hintA = G.approach(hintA, want, want ? 2.5 : 7, dt);
+    if (hintWipe && hintA > 0.4) {
+      var hx = hintX + Math.sin(S.time * 2.4) * 58 * Math.min(W, H) / 1024;
+      if (wipeX >= 0) G.glass.wipe(wipeX, hintY, hx, hintY, 0.22);
+      wipeX = hx;
+    }
   }
-  function drawHint() { if (G.room) G.room.drawHint(ctx, hintX, hintY, hintA, S.time); }
+  function drawHint() {
+    if (!G.room) return;
+    if (hintWipe) G.room.drawHint(ctx, hintX + Math.sin(S.time * 2.4) * 58 * Math.min(W, H) / 1024, hintY, hintA, S.time, true);
+    else G.room.drawHint(ctx, hintX, hintY, hintA, S.time);
+  }
 
   // ---- ループ ----
   var last = 0, acc = [], slowT = 0, downgrades = 0;
@@ -292,6 +319,7 @@
   RS = Math.min(window.devicePixelRatio || 1, 1.5);
   var qs = /[?&]rs=([\d.]+)/.exec(location.search); if (qs) RS = parseFloat(qs[1]);
   build();
+  G.garden.plan(0);
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
 
   // 確認用
