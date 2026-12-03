@@ -161,7 +161,7 @@
       if (hw < 0.3) continue;
       var hwL = hw * this.side(s, false), hwR = hw * this.side(s, true);
       var fade = this.fadeAt(s);
-      if (exS > 0 && s > L) fade *= sstep(L + exS, L + exS * 0.35, s);
+      if (exS > 0 && s > L && kind === 0) fade *= sstep(L + exS, L + exS * 0.35, s);
       if (fade <= 0) continue;
       var tr = (s / ds) | 0; if (tr < 0) tr = 0; else if (tr >= TR) tr = TR - 1;
       var rowBase = tr * TC * 3;
@@ -178,6 +178,12 @@
         if (au >= 1 + pad / hwS) continue;
         var al = (1 - au) * hwS + 0.5; al = al > 1 ? 1 : al < 0 ? 0 : al;
         al *= fade * tipA;
+        /* 柱のつなぎ目でのびた部分は、ふちをぼかして相手の石にとけこませる */
+        var xf = 0;
+        if (exS > 0) {
+          if (kind === 1) { xf = sstep(L - exS * 0.25, L + exS * 0.8, s); al *= 1 - xf; }
+          else if (s > L) { xf = 1; al *= sstep(1.0, 0.45, au); }
+        }
         if (!dyn && al <= 0.01) continue;
         /* 手前の岩にかくれる所 */
         var sxc = b.x0 + (x + 0.5) / sp;
@@ -188,7 +194,7 @@
         var tc = tcf | 0, fr = tcf - tc;
         var ti = rowBase + tc * 3;
         var cz = Math.sqrt(1 - uu * uu);
-        var limb = 0.68 + 0.32 * cz;
+        var limb = 0.68 + 0.32 * cz + (0.24 - 0.24 * cz) * xf;
         var cr = tex[ti] + (tex[ti + 3] - tex[ti]) * fr, cg = tex[ti + 1] + (tex[ti + 4] - tex[ti + 1]) * fr, cb = tex[ti + 2] + (tex[ti + 5] - tex[ti + 2]) * fr;
         if (tipW > 0) { cr += (242 - cr) * tipW; cg += (236 - cg) * tipW; cb += (222 - cb) * tipW; }
         var p = (y * w + x) * 4;

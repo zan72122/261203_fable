@@ -265,7 +265,7 @@
   /* 合図：はじめはランタンに、育てる時は次に出会いそうな所に、やわらかな輪 */
   G.updateHint = function (dt) {
     var h = this.hint, want = 0, x = h.x, y = h.y, r = h.r;
-    if (!this.touched && this.t > 3.5) {
+    if (!this.touched && this.t > 3.5 && this.meets < 3) {
       var la = Lg.lantern;
       want = 1; x = V.sx(la.x, la.z); y = V.sy(la.y, la.z); r = 44;
     } else if (this.touched && this.idle > 6 && this.meets < 3) {

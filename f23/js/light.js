@@ -320,7 +320,7 @@
         else { if (w[li] < 0.01) continue; lx = FIXED[li].x; ly = FIXED[li].y; lz = FIXED[li].z; I = FIXED[li].I * w[li]; }
         var any = 0;
         smp.length = 0;
-        var top = f.L + (f.join > 0 ? 0.0 : 0);
+        var top = f.L + (f.join > 0 ? f.ext() * 0.45 * f.join : 0);
         for (var i = 0; i <= n; i++) {
           var s = top * (0.06 + 0.92 * i / n);
           var Y = f.yAt(s), r = f.radius(s);
@@ -338,6 +338,8 @@
           var att = I / (d2 + (li < 0 ? 0.12 : FIXED[li].soft));
           if (li < 0) { var r0 = la.r0 * la.r0, r1 = la.r1 * la.r1; if (d2 > r1) att = 0; else if (d2 > r0) { var fo = 1 - (d2 - r0) / (r1 - r0); att *= fo * fo * (3 - 2 * fo); } }
           var a = sp * att * 0.4 * sheenK;
+          /* すじの両はしは細くきえる（とぎれた所が角ばらないように） */
+          var qq = i / n; a *= sstep(0, 0.12, qq) * sstep(1, 0.82, qq);
           if (a > 0.75) a = 0.75;
           smp.push({ x: ax + nhx * r * k, y: V.sy(Y, Z), a: a, w: r * k });
           if (a > any) any = a;
@@ -353,6 +355,8 @@
             var A = smp[m], B = smp[m + 1];
             if (!A || !B) continue;
             var aa = (A.a + B.a) * 0.5; if (aa < 0.02) continue;
+            /* 横に大きくとぶ所（先の細い所など）はつながない */
+            if (Math.abs(A.x - B.x) > Math.abs(A.y - B.y) * 1.2 + 0.5) continue;
             var wa = Math.max(0.6, Math.min(5, A.w * 0.13)) * wk, wb = Math.max(0.6, Math.min(5, B.w * 0.13)) * wk;
             ctx.globalAlpha = aa * ak;
             ctx.beginPath();
