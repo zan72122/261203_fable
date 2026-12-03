@@ -88,15 +88,20 @@
     starLimit = V.quality < 0.6 ? Math.round(sky.stars.length * 0.6) : 0;
   }
 
-  var last = 0;
+  var last = 0, perf = [], frames = [];
+  RS.perf = function () { return { js: perf.slice(), frame: frames.slice(), q: V.quality, dpr: V.dpr }; };
   function frame(now) {
     g.requestAnimationFrame(frame);
     if (!last) last = now;
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) rebuild(); }
     var steps = speed > 1 ? Math.round(speed) : 1;
+    var t0 = g.performance.now();
     for (var s = 0; s < steps; s++) G.update(dt);
     render();
+    var t1 = g.performance.now();
+    perf.push(t1 - t0); if (perf.length > 300) perf.shift();
+    frames.push(dt * 1000); if (frames.length > 300) frames.shift();
     adapt(dt * 1000, now);
   }
 
@@ -111,5 +116,7 @@
       tally: TL.items.length, shown: TL.items.filter(function (i) { return i.shown; }).length, fb: TL.items.filter(function (i) { return i.kind === 'fb'; }).length,
       counted: TL.count ? TL.count.i + 1 : 0, done: TL.done, q: V.quality, dpr: V.dpr, stars: sky.stars.length, buildMs: sky.buildMs };
   };
+  var at = prm('at', 0);
+  if (at) RS.step(at, 30);
   if (!manual) g.requestAnimationFrame(frame);
 })(window);

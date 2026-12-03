@@ -285,9 +285,9 @@
     var lights = [0.31, 0.335, 0.72];
     for (i = 0; i < lights.length; i++) {
       var lx = W * lights[i], li = Math.round(lights[i] * 96), ly = ridge[li] + H * (0.006 + 0.006 * i);
-      var lg = x.createRadialGradient(lx, ly, 0, lx, ly, 5);
-      lg.addColorStop(0, 'rgba(255,200,130,0.9)'); lg.addColorStop(0.25, 'rgba(255,170,90,0.35)'); lg.addColorStop(1, 'rgba(255,150,80,0)');
-      x.fillStyle = lg; x.fillRect(lx - 5, ly - 5, 10, 10);
+      var lg = x.createRadialGradient(lx, ly, 0, lx, ly, 3.2);
+      lg.addColorStop(0, 'rgba(255,214,150,0.95)'); lg.addColorStop(0.18, 'rgba(255,180,100,0.5)'); lg.addColorStop(0.45, 'rgba(255,150,80,0.12)'); lg.addColorStop(1, 'rgba(255,150,80,0)');
+      x.fillStyle = lg; x.fillRect(lx - 3.2, ly - 3.2, 6.4, 6.4);
     }
     /* 手前の丘と林 */
     var near = [];

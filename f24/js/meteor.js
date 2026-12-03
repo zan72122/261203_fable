@@ -191,13 +191,14 @@
     var tx = m.x0 + m.ux * ft * m.L, ty = m.y0 + m.uy * ft * m.L;
     var nx = -m.uy, ny = m.ux, col = m.col, fb = m.kind === 'fb';
     var bb = Math.min(b, fb ? 9 : 2.4), a = Math.min(1, 0.25 + 0.6 * bb);
-    /* 通りすぎた道すじのかすかな光 */
+    /* 通りすぎた道すじのかすかな光（尾の中まで続けて、つなぎめを見せない） */
     if (ft > 0.02) {
-      var sx = m.x0 + m.ux * Math.max(0, ft - 0.6) * m.L, sy = m.y0 + m.uy * Math.max(0, ft - 0.6) * m.L;
-      var g0 = c.createLinearGradient(sx, sy, tx, ty);
-      g0.addColorStop(0, U.rgb(col, 0)); g0.addColorStop(1, U.rgb(col, (fb ? 0.22 : 0.1) * Math.min(1, bb)));
-      c.strokeStyle = g0; c.lineWidth = fb ? 2.2 : 1; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(sx, sy); c.lineTo(tx, ty); c.stroke();
+      var f0 = Math.max(0, ft - 0.6), sx = m.x0 + m.ux * f0 * m.L, sy = m.y0 + m.uy * f0 * m.L;
+      var g0 = c.createLinearGradient(sx, sy, hx, hy), tp = U.clamp((ft - f0) / Math.max(1e-3, fh - f0), 0.05, 0.95);
+      var pa = (fb ? 0.16 : 0.08) * Math.min(1, bb);
+      g0.addColorStop(0, U.rgb(col, 0)); g0.addColorStop(tp, U.rgb(col, pa)); g0.addColorStop(1, U.rgb(col, 0));
+      c.strokeStyle = g0; c.lineWidth = fb ? 1.6 : 0.9; c.lineCap = 'butt';
+      c.beginPath(); c.moveTo(sx, sy); c.lineTo(hx, hy); c.stroke();
     }
     /* 尾のにじみ（太く・うすく） */
     var wg = m.w * (fb ? 3.2 : 4) * Math.sqrt(Math.min(bb, 4));

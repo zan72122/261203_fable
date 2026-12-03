@@ -65,6 +65,8 @@
   G.startShower = function () {
     if (G.phase !== 'calm') return;
     G.phase = 'shower'; G.showerT = 0; G.acc = 0.6;
+    /* 合図：つづけて 3 つ */
+    G.burst = [0.15, 0.6, 1.0];
     if (RS.audio) RS.audio.play('shower');
   };
 
@@ -81,6 +83,7 @@
     } else if (G.phase === 'shower') {
       G.showerT += dt;
       var st = G.showerT;
+      if (G.burst && G.burst.length && st >= G.burst[0]) { G.burst.shift(); spawnAuto('m', { B: 0.9 + 0.5 * r() }); }
       G.acc += rate(st) * dt;
       if (G.acc >= 1 && aliveSmall() < 8) {
         G.acc -= 0.55 + 0.9 * r();
@@ -126,6 +129,10 @@
     /* 指でかくれないように、放射点がわへ少しずらしたところから流す */
     var R = RS.sky.radiant, dx = R.x - x, dy = R.y - ty, d = Math.sqrt(dx * dx + dy * dy) || 1;
     var sx = x + dx / d * V.S * 0.03, sy = ty + dy / d * V.S * 0.03;
+    /* 放射点のすぐそば（短すぎる）や地平線のすぐ上（林にかくれる）なら、同じ線の上で見やすい所へずらす */
+    var dd = U.dist(sx, sy, R.x, R.y), dmin = V.S * 0.2;
+    if (dd < dmin) { sx = R.x - dx / d * dmin; sy = R.y - dy / d * dmin; }
+    for (var k = 0; k < 24 && M.room(sx, sy) < V.S * 0.16 && sy > V.H * 0.06; k++) { sx += dx / d * V.S * 0.015; sy += dy / d * V.S * 0.015; }
     var kind = 'm';
     if (G.phase === 'shower' && G.showerT > 8 && G.T - G.lastFb > 10 && !aliveFb() && G.r() < 0.22 && M.room(sx, sy) > V.S * 0.3) kind = 'fb';
     M.spawn({ x: sx, y: sy, kind: kind, slow: G.phase === 'calm', B: kind === 'm' ? 1.0 + 0.5 * G.r() : 0, fromTap: true, r: G.r });
