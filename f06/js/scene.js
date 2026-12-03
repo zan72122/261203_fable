@@ -154,11 +154,11 @@
       const fk = U.sstep(26, 0, din);
       const bould = U.fbm(x / 6.5 + 3.3, z / 6.5 + 1.2, 3);
       const bar = U.fbm(x / 31 + 7.7, z / 47 + 3.1, 2);
-      h += fk * ((bould - 0.45) * 6.0 + (bar - 0.38) * 9);
+      h += fk * ((bould - 0.45) * 6.0 + (bar - 0.33) * 10);
       if (!up) {
         // 減勢池（ダム直下〜放水の落下点まで）
         const pz = U.sstep(70, 105, z) * U.sstep(238, 216, z);
-        const pxw = U.sstep(40, 20, Math.abs(x + 2 + (z - 150) * 0.03));
+        const pxw = U.sstep(36, 17, Math.abs(x + 2 + (z - 150) * 0.03));
         h -= pz * pxw * (10 + 5 * fk);
       }
     }
@@ -200,7 +200,7 @@
 
   /* シーン全体の高さ。S.mat: 0=地面/樹木 1=ダム 2=湖 3=減勢池
      S.tree: 樹冠高, S.tid: 個体乱数, S.rock: 岩っぽさ */
-  S.mat = 0; S.tree = 0; S.tid = 0; S.rock = 0; S.cav = 0.5;
+  S.mat = 0; S.tree = 0; S.tid = 0; S.rock = 0; S.cav = 0.5; S.gh = 0;
   S.TREE_FAR = 1500;
   S.sceneH = function (x, z, o, zc) {
     let h = ground(x, z, o);
@@ -213,9 +213,9 @@
       if (hd > h) { S.mat = 1; return hd; }
     }
     // 湖
-    if (z > 60 && r2 >= 67600 && h < S.LAKE) { S.mat = 2; return S.LAKE; }
+    if (z > 60 && r2 >= 67600 && h < S.LAKE) { S.mat = 2; S.gh = h; return S.LAKE; }
     // 減勢池
-    if (z > 40 && z < 240 && r2 < 52000 && h < S.POOL) { S.mat = 3; return S.POOL; }
+    if (z > 40 && z < 240 && r2 < 52000 && h < S.POOL) { S.mat = 3; S.gh = h; return S.POOL; }
     // 樹木
     if (zc < S.TREE_FAR && gRock < 0.62) {
       const dens = (0.92 - gRock * 1.4) * U.sstep(S.TREE_FAR, S.TREE_FAR * 0.7, zc);

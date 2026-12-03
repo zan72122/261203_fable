@@ -1,26 +1,384 @@
-/* main.js — 仮：背景だけ表示 */
+/* main.js — 進行・入力・合成
+ *
+ * 画面のどこを触ってもゲートが開く（もう一度触ると閉じる）。正確な操作は要らない。
+ * 触らなくても開始 AUTO_OPEN 秒でゲートが自動で開き、必ず 60 秒以内に放水が始まる。
+ */
 (function () {
   'use strict';
+  const S = window.S, U = window.U;
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d', { alpha: false });
-  const bg = new BgManager();
-  let W = 0, H = 0;
+  const params = new URLSearchParams(location.search);
+
+  const AUTO_OPEN = 38;        // 秒。触らなくてもここで放水開始
+  const HINT_AT = 4;           // 秒。ここから「さわってね」の合図
+  const OPEN_SEC = 2.8, CLOSE_SEC = 2.4;
+
+  const bg = new window.BgManager();
+  const water = new window.Water();
+  const SPR = window.Sprites.build();
+  const Snd = window.Snd || null;
+
+  let W = 0, H = 0, cam = null;
+  let fxC = document.createElement('canvas'), fxX = fxC.getContext('2d'), fs = 0.5;
+  let miC = document.createElement('canvas'), miX = miC.getContext('2d'), ms = 0.25;
+  let mkC = document.createElement('canvas'), mkX = mkC.getContext('2d');
+  let rbC = document.createElement('canvas'), rbX = rbC.getContext('2d'), rbImg = null;
+  let wetC = null, fgBox = null;
+  const P3 = [0, 0, 0];
+
+  const st = {
+    pos: 0,              // ゲートの進み 0..1（線形）
+    gate: 0,             // 開度 0..1（イージング後）
+    target: 0,
+    moving: false,
+    opened: false,       // 一度でも開いたか
+    t0: performance.now(),
+    lastAct: performance.now(),
+    wet: 0,
+    hint: 0,
+    q: 1,                // 描画品質 0.4..1
+    rainbow: 0,
+    taps: []
+  };
+
+  /* ---------------- 画面サイズ ---------------- */
   function resize() {
-    const cw = window.innerWidth, ch = window.innerHeight;
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
     let s = Math.min(window.devicePixelRatio || 1, 2);
     const maxPx = 4.2e6;
     if (cw * ch * s * s > maxPx) s = Math.sqrt(maxPx / (cw * ch));
-    W = Math.round(cw * s); H = Math.round(ch * s);
+    const nw = Math.round(cw * s), nh = Math.round(ch * s);
+    if (nw === W && nh === H) return;
+    W = nw; H = nh;
     canvas.width = W; canvas.height = H;
+    cam = S.makeCamera(W, H);
+    setupBuffers();
+    wetC = null; fgBox = null;
     bg.start(W, H);
   }
-  resize();
-  const t0 = performance.now();
-  bg.onDone = function () { window.__bgTime = performance.now() - t0; };
-  function frame() {
-    if (bg.ready) ctx.drawImage(bg.canvas, 0, 0);
+  function setupBuffers() {
+    fxC.width = Math.ceil(W * fs); fxC.height = Math.ceil(H * fs);
+    miC.width = mkC.width = rbC.width = Math.ceil(W * ms);
+    miC.height = mkC.height = rbC.height = Math.ceil(H * ms);
+    rbImg = window.Rainbow.build(cam, ms, 1.25);
+  }
+  bg.onDone = function () {
+    window.__bgTime = performance.now() - st.t0;
+    buildWet();
+    findFgBox();
+  };
+
+  /* ---------------- 濡れた壁（放水中、霧で壁が濡れて色が沈む） ---------------- */
+  function buildWet() {
+    const w = Math.ceil(W * ms), h = Math.ceil(H * ms);
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const c2 = cv.getContext('2d');
+    const img = c2.createImageData(w, h), d = img.data;
+    for (let j = 0; j < h; j++) {
+      const ty = (cam.hy - (j + 0.5) / ms) / cam.F;
+      for (let i = 0; i < w; i++) {
+        const tx = ((i + 0.5) / ms - cam.cx) / cam.F;
+        const dx = cam.fx + tx * cam.rx, dz = cam.fz + tx * cam.rz;
+        // 視線とダム下流面（半径 faceR(y) の曲面）の交点を反復で求める
+        const a = dx * dx + dz * dz, b = 2 * (cam.px * dx + cam.pz * dz), c0 = cam.px * cam.px + cam.pz * cam.pz;
+        let r = 236, t = 0, y = 0;
+        for (let it = 0; it < 4; it++) {
+          const disc = b * b - 4 * a * (c0 - r * r);
+          if (disc < 0) { t = -1; break; }
+          t = (-b + Math.sqrt(disc)) / (2 * a);
+          y = cam.py + ty * t;
+          r = S.faceR(y < 0 ? 0 : (y > 186 ? 186 : y));
+        }
+        if (t <= 0 || y < 0 || y > 110) continue;
+        const x = cam.px + dx * t, z = cam.pz + dz * t;
+        if (y < S.valleyBase(x, z) - 4) continue;
+        const u = Math.atan2(x, z) * S.UA, v = y;
+        let wv = 0;
+        for (let k = 0; k < 2; k++) {
+          const du = Math.abs(u - S.OUTLETS[k].th * S.UA);
+          const sv = U.sstep(13, 4, du) * U.sstep(S.OUT_Y0 - 2, S.OUT_Y0 - 9, v) * (0.55 + 0.45 * U.fbm(u * 0.9, v * 0.04, 3));
+          if (sv > wv) wv = sv;
+        }
+        const base = U.sstep(84, 4, v) * U.sstep(78, 26, Math.abs(u)) * (0.45 + 0.55 * U.fbm(u / 8 + 3, v / 13, 3));
+        if (base * 0.9 > wv) wv = base * 0.9;
+        const k4 = (j * w + i) * 4;
+        d[k4] = 22; d[k4 + 1] = 28; d[k4 + 2] = 30; d[k4 + 3] = 255 * 0.46 * wv;
+      }
+    }
+    c2.putImageData(img, 0, 0);
+    wetC = cv;
+  }
+
+  /* 前景レイヤの外接矩形（毎フレーム全画面を重ねないため） */
+  function findFgBox() {
+    const w = 96, h = 72;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const c2 = cv.getContext('2d');
+    c2.drawImage(bg.fg, 0, 0, w, h);
+    const d = c2.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (d[(j * w + i) * 4 + 3] > 0) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    }
+    if (x1 < 0) { fgBox = null; return; }
+    const sx = W / w, sy = H / h;
+    const bx = Math.max(0, Math.floor((x0 - 1) * sx)), by = Math.max(0, Math.floor((y0 - 1) * sy));
+    fgBox = [bx, by, Math.min(W, Math.ceil((x1 + 2) * sx)) - bx, Math.min(H, Math.ceil((y1 + 2) * sy)) - by];
+  }
+
+  /* ---------------- ゲート ---------------- */
+  function facePt(th, v, depth, o) {
+    const r = S.faceR(v) + depth;
+    S.project(cam, r * Math.sin(th), v, r * Math.cos(th), P3);
+    o[0] = P3[0]; o[1] = P3[1];
+    return o;
+  }
+  const qa = [0, 0], qb = [0, 0], qc = [0, 0], qd = [0, 0];
+  function quad(th0, th1, v0, v1, depth) {
+    facePt(th0, v0, depth, qa); facePt(th1, v0, depth, qb); facePt(th1, v1, depth, qc); facePt(th0, v1, depth, qd);
+    ctx.beginPath();
+    ctx.moveTo(qa[0], qa[1]); ctx.lineTo(qb[0], qb[1]); ctx.lineTo(qc[0], qc[1]); ctx.lineTo(qd[0], qd[1]);
+    ctx.closePath();
+  }
+  function drawGates(t) {
+    const Y0 = S.OUT_Y0, Y1 = S.OUT_Y1, hw = S.OUT_HW / S.UA;
+    const lift = st.gate * (Y1 - Y0);
+    for (let k = 0; k < 2; k++) {
+      const th = S.OUTLETS[k].th, t0 = th - hw, t1 = th + hw;
+      // 口からあふれる水の面
+      if (water.flow > 0.02 && st.gate > 0.01) {
+        const top = Math.min(Y0 + lift, Y0 + 1.6 + 9.2 * st.gate);
+        quad(t0, t1, Y0, top, 0.6);
+        const fl = 0.9 + 0.1 * Math.sin(t * 37 + k * 2);
+        ctx.fillStyle = 'rgba(244,250,255,' + (0.96 * Math.min(1, water.flow * 3) * fl).toFixed(3) + ')';
+        ctx.fill();
+      }
+      // 扉体（赤さび色の鋼製ゲート）。上へ引き上げられて、ひさしの奥へ隠れる
+      if (st.gate < 0.995) {
+        const vb = Y0 + lift;
+        quad(t0, t1, vb, Y1, 1.2);
+        const gy0 = qa[1], gy1 = qd[1];
+        const gr = ctx.createLinearGradient(0, gy1, 0, gy0);
+        gr.addColorStop(0, '#b9452e'); gr.addColorStop(1, '#a63a27');
+        ctx.fillStyle = gr; ctx.fill();
+        // 横桁と縦桁
+        ctx.lineWidth = Math.max(1, cam.F / 460 * 0.32);
+        for (let v = vb + 0.4; v < Y1 - 0.2; v += 2.5) {
+          facePt(t0, v, 1.2, qa); facePt(t1, v, 1.2, qb);
+          ctx.strokeStyle = 'rgba(96,28,20,0.85)';
+          ctx.beginPath(); ctx.moveTo(qa[0], qa[1]); ctx.lineTo(qb[0], qb[1]); ctx.stroke();
+          ctx.strokeStyle = 'rgba(232,128,96,0.55)';
+          ctx.beginPath(); ctx.moveTo(qa[0], qa[1] - ctx.lineWidth); ctx.lineTo(qb[0], qb[1] - ctx.lineWidth); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(96,28,20,0.5)';
+        for (let f = 1; f < 3; f++) {
+          const tt = t0 + (t1 - t0) * f / 3;
+          facePt(tt, vb, 1.2, qa); facePt(tt, Y1, 1.2, qb);
+          ctx.beginPath(); ctx.moveTo(qa[0], qa[1]); ctx.lineTo(qb[0], qb[1]); ctx.stroke();
+        }
+      }
+      // ひさしと右の柱が落とす影
+      quad(t0, t1, Y1 - 5.4, Y1, 1.0);
+      ctx.fillStyle = 'rgba(8,10,14,0.46)'; ctx.fill();
+      quad(t1 - 0.85 / S.UA, t1, Y0, Y1 - 5.4, 1.0);
+      ctx.fillStyle = 'rgba(8,10,14,0.34)'; ctx.fill();
+    }
+  }
+
+  /* ---------------- 合図（さわってね） ---------------- */
+  function drawHand(x, y, s, press) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.42);
+    ctx.scale(s, s);
+    ctx.translate(0, -press * 0.12);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const path = function () {
+      ctx.beginPath();
+      // 人さし指
+      ctx.moveTo(-0.11, 0.30); ctx.lineTo(-0.11, -0.38);
+      ctx.arc(0, -0.38, 0.11, Math.PI, 0);
+      ctx.lineTo(0.11, 0.02);
+      // にぎった 3 本の指
+      ctx.arc(0.21, 0.04, 0.10, Math.PI, 0);
+      ctx.arc(0.40, 0.09, 0.09, Math.PI, 0);
+      ctx.arc(0.56, 0.16, 0.08, Math.PI, 0);
+      // 手のひら〜手首
+      ctx.lineTo(0.64, 0.46);
+      ctx.quadraticCurveTo(0.60, 0.80, 0.34, 0.86);
+      ctx.lineTo(0.02, 0.86);
+      ctx.quadraticCurveTo(-0.16, 0.80, -0.30, 0.56);
+      // 親指
+      ctx.quadraticCurveTo(-0.44, 0.34, -0.34, 0.26);
+      ctx.quadraticCurveTo(-0.22, 0.20, -0.11, 0.38);
+      ctx.closePath();
+    };
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 0.12 * s; ctx.shadowOffsetY = 0.04 * s;
+    path(); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 0.045; ctx.strokeStyle = 'rgba(40,54,66,0.8)'; path(); ctx.stroke();
+    ctx.restore();
+  }
+  function drawHint(t) {
+    if (st.hint < 0.01) return;
+    const th = 0, v = (S.OUT_Y0 + S.OUT_Y1) / 2;
+    const r = S.faceR(v);
+    S.project(cam, r * Math.sin(th), v, r * Math.cos(th), P3);
+    const gx = P3[0], gy = P3[1], R = cam.F * 0.085;
+    const ph = (t / 1.7) % 1;
+    ctx.save();
+    for (let k = 0; k < 2; k++) {
+      const p = (ph + k * 0.5) % 1;
+      ctx.globalAlpha = st.hint * (1 - p) * 0.85;
+      ctx.lineWidth = R * 0.085;
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(gx, gy, R * (0.72 + 0.55 * p), 0, 6.2832); ctx.stroke();
+    }
+    ctx.globalAlpha = st.hint;
+    const press = Math.max(0, Math.sin(ph * 6.2832));
+    drawHand(gx + R * 0.95, gy + R * 1.05, R * 1.25, press);
+    ctx.restore();
+  }
+
+  /* ---------------- 進行 ---------------- */
+  function toggle(auto) {
+    if (st.moving) return false;
+    st.target = st.target > 0.5 ? 0 : 1;
+    st.moving = true;
+    st.opened = true;
+    st.lastAct = performance.now();
+    if (Snd) Snd.gate(st.target > 0.5, auto);
+    return true;
+  }
+  function onTap(px, py) {
+    if (Snd) Snd.unlock();
+    const ok = toggle(false);
+    st.taps.push({ x: px, y: py, t: 0, ok: ok });
+    if (Snd && !ok) Snd.tick();
+    st.lastAct = performance.now();
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    onTap((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
+  }, { passive: false });
+  ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick'].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  window.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') onTap(W / 2, H / 2); });
+  window.addEventListener('resize', function () { setTimeout(resize, 60); });
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+
+  function step(dt, now) {
+    const el = (now - st.t0) / 1000;
+    // 開始から AUTO_OPEN 秒で自動放水
+    if (!st.opened && el > AUTO_OPEN) toggle(true);
+    if (st.moving) {
+      const d = st.target > 0.5 ? dt / OPEN_SEC : -dt / CLOSE_SEC;
+      st.pos = U.clamp(st.pos + d, 0, 1);
+      if (st.pos === st.target) { st.moving = false; st.lastAct = now; if (Snd) Snd.gateStop(st.target > 0.5); }
+    }
+    const p = st.pos;
+    st.gate = p * p * (3 - 2 * p);
+    water.update(dt, st.gate, st.q);
+    // 壁の濡れ：着水が続くと濡れ、止まるとゆっくり乾く
+    const wt = water.impact > 0.2 ? 1 : 0;
+    st.wet += (wt - st.wet) * Math.min(1, dt * (wt ? 0.09 : 0.02));
+    // 合図
+    const idle = (now - st.lastAct) / 1000;
+    const want = (!st.opened && el > HINT_AT) || (st.opened && !st.moving && idle > 26) ? 1 : 0;
+    st.hint += (want - st.hint) * Math.min(1, dt * (want ? 1.5 : 6));
+    if (Snd) Snd.update(dt, water.flow, water.impact, water.mistAmount(), st.gate);
+  }
+
+  /* ---------------- 合成 ---------------- */
+  function render(t) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (!bg.ready) {
+      const gsk = ctx.createLinearGradient(0, 0, 0, H);
+      gsk.addColorStop(0, '#9fc3e6'); gsk.addColorStop(1, '#6f8f86');
+      ctx.fillStyle = gsk; ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    ctx.drawImage(bg.canvas, 0, 0);
+    if (wetC && st.wet > 0.01) {
+      ctx.globalAlpha = st.wet;
+      ctx.drawImage(wetC, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+    drawGates(t);
+
+    if (water.active()) {
+      // 本流・しぶき
+      fxX.setTransform(1, 0, 0, 1, 0, 0);
+      fxX.clearRect(0, 0, fxC.width, fxC.height);
+      water.drawFx(fxX, cam, fs, SPR);
+      ctx.drawImage(fxC, 0, 0, W, H);
+      // 水煙
+      if (water.mist.n > 0) {
+        miX.setTransform(1, 0, 0, 1, 0, 0);
+        miX.clearRect(0, 0, miC.width, miC.height);
+        water.drawMist(miX, cam, ms, SPR);
+        ctx.drawImage(miC, 0, 0, W, H);
+        // 虹：水煙のある所にだけ、対日点から 42°の輪が浮かぶ
+        mkX.clearRect(0, 0, mkC.width, mkC.height);
+        mkX.drawImage(miC, 0, 0); mkX.drawImage(miC, 0, 0);
+        rbX.globalCompositeOperation = 'source-over';
+        rbX.clearRect(0, 0, rbC.width, rbC.height);
+        rbX.drawImage(rbImg, 0, 0);
+        rbX.globalCompositeOperation = 'destination-in';
+        rbX.drawImage(mkC, 0, 0);
+        ctx.globalCompositeOperation = 'screen';
+        ctx.drawImage(rbC, 0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      if (fgBox) ctx.drawImage(bg.fg, fgBox[0], fgBox[1], fgBox[2], fgBox[3], fgBox[0], fgBox[1], fgBox[2], fgBox[3]);
+      water.drawDrops(ctx, cam);
+    }
+
+    // 触った所の小さな波紋
+    for (let i = st.taps.length - 1; i >= 0; i--) {
+      const tp = st.taps[i];
+      const u = tp.t / 0.5;
+      if (u >= 1) { st.taps.splice(i, 1); continue; }
+      ctx.globalAlpha = (1 - u) * 0.6;
+      ctx.lineWidth = cam.F * 0.006;
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, cam.F * (0.02 + 0.05 * u), 0, 6.2832); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    drawHint(t);
+  }
+
+  /* ---------------- ループと品質の自動調整 ---------------- */
+  let last = performance.now(), ema = 16, slow = 0, fast = 0;
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.25) dt = 0.016;            // 復帰直後などは飛ばす
+    if (dt > 0.05) dt = 0.05;
+    ema += (dt * 1000 - ema) * 0.05;
+    if (water.active()) {
+      if (ema > 21) { slow += dt; fast = 0; } else if (ema < 17.5) { fast += dt; slow = 0; }
+      if (slow > 1.2 && st.q > 0.4) { st.q = Math.max(0.4, st.q - 0.15); slow = 0; }
+      if (fast > 8 && st.q < 1) { st.q = Math.min(1, st.q + 0.05); fast = 0; }
+    }
+    for (const tp of st.taps) tp.t += dt;
+    step(dt, now);
+    render(now / 1000);
     requestAnimationFrame(frame);
   }
+
+  resize();
+  // 確認用: ?auto=1 ですぐ開く / ?ff=秒 で早送り
+  if (params.get('auto')) { st.opened = true; st.target = 1; st.moving = true; }
+  const ff = parseFloat(params.get('ff') || '0');
+  if (ff > 0) { for (let i = 0; i < ff * 30; i++) step(1 / 30, performance.now()); }
   requestAnimationFrame(frame);
-  window.__bg = bg;
+  window.__bg = bg; window.__st = st; window.__water = water;
 })();

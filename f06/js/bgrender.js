@@ -65,12 +65,13 @@
     const m1 = fbm(u / 43 + 8.8, v / 110 + 1.1, 2);
     const s1 = fbm(u * 1.15 + 3.0, v * 0.028 + 7.0, 4);
     const s1b = fbm(u * 0.33 + 13.0, v * 0.016 + 2.0, 3);
-    let dark = sstep(0.50, 0.80, s1) * (0.30 + 0.9 * m1) * (0.55 + 0.6 * sstep(60, 186, v));
-    dark += sstep(0.52, 0.78, s1b) * 0.35 * m1;
+    let dark = sstep(0.48, 0.78, s1) * (0.36 + 1.0 * m1) * (0.6 + 0.6 * sstep(60, 186, v));
+    dark += sstep(0.50, 0.76, s1b) * 0.42 * m1;
+    dark += sstep(0.50, 0.70, fbm(u * 0.10 + 20.0, v * 0.006 + 4.0, 3)) * 0.22;
     const s2 = fbm(u * 2.3 + 40.0, v * 0.045 + 3.0, 3);
     let white = sstep(0.62, 0.86, s2) * (0.2 + 0.5 * (1 - m1));
 
-    let rr = 0.625, gg = 0.605, bb = 0.565;
+    let rr = 0.605, gg = 0.582, bb = 0.538;
     let recess = 0, bright = 0;
 
     // 天端の高欄
@@ -203,9 +204,9 @@
       const conifer = tid < 0.5;
       const hv = tid * 7.31 % 1;
       if (conifer) { rr = 0.060 + 0.035 * hv; gg = 0.125 + 0.05 * hv; bb = 0.058 + 0.02 * hv; }
-      else { rr = 0.125 + 0.085 * hv; gg = 0.235 + 0.075 * hv; bb = 0.060 + 0.03 * hv; }
+      else { rr = 0.095 + 0.06 * hv; gg = 0.185 + 0.065 * hv; bb = 0.055 + 0.025 * hv; }
       const top = sstep(0, conifer ? 10 : 7.5, tree);
-      const tex = 0.72 + 0.56 * vnoise(x * 2.3 + y * 0.9, z * 2.3 + y * 1.7);
+      const tex = 0.45 + 1.1 * fbm(x * 1.7 + y * 0.9, z * 1.7 + y * 1.3, 3);
       const k = (0.30 + 0.80 * top) * tex;
       rr *= k; gg *= k; bb *= k;
       dif = dif * 0.75 + 0.16;                 // 葉は光を通すので少し柔らかく
@@ -222,6 +223,9 @@
       rr *= 1 - 0.06 * rust; gg *= 1 - 0.17 * rust; bb *= 1 - 0.30 * rust;
       const wst = sstep(0.58, 0.85, fbm(x * 0.5 + z * 0.4, y * 0.035 + 3, 3));
       rr *= 1 - 0.36 * wst; gg *= 1 - 0.34 * wst; bb *= 1 - 0.31 * wst;
+      // 岩肌の細かな凹凸（急斜面でも縦に流れないよう y を混ぜる）
+      const mr = fbm(x * 0.47 + y * 0.33, z * 0.47 - y * 0.41, 3);
+      dif *= 0.50 + 1.0 * mr;
       // くぼみは暗く
       const cv = 0.55 + 0.75 * cav;
       rr *= cv; gg *= cv; bb *= cv;
@@ -254,21 +258,31 @@
   }
 
   /* ---------- 湖・減勢池 ---------- */
-  function shadeWater(x, z, zc, pool) {
+  function shadeWater(x, z, zc, pool, gh) {
     if (pool) {
       const lit = S.sunlit(x, z);
+      const depth = S.POOL - gh;
+      const sh = Math.exp(-depth / 2.2);                     // 浅い所は川底が透ける
       const n = fbm(x / 9 + 1, z / 9 + 2, 3);
-      const k = 0.55 + 0.45 * lit;
-      col[0] = (0.10 + 0.05 * n) * k; col[1] = (0.27 + 0.08 * n) * k; col[2] = (0.25 + 0.06 * n) * k;
+      const rip = fbm(x / 2.6 + 5, z / 1.3 + 9, 3);
+      const k = 0.50 + 0.50 * lit;
+      let r = 0.045 + 0.04 * n, gg = 0.20 + 0.07 * n, b = 0.185 + 0.06 * n;
+      const st = 0.30 + 0.25 * vnoise(x * 0.8, z * 0.8);
+      r += (st * 0.95 - r) * sh * 0.8; gg += (st * 1.0 - gg) * sh * 0.8; b += (st * 0.85 - b) * sh * 0.8;
+      const sky = sstep(0.52, 0.75, rip) * 0.22;
+      r += (0.55 - r) * sky; gg += (0.68 - gg) * sky; b += (0.80 - b) * sky;
+      col[0] = r * k; col[1] = gg * k; col[2] = b * k;
       return;
     }
     // 氷河由来の濁りを帯びたエメラルド色。遠いほど空を映して淡い
     const far = sstep(450, 2600, zc);
     const n = fbm(x / 140 + 3, z / 55 + 1, 3);
-    const band = sstep(0.52, 0.66, fbm(x / 260 + 9, z / 34 + 4, 3));       // 風の当たる帯
-    let r = 0.13 + 0.16 * far, gg = 0.44 + 0.16 * far, b = 0.42 + 0.22 * far;
+    const band = sstep(0.50, 0.72, fbm(x / 520 + 9, z / 130 + 4, 3));       // 風の当たる帯
+    let r = 0.11 + 0.17 * far, gg = 0.42 + 0.17 * far, b = 0.40 + 0.23 * far;
     r += 0.03 * (n - 0.5); gg += 0.05 * (n - 0.5); b += 0.04 * (n - 0.5);
-    r += (0.50 - r) * band * 0.45; gg += (0.70 - gg) * band * 0.45; b += (0.78 - b) * band * 0.45;
+    r += (0.46 - r) * band * 0.26; gg += (0.68 - gg) * band * 0.26; b += (0.76 - b) * band * 0.26;
+    const sh = Math.exp(-(S.LAKE - gh) / 5);
+    r += (0.40 - r) * sh * 0.55; gg += (0.62 - gg) * sh * 0.55; b += (0.52 - b) * sh * 0.55;
     col[0] = r; col[1] = gg; col[2] = b;
   }
 
@@ -295,7 +309,7 @@
       let pmat = S.mat;
       let psy = hy - F * (ph - py) / zc;
       // 直前サンプルの属性
-      let pnx = 0, pny = 1, pnz = 0, ptree = S.tree, ptid = S.tid, prock = S.rock, pcav = S.cav, pvalid = false;
+      let pnx = 0, pny = 1, pnz = 0, ptree = S.tree, ptid = S.tid, prock = S.rock, pcav = S.cav, pvalid = false, pgh = S.gh;
       let lake0 = -1, lake1 = -1;                   // 湖の行範囲 [lake0, lake1)
 
       while (zc < Z_FAR && yTop > 0) {
@@ -309,7 +323,7 @@
         const o = zc < 1200 ? 5 : (zc < 3500 ? 4 : 3);
         const wx = cam.px + dirx * zc, wz = cam.pz + dirz * zc;
         const h = S.sceneH(wx, wz, o, zc);
-        const mat = S.mat, tree = S.tree, tid = S.tid, rock = S.rock, cav = S.cav;
+        const mat = S.mat, tree = S.tree, tid = S.tid, rock = S.rock, cav = S.cav, gh = S.gh;
         const sy = hy - F * (h - py) / zc;
         if (sy < yTop - 0.5) {
           let j0 = Math.ceil(sy - 0.5);
@@ -342,11 +356,11 @@
             if (m === 1) {
               shadeDam(xi, hi, zw);
             } else if (m === 2) {
-              shadeWater(xi, zw, zi, false);
+              shadeWater(xi, zw, zi, false, pmat === 2 ? pgh + (gh - pgh) * u : gh);
               if (lake1 < 0) lake1 = j + 1;
               lake0 = j;
             } else if (m === 3) {
-              shadeWater(xi, zw, zi, true);
+              shadeWater(xi, zw, zi, true, pmat === 3 ? pgh + (gh - pgh) * u : gh);
             } else {
               let ax = nx, ay = ny, az = nz, tr = tree;
               if (pvalid && pmat === 0 && mat === 0) {
@@ -377,7 +391,7 @@
         } else {
           pvalid = false;
         }
-        pzc = zc; ph = h; pmat = mat; psy = sy; ptree = tree; ptid = tid; prock = rock; pcav = cav;
+        pzc = zc; ph = h; pmat = mat; psy = sy; ptree = tree; ptid = tid; prock = rock; pcav = cav; pgh = gh;
       }
       // 空
       for (let j = yTop - 1; j >= 0; j--) {
