@@ -161,7 +161,7 @@
       var s1 = U.sstep(0, 5, th), s2 = U.sstep(5, 16, th), s3 = U.sstep(16, 42, th);
       /* うす氷（ほぼ透明・つや） → 灰色 → 黒い透明な氷 → 厚い所は青緑 → 岸ぞいと筋は白い霜 */
       var r = 190, gg = 204, b = 222, a = 0.2;
-      r = U.lerp(r, 98, s1); gg = U.lerp(gg, 112, s1); b = U.lerp(b, 130, s1); a = U.lerp(a, 0.3, s1);
+      r = U.lerp(r, 78, s1); gg = U.lerp(gg, 92, s1); b = U.lerp(b, 110, s1); a = U.lerp(a, 0.3, s1);
       var dark = 0.8 + 0.4 * n2;
       r = U.lerp(r, 12 * dark, s2); gg = U.lerp(gg, 22 * dark, s2); b = U.lerp(b, 32 * dark, s2); a = U.lerp(a, 0.58, s2);
       var teal = U.sstep(0.3, 0.65, n1) * s3 * 0.85;
@@ -169,7 +169,8 @@
       var wh = U.sstep(26, 62, th) * U.sat(Math.exp(-sd / 2.2) * 0.9 + U.sstep(0.6, 0.85, n1 * 0.45 + n2 * 0.65) * 0.65);
       r = U.lerp(r, 205, wh * 0.9); gg = U.lerp(gg, 218, wh * 0.9); b = U.lerp(b, 232, wh * 0.9);
       var trans = 1 - wh;
-      a = a * (1 - 0.6 * fr * trans) * (1 - wh * 0.4) + wh * 0.5;
+      /* 氷の表面は水と同じように空を映す：透明な氷の色は、映りこみの少ない手前ほど見える */
+      a = a * (1 - 0.92 * fr * trans) * (1 - wh * 0.4) + wh * 0.5;
       out[0] = r; out[1] = gg; out[2] = b; out[3] = a;
       return out;
     },
@@ -185,7 +186,7 @@
         var fa = U.sat((F - this.tf[k]) / 0.012);
         if (fa <= 0) { md[o + 3] = 0; td[o + 3] = 0; continue; }
         md[o + 3] = fa * 255;
-        var th = this.jf[k] >= 0 ? J - this.jf[k] : 0;
+        var th = this.jf[k] >= 0 ? (J - this.jf[k]) * (0.65 + 0.7 * this.n1[k]) : 0;
         this.color(th, this.n1[k], this.n2[k], this.sd[k], this.fr[k], c);
         var a = c[3] * fa;
         /* 氷のふち（先端）は光る */
@@ -240,7 +241,7 @@
       var m = Math.min(nw.length, 40);
       for (var q = 0; q < m; q++) {
         var k = nw[(Math.random() * nw.length) | 0], Z = this.PZ[k], X = this.PX[k];
-        if (Z > 55 || Math.random() > 0.22) continue;
+        if (Z > 55 || Math.random() > 0.17) continue;
         var sx = V.sx(X, Z), sy = V.sy(Z);
         if (!this.bucketOK(sx, sy, 1)) continue;
         /* 開いた水の方向（tf が増える向き） */
@@ -272,13 +273,14 @@
         var c = Math.cos(bend), s = Math.sin(bend); var ndx = dx * c - dz * s; dz = dx * s + dz * c; dx = ndx;
         var nx = px + dx * l, nz = pz + dz * l, t0 = T + (i * l) / v;
         this.addSeg(px, pz, nx, nz, t0, l / v, w * (1.2 - u * 0.5), a);
-        if (i > 0 && i < n - 1 && Math.random() < 0.55) {
-          var bl = len * 0.22 * Math.pow(1 - u, 0.75) * (0.5 + Math.random() * 0.7);
+        /* 羽根：前向きの短い小枝が左右にならぶ（先へいくほど短い） */
+        if (i > 0 && i < n - 1 && Math.random() < 0.85) {
+          var bl = len * 0.13 * Math.pow(1 - u, 0.6) * (0.7 + Math.random() * 0.5);
           for (var sd = -1; sd <= 1; sd += 2) {
-            if (Math.random() < 0.15) continue;
-            var ba = sd * Math.PI / 3, bc = Math.cos(ba), bs = Math.sin(ba);
+            if (Math.random() < 0.12) continue;
+            var ba = sd * (0.85 + Math.random() * 0.2), bc = Math.cos(ba), bs = Math.sin(ba);
             var bdx = dx * bc - dz * bs, bdz = dx * bs + dz * bc;
-            this.branch(px, pz, bdx, bdz, bl * (0.8 + Math.random() * 0.4), t0, v * 0.55, w * 0.7, a * 0.75, small ? 0 : 1, T);
+            this.branch(px, pz, bdx, bdz, bl, t0, v * 0.5, w * 0.6, a * 0.7, (!small && Math.random() < 0.25) ? 1 : 0, T);
           }
         }
         px = nx; pz = nz;

@@ -132,17 +132,19 @@
     },
     /* ---------- 合図（光る指先） ---------- */
     updateHint: function (dt) {
-      var want = (!this.full && this.idle > 4 && this.T > 2.5) || (this.full && this.T - this.tFull > 3 && this.idle > 6);
+      var base = (!this.full && this.idle > 4 && this.T > 2.5) || (this.full && this.T - this.tFull > 3 && this.idle > 6);
       if (!this.hint) this.hint = { a: 0, t: 0, trail: [], mode: '' };
       var h = this.hint;
+      /* 4回に1回はひと休み */
+      var want = base && Math.floor(h.t / (this.full ? 4.2 : 3.2)) % 4 !== 3;
       h.a = U.approach(h.a, want ? 1 : 0, 3, dt);
-      if (h.a < 0.01 && !want) { h.trail.length = 0; h.t = 0; return; }
+      if (h.a < 0.01 && !base) { h.trail.length = 0; h.t = 0; return; }
       h.t += dt;
       var mode = this.full ? 'skate' : 'wind';
       if (h.mode !== mode) { h.mode = mode; h.t = 0; h.trail.length = 0; }
       var cyc = mode === 'wind' ? 3.2 : 4.2, u = (h.t % cyc) / cyc, x, y;
       var cy = Math.floor(h.t / cyc);
-      if (cy !== h.cy) { h.cy = cy; h.ox = (Math.random() - 0.5) * 0.3; h.oy = (Math.random() - 0.5) * 0.16; h.trail.length = 0; }
+      if (cy !== h.cy) { h.cy = cy; if (KO.skate.strokes.hint) KO.skate.end('hint'); h.ox = (Math.random() - 0.5) * 0.3; h.oy = (Math.random() - 0.5) * 0.16; h.trail.length = 0; }
       if (u < 0.05) h.trail.length = 0;
       if (mode === 'wind') {
         /* 下から湖の奥へ、さっとなでる */
@@ -152,7 +154,8 @@
         /* 氷の上に S 字を描く */
         var k2 = U.sat(u / 0.8);
         x = V.W * (0.3 + h.ox + 0.4 * k2); y = V.hY + (V.H - V.hY) * (0.62 + h.oy + 0.12 * Math.sin(k2 * U.TAU + h.ox * 6));
-        if (u < 0.8 && want && h.a > 0.6) {
+        /* 跡のお手本は最初の2回だけ（ずっと描くと落書きのようにたまる） */
+        if (u < 0.8 && want && h.a > 0.6 && cy < 2) {
           if (!KO.skate.strokes.hint) KO.skate.begin('hint', x, y, this.T, true);
           KO.skate.move('hint', x, y, this.T);
         } else if (KO.skate.strokes.hint) KO.skate.end('hint');
