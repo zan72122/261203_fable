@@ -166,13 +166,17 @@
     if (G.audio) G.audio.unlock();
     var p = pos(e);
     if (!pointers[e.pointerId]) nDown++;
-    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time, d: S.time };
+    pointers[e.pointerId] = { x: p.x, y: p.y, t: S.time, d: S.time, wx: p.x, wy: p.y };
+    if (G.glass) G.glass.wipe(p.x, p.y, p.x, p.y, 0.8);
     touch(p.x, p.y, true);
   }
   function onMove(e) {
     var q = pointers[e.pointerId]; if (!q) return;
     e.preventDefault();
     var p = pos(e), dx = p.x - q.x, dy = p.y - q.y;
+    // 窓をぬぐう（指の通ったところすべて）
+    if (G.glass) { G.glass.wipe(q.wx, q.wy, p.x, p.y); if (G.glass.fogA > 0.12 && Math.hypot(p.x - q.wx, p.y - q.wy) > 6) S.wipedC = S.cycle; }
+    q.wx = p.x; q.wy = p.y;
     if (dx * dx + dy * dy > 900 && S.time - q.t > 0.09) { q.x = p.x; q.y = p.y; q.t = S.time; touch(p.x, p.y, false); }
   }
   function onUp(e) { if (pointers[e.pointerId]) { delete pointers[e.pointerId]; nDown = Math.max(0, nDown - 1); } if (G.audio) G.audio.unlock(); }
@@ -264,15 +268,28 @@
   }
 
   // 文字のかわりの合図（さわってね）
-  var hintA = 0, hintX = 0, hintY = 0;
+  var hintA = 0, hintX = 0, hintY = 0, hintWipe = false, wipeX = -1;
   function updateHint(dt) {
-    var want = 0;
-    if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
+    var want = 0, wantWipe = false;
+    // 窓がくもってきたら：葉っぱの前の窓をぬぐってみせる手（ほんとうに少しぬぐう）
+    if ((S.phase === PH.RAIN && S.pt > 3.5 || S.phase === PH.STORM && S.stormT < 9) && S.wipedC !== S.cycle && G.glass && G.glass.fogA > 0.10 && S.time - S.lastTouch > 3) wantWipe = true;
+    if (wantWipe) { want = 1; hintX = G.approach(hintX, G.leaf.x, 3, dt); hintY = G.approach(hintY, G.leaf.y - 6, 3, dt); }
+    else if (S.phase === PH.SUNNY || (S.phase === PH.BUILD && S.cover < 0.3)) {
       if (!S.touchedEver && S.time > 2.2 && S.mainK > 0.85) { want = 1; hintX = W * 0.47; hintY = H * 0.415; }
     } else if (S.phase === PH.STORM && !G.lightning.active && S.time - S.lastTouch > 7 && S.stormT > 1.5) { want = 1; hintX = W * 0.52; hintY = H * 0.24; }
+    if (wantWipe !== hintWipe) { if (hintA < 0.05) { hintWipe = wantWipe; wipeX = -1; if (wantWipe) { hintX = G.leaf.x; hintY = G.leaf.y - 6; } } else want = 0; }
     hintA = G.approach(hintA, want, want ? 2.5 : 7, dt);
+    if (hintWipe && hintA > 0.4) {
+      var hx = hintX + Math.sin(S.time * 2.4) * 58 * Math.min(W, H) / 1024;
+      if (wipeX >= 0) G.glass.wipe(wipeX, hintY, hx, hintY, 0.22);
+      wipeX = hx;
+    }
   }
-  function drawHint() { if (G.room) G.room.drawHint(ctx, hintX, hintY, hintA, S.time); }
+  function drawHint() {
+    if (!G.room) return;
+    if (hintWipe) G.room.drawHint(ctx, hintX + Math.sin(S.time * 2.4) * 58 * Math.min(W, H) / 1024, hintY, hintA, S.time, true);
+    else G.room.drawHint(ctx, hintX, hintY, hintA, S.time);
+  }
 
   // ---- ループ ----
   var last = 0, acc = [], slowT = 0, downgrades = 0;

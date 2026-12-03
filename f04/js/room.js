@@ -66,7 +66,9 @@
 
   M.update = function (dt, st) {
     earT += dt; lookT += dt;
-    var tx = st.lastX === undefined ? 0 : G.clamp((st.lastX - L.W * 0.3) / L.W, -0.4, 0.6) * 9;
+    // 動いている葉っぱがあれば、それを目で追う
+    var lx = G.leaf && G.leaf.moving() ? G.leaf.x : st.lastX;
+    var tx = lx === undefined ? 0 : G.clamp((lx - L.W * 0.3) / L.W, -0.4, 0.6) * 9;
     headX = G.approach(headX, tx, 1.5, dt);
   };
 
@@ -140,8 +142,14 @@
   };
 
   // 文字のかわりの合図：やさしく脈うつ輪と、たたく手
-  M.drawHint = function (ctx, x, y, a, time) {
+  M.drawHint = function (ctx, x, y, a, time, wipe) {
     if (a < 0.01) return;
+    if (wipe) { // ぬぐう手：指先を窓にあてて左右に動かす
+      ctx.globalAlpha = a * 0.92;
+      ctx.drawImage(M.hand, x - M.handOx, y - M.handOy + 2, M.handW, M.handH);
+      ctx.globalAlpha = 1;
+      return;
+    }
     var cyc = (time * 0.72) % 1, press = Math.max(0, Math.sin(cyc * 6.2832));
     var ring = cyc < 0.25 ? 0 : (cyc - 0.25) / 0.75;
     ctx.globalAlpha = a * (1 - ring) * 0.85;
