@@ -551,17 +551,4 @@
     ctx.restore();
   };
 
-  // 確認用
-  S.debugScene = function (ctx, mode, q) {
-    const bb = House.bbox();
-    ctx.save();
-    House.paint(ctx, 'autumn');
-    if (mode !== 'autumn') {
-      House.paint(ctx, 'snowB');
-      const t = parseFloat(q.get('t') || '1.2');
-      House.drawSnow(ctx, t, 0, 0);
-      House.drawBase(ctx, 1, 1);
-    }
-    ctx.restore();
-  };
 })();
