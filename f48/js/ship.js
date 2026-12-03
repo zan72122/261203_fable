@@ -1,29 +1,275 @@
-/* 閘門 — 大きな船（仮の箱） */
+/* 閘門 — 大きな船（コンテナを積んだ貨物船）
+   船の座標：u = 船尾(0) → 船首(L)、v = 横（+ が左舷＝向こうがわ）、w = 水面からの高さ。
+   水面より下は描かない（水が濁っていて見えない）。 */
 (function (g) {
   'use strict';
   var LK = g.LK, U = LK.U, R = LK.r3d, cam = LK.cam, D = LK.D;
-  var S = LK.ship = { x: -110, y: 0, z: 12, L: 100, B: 15 };
+  var S = LK.ship = { x: -110, y: 0, z: 12.6, L: 90, B: 15, v: 0, bob: 0, roll: 0, wl: 0, seed: 1 };
 
-  S.draw = function (ctx) {
-    var x = S.x, y = S.y, z0 = S.z - S.B / 2, z1 = S.z + S.B / 2, L = S.L, Hh = 7;
-    var hull = U.hex('#2a4f8a'), red = U.hex('#b23a2e'), white = U.hex('#f2f0ea');
-    /* 右舷（手前） */
-    R.fillS(ctx, [x, y - 3, z0, x + L - 12, y - 3, z0, x + L - 12, y + Hh, z0, x, y + Hh, z0], 4, R.shade(hull, R.lit(0, 0, -1)), y);
-    R.fillS(ctx, [x + L - 12, y - 3, z0, x + L, y - 3, S.z, x + L, y + Hh + 1, S.z, x + L - 12, y + Hh, z0], 4, R.shade(hull, R.lit(0.5, 0, -0.85)), y);
-    /* 船尾 */
-    R.fillS(ctx, [x, y - 3, z1, x, y - 3, z0, x, y + Hh, z0, x, y + Hh, z1], 4, R.shade(hull, R.lit(-1, 0, 0)), y);
-    /* 甲板 */
-    R.fillS(ctx, [x, y + Hh, z0, x + L - 12, y + Hh, z0, x + L, y + Hh + 1, S.z, x + L - 12, y + Hh, z1, x, y + Hh, z1], 5, R.shade(red, R.lit(0, 1, 0)));
-    /* 船橋（白い箱） */
-    box(ctx, x + 4, y + Hh, z0 + 1, x + 18, y + Hh + 12, z1 - 1, white);
+  /* 船体の断面（u, 水線の半幅, 甲板の半幅, 甲板の u, 甲板の高さ） */
+  var ST = [
+    [0.6, 5.4, 6.9, -0.6, 5.6],
+    [3, 6.7, 7.4, 2.6, 5.3],
+    [8, 7.35, 7.5, 8, 5.05],
+    [14, 7.5, 7.5, 14, 4.9],
+    [30, 7.5, 7.5, 30, 4.8],
+    [46, 7.5, 7.5, 46, 4.8],
+    [58, 7.5, 7.5, 58, 4.85],
+    [64, 7.3, 7.5, 64, 5.0],
+    [70, 6.5, 7.3, 70, 5.4],
+    [75, 5.2, 6.7, 75.3, 6.4],
+    [79.5, 3.6, 5.6, 80, 7.6],
+    [83.5, 2.0, 4.1, 84.4, 8.2],
+    [86.5, 0.7, 2.4, 87.6, 8.5],
+    [88, 0.0, 0.0, 90, 8.6]
+  ];
+  var HULLS = ['#203f6c', '#7d2a26', '#22282e', '#2c5a3b', '#1d5a74'];
+  var FUNNEL = [['#e8e2d4', '#c8402c'], ['#2c3e66', '#e8b83a'], ['#c8402c', '#f2f0ea'], ['#e8e2d4', '#2f7a4a'], ['#f0c02c', '#22282e']];
+  var BOX = ['#b5402f', '#2f62a8', '#3f8a4c', '#e08a2a', '#d9b83a', '#8f969c', '#e6e2d8', '#2c8c8f', '#a0522d', '#5a7fb8'];
+
+  var col = {};
+  var cargo = [];  /* {u0,u1,v0,v1,n, cols:[]} */
+
+  /* 船ごとに色と荷物を変える */
+  S.build = function (seed) {
+    S.seed = seed;
+    var r = U.rng(seed * 7919 + 13);
+    var hi = Math.floor(r() * HULLS.length), fi = Math.floor(r() * FUNNEL.length);
+    if (seed === 1) { hi = 0; fi = 0; }
+    col.hull = U.hex(HULLS[hi]); col.boot = U.hex('#a8322a'); col.stripe = U.hex('#eeeae0');
+    col.deck = U.hex('#6d7a5e'); col.hatch = U.hex('#556270');
+    col.white = U.hex('#f1efe8'); col.white2 = U.hex('#e2dfd6');
+    col.f1 = U.hex(FUNNEL[fi][0]); col.f2 = U.hex(FUNNEL[fi][1]); col.black = U.hex('#25272a');
+    col.glass = U.hex('#2c3a48'); col.boat = U.hex('#f07a1e');
+    cargo.length = 0;
+    var bays = [[21.5, 33.7], [34.5, 46.7], [47.5, 59.7], [60.5, 72.2]];
+    for (var b = 0; b < bays.length; b++) {
+      for (var row = 0; row < 5; row++) {
+        var v0 = -6.1 + row * 2.44;
+        var n = 2 + (r() < 0.55 ? 1 : 0) - (b === 3 && (row === 0 || row === 4) ? 1 : 0);
+        if (r() < 0.07) n = Math.max(1, n - 1);
+        var cs = [];
+        for (var k = 0; k < n; k++) cs.push(U.hex(BOX[Math.floor(r() * BOX.length)]));
+        cargo.push({ u0: bays[b][0], u1: bays[b][1], v0: v0, v1: v0 + 2.38, n: n, cols: cs, w0: 0 });
+      }
+    }
   };
 
-  function box(ctx, xa, ya, za, xb, yb, zb, col) {
-    if (R.facing(-1, 0, 0, xa, ya, za)) R.fillS(ctx, [xa, ya, za, xa, ya, zb, xa, yb, zb, xa, yb, za], 4, R.shade(col, R.lit(-1, 0, 0)));
-    if (R.facing(1, 0, 0, xb, ya, za)) R.fillS(ctx, [xb, ya, za, xb, yb, za, xb, yb, zb, xb, ya, zb], 4, R.shade(col, R.lit(1, 0, 0)));
-    if (R.facing(0, 0, -1, xa, ya, za)) R.fillS(ctx, [xa, ya, za, xa, yb, za, xb, yb, za, xb, ya, za], 4, R.shade(col, R.lit(0, 0, -1)));
-    if (R.facing(0, 0, 1, xa, ya, zb)) R.fillS(ctx, [xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb], 4, R.shade(col, R.lit(0, 0, 1)));
-    R.fillS(ctx, [xa, yb, za, xa, yb, zb, xb, yb, zb, xb, yb, za], 4, R.shade(col, R.lit(0, 1, 0)));
+  /* 船の座標 → 世界 */
+  var buf = new Float64Array(96);
+  function put(i, u, v, w) {
+    buf[i * 3] = S.x + u; buf[i * 3 + 1] = S.y + S.bob + w + v * S.roll; buf[i * 3 + 2] = S.z + v;
   }
-  S.box = box;
+  function nrm(n) {
+    /* buf の多角形の法線（最初の3点から） */
+    var ax = buf[3] - buf[0], ay = buf[4] - buf[1], az = buf[5] - buf[2];
+    var bx = buf[(n - 1) * 3] - buf[0], by = buf[(n - 1) * 3 + 1] - buf[1], bz = buf[(n - 1) * 3 + 2] - buf[2];
+    var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    var l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    tn[0] = nx / l; tn[1] = ny / l; tn[2] = nz / l;
+    return tn;
+  }
+  var tn = [0, 0, 0];
+
+  /* 断面 i の、高さ w での点（舷 s = ±1） */
+  function hp(i, s, w) {
+    var st = ST[i], h = st[4], f = (w + 1.2) / (h + 1.2);
+    return [U.lerp(st[0], st[3], f), s * U.lerp(st[1], st[2], f), w];
+  }
+
+  function drawPoly(ctx, n, c, outward, clip) {
+    var N = nrm(n);
+    var nx = N[0], ny = N[1], nz = N[2];
+    if (outward) {
+      var dx = buf[0] - outward[0], dy = buf[1] - outward[1], dz = buf[2] - outward[2];
+      if (nx * dx + ny * dy + nz * dz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    }
+    if (!R.facing(nx, ny, nz, buf[0], buf[1], buf[2])) return false;
+    R.fillS(ctx, buf, n, R.shade(c, R.lit(nx, ny, nz)), clip);
+    return true;
+  }
+
+  /* ---------- 船体 ---------- */
+  var BANDS = [[-1.2, 0.9], [0.9, -0.55], [-0.55, 0]];  /* 赤い喫水帯・船体・白い線（負の値は甲板からの距離） */
+  function drawHull(ctx) {
+    var clip = S.wl, i, s, k, ctr = [S.x + S.L * 0.5, S.y + 2, S.z];
+    var bandCol = [col.boot, col.hull, col.stripe];
+    /* 舷側 */
+    for (s = -1; s <= 1; s += 2) {
+      for (i = 0; i < ST.length - 1; i++) {
+        for (k = 0; k < 3; k++) {
+          var a0 = BANDS[k][0], a1 = BANDS[k][1];
+          var w0i = a0 < 0 && k > 0 ? ST[i][4] + a0 : a0, w1i = a1 <= 0 && k > 0 ? ST[i][4] + a1 : a1;
+          var w0j = a0 < 0 && k > 0 ? ST[i + 1][4] + a0 : a0, w1j = a1 <= 0 && k > 0 ? ST[i + 1][4] + a1 : a1;
+          var p0 = hp(i, s, w0i), p1 = hp(i + 1, s, w0j), p2 = hp(i + 1, s, w1j), p3 = hp(i, s, w1i);
+          put(0, p0[0], p0[1], p0[2]); put(1, p1[0], p1[1], p1[2]); put(2, p2[0], p2[1], p2[2]); put(3, p3[0], p3[1], p3[2]);
+          drawPoly(ctx, 4, bandCol[k], ctr, clip);
+        }
+      }
+    }
+    /* 船尾（トランサム） */
+    for (k = 0; k < 3; k++) {
+      var h0 = ST[0][4], b0 = BANDS[k][0], b1 = BANDS[k][1];
+      var wa = b0 < 0 && k > 0 ? h0 + b0 : b0, wb = b1 <= 0 && k > 0 ? h0 + b1 : b1;
+      var q0 = hp(0, -1, wa), q1 = hp(0, 1, wa), q2 = hp(0, 1, wb), q3 = hp(0, -1, wb);
+      put(0, q0[0], q0[1], q0[2]); put(1, q1[0], q1[1], q1[2]); put(2, q2[0], q2[1], q2[2]); put(3, q3[0], q3[1], q3[2]);
+      drawPoly(ctx, 4, bandCol[k], ctr, clip);
+    }
+    /* 甲板 */
+    for (i = 0; i < ST.length - 1; i++) {
+      var A = ST[i], B = ST[i + 1];
+      put(0, A[3], -A[2], A[4]); put(1, B[3], -B[2], B[4]); put(2, B[3], B[2], B[4]); put(3, A[3], A[2], A[4]);
+      var dk = i >= 9 ? U.mix3(col.deck, col.boot, 0.35) : col.deck;
+      drawPoly(ctx, 4, dk, [S.x + S.L * 0.5, S.y - 20, S.z], clip);
+    }
+    /* 錨（いかり）と錨鎖の穴 */
+    ctx.beginPath();
+    var ok = false;
+    for (s = -1; s <= 1; s += 2) {
+      var p = hp(11, s, 6.0), q = hp(10, s, 5.6);
+      put(0, p[0] - 0.9, p[1] + s * 0.05, 6.6); put(1, p[0] + 0.5, p[1] + s * 0.05, 6.9);
+      put(2, q[0] + 2.2, q[1] * 0.98 + s * 0.06, 4.9); put(3, q[0] + 1.0, q[1] * 0.98 + s * 0.06, 4.7);
+      nrm(4);
+      if (R.facing(0, 0, s, buf[0], buf[1], buf[2])) ok = R.path(ctx, buf, 4) || ok;
+    }
+    if (ok) { ctx.fillStyle = 'rgba(20,22,26,0.85)'; ctx.fill(); }
+  }
+
+  /* ---------- 箱（上部構造・ハッチ・コンテナ） ---------- */
+  var BF = [
+    /* 面：4つの角（0..7 のうち）、法線 */
+    [[0, 2, 6, 4], -1, 0, 0], [[1, 5, 7, 3], 1, 0, 0], [[0, 1, 5, 4], 0, 0, -1],
+    [[2, 3, 7, 6], 0, 0, 1], [[4, 5, 7, 6], 0, 1, 0]
+  ];
+  function corner(c, u0, u1, v0, v1, w0, w1) {
+    return [(c & 1) ? u1 : u0, (c & 2) ? v1 : v0, (c & 4) ? w1 : w0];
+  }
+  /* 箱を描く。onFace(ctx, face番号, 箱) で窓などを描きこむ */
+  function box(ctx, u0, u1, v0, v1, w0, w1, c, onFace, cols) {
+    for (var f = 0; f < 5; f++) {
+      var F = BF[f];
+      var p = corner(F[0][0], u0, u1, v0, v1, w0, w1);
+      put(0, p[0], p[1], p[2]);
+      if (!R.facing(F[1], F[2], F[3], buf[0], buf[1], buf[2])) continue;
+      for (var k = 0; k < 4; k++) { var q = corner(F[0][k], u0, u1, v0, v1, w0, w1); put(k, q[0], q[1], q[2]); }
+      R.fillS(ctx, buf, 4, R.shade(cols ? cols[f] || c : c, R.lit(F[1], F[2], F[3])), S.wl);
+      if (onFace) onFace(ctx, f, u0, u1, v0, v1, w0, w1);
+    }
+  }
+
+  /* 窓（暗いガラスに空がうつる） */
+  var winPath = [];
+  function windows(ctx, f, u0, u1, v0, v1, w0, w1, gap, ww, wh) {
+    var mid = (w0 + w1) * 0.5 + 0.1, a, n, i, c;
+    if (f === 2 || f === 3) {
+      var vv = f === 2 ? v0 - 0.03 : v1 + 0.03;
+      n = Math.floor((u1 - u0 - 1) / gap);
+      for (i = 0; i < n; i++) {
+        c = u0 + (u1 - u0) * (i + 0.5) / n;
+        put(0, c - ww / 2, vv, mid - wh / 2); put(1, c + ww / 2, vv, mid - wh / 2); put(2, c + ww / 2, vv, mid + wh / 2); put(3, c - ww / 2, vv, mid + wh / 2);
+        R.path(ctx, buf, 4);
+      }
+    } else if (f === 0 || f === 1) {
+      var uu = f === 0 ? u0 - 0.03 : u1 + 0.03;
+      n = Math.floor((v1 - v0 - 1) / gap);
+      for (i = 0; i < n; i++) {
+        c = v0 + (v1 - v0) * (i + 0.5) / n;
+        put(0, uu, c - ww / 2, mid - wh / 2); put(1, uu, c + ww / 2, mid - wh / 2); put(2, uu, c + ww / 2, mid + wh / 2); put(3, uu, c - ww / 2, mid + wh / 2);
+        R.path(ctx, buf, 4);
+      }
+    }
+  }
+  function winFace(ctx, f, u0, u1, v0, v1, w0, w1) {
+    if (f === 4) return;
+    ctx.beginPath(); windows(ctx, f, u0, u1, v0, v1, w0, w1, 2.1, 0.9, 0.75);
+    ctx.fillStyle = U.css(col.glass); ctx.fill();
+  }
+  function bridgeFace(ctx, f, u0, u1, v0, v1, w0, w1) {
+    if (f === 4) return;
+    ctx.beginPath(); windows(ctx, f, u0, u1, v0, v1, w0, w1, 1.25, 1.05, 1.35);
+    ctx.fillStyle = U.css(col.glass); ctx.fill();
+  }
+
+  /* コンテナの縦のひだ（細い線） */
+  function ribs(ctx, f, u0, u1, v0, v1, w0, w1) {
+    var i, n;
+    if (f === 2) { n = 14; for (i = 1; i < n; i++) { var u = u0 + (u1 - u0) * i / n; put(0, u, v0 - 0.02, w0 + 0.15); put(1, u, v0 - 0.02, w1 - 0.15); seg(ctx); } }
+    else if (f === 0 || f === 1) { var uu = f ? u1 + 0.02 : u0 - 0.02; n = 4; for (i = 1; i < n; i++) { var v = v0 + (v1 - v0) * i / n; put(0, uu, v, w0 + 0.15); put(1, uu, v, w1 - 0.15); seg(ctx); } }
+  }
+  function seg(ctx) { R.line(ctx, buf[0], buf[1], buf[2], buf[3], buf[4], buf[5]); }
+
+  /* ---------- 全体 ---------- */
+  var parts = [];
+  S.draw = function (ctx) {
+    drawHull(ctx);
+    /* 甲板の上のもの：奥のものから順に */
+    parts.length = 0;
+    var i, c;
+    for (i = 0; i < cargo.length; i++) {
+      c = cargo[i];
+      parts.push({ d: R.depth(S.x + (c.u0 + c.u1) / 2, S.y + 7, S.z + (c.v0 + c.v1) / 2), c: c });
+    }
+    parts.push({ d: R.depth(S.x + 10, S.y + 10, S.z), sup: true });
+    parts.sort(function (a, b) { return b.d - a.d; });
+    for (i = 0; i < parts.length; i++) {
+      if (parts[i].sup) drawSuper(ctx);
+      else drawStack(ctx, parts[i].c);
+    }
+  };
+
+  function drawStack(ctx, c) {
+    var w = 5.0;
+    /* ハッチの台 */
+    box(ctx, c.u0 - 0.3, c.u1 + 0.3, c.v0 - 0.06, c.v1 + 0.06, 4.2, w, col.hatch);
+    ctx.beginPath();
+    for (var k = 0; k < c.n; k++) {
+      var w0 = w + k * 2.6;
+      box(ctx, c.u0, c.u1, c.v0, c.v1, w0, w0 + 2.56, c.cols[k], null);
+    }
+    /* ひだ */
+    ctx.beginPath();
+    for (k = 0; k < c.n; k++) {
+      var a = w + k * 2.6;
+      for (var f = 0; f < 4; f++) {
+        var F = BF[f], p = corner(F[0][0], c.u0, c.u1, c.v0, c.v1, a, a + 2.56);
+        put(0, p[0], p[1], p[2]);
+        if (R.facing(F[1], F[2], F[3], buf[0], buf[1], buf[2])) ribs(ctx, f, c.u0, c.u1, c.v0, c.v1, a, a + 2.56);
+      }
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = Math.max(0.6, cam.f / 2200); ctx.stroke();
+    ctx.lineWidth = 0.8;
+  }
+
+  /* 上部構造（居住区・船橋）・煙突・マスト・救命艇 */
+  function drawSuper(ctx) {
+    var tiers = [[2.2, 17.5, 5.3, 8.1], [2.6, 17.2, 8.1, 10.9], [3.0, 16.9, 10.9, 13.7]];
+    for (var i = 0; i < tiers.length; i++) {
+      var t = tiers[i];
+      box(ctx, t[0], t[1], -6.3, 6.3, t[2], t[3], i % 2 ? col.white2 : col.white, winFace);
+    }
+    /* 船橋（両はしが張りだす） */
+    box(ctx, 3.6, 17.6, -7.4, 7.4, 13.7, 16.6, col.white, bridgeFace);
+    box(ctx, 3.4, 17.8, -7.6, 7.6, 16.6, 17.0, col.white2);
+    /* 救命艇（右舷） */
+    box(ctx, 6.5, 13.5, -7.9, -6.4, 9.1, 10.7, col.boat, null, [col.boat, col.boat, col.boat, col.boat, U.hex('#f6efe2')]);
+    /* 煙突（船橋のうしろ） */
+    box(ctx, 0.2, 4.2, -1.9, 1.9, 13.7, 20.0, col.f1);
+    box(ctx, 0.2, 4.2, -1.92, 1.92, 18.0, 19.2, col.f2);
+    box(ctx, 0.1, 4.3, -1.95, 1.95, 20.0, 21.0, col.black);
+    /* マストとレーダー */
+    ctx.beginPath();
+    put(0, 11.5, 0, 17.0); put(1, 11.5, 0, 22.5); seg(ctx);
+    put(0, 11.5, -2.2, 21.2); put(1, 11.5, 2.2, 21.2); seg(ctx);
+    put(0, 15.5, 0, 17.0); put(1, 15.2, 0, 19.0); seg(ctx);
+    ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = Math.max(1, cam.f / 900); ctx.stroke();
+    ctx.lineWidth = 0.8;
+    /* 船首のマスト */
+    ctx.beginPath(); put(0, 84, 0, 8.5); put(1, 84, 0, 15); seg(ctx);
+    ctx.strokeStyle = '#e8e4da'; ctx.lineWidth = Math.max(1, cam.f / 1000); ctx.stroke(); ctx.lineWidth = 0.8;
+  }
+
+  /* 煙突の口の位置（世界） */
+  S.funnelTop = function () { return [S.x + 2.2, S.y + S.bob + 21.2, S.z]; };
+
+  S.build(1);
 })(window);

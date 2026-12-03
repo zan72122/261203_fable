@@ -18,7 +18,6 @@
     G.lv = [D.yL, D.yL, D.yU];
     G.valve = 0;
     GL.open = 0; GU.open = 0;
-    S.L = 90;
     S.x = G.XWAIT - S.L; S.v = 0; S.y = D.yL;
     G.xIn = D.recess + 2.5;
   };
@@ -78,10 +77,14 @@
     }
     /* 船は水に浮かぶ */
     var bow = S.x + S.L, lvl = bow < D.apex + 2 ? G.lv[0] : (S.x > D.Lc + 4 ? G.lv[2] : G.lv[1]);
-    S.y = lvl;
+    S.y = lvl; S.wl = lvl;
+    S.bob = 0.06 * Math.sin(G.t * 0.9) + 0.03 * Math.sin(G.t * 2.3 + 1);
+    S.roll = 0.004 * Math.sin(G.t * 0.7 + 0.5);
   };
 
   G.newShip = function () {
+    G.shipNo = (G.shipNo || 1) + 1;
+    S.build(G.shipNo);
     S.x = G.XWAIT - S.L - 260; S.v = 7;
   };
 
