@@ -38,8 +38,9 @@
     V.set(cam.x, cam.y, cam.z, cam.yaw, cam.zoom, cam.oyK);
     /* 雲の上に出たら雲海を地面として描く */
     T.cloudOn = W.cloudsReady() ? U.sstep(W.CLOUD_TOP + 10, W.CLOUD_TOP + 60, V.y) : 0;
+    T.deck = W.cloudsReady() ? 1 - U.sstep(W.CLOUD_BASE - 30, W.CLOUD_BASE - 3, V.y) : 0;
     /* 地形 */
-    var camKey = [V.x.toFixed(2), V.y.toFixed(2), V.z.toFixed(2), V.yaw.toFixed(4), V.f.toFixed(2), V.oy.toFixed(1), lightK.toFixed(3), T.cloudOn.toFixed(2), V.W, V.H].join(',');
+    var camKey = [V.x.toFixed(2), V.y.toFixed(2), V.z.toFixed(2), V.yaw.toFixed(4), V.f.toFixed(2), V.oy.toFixed(1), lightK.toFixed(3), T.cloudOn.toFixed(2), T.deck.toFixed(2), V.W, V.H].join(',');
     var moved = camKey !== lastCam; lastCam = camKey;
     var B = T.ensure('lo', T.rs);
     if (moved || !B.ok) { T.full(B); B.ok = true; still = 0; hiA = 0; hiCol = 0; }
@@ -66,9 +67,8 @@
     if (useHi && hiA > 0) { ctx.globalAlpha = U.smooth(hiA); ctx.drawImage(T.hi.cv, 0, 0, V.W, V.H); ctx.globalAlpha = 1; }
     S.drawSun(ctx);
     var t1 = U.now();
-    if (C) C.drawBand(ctx, useHi && hiA > 0.5 ? T.hi : B);
+    if (C) { C.update(dt); C.drawBand(ctx, useHi && hiA > 0.5 ? T.hi : B); }
     drawObjects(ctx);
-    if (C) C.drawNear(ctx, dt);
     tm.objs = U.now() - t1;
     drawHint(ctx);
     if (G.fade > 0) { ctx.fillStyle = 'rgba(0,0,0,' + U.smooth(G.fade).toFixed(3) + ')'; ctx.fillRect(0, 0, V.W, V.H); }
@@ -81,10 +81,12 @@
     R.drawTrack(c, W.GAUGE);
     R.drawCabin(c, G.cabB);
     R.drawTower(c);
+    if (C) C.fogBack(c);
     R.drawTrack(c, -W.GAUGE);
     R.drawCabin(c, G.cabA);
     R.drawBaseFront(c);
     R.drawSummitFront(c);
+    if (C) C.fogFront(c);
   }
   /* さわる合図：ゴンドラのまわりにやわらかい光の輪 */
   var o = {};
@@ -162,7 +164,7 @@
       W.step(40);
       if (W.ready()) {
         booting = false; bootMs = U.now() - bootStart;
-        S.set(G.k); relightFull();
+        S.under = 1; S.set(G.k); relightFull();
         G.fade = 1;
         doJump();
       } else { drawBoot(ctx); return; }
@@ -171,6 +173,9 @@
     if (!W.done()) W.step(3);
     if (resizeT > 0) { resizeT -= dt; if (resizeT <= 0) { V.resize(); lastCam = ''; } }
     for (var s = 0; s < SPEED; s++) G.update(dt);
+    /* 雲の下か上かで、日ざしの強さを切りかえる（雲の中で切りかえるので目立たない） */
+    var und = G.cam.y < W.CLOUD_BASE + 60 && G.phase !== 'view' && G.phase !== 'down' && G.phase !== 'dusk' && G.phase !== 'arrive' ? 1 : 0;
+    if (und !== S.under) { S.under = und; S.set(G.k); lightK = -1; }
     if (G.phase === 'wait' && G.fade > 0 && G.t < 3) G.fade = Math.max(0, G.fade - dt / 1.2);
     /* 光が変わったら色をまとめ直す */
     if (Math.abs(S.k - lightK) > 0.004 || relightRow > 0) {
@@ -192,7 +197,9 @@
     if (!jump) return;
     W.step(1e9);
     var steps = Math.round(jump * 30);
-    for (var j = 0; j < steps; j++) { G.update(1 / 30); G.events.length = 0; if (j % 30 === 0 && Math.abs(S.k - lightK) > 0.004) relightFull(); }
+    for (var j = 0; j < steps; j++) { G.update(1 / 30); G.events.length = 0; }
+    S.under = G.cam.y < W.CLOUD_BASE + 60 && G.phase === 'up' || G.phase === 'wait' ? 1 : 0;
+    S.set(G.k);
     relightFull();
     G.fade = 0;
   }

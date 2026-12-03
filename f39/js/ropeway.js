@@ -155,7 +155,7 @@
     var hz = T.hz;
     for (var i = 0; i < segs.length; i += 9) {
       var w = baseW * segs[i + 5], a = 1;
-      if (w < 0.9) { a = Math.max(0.12, w / 0.9); w = 0.9; }
+      if (w < 0.9) { a = Math.max(0.3, w / 0.9); w = 0.9; }
       var hk = hazeK(segs[i + 4], segs[i + 7]);
       var cr = col[0] + (hz[0] - col[0]) * hk, cg = col[1] + (hz[1] - col[1]) * hk, cb = col[2] + (hz[2] - col[2]) * hk;
       /* 光る筋 */
@@ -177,7 +177,7 @@
   }
   /* 1つの線（2本の支索と曳索） */
   R.drawTrack = function (c, zc, haulCabS) {
-    var col = [44, 44, 48];
+    var col = [70, 72, 76];
     drawRope(c, zc - 0.42, 0, 0.055, B.ropeX - 22, SM.ropeX + 22, col, 0.9);
     drawRope(c, zc + 0.42, 0, 0.055, B.ropeX - 22, SM.ropeX + 22, col, 0.9);
     drawRope(c, zc, -1.35, 0.04, B.ropeX - 22, SM.ropeX + 22, [54, 50, 48], 0.6);

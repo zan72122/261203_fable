@@ -95,7 +95,7 @@
   }
   /* のぼり：ゴンドラの左うしろ・少し上 */
   function camFollow(p, prog) {
-    var dz = -74 - 26 * U.sstep(0.1, 0.5, prog);
+    var dz = -58 - 14 * U.sstep(0.1, 0.5, prog);
     var dy = 16 + 20 * U.sstep(0.05, 0.4, prog) - 8 * U.sstep(0.8, 1, prog);
     return { x: p.x - 26 + 10 * U.sstep(0.7, 1, prog), y: p.y - 7 + dy, z: -W.GAUGE + dz, yaw: (14 - 6 * U.sstep(0.6, 1, prog)) * U.DEG, zoom: 1.0, oyK: 0.22 + 0.06 * U.sstep(0.85, 1, prog) };
   }

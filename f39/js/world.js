@@ -330,10 +330,12 @@
     var cov = fbm(x / 1700 + 8.3, z / 1700 + 2.9, 3);
     var bil = fbm(x / 210 + 1.1, z / 210 + 4.7, 4);
     var puff = 1 - Math.abs(n2(x / 75 + 3.3, z / 75 + 9.1) * 2 - 1);
-    var top = W.CLOUD_TOP - 30 + 55 * bil + 16 * puff * puff + 40 * (cov - 0.5);
-    /* 切れ間（雲のない所） */
-    var hole = sst(0.30, 0.22, cov);
-    /* 遠くの低い所にも広がる。山頂駅のすぐ足もとは少し下げる（岩が見える） */
+    var top = W.CLOUD_TOP - 34 + 62 * bil + 22 * puff * puff + 40 * (cov - 0.5) + 9 * n2(x / 31 + 7.7, z / 31 + 1.3);
+    /* 切れ間：ふもとの南西は切れ間が多い。ゴンドラの通り道の雲はかならずある */
+    var dx = (x + 600) / 1300, dz = (z + 900) / 1300, near = Math.exp(-(dx * dx + dz * dz));
+    var px = (x - 900) / 380, pz = z / 420, path = Math.exp(-(px * px + pz * pz));
+    var thr = 0.27 + 0.2 * near - 0.4 * path;
+    var hole = sst(thr + 0.06, thr - 0.03, cov);
     return top - hole * 400;
   };
 
@@ -419,7 +421,7 @@
 
   /* 雲海の上面：粗い格子で高さと光を計算して広げる */
   Grid.prototype.buildCloud = function (rows) {
-    var F = this.cF || (this.cF = Math.max(1, Math.round((this.step <= 4 ? 8 : this.step * 2) / this.step)));
+    var F = this.cF || (this.cF = Math.max(1, Math.round((this.step <= 4 ? 6 : this.step) / this.step)));
     var cs = this.step * F;
     if (!this.cc) {
       this.ccnx = Math.ceil((this.nx - 1) / F) + 1; this.ccnz = Math.ceil((this.nz - 1) / F) + 1;
@@ -437,7 +439,7 @@
         var inv = 1 / Math.sqrt(gx * gx + gz * gz + 1), Nx = -gx * inv, Ny = inv, Nz = -gz * inv;
         var ld = Nx * sd[0] + Ny * sd[1] + Nz * sd[2], ls = Nx * ss[0] + Ny * ss[1] + Nz * ss[2];
         this.cc[0][k] = ct;
-        this.cc[1][k] = U.clamp((0.35 + 0.65 * ld) * 255, 0, 255);
+        this.cc[1][k] = U.clamp((0.1 + 0.9 * Math.pow(Math.max(0, ld), 1.5)) * 255, 0, 255);
         this.cc[2][k] = U.clamp((0.16 + 4.2 * Math.max(0, ls + 0.05)) * 255, 0, 255);
       }
     }
@@ -476,8 +478,8 @@
       var R = (a & 255) * (s * sr + m * ar), Gc = ((a >> 8) & 255) * (s * sg + m * ag), B = ((a >> 16) & 255) * (s * sb + m * ab);
       R = R > 65025 ? 255 : R / 255; Gc = Gc > 65025 ? 255 : Gc / 255; B = B > 65025 ? 255 : B / 255;
       COL[k] = (255 << 24) | ((B | 0) << 16) | ((Gc | 0) << 8) | (R | 0);
-      var c = CD[k] * k0 + CSS[k] * k1;
-      var r2 = c * cr + 200 * qr, g2 = c * cg + 200 * qg, b2 = c * cb + 200 * qb;
+      var c = (CD[k] * k0 + CSS[k] * k1) * 0.86;
+      var r2 = c * cr + 150 * qr, g2 = c * cg + 150 * qg, b2 = c * cb + 165 * qb;
       CCOL[k] = (255 << 24) | ((b2 > 255 ? 255 : b2 | 0) << 16) | ((g2 > 255 ? 255 : g2 | 0) << 8) | (r2 > 255 ? 255 : r2 | 0);
     }
   };
@@ -505,13 +507,14 @@
     J.push(function () { return mid.applyShadow('day', 120); });
     J.push(function () { return near.buildShadow(W.SUN_DAY, 'day', 10, 6000, 8, 1.2); });
     J.push(function () { return near.applyShadow('day', 120); });
-    W.dayReady = J.length;
-    /* ここからは遊んでいる間に少しずつ */
+    /* 雲（ふもとから雲の底が見えるので、はじめに作る） */
     [far, mid, near].forEach(function (gr) {
       J.push(function () { return gr.buildCloud(8); });
       J.push(rowJob(gr, gr.upCloud, 60));
     });
     W.cloudReady = J.length;
+    W.dayReady = J.length;
+    /* ここからは遊んでいる間に少しずつ */
     J.push(function () { return far.buildShadow(W.SUN_SET, 'set', 6, 40000, 480, 1.14); });
     J.push(function () { return far.applyShadow('set', 120); });
     J.push(function () { return mid.buildShadow(W.SUN_SET, 'set', 4, 30000, 64, 1.14); });

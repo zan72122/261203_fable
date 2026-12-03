@@ -8,6 +8,8 @@
     rs: 0.5,              /* 画面1px あたりの画素（動いているとき） */
     stat: { ms: 0, samples: 0 },
     cloudOn: 0,           /* 雲海を地面として描く（カメラが雲の上） */
+    deck: 0,              /* 雲の底を描く（カメラが雲の下） */
+    deckLo: [150, 156, 168], deckHi: [232, 234, 238],
     snapsT: [300, 700, 1500, 3200],
     hz: [200, 210, 220],  /* かすみの色（地平線） */
     hzSun: [255, 230, 200],
@@ -64,6 +66,9 @@
     var cx = V.x, cy = V.y, cz = V.z, fx = V.fx, fz = V.fz, rx = V.rx, rz = V.rz;
     var near = W.near, mid = W.mid, far = W.far;
     var cloud = T.cloudOn > 0.01, cLift = (1 - T.cloudOn) * 260;
+    /* 雲の層の底（カメラが雲より下のとき） */
+    var deck = T.deck > 0.01 && cy < W.CLOUD_BASE - 3, dBase = W.CLOUD_BASE, dA = T.deck;
+    var dLo = T.deckLo, dHi = T.deckHi;
     var hz = T.hz, hzS = T.hzSun, sunX = T.sunDirX, sunZ = T.sunDirZ, sunPow = T.sunPow;
     var STEP = opt && opt.step || 0.011, tMax = 36000;
     var camA = Math.exp(-(cy - Y0) / HS) * RHO * T.fogK;
@@ -115,7 +120,7 @@
           if (gr === near) c = bilCol(near.COL, kk, tx, tz, nnx); else if (gr === mid || t < 14000) c = bilColG(gr.COL, gr, X, Z); else c = nearestCol(gr.COL, gr, X, Z);
           if (bl > 0 && gr === near) { var c2 = nearestCol(mid.COL, mid, X, Z); c = lerpCol(c, c2, bl); }
           if (ch > h - 30) {
-            var cc = gr === near ? bilCol(nCC, kk, tx, tz, nnx) : nearestCol(gr.CCOL, gr, X, Z);
+            var cc = gr === near ? bilCol(nCC, kk, tx, tz, nnx) : (t < 16000 ? bilColG(gr.CCOL, gr, X, Z) : nearestCol(gr.CCOL, gr, X, Z));
             /* 雲が地面にかかる所は、うすくとける */
             var th = U.sstep(-12, 30, ch - h);
             c = lerpCol(c, cc, th);
@@ -127,6 +132,16 @@
             var amp = 0.34 * (1 - t / 700);
             var m = 1 + amp * (dk - 0.5);
             cr *= m; cg *= m; cb *= m;
+          }
+          /* 雲の底より上の山は雲にかくれる */
+          if (deck && hh > dBase - 25) {
+            var tc = t * (dBase - cy) / Math.max(1, hh - cy);
+            var thk = deckThick(cx + dX * tc, cz + dZ * tc);
+            var dv = U.sstep(-25, 30, hh - dBase) * U.sstep(8, 45, thk) * dA;
+            if (dv > 0.003) {
+              var dl = U.sstep(50, 175, thk);
+              cr += (dHi[0] + (dLo[0] - dHi[0]) * dl - cr) * dv; cg += (dHi[1] + (dLo[1] - dHi[1]) * dl - cg) * dv; cb += (dHi[2] + (dLo[2] - dHi[2]) * dl - cb) * dv;
+            }
           }
           /* かすみ */
           var dy = hh - cy, od;
@@ -164,9 +179,29 @@
       }
       for (; si < nS; si++) snaps[si][u] = ybuf;
       top[u] = ybuf;
-      /* 空の部分は透明に。上のはしは半透明 */
+      /* 空の部分は透明に（雲の底が見えるときは雲）。上のはしは半透明 */
       var yt = ybuf < 0 ? 0 : ybuf, yi = Math.ceil(yt);
-      for (var y3 = 0, p = u; y3 < yi - 1 && y3 < bh; y3++, p += bw) pix[p] = 0;
+      if (deck) {
+        var hzy = oyb - 1;
+        for (var y3 = 0, p = u; y3 < yi - 1 && y3 < bh; y3++, p += bw) {
+          var el = oyb - (y3 + 0.5);
+          if (el <= 0.5) { pix[p] = 0; continue; }
+          var td = fb * (dBase - cy) / el;
+          if (td > 30000) { pix[p] = 0; continue; }
+          var th2 = deckThick(cx + dX * td, cz + dZ * td);
+          var av = U.sstep(8, 45, th2) * dA;
+          if (av < 0.004) { pix[p] = 0; continue; }
+          var dl2 = U.sstep(50, 175, th2);
+          var r3 = dHi[0] + (dLo[0] - dHi[0]) * dl2, g3 = dHi[1] + (dLo[1] - dHi[1]) * dl2, b3 = dHi[2] + (dLo[2] - dHi[2]) * dl2;
+          var od2 = camA * td * q, fa2 = 1 - ex(od2 * 0.8);
+          r3 += (hr - r3) * fa2; g3 += (hg - g3) * fa2; b3 += (hb - b3) * fa2;
+          /* 遠くの地平線近くは雲が重なって見える */
+          av = Math.min(1, av * (1 + td / 6000));
+          pix[p] = ((av * 255 | 0) << 24 | ((b3 | 0) << 16) | ((g3 | 0) << 8) | (r3 | 0)) >>> 0;
+        }
+      } else {
+        for (var y4 = 0, p4 = u; y4 < yi - 1 && y4 < bh; y4++, p4 += bw) pix[p4] = 0;
+      }
       if (yi - 1 >= 0 && yi - 1 < bh) {
         var cov = yi - yt;
         var pp = (yi - 1) * bw + u;
@@ -177,6 +212,11 @@
     T.stat.ms = U.now() - t0ms;
   };
 
+  /* 雲の厚さ（雲の底から上面まで） */
+  function deckThick(x, z) {
+    var gr = W.mid.inside(x, z) ? W.mid : W.far;
+    return cloudH(gr, x, z) - W.CLOUD_BASE;
+  }
   function cloudH(gr, x, z) {
     var fx = (x - gr.x0) * gr.inv, fz = (z - gr.z0) * gr.inv;
     var nx = gr.nx, ix = fx | 0, iz = fz | 0;
