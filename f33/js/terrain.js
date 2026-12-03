@@ -159,7 +159,7 @@
         }
         /* かすみ（高い所の空気は澄んでいる） */
         var havg = (camH + h) * 0.5;
-        var dens = 1 / 85000 + Math.exp(-(havg - 400) / 700) / 22000;
+        var dens = 1 / 85000 + Math.exp(-(havg - 400) / 700) / 22000 + U.sstep(9000, 30000, d) / 70000;
         var hzv = 1 - Math.exp(-d * dens);
         var wh = U.sstep(1950, 2600, h);
         if (!prevVis) { pa0 = a0; pa1 = a1; pa2 = a2; ps0 = s0; ps1 = s1; ps2 = s2; phz = hzv; pwh = wh; phh = lastH; }

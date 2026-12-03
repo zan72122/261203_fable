@@ -193,11 +193,16 @@
     var gr = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 3.5);
     gr.addColorStop(0, 'rgba(255,255,245,1)');
     gr.addColorStop(0.22, U.css([1, 0.97 * c[1] + 0.03, 0.9 * c[2] + 0.1]));
-    gr.addColorStop(0.285, U.css(c, 0.95));
-    gr.addColorStop(0.4, U.css(c, 0.35));
+    gr.addColorStop(0.285, U.css(c, 0.92));
+    gr.addColorStop(0.33, U.css(c, 0.5));
+    gr.addColorStop(0.45, U.css(c, 0.22));
+    gr.addColorStop(0.7, U.css(c, 0.07));
     gr.addColorStop(1, U.css(c, 0));
+    /* 空に光を足す（円盤のふちが空より暗い輪にならないように） */
+    ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, R * 3.5, 0, U.TAU); ctx.fill();
     ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
   };
   /* 太陽が見えている割合（地形のかげ） */
   S.sunVisible = function () {
@@ -216,11 +221,9 @@
     var R = V.H;
     ctx.globalCompositeOperation = 'lighter';
     var gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R * 0.55);
-    gr.addColorStop(0, U.css([1, 0.95, 0.85], 0.95 * a));
-    gr.addColorStop(0.03, U.css(c, 0.55 * a));
-    gr.addColorStop(0.12, U.css(c, 0.18 * a));
-    gr.addColorStop(0.4, U.css(c, 0.05 * a));
-    gr.addColorStop(1, U.css(c, 0));
+    /* まぶしさ：段差（輪）が見えないよう、なめらかに減らす */
+    var st = [[0, 0.8], [0.015, 0.62], [0.035, 0.42], [0.07, 0.25], [0.13, 0.14], [0.22, 0.075], [0.4, 0.028], [0.7, 0.007], [1, 0]];
+    for (var i = 0; i < st.length; i++) gr.addColorStop(st[i][0], U.css(i === 0 ? [1, 0.95, 0.85] : c, st[i][1] * a));
     ctx.fillStyle = gr; ctx.fillRect(p.x - R * 0.55, p.y - R * 0.55, R * 1.1, R * 1.1);
     ctx.globalCompositeOperation = 'source-over';
   };
