@@ -100,8 +100,9 @@
   /* ---------- 重いときは解像度を下げる ---------- */
   var ft = [], lastAdapt = 0, ceil = 1;
   function setQuality(q) { V.quality = q; lastAdapt = U.now(); ft.length = 0; V.resize(); }
+  var fixq = SK.param('fixq', '');   /* 確かめ用：解像度を固定 */
   function adapt(ms, now) {
-    if (document.hidden) return;
+    if (document.hidden || fixq) return;
     ft.push(ms); if (ft.length > 90) ft.shift();
     if (now - lastAdapt < 3000 || ft.length < 90) return;
     var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
