@@ -230,7 +230,7 @@
         var dp = (X - fnt.X) * (X - fnt.X) + (Z - fnt.Z) * (Z - fnt.Z);
         if (dp < (fnt.rp * 1.05) * (fnt.rp * 1.05)) continue;
         var s = f / Z;
-        bl.push({ x: x, y: y, h: (0.022 + 0.045 * r1 * r1) * s, w: Math.max(1, 0.0042 * s * (0.7 + 0.6 * r2)), lean: (r3 - 0.5) * 0.8, c: r2 * 0.7 + r1 * 0.3, fl: rnd() < 0.012 ? 1 : 0 });
+        bl.push({ x: x, y: y, h: (0.022 + 0.045 * r1 * r1) * s, w: Math.max(1, 0.0042 * s * (0.7 + 0.6 * r2)), lean: (r3 - 0.5) * 0.8, c: r2 * 0.7 + r1 * 0.3, fl: rnd() < 0.005 ? 1 : 0 });
       }
       bl.sort(function (a, b) { return a.y - b.y; });
       for (i = 0; i < bl.length; i++) {
@@ -423,11 +423,6 @@
       }
     };
     GD.count = function () { return alive + qalive; };
-    GD.sample = function (n) {
-      var out = [];
-      for (var i = 0; i < NP && out.length < n; i++) if (on[i]) out.push([+px[i].toFixed(2), +py[i].toFixed(2), +pz[i].toFixed(2), +age[i].toFixed(2), Math.round(sxA[i]), Math.round(syA[i])]);
-      return out;
-    };
 
     /* ---------- 描く ---------- */
     GD.drawDevices = function (ctx, time, show) {
@@ -503,7 +498,7 @@
       densX.globalAlpha = 1;
       // ② 白いもや（日を受けて白く光る）
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.30 * (0.3 + 0.7 * sun);
+      ctx.globalAlpha = (GD.kind === 'spr' ? 0.30 : 0.13) * (0.3 + 0.7 * sun);
       ctx.drawImage(densC, 0, 0, rw, rh, b.x0, b.y0, b.w, b.h);
       ctx.globalCompositeOperation = 'source-over';
       // ③ 虹: しぶきの濃さ × 輪の色（輪は A ＝ 自分の頭のかげ を中心とする 42 度）

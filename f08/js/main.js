@@ -292,7 +292,7 @@
         // 時間とともに早まり、さわらなくても約60秒で空いっぱいになる
         var grow = 0.006 + 0.026 * smooth(32, 58, st.game);
         for (i = 0; i < NB; i++) if (Lb[i] < 1) { Lb[i] = Math.min(1, Lb[i] + dt * grow); maskDirty = true; }
-        if ((st.p >= 0.9 && st.game >= 50) || st.game >= 62) enter('finale');
+        if ((st.p >= 0.9 && st.game >= 56) || st.game >= 64) enter('finale');
         else if (time - st.lastAuto > 4.0 && ((time - st.lastTouch > 4.5 && !beams.length) || time - st.gainT > 7)) { autoBeam(false); st.gainT = time; }
         break;
       case 'finale':
