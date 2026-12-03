@@ -359,6 +359,13 @@
       }
     }
     ctx.fill();
+    /* 夜の駅では、ホームの明かりが車体を照らす */
+    var amb0 = light.amb, stK = 0;
+    if (P.night > 0.05) {
+      TR.center(tr, GC);
+      stK = P.night * (1 - U.sstep(40, 75, Math.abs(GC.x - R.near(R.ST_X, GC.x))));
+      if (stK > 0.01) light.amb = [amb0[0] + 0.26 * stK, amb0[1] + 0.25 * stK, amb0[2] + 0.2 * stK];
+    }
     for (var i = 0; i < CARS.length; i++) {
       k = order[i];
       if (dep[k] < -20) continue;
@@ -366,7 +373,9 @@
       if (!cam.vis(GF.cx, BT + 1.3, GF.cz, 9)) continue;
       drawCar(ctx, tr, k, t, Math.max(1, cam.dist(GF.cx, BT + 1.3, GF.cz)));
     }
+    light.amb = amb0;
   };
+  var GC = {};
   /* 列車の中心（カメラが追いかける点） */
   TR.center = function (tr, out) {
     var sc = tr.s - tr.dir * TR.LEN * 0.5;

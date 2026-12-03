@@ -68,6 +68,9 @@
     for (i = 0; i < before.length; i++) before[i].fn(ctx, before[i], t);
 
     var near = camSide < 0;
+    /* 夜の駅のまわりは、駅の明かりで少し明るい */
+    var amb0 = MR.light.amb, stB = MR.pal.night * (1 - U.sstep(70, 140, Math.abs(cam.x - R.near(R.ST_X, cam.x))));
+    if (stB > 0.01) MR.light.amb = [amb0[0] + 0.14 * stB, amb0[1] + 0.135 * stB, amb0[2] + 0.11 * stB];
     TK.drawStationLow(ctx, t);
     if (near) {
       TK.drawStationFar(ctx, t);
@@ -87,6 +90,7 @@
       TK.drawStationFar(ctx, t);
     }
     TK.drawRoof(ctx, t);
+    MR.light.amb = amb0;
 
     for (i = 0; i < after.length; i++) after[i].fn(ctx, after[i], t);
 

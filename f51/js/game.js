@@ -31,7 +31,7 @@
       p.x = door + (i % 2 ? 1.2 : -1.3) + (Math.random() - 0.5) * 0.6; p.z = -5.4 - Math.random() * 1.6;
       p.tx = door; p.tz = -3.4; p.delay = 1.2 + i * 0.9 + Math.random() * 0.6; p.a = 1; p.state = 'wait';
     }
-    G.shots = null;
+    G.shots = null; G.stage = 0;
     setShot(shotStation, 0);
     MR.sea && MR.sea.objs && 0;
   };
@@ -43,22 +43,20 @@
   function sideYaw(p) { return -p.th; }
   function pose(x, y, z, yaw, pitch, fov) { return { x: x, y: y, z: z, yaw: yaw, pitch: pitch, fov: fov }; }
 
-  /* 駅：少し高いところから、駅と待っているモノレールと、街へのびる線路を */
+  /* 駅：ホームの先のななめ前から。顔をこちらに向けて待つモノレール、駅、街へのびる軌道桁 */
   function shotStation() {
-    var X = R.near(R.ST_X, G.tr.s - G.lap * R.LS + G.lap * R.LX) ;
-    X = R.near(R.ST_X, R.xOfS(G.tr.s));
-    var push = U.easeInOut(U.clamp(G.t / 9, 0, 1)) * (G.phase === 'wait' || G.phase === 'close' ? 1 : 1);
-    var night = G.phase === 'arrive' || G.phase === 'rest' || G.phase === 'fade';
-    if (night) return pose(X - 6, 19.5, -54, 0.2, -0.085, 1.12);
-    return pose(X - 12 + push * 3, 21.5 - push * 1.2, -60 + push * 6, 0.22, -0.1, 1.12);
+    var X = R.near(R.ST_X, R.xOfS(G.tr.s));
+    var night = G.phase === 'arrive' || G.phase === 'rest' || G.phase === 'fade' || G.stage === 7;
+    if (night) return pose(X + 53, 16.7, -10.5, -1.31, -0.03, 1.1);
+    var push = U.easeInOut(U.clamp(G.t / 10, 0, 1));
+    return pose(X + 64 - push * 4, 17.4 - push * 0.4, -23.5 + push * 1.2, -1.0, -0.045, 1.12);
   }
-  /* 出発：駅のカメラのまま、列車の先を目で追う */
+  /* 出発：駅のカメラのまま、近づいてくる列車の顔を目で追う */
   function shotDepart() {
     var p = shotStation();
-    TR.center(G.tr, pc);
-    var ax = pc.x - p.x, az = pc.z - p.z;
-    var want = Math.atan2(ax, az);
-    p.yaw = U.lerp(p.yaw, want, 0.55);
+    R.at(G.tr.s - 8, -R.G, pc);
+    var want = Math.atan2(pc.x - p.x, pc.z - p.z);
+    p.yaw = p.yaw + U.wrapAng(want - p.yaw) * 0.75;
     return p;
   }
   /* 横から追いかける（街の上） */
@@ -154,10 +152,10 @@
       tr.doors = U.smooth((G.pt - 1.6) / 1.4);
       G.gate = U.smooth((G.pt - 1.2) / 1.4);
       if (G.pt > 1.6 && G.pt - dt <= 1.6) MR.audio.chime();
-      G.S = Math.min(2, G.S + dt * 0.012);
+      G.S = Math.min(1.86, G.S + dt * 0.01);
       if (G.pt > 9) { G.phase = 'rest'; G.pt = 0; }
     } else if (G.phase === 'rest') {
-      G.S = Math.min(2, G.S + dt * 0.012);
+      G.S = Math.min(1.86, G.S + dt * 0.01);
       if (G.pt > 9) { G.phase = 'fade'; G.pt = 0; }
     } else if (G.phase === 'fade') {
       G.fade = U.smooth(G.pt / 2.2);
@@ -203,7 +201,7 @@
   };
 
   /* 走った距離 → 時間帯 */
-  var SK = [[0, 0], [430, 0.03], [700, 0.3], [1000, 0.78], [1180, 1.0], [1380, 1.28], [1560, 1.58], [1720, 1.8]];
+  var SK = [[0, 0], [430, 0.03], [700, 0.3], [1000, 0.78], [1180, 1.0], [1380, 1.28], [1560, 1.58], [1720, 1.74]];
 
   function walkTo(p, tx, tz, dt, sp) {
     var dx = tx - p.x, dz = tz - p.z, l = Math.sqrt(dx * dx + dz * dz);
@@ -222,17 +220,17 @@
     for (var i = 0; i < G.people.length; i++) G.people[i].delay = Math.min(G.people[i].delay, G.t);
   }
 
+  /* ショットの順番（1周に1回ずつ） */
   function director() {
-    var name = curName(), d = G.d, ph = G.phase;
-    if (ph === 'run') {
-      if (name === 'shotStation' && d > 1) setShot(shotDepart, 3);
-      else if (name === 'shotDepart' && d > 22) setShot(shotFollow, 6);
-      else if (name === 'shotFollow' && d > 345 && d < 900) setShot(shotSea, 8);
-      else if (name === 'shotSea' && d > 860 && d < 1200) { LB = null; setShot(shotLookBack, 5.5); }
-      else if (name === 'shotLookBack' && G.tr.s - G.op.s > -999 && passed()) setShot(shotSea, 7);
-      else if (name === 'shotSea' && d > 1340) setShot(shotDusk, 7);
-      else if ((name === 'shotDusk' || name === 'shotSea') && R.LS - d < 150) setShot(shotStation, 9);
-    }
+    var d = G.d, ph = G.phase, st = G.stage;
+    if (ph !== 'run') return;
+    if (st === 0 && d > 1) { G.stage = 1; setShot(shotDepart, 3); }
+    else if (st === 1 && d > 48) { G.stage = 2; setShot(shotFollow, 6.5); }
+    else if (st === 2 && d > 345) { G.stage = 3; setShot(shotSea, 8); }
+    else if (st === 3 && d > 860) { G.stage = 4; LB = null; setShot(shotLookBack, 5.5); }
+    else if (st === 4 && (passed() || d > 1330)) { G.stage = 5; setShot(shotSea, 7); }
+    else if (st === 5 && d > 1340) { G.stage = 6; setShot(shotDusk, 7); }
+    else if (st === 6 && R.LS - d < 150) { G.stage = 7; setShot(shotStation, 9); }
   }
   /* 列車がカメラの前を通りすぎたか */
   function passed() {

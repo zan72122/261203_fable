@@ -19,20 +19,19 @@
     gr.addColorStop(1, U.css(U.mix3(P.deep, [0, 0.02, 0.06], 0.25)));
     ctx.fillStyle = gr;
     ctx.fillRect(0, top, W, Hh - top);
-    /* 日がしずむ方向の、水面の光の帯 */
+    /* 日がしずむ方向の、水面の光の帯（地平線の下で強く、下へ行くほどうすく、横はぼんやり） */
     var S = P.S;
     if (S > 0.25 && S < 1.45 && cam.pdir(Math.sin(P.sunAz), 0, Math.cos(P.sunAz))) {
       var sx = cam.sx, k = U.sstep(0.25, 0.8, S) * (1 - U.sstep(1.1, 1.45, S));
-      var w = cam.f * (0.05 + 0.05 * U.sstep(0.8, 1.1, S));
+      var w = cam.f * (0.045 + 0.05 * U.sstep(0.8, 1.1, S)), hh = (Hh - hy) * 1.1 + 10;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      var g2 = ctx.createLinearGradient(0, hy, 0, Hh);
-      g2.addColorStop(0, U.css(P.glow, 0.55 * k)); g2.addColorStop(0.25, U.css(P.glow, 0.22 * k)); g2.addColorStop(1, U.css(P.glow, 0.04 * k));
+      ctx.translate(sx, hy); ctx.scale(w / hh, 1);
+      var g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, hh);
+      g2.addColorStop(0, U.css(P.glow, 0.6 * k)); g2.addColorStop(0.12, U.css(P.glow, 0.32 * k));
+      g2.addColorStop(0.5, U.css(P.glow, 0.1 * k)); g2.addColorStop(1, U.css(P.glow, 0));
       ctx.fillStyle = g2;
-      ctx.translate(sx, 0); ctx.scale(1, 1);
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.35, hy); ctx.lineTo(w * 0.35, hy); ctx.lineTo(w * 2.6, Hh); ctx.lineTo(-w * 2.6, Hh); ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(-hh, 0, hh * 2, hh);
       ctx.restore();
     }
   };
@@ -62,14 +61,12 @@
           if (!cam.p(x, WY, z)) continue;
           var sx = cam.sx, sy = cam.sy;
           if (sx < -40 || sx > W + 40 || sy < hy || sy > Hh + 4) continue;
-          var len = c * (0.35 + 0.3 * hx) * cam.f / cam.sz;
+          var len = c * (0.22 + 0.25 * hx) * cam.f / cam.sz;
           if (len < 1.2) continue;
           var ph = hx * 6.283 + t * (0.8 + hz * 0.6);
           var s = Math.sin(ph);
-          /* 世界の向きにそって少しかたむける */
-          cam.p(x + wcx * c * 0.4, WY, z + wcz * c * 0.4);
-          var ex = cam.sx - sx, ey = cam.sy - sy, el = Math.sqrt(ex * ex + ey * ey) || 1;
-          ex = ex / el * len * 0.5; ey = ey / el * len * 0.5;
+          /* 波の線はほぼ水平（遠いほど細く短い） */
+          var ex = len * 0.5, ey = len * 0.04 * (hz - 0.5);
           if (glit > 0 && Math.abs(sx - sunX) < (cam.f * 0.03 + (sy - hy) * 0.55) && s > 0.35 - 0.3 * glit) pg.push(sx - ex, sy - ey, sx + ex, sy + ey);
           else if (s > 0.45) pl.push(sx - ex, sy - ey, sx + ex, sy + ey);
           else if (s < -0.5) pd.push(sx - ex, sy - ey, sx + ex, sy + ey);

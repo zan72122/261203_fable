@@ -14,12 +14,17 @@
     XW: 12,
     lanes: [5.3, 8.8, 12.3]
   };
+  var SX = R.ST_X;
   GR.parks = [
     /* x0, x1, z0, z1 */
     [418, 498, 182, 268],
     [642, 692, 25, 200],
-    [96, 170, -140, -70]
+    [96, 170, -140, -70],
+    [SX - 27, SX + 27, -56, -40]      /* 駅前ロータリーのまんなかの植えこみ */
   ];
+  /* 駅前広場（石だたみ）とロータリー（車道） */
+  GR.plaza = [SX - 60, SX + 60, -94, GR.WALK > 0 ? -23 : -23];
+  GR.rotary = [SX - 44, SX + 44, -68, -28];
 
   var poly = MR.poly, quad = MR.quad;
   var tmp = [0, 0, 0];
@@ -83,6 +88,22 @@
       o = cps[k];
       d = Math.abs(cam.z) + 40;
       var up = light.amb[1] * 1.05 + light.sun[1] * Math.max(0, light.L[1]) * 0.9;
+      /* 駅前広場とロータリー */
+      var pl = GR.plaza, ro = GR.rotary;
+      if (Math.abs(cam.x - (SX + o)) < 900) {
+        ctx.fillStyle = col([0.8, 0.76, 0.7], up, d);
+        ctx.beginPath(); quad(ctx, pl[0] + o, 0.03, pl[2], pl[1] + o, 0.03, pl[2], pl[1] + o, 0.03, pl[3], pl[0] + o, 0.03, pl[3]); ctx.fill();
+        ctx.fillStyle = col(asph, up * (1 - 0.15 * night), d);
+        ctx.beginPath(); quad(ctx, ro[0] + o, 0.05, ro[2], ro[1] + o, 0.05, ro[2], ro[1] + o, 0.05, ro[3], ro[0] + o, 0.05, ro[3]);
+        /* 大通りへの出入り口 */
+        quad(ctx, ro[0] + o, 0.05, ro[3], ro[0] + 9 + o, 0.05, ro[3], ro[0] + 9 + o, 0.05, -GR.CURB, ro[0] + o, 0.05, -GR.CURB);
+        quad(ctx, ro[1] - 9 + o, 0.05, ro[3], ro[1] + o, 0.05, ro[3], ro[1] + o, 0.05, -GR.CURB, ro[1] - 9 + o, 0.05, -GR.CURB);
+        ctx.fill();
+        /* 島のふち石 */
+        var pk = GR.parks[3];
+        ctx.fillStyle = col([0.82, 0.81, 0.78], up, d);
+        ctx.beginPath(); quad(ctx, pk[0] - 1 + o, 0.06, pk[2] - 1, pk[1] + 1 + o, 0.06, pk[2] - 1, pk[1] + 1 + o, 0.06, pk[3] + 1, pk[0] - 1 + o, 0.06, pk[3] + 1); ctx.fill();
+      }
       /* 公園・植えこみ */
       ctx.fillStyle = col(green, up, d + 60);
       ctx.beginPath();

@@ -60,7 +60,7 @@
       fh: style === 'curtain' ? 3.9 : style === 'mansion' ? 3.0 : style === 'ware' ? 4 : 3.4,
       cw: style === 'curtain' ? 1.6 + r() * 0.6 : style === 'mansion' ? 3.2 : style === 'ware' ? 6 : 2.0 + r() * 1.2,
       gh: style === 'small' || (row === 0 && side > 0 && style !== 'mansion') ? 4.4 : 0,
-      lit: 0.35 + r() * 0.45,
+      lit: 0.2 + r() * 0.42,
       warm: style === 'mansion' ? 0.9 : style === 'curtain' ? 0.15 : 0.5,
       roof: []
     };
@@ -100,7 +100,9 @@
             if (xe - x < 7) break;
             var zz0 = z + rng() * (row === 0 ? 1.5 : 5), zz1 = z + depth - rng() * 3;
             var a0 = side > 0 ? zz0 : -zz1, a1 = side > 0 ? zz1 : -zz0;
-            if (!inPark(x, xe, a0, a1) && onLandBox(x, xe, a0, a1) && !(side < 0 && row === 0 && rng() < 0.12))
+            /* 駅前（手前側）はひらけた広場にする */
+            var plaza = side < 0 && Math.abs((x + xe) / 2 - R.ST_X) < 62 && a1 > -95;
+            if (!plaza && !inPark(x, xe, a0, a1) && onLandBox(x, xe, a0, a1) && !(side < 0 && row === 0 && rng() < 0.12))
               CITY.bld.push(makeBuilding(x, xe, a0, a1, row, side));
             x = xe + 1 + rng() * 3.5;
           }
@@ -126,7 +128,7 @@
       }
     }
     for (i = 0; i < GR.parks.length; i++) {
-      var p = GR.parks[i], n = Math.round((p[1] - p[0]) * (p[3] - p[2]) / 90);
+      var p = GR.parks[i], n = Math.round((p[1] - p[0]) * (p[3] - p[2]) / (i === 3 ? 200 : 90));
       for (var k = 0; k < n; k++) CITY.trees.push({ x: p[0] + 3 + r() * (p[1] - p[0] - 6), z: p[2] + 3 + r() * (p[3] - p[2] - 6), s: 0.9 + r() * 0.6, v: r() * 3 | 0 });
     }
   })();
@@ -175,10 +177,18 @@
       }
     }
   })();
+  /* 駅前：止まっているタクシーとバス */
+  (function () {
+    var SX = R.ST_X, ro = GR.rotary;
+    for (var k = 0; k < 4; k++) CITY.cars.push({ x: SX - 36 + k * 6.2, z: ro[2] + 3.5, dir: 1, v: 0, type: 'taxi', c: H(k % 2 ? '#2f8a5a' : '#f2c230'), L: 4.5, Wd: 1.75, Hh: 1.5, park: 1 });
+    CITY.cars.push({ x: SX + 14, z: ro[3] - 3.2, dir: -1, v: 0, type: 'bus', c: H('#e9ebe6'), L: 11, Wd: 2.4, Hh: 3.1, park: 1 });
+    CITY.cars.push({ x: SX + 30, z: ro[3] - 3.2, dir: -1, v: 0, type: 'bus', c: H('#e9ebe6'), L: 11, Wd: 2.4, Hh: 3.1, park: 1 });
+  })();
   CITY.update = function (dt) {
     var cs = CITY.cars;
     for (var i = 0; i < cs.length; i++) {
       var c = cs[i];
+      if (c.park) continue;
       c.x += c.v * c.dir * dt;
       if (c.x > 697) c.x -= 692; else if (c.x < 5) c.x += 692;
     }
@@ -203,7 +213,9 @@
         var c = CITY.cars[i], x = c.x + o;
         if (Math.abs(x - cam.x) > 600) continue;
         if (!cam.vis(x, 1, c.z, c.L)) continue;
-        list.push({ d: cam.depth(x, 1, c.z), side: c.z > 0 ? 1 : -1, n: c.z, fn: drawCar, o: c, ox: o, ground: true });
+        /* 駅の下をくぐる車は、上から見るときは駅より先に描く */
+        var under = cam.y > 9 && Math.abs(c.z) < 12 && Math.abs(x - R.near(R.ST_X, x)) < 25 + c.L / 2;
+        list.push({ d: cam.depth(x, 1, c.z), side: under ? 0 : c.z > 0 ? 1 : -1, n: c.z, fn: drawCar, o: c, ox: o, ground: true });
       }
     }
   };
@@ -294,7 +306,7 @@
     return light.fog(out, d, out);
   }
 
-  var WARM = [1, 0.84, 0.56], COOL = [0.92, 0.95, 1], SHOP = [1, 0.93, 0.78];
+  var WARM = [1, 0.84, 0.56], WARM2 = [1, 0.72, 0.42], COOL = [0.9, 0.95, 1], COOL2 = [0.82, 0.92, 0.96], SHOP = [1, 0.93, 0.78];
 
   /* 壁の面（原点 (ox,oz)、横向き (ux,uz)、幅 w、高さ h、法線 n）。kind: 0 正面 1 裏 2 横 */
   function face(ctx, b, ox, oz, ux, uz, w, h, nx, ny, nz, d, t, kind, off) {
@@ -380,7 +392,7 @@
     /* 夜の窓の明かり */
     if (night > 0.02) {
       var lit = b.lit * (0.35 + 0.65 * night);
-      var pw = [], pc = [];
+      var pw = [], pc = [], pw2 = [], pc2 = [];
       var top = style === 'mansion' && kind === 0 ? 2.75 : fh - fh * 0.18, bot = style === 'mansion' && kind === 0 ? 1.15 : (style === 'curtain' ? 0.1 : fh * 0.32);
       var in0 = style === 'curtain' ? 0.08 : style === 'mansion' && kind === 0 ? 0.25 : cw * 0.24;
       var step = style === 'mansion' ? 1 : mc;
@@ -392,13 +404,16 @@
           if (hsh > lit) continue;
           var tOn = U.hash(seed + i, j, 3);
           if (tOn > night * 1.25) continue;
-          var warm = U.hash(seed + i, j, 11) < b.warm;
-          (warm ? pw : pc).push(i * cw + in0, v + bot, Math.min(w, (i + step) * cw) - in0, v + Math.min(mf, nf - j) * fh - (fh - top));
+          var warm = U.hash(seed + i, j, 11) < b.warm, dim = U.hash(seed + i, j, 13) < 0.38;
+          (warm ? (dim ? pw2 : pw) : (dim ? pc2 : pc)).push(i * cw + in0, v + bot, Math.min(w, (i + step) * cw) - in0, v + Math.min(mf, nf - j) * fh - (fh - top));
         }
       }
       var a = 0.85 + 0.15 * night;
-      if (pw.length) { ctx.fillStyle = light.emit(WARM, d, 1, a); ctx.beginPath(); rects(ctx, pw); ctx.fill(); }
-      if (pc.length) { ctx.fillStyle = light.emit(COOL, d, 0.95, a); ctx.beginPath(); rects(ctx, pc); ctx.fill(); }
+      /* 明るい部屋・カーテンごしの部屋、電球色・蛍光灯色で4通り */
+      if (pw.length) { ctx.fillStyle = light.emit(WARM, d, 0.98, a); ctx.beginPath(); rects(ctx, pw); ctx.fill(); }
+      if (pw2.length) { ctx.fillStyle = light.emit(WARM2, d, 0.72, a); ctx.beginPath(); rects(ctx, pw2); ctx.fill(); }
+      if (pc.length) { ctx.fillStyle = light.emit(COOL, d, 0.84, a); ctx.beginPath(); rects(ctx, pc); ctx.fill(); }
+      if (pc2.length) { ctx.fillStyle = light.emit(COOL2, d, 0.6, a); ctx.beginPath(); rects(ctx, pc2); ctx.fill(); }
       if (gh > 0 && kind !== 2) { ctx.fillStyle = light.emit(SHOP, d, 1, night * 0.95); ctx.beginPath(); F.rect(ctx, 0.5, 0.1, w - 0.5, gh - 1.1); ctx.fill(); }
     }
   }
@@ -437,9 +452,11 @@
     ctx.fillStyle = P.night > 0.25 ? '#fff4d8' : light.css([0.75, 0.76, 0.78], 0, -0.5, 0, cam.sz);
     ctx.fillRect(lx - w * 1.6, ly - w * 0.3, w * 3.2, w * 1.1);
     if (P.night > 0.2) {
-      MR.glowAt(ctx, lx, ly + w, 6 + 12 * k, '#ffe2a8', 0.75 * P.night);
+      /* 遠くの街灯ほど、にじみは小さく・うすく（重なって白くとばないように） */
+      var fd = 1 / (1 + it.d / 90);
+      MR.glowAt(ctx, lx, ly + w, 3 + 11 * k, '#ffe2a8', 0.7 * P.night * fd);
       /* 道の上の明かりのたまり */
-      if (cam.p(x, 0.08, z + arm * 2.2)) MR.later.push(['pool', cam.sx, cam.sy, 7 * cam.f / cam.sz, (cam.y) / Math.max(1, cam.sz), 0.5 * P.night]);
+      if (fd > 0.3 && cam.p(x, 0.08, z + arm * 2.2)) MR.later.push(['pool', cam.sx, cam.sy, 7 * cam.f / cam.sz, (cam.y) / Math.max(1, cam.sz), 0.5 * P.night * (fd - 0.3) / 0.7]);
     }
   }
 
@@ -470,10 +487,10 @@
       ctx.beginPath(); quad(ctx, x - hl, 0.75, sz, x + hl, 0.75, sz, x + hl, 1.05, sz, x - hl, 1.05, sz); ctx.fill();
     }
     /* 夜：前の白い光と、うしろの赤い光 */
-    if (P.night > 0.15) {
-      var fx = x + dir * hl, bx = x - dir * hl, k = cam.f / Math.max(1, d), s = 3 + 3.5 * k;
-      if (cam.p(fx, 0.75, z)) MR.glowAt(ctx, cam.sx, cam.sy, s * 1.3, '#fff2d0', 0.8 * P.night);
-      if (cam.p(bx, 0.85, z)) MR.glowAt(ctx, cam.sx, cam.sy, s, '#ff3020', 0.7 * P.night);
+    if (P.night > 0.15 && !c.park) {
+      var fx = x + dir * hl, bx = x - dir * hl, k = cam.f / Math.max(1, d), s = 2.5 + 1.5 * k, fa = P.night / (1 + d / 160);
+      if (cam.p(fx, 0.75, z)) MR.glowAt(ctx, cam.sx, cam.sy, s * 1.3, '#fff2d0', 0.8 * fa);
+      if (cam.p(bx, 0.85, z)) MR.glowAt(ctx, cam.sx, cam.sy, s, '#ff3020', 0.7 * fa);
     }
   }
 })(window);

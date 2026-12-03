@@ -360,7 +360,7 @@
     var top = H('#d4d6d6');
     /* 屋根の下面（明かり） */
     if (cam.y < ROOF0) {
-      ctx.fillStyle = night > 0.1 ? light.emit([0.98, 0.95, 0.88], d, 0.55 + 0.4 * night, 1) : light.css([0.86, 0.87, 0.86], 0, -1, 0, d);
+      ctx.fillStyle = night > 0.1 ? light.emit([0.98, 0.95, 0.88], d, 0.55 + 0.4 * night, 1) : light.css([1.25, 1.25, 1.22], 0, 0.3, 0, d);
       ctx.beginPath(); quad(ctx, x0, ROOF0, z0, x1, ROOF0, z0, x1, ROOF0, z1, x0, ROOF0, z1); ctx.fill();
       /* 照明の列 */
       ctx.fillStyle = night > 0.1 ? 'rgba(255,255,245,0.95)' : light.css([0.95, 0.95, 0.93], 0, -1, 0, d);
