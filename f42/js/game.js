@@ -39,10 +39,10 @@
       { q: q(M.liftStart) + 6, p: [-36, 1.7, -43], fov: 30, a: crest, k: 0.16 },
       { q: q(M.crest) - 20, p: [-46, 1.7, -42], fov: 25, a: crest, k: 0.04 },
       { q: q(M.crest) - 2, p: [-52, 1.7, -41], fov: 38, a: dropB, k: 0.12 },
-      { q: q(M.dropBottom0), p: [-56, 1.7, -40], fov: 56, a: loopC, k: 0.3 },
-      { q: q(M.loopIn), p: [-60, 1.7, -39], fov: 58, a: loopC, k: 0.45 },
-      { q: q(M.loopOut), p: [-62, 1.7, -39], fov: 56, a: loopC, k: 0.35 },
-      { q: q(M.turnTop), p: [-62, 1.7, -40], fov: 46, a: [-130, 5, 10], k: 0.12 },
+      { q: q(M.dropBottom0), p: [-56, 1.7, -40], fov: 50, a: loopC, k: 0.32 },
+      { q: q(M.loopIn), p: [-60, 1.7, -38], fov: 45, a: loopC, k: 0.5 },
+      { q: q(M.loopOut), p: [-62, 1.7, -38], fov: 47, a: loopC, k: 0.4 },
+      { q: q(M.turnTop), p: [-62, 1.7, -40], fov: 44, a: [-130, 5, 10], k: 0.12 },
       { q: q(M.hop), p: [-54, 1.7, -41], fov: 46, a: [-60, 4, 0], k: 0.1 },
       { q: q(M.brakeStart), p: [-42, 1.7, -42], fov: 50, a: stn, k: 0.3 },
       { q: end, p: home, fov: 70, a: crest, k: 0.4 }
@@ -77,6 +77,8 @@
     /* ほんの少しの手ぶれ（人が見ている感じ） */
     cam.yaw += 0.0016 * Math.sin(G.t * 0.7) + 0.0008 * Math.sin(G.t * 1.9 + 1);
     cam.pitch += 0.0012 * Math.sin(G.t * 0.9 + 2);
+    /* 縦長の画面：芝生ばかりにならないよう、見る所を画面のまんなかより少し下に */
+    if (cam.H > cam.W) cam.pitch += Math.atan(0.07 * cam.H / (0.5 * Math.max(cam.W, cam.H * 0.78) / Math.tan(cam.fov * Math.PI / 360)));
     cam.update();
   }
   /* ばねで目標へ（位置はゆっくり、向きは速めに） */
@@ -89,7 +91,7 @@
     var tr = G.trains[G.feature], q = tr.state === 'load' ? 0 : tr.q;
     var key = camKey(q), c = G.cam, r;
     /* 縦長の画面：列車に寄せて、少し広く */
-    if (cam.W < cam.H) { key.k *= 0.6; key.fov = Math.min(80, key.fov * 1.12); }
+    if (cam.W < cam.H) { key.k *= 0.6; key.fov = Math.min(80, key.fov * 1.04); }
     r = spring(c.x, c.vx, key.p[0], 0.6, dt); c.x = r[0]; c.vx = r[1];
     r = spring(c.y, c.vy, key.p[1], 0.6, dt); c.y = r[0]; c.vy = r[1];
     r = spring(c.z, c.vz, key.p[2], 0.6, dt); c.z = r[0]; c.vz = r[1];

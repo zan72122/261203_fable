@@ -26,7 +26,7 @@
     x: 0, y: 1.7, z: -40, yaw: 0, pitch: 0, fov: 60, W: 1, H: 1, f: 800, near: 0.3,
     update: function () {
       /* 縦長の画面では縦の画角を少し広げる（横はせまくなる） */
-      var ref = Math.max(cam.W, cam.H * 0.9);
+      var ref = Math.max(cam.W, cam.H * 0.78);
       cam.f = 0.5 * ref / Math.tan(cam.fov * U.D2R * 0.5);
       cam.cy = Math.cos(cam.yaw); cam.sy = Math.sin(cam.yaw);
       cam.cp = Math.cos(cam.pitch); cam.sp = Math.sin(cam.pitch);

@@ -26,7 +26,7 @@
     var c = A.ctx;
     var comp = c.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.25;
-    master = c.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(c.destination);
+    master = c.createGain(); master.gain.value = 1.7; master.connect(comp); comp.connect(c.destination);
     var n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0), last = 0;
     for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     noiseBuf = b;
