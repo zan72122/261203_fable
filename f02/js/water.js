@@ -52,8 +52,10 @@
     }
   };
 
+  Wt.ssRef = 20;
   Wt.layout = function (L) {
     var sc = L.ppm / 18;
+    Wt.ssRef = L.ppm * 0.95;
     Wt.kz = (0.6 + 0.4 * sc) / sc;      // 小さい画面では光を少し大きめに（従来と同じ考え方）
   };
 
@@ -78,6 +80,7 @@
     rX[i] = x; rZ[i] = z; rAge[i] = 0; rLife[i] = life; rS[i] = s;
   };
 
+  var DBG = Wt.dbg = { mist: true, glow: true, parts: true };
   Wt.wind = 0; Wt.flow = 0; Wt.lum = 0; Wt.rgb = [120, 180, 255]; Wt.land = 0; Wt.count = 0; Wt.kz = 1;
   var landAcc = 0;
 
@@ -107,6 +110,8 @@
         var v0 = Math.sqrt(2 * G * hs) * 1.03 * flut;
         J.v0 = v0;
         var rate = J.rate * Q.rate * (hs < 1.2 ? 0.55 + 0.375 * hs : 1);
+        // カメラに近い噴水は 1 粒が大きく長く映るので、粒を減らして画面上の密度（と描く量）を保つ
+        if (J.ss > Wt.ssRef) rate *= Math.max(0.45, Wt.ssRef / J.ss);
         J.acc += rate * dt;
         var ne = J.acc | 0, sa = J.sa * (1 - 0.4 * straight);
         for (i = 0; i < ne && n < J.cap; i++) {
@@ -228,13 +233,13 @@
 
   // ---- 光と水（加算合成のレイヤーに描く） ----
   Wt.drawFx = function (c, L) {
-    var i, ji, J, P, kz = Wt.kz, fs = L.fs, sc = L.ppm / 18;
+    var i, ji, J, P, kz = Wt.kz, fs = L.fs, sc = L.ppm / 18, smax = L.ppm * 1.3;   // 近くの光は大きくしすぎない（描く面積＝負荷）
     var CX = Cam.x, CY = Cam.y, CZ = Cam.z, se = Cam.se, ce = Cam.ce, sp = Cam.sp, cp = Cam.cp, F = Cam.f, X0 = Cam.sx0, Y0 = Cam.sy0;
     var rx, ry, rz, hz, zc, s;
     c.globalCompositeOperation = 'lighter';
 
     // 霧
-    for (i = 0; i < mN; i++) {
+    for (i = 0; i < (DBG.mist ? mN : 0); i++) {
       var lf = mAge[i] / mLife[i];
       var al = mA[i] * Math.min(1, lf * 5) * (1 - lf) * 1.3;
       if (al < 0.004) continue;
@@ -242,13 +247,13 @@
       hz = rx * sp + rz * cp; zc = -ry * se + hz * ce;
       if (zc < 2) continue;
       s = F / zc;
-      var r = mR[i] * s * kz;
+      var r = mR[i] * Math.min(s, L.ppm) * kz;          // 霧は正面のときの大きさまで
       c.globalAlpha = al;
       c.drawImage(FS.PAL[mPal[i]].glow, X0 + (rx * cp - rz * sp) * s - r, Y0 - (ry * ce + hz * se) * s - r, r * 2, r * 2);
     }
 
     // 水柱のにじみ（下からのライトが水と霧を照らす）
-    for (ji = 0; ji < jets.length; ji++) {
+    for (ji = 0; ji < (DBG.glow ? jets.length : 0); ji++) {
       J = jets[ji];
       if (J.n < 3 || J.ss <= 0) continue;
       P = FS.PAL[J.pal];
@@ -264,7 +269,7 @@
         var dx = AX - BX, dy = AY - BY, len = Math.sqrt(dx * dx + dy * dy);
         if (len > 2) {
           var ux = dx / len, uy = dy / len;
-          var gw = (isC ? 3.9 + hp * 0.2 : 1.1 + hp * 0.07) * (J.ss + As) * 0.5 * kz;
+          var gw = (isC ? 3.9 + hp * 0.2 : 1.1 + hp * 0.07) * Math.min(smax, (J.ss + As) * 0.5) * kz;
           c.globalAlpha = Math.min(1, hp / 2.8) * (isC ? 0.8 : 0.55) * J.bright * (1 - tm * 4);
           c.setTransform(-uy * fs, ux * fs, -ux * fs, -uy * fs, BX * fs, BY * fs);
           c.drawImage(P.col, -gw / 2, -len * 1.06, gw, len * 1.1);
@@ -272,31 +277,32 @@
         }
       }
       // 頂上でほどける水の、白っぽい冠
-      var cr = (isC ? 1.9 + hp * 0.07 : 0.5 + hp * 0.035) * As * kz;
+      var cr = (isC ? 1.9 + hp * 0.07 : 0.5 + hp * 0.035) * Math.min(As, smax) * kz;
       c.globalAlpha = Math.min(1, hp / 2.2) * (isC ? 0.5 : 0.42) * J.bright;
       c.drawImage(P.glow, AX - cr, AY - cr * 0.7, cr * 2, cr * 2.2);
       // ノズルの根元の強い光
       c.globalAlpha = Math.min(1, hp / 1.1) * 0.8 * J.bright;
-      var bw = (isC ? 2.55 : 1.1) * J.ss * kz;
+      var bw = (isC ? 2.55 : 1.1) * Math.min(J.ss, smax) * kz;
       c.drawImage(P.glow, BX - bw, BY - bw * 0.9, bw * 2, bw * 1.3);
     }
 
     // 水の粒（残像つきの線分。上昇=芯のある柱 / 下降=ほどけた飛沫）
     c.lineCap = 'butt';
     var x1, y1, x2, y2;
-    for (ji = 0; ji < jets.length; ji++) {
+    for (ji = 0; ji < (DBG.parts ? jets.length : 0); ji++) {
       J = jets[ji];
       var n = J.n;
       if (!n || J.ss <= 0) continue;
       P = FS.PAL[J.pal];
       var px = J.px, py = J.py, pz = J.pz, vx = J.vx, vy = J.vy, vz = J.vz, kk = J.k;
-      var w = J.w * (0.55 + 0.45 * sc) * Math.min(2.2, Math.max(0.45, J.ss / L.ppm));
+      var w = J.w * (0.55 + 0.45 * sc) * Math.min(1.25, Math.max(0.45, J.ss / L.ppm));
       c.globalAlpha = J.bright;
       var split = J.kind === 'center', vsp = 0.45 * J.v0;
       var st = Math.min(1, J.tm * 3), fS = FALLS + (STREAK - FALLS) * st, fW = 0.5 + 0.3 * st;
+      var kS = J.ss > Wt.ssRef ? Math.max(0.6, Math.sqrt(Wt.ssRef / J.ss)) : 1;   // 近い噴水は残像を短く（描く量を抑える）
       for (var pass = 0; pass < (split ? 3 : 2); pass++) {
         // pass 0: 上昇する柱 / 1: 落ちる飛沫 / 2: 大噴水の上のほう（ほどけていく）
-        var sl = pass === 1 ? fS : STREAK, ey = pass === 1 ? -0.9 : pass === 2 ? 1.6 : 0.8;
+        var sl = (pass === 1 ? fS : STREAK) * kS, ey = pass === 1 ? -0.9 : pass === 2 ? 1.6 : 0.8;
         c.beginPath();
         for (i = 0; i < n; i++) {
           var rising = vy[i] > 0 && kk[i] >= 0;
@@ -329,7 +335,7 @@
 
   // ---- 水面（メインのキャンバスに描く）: 水中ライト・泡・波紋 ----
   Wt.drawPond = function (c, L) {
-    var i, J, P, kz = Wt.kz, cy = Cam.y, F = Cam.f;
+    var i, J, P, kz = Wt.kz, cy = Cam.y, F = Cam.f, smax = L.ppm * 1.3;
     c.globalCompositeOperation = 'lighter';
     for (i = 0; i < jets.length; i++) {
       J = jets[i];
@@ -338,7 +344,7 @@
       // 水中ライト（噴水が止まっていても、ノズルの並びが見える）
       if (J.lamp > 0.02) {
         P = FS.PAL[J.lpal];
-        var lr = 1.3 * J.ss * kz * (0.8 + 0.5 * J.lamp), lf = Math.max(0.4, flat);
+        var lr = 1.3 * Math.min(J.ss, smax) * kz * (0.8 + 0.5 * J.lamp), lf = Math.max(0.4, flat);
         c.globalAlpha = Math.min(1, 0.3 + 0.8 * J.lamp);
         c.drawImage(P.glow, J.sx - lr, J.sy - lr * lf, lr * 2, lr * 2 * lf);
         c.globalAlpha = Math.min(1, 0.25 + 0.9 * J.lamp);           // 白い芯（映り込みの光とまぎれないように）
@@ -347,7 +353,7 @@
       if (J.froth < 0.02) continue;
       P = FS.PAL[J.pal];
       var isC = J.kind === 'center';
-      var w = (isC ? 6.7 : 1.9) * J.ss * kz * (0.5 + J.froth * 0.7), h = w * flat;
+      var w = (isC ? 6.7 : 1.9) * Math.min(J.ss, smax) * kz * (0.5 + J.froth * 0.7), h = w * flat;
       c.globalAlpha = Math.min(1, J.froth * 1.1) * 0.75 * J.bright;
       c.drawImage(P.glow, J.sx - w, J.sy - h + 3, w * 2, h * 2);
       c.globalAlpha = Math.min(1, J.froth) * 0.5;

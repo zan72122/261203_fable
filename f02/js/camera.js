@@ -20,7 +20,7 @@
     Cam.y = Cam.ty + Cam.d * se;
     var r = Cam.rest;
     // 地上の絵（池の映り込み）がそのまま使える度合い。上を向くほど早く消える
-    Cam.pm = r ? 1 - FS.sstep((Cam.e - r.e - 0.04) / 0.26) : 1;
+    Cam.pm = r ? 1 - FS.sstep((Cam.e - r.e - 0.03) / 0.16) : 1;
     Cam.atRest = !!r && Math.abs(Cam.e - r.e) < 1e-4 && Math.abs(Cam.d - r.d) < 1e-3 && Math.abs(Cam.ty) < 1e-3 &&
       Math.abs(Cam.yaw) < 1e-4 && Math.abs(Cam.sy0 - r.sy0) < 0.01 && Math.abs(Cam.f - r.f) < 0.01;
   };

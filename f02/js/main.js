@@ -94,7 +94,8 @@
   var REFL_Z = 8;
   function reflection(t) {
     var ms = L.ms, fs = L.fs, W = L.W, Cam = FS.cam, pm = Cam.pm;
-    if (pm < 0.01) return;                       // 上空からは映り込みは見えない
+    if (pm < 0.12) return;                       // 上空からは映り込みは見えない
+    pm = (pm - 0.12) / 0.88;
     // 映す軸: 噴水の並びの少し奥（手前の噴水の映り込みとすき間ができないように）
     var axis, bottom = L.pb + 8;
     if (Cam.proj(0, 0, REFL_Z) <= 0) return;

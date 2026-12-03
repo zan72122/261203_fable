@@ -14,12 +14,14 @@
     var l = Math.sqrt(dx * dx + dz * dz) || 1;
     D[key + 'x'] = dx / l * s; D[key + 'z'] = dz / l * s;
   }
-  // 鎖（ふちの順）にそって、となりへ向かう向き
-  function chain(list, closed, s, key, back) {
+  // 鎖（ふちの順）にそって、となり（step 先）へ向かう向き
+  function chain(list, closed, s, key, back, step) {
+    step = step || 1;
     for (var i = 0; i < list.length; i++) {
-      var a = list[i], b = list[i + 1];
-      if (!b) b = closed ? list[0] : null;
-      if (b) dir(a, b.x - a.x, b.z - a.z, s, key);
+      var a = list[i], j = i + step, b = list[j];
+      if (!b && closed) b = list[j % list.length];
+      if (!b) b = list[list.length - 1];
+      if (b !== a) dir(a, b.x - a.x, b.z - a.z, s, key);
       else { var p = list[i - 1]; dir(a, a.x - p.x, a.z - p.z, s, key); }
       if (back) { a[key + 'x'] *= -1; a[key + 'z'] *= -1; }
     }
@@ -70,7 +72,7 @@
 
   // ---- なみ: 奥行きをずらした 4 本の波線 ----
   function wave() {
-    var js = [], A = 4.8, kx = TAU / 25;
+    var js = [], A = 4.3, kx = TAU / 27;
     for (var r = 0; r < 4; r++) {
       var zr = -20 + r * 13.3, row = [];
       for (var i = 0; i < 16; i++) {
@@ -82,11 +84,11 @@
         row.push(D); js.push(D);
       }
       chain(row, false, 0.42, 'ot');
-      chain(row, false, 0.36, 'ct');          // 波の線にそって水をつなぐ
+      chain(row, false, 0.33, 'ct', false, 2); // 波の線にそって水をつなぐ（2 つ先へ: 曲がりにそう）
     }
     var RH = [186, 198, 212, 228];
     return {
-      js: js, hue: 200, outByR: true,
+      js: js, hue: 200, outByR: true, yaw: 0.12,           // 波は回すと階段に見えるので、ほとんど回さない
       base: function (D) { return D.crest ? FS.WHITE : FS.hueIdx(RH[D.grp]); },
       mid: function (D) { return D.crest ? FS.WHITE : FS.hueIdx(RH[D.grp]); },
       climax: function (D, ts) {

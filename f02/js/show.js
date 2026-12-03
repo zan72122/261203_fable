@@ -114,7 +114,7 @@
       var rise = sstep((ts - T_CLX - 0.5 - D.seq * 3.8) / 0.65);
       if (rise > 0.5) nUp++;
       var breathe = 1 + 0.1 * Math.sin(TAU * (ts * 0.45 - D.seq));
-      var hX = D.ch * breathe * (P.height ? P.height(D, ts) : 1) * (1 + 0.22 * dnW + 0.1 * fin);
+      var hX = D.ch * breathe * (P.height ? P.height(D, ts) : 1) * (1 + 0.08 * dnW + 0.08 * fin);
       var h2 = hT + (hX - hT) * rise;
       // 余韻: 外側から順に低くなる
       var down = 1 - sstep((ts - T_AFT - D.out * 4.8) / 0.8);
@@ -175,7 +175,8 @@
     else if (ts < T_AFT) Cam.mix(Cam.air, Cam.look, ease((ts - T_DN) / (T_DN_END - T_DN)));
     else Cam.mix(Cam.look, Cam.rest, ease((ts - T_AFT) / (T_BACK_END - T_AFT)));
     // 上空ではゆっくり回る（万華鏡のように）
-    Cam.yaw = 0.5 * sstep((ts - T_UP - 3) / 8) * (1 - sstep((ts - T_DN - 0.3) / 4.8));
+    var ya = FS.patterns[S.pat].yaw;
+    Cam.yaw = (ya === undefined ? 0.5 : ya) * sstep((ts - T_UP - 3) / 8) * (1 - sstep((ts - T_DN - 0.3) / 4.8));
   }
 
   // しずかな池: 水中ライトが模様の順に光って走る（地上からも並びの形が分かる）
@@ -319,7 +320,7 @@
       for (var fi = 0; fi < fN; fi++) {
         var s = Cam.proj(fX[fi], fY[fi], fZ[fi]);
         if (s <= 0) continue;
-        var lf = fAge[fi] / fLife[fi], sz = fS[fi] * s * kz * (1.1 - 0.55 * lf);
+        var lf = fAge[fi] / fLife[fi], sz = fS[fi] * Math.min(s, L.ppm * 1.3) * kz * (1.1 - 0.55 * lf);
         c.globalAlpha = (1 - lf) * 0.85;
         c.drawImage(lf < 0.3 ? PA.glow : lf < 0.62 ? PB.glow : PC.glow, Cam.X - sz, Cam.Y - sz * 1.3, sz * 2, sz * 2.6);
       }
