@@ -196,8 +196,63 @@
 
   /* ---------- 描くもののリストに入れる ---------- */
   var DRAW_FAR = 1250;
+  /* ---------- 手前のビルに完全にかくれるビルは描かない（地平線バッファ） ----------
+     地面に立つ箱は、遠いほど足もとが画面の上に来る。だから、手前の面がおおう範囲
+     「その面の上のふち〜下」の中に、より遠い箱の上のふちがおさまっていれば、全部かくれている。 */
+  var BIN = 4, hz = new Float32Array(1024), cands = [], occs = [];
+  function byMin(a, b) { return a.dmin - b.dmin; }
+  function byMax(a, b) { return a.dmax - b.dmax; }
+  function prep(b, o, it) {
+    var x0 = b.x0 + o, x1 = b.x1 + o, z0 = b.z0, z1 = b.z1, h = b.h;
+    var dmin = 1e9, dmax = -1e9, minx = 1e9, maxx = -1e9, miny = 1e9;
+    for (var c = 0; c < 8; c++) {
+      var x = c & 1 ? x1 : x0, y = c & 2 ? h : 0, z = c & 4 ? z1 : z0;
+      if (!cam.p(x, y, z)) return false;
+      if (cam.sz < dmin) dmin = cam.sz; if (cam.sz > dmax) dmax = cam.sz;
+      if (cam.sx < minx) minx = cam.sx; if (cam.sx > maxx) maxx = cam.sx;
+      if (cam.sy < miny) miny = cam.sy;
+    }
+    it.dmin = dmin; it.dmax = dmax; it.minx = minx; it.maxx = maxx; it.miny = miny;
+    /* かくす側：カメラを向いた z の面（四隅がすべて前にあるとき） */
+    var fz = cam.z < z0 ? z0 : cam.z > z1 ? z1 : null;
+    it.occ = false;
+    if (fz !== null) {
+      if (!cam.p(x0, 0, fz)) return true; var bl = cam.sx;
+      if (!cam.p(x1, 0, fz)) return true; var br = cam.sx;
+      if (!cam.p(x0, h, fz)) return true; var tl = cam.sx, tly = cam.sy;
+      if (!cam.p(x1, h, fz)) return true; var tr = cam.sx, try_ = cam.sy;
+      var l = Math.max(Math.min(bl, br), Math.min(tl, tr)), r = Math.min(Math.max(bl, br), Math.max(tl, tr));
+      if (r - l > BIN * 2) { it.occ = true; it.ol = l; it.or = r; it.ot = Math.max(tly, try_) + 0.5; }
+    }
+    return true;
+  }
+  function cull(list) {
+    var nb = Math.min(hz.length, Math.ceil(cam.W / BIN) + 1), i, j;
+    for (i = 0; i < nb; i++) hz[i] = 1e9;
+    cands.sort(byMin);
+    occs.length = 0;
+    for (i = 0; i < cands.length; i++) if (cands[i].occ) occs.push(cands[i]);
+    occs.sort(byMax);
+    var oi = 0;
+    for (i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      while (oi < occs.length && occs[oi].dmax < c.dmin) {
+        var q = occs[oi++], b0 = Math.max(0, Math.ceil(q.ol / BIN)), b1 = Math.min(nb - 1, Math.floor(q.or / BIN) - 1);
+        for (j = b0; j <= b1; j++) if (q.ot < hz[j]) hz[j] = q.ot;
+      }
+      if (c.dmin > 0) {
+        var a0 = Math.max(0, Math.floor(c.minx / BIN)), a1 = Math.min(nb - 1, Math.floor(c.maxx / BIN)), hid = a0 <= a1;
+        for (j = a0; j <= a1 && hid; j++) if (c.miny < hz[j]) hid = false;
+        if (hid && !CITY._nocull) { CITY.culled++; continue; }
+      }
+      list.push(c);
+    }
+    cands.length = 0;
+  }
+  CITY.culled = 0;
   CITY.collect = function (list) {
     var i, b, base = GR.copies();
+    CITY.culled = 0;
     for (var k = 0; k < base.length; k++) {
       var o = base[k];
       for (i = 0; i < CITY.bld.length; i++) {
@@ -207,7 +262,9 @@
         var dd = Math.sqrt(dx * dx + dz * dz);
         if (dd > DRAW_FAR + b.h) continue;
         if (!cam.vis(cx, cy, b.cz, b.rad)) continue;
-        list.push({ d: cam.depth(cx, cy, b.cz), side: b.side, n: b.cz, fn: drawBuilding, o: b, ox: o, dist: dd });
+        var it = { d: cam.depth(cx, cy, b.cz), side: b.side, n: b.cz, fn: drawBuilding, o: b, ox: o, dist: dd, dmin: -1 };
+        if (!prep(b, o, it)) { it.dmin = -1; it.occ = false; }
+        cands.push(it);
       }
       for (i = 0; i < CITY.cars.length; i++) {
         var c = CITY.cars[i], x = c.x + o;
@@ -218,6 +275,7 @@
         list.push({ d: cam.depth(x, 1, c.z), side: under ? 0 : c.z > 0 ? 1 : -1, n: c.z, fn: drawCar, o: c, ox: o, ground: true });
       }
     }
+    cull(list);
   };
   /* 木と街灯は数が多いので、まとめて（奥から順に）描く */
   CITY.collectTrees = function (list) {
@@ -316,14 +374,19 @@
     if (style === 'curtain') base = glassColor(b, nx, nz, d, [0, 0, 0], off);
     else if (style === 'mansion' && kind === 0) base = light.shade([0.42, 0.42, 0.43], nx, ny, nz, d, [0, 0, 0]);
     else base = wall;
-    ctx.fillStyle = U.css(base);
-    ctx.beginPath(); quad(ctx, ox, 0, oz, ox + ux * w, 0, oz + uz * w, ox + ux * w, h, oz + uz * w, ox, h, oz); ctx.fill();
-    if (!F.set(ox, 0, oz, ux, 0, uz, 0, 1, 0, 0, w, 0, h)) return;
-    var k = F.scale();
+    var okF = F.set(ox, 0, oz, ux, 0, uz, 0, 1, 0, 0, w, 0, h), k = okF ? F.scale() : 0;
     var fh = b.fh, gh = b.gh, nf = Math.max(1, Math.floor((h - gh - 0.6) / fh)), nc = Math.max(1, Math.round(w / b.cw)), cw = w / nc;
     var fpx = fh * k, cpx = cw * k;
+    var flat = !okF || fpx < 3.4 || d > 680;
+    /* 窓の格子で面をうめるとき（壁にあいた窓）は、面の下ぬりをしない（重ねぬりを減らす） */
+    var grid = !flat && style !== 'curtain' && style !== 'ware' && !(style === 'mansion' && kind === 0) && nc * nf > 8;
+    if (!grid) {
+      ctx.fillStyle = U.css(base);
+      ctx.beginPath(); quad(ctx, ox, 0, oz, ox + ux * w, 0, oz + uz * w, ox + ux * w, h, oz + uz * w, ox, h, oz); ctx.fill();
+    }
+    if (!okF) return;
     var i, j, mc = 1, mf = 1;
-    if (fpx < 2.2) {
+    if (flat) {
       /* 遠い：窓の粒は描かず、夜は明かりの色をうすく重ねる */
       if (night > 0.02) {
         ctx.fillStyle = light.emit(style === 'mansion' ? WARM : U.mix3(COOL, WARM, b.warm, tmpc), d, 1, night * b.lit * 0.42);
@@ -331,8 +394,12 @@
       }
       return;
     }
-    while (cpx * mc < 4.5 && mc < nc) mc *= 2;
-    while (fpx * mf < 3.5 && mf < nf) mf *= 2;
+    while (cpx * mc < 8 && mc < nc) mc *= 2;
+    /* 中くらいの遠さ：縦の区切りは描かず、階の帯だけ */
+    var cols = fpx >= 6 && cpx >= 8;
+    var mc0 = mc;
+    if (!cols) mc = nc;
+    while (fpx * mf < 5.5 && mf < nf) mf *= 2;
     var seed = b.seed + kind * 131;
     var glass = style === 'curtain' ? null : glassColor(b, nx, nz, d, [0, 0, 0], off);
 
@@ -340,16 +407,17 @@
       /* 階ごとの腰壁（不透明な帯）と縦の方立 */
       ctx.fillStyle = U.css(light.shade(b.c2, nx, ny, nz, d, tmpc));
       ctx.beginPath();
-      for (j = 0; j < nf; j += mf) { var v = gh + j * fh; F.rect(ctx, 0, v + fh - 0.95, w, v + fh - 0.1); }
-      if (cpx > 6) for (i = 1; i < nc; i++) F.rect(ctx, i * cw - 0.07, gh, i * cw + 0.07, gh + nf * fh);
-      ctx.fill();
+      var sepC = fpx > 12;
+      for (j = 0; j < nf; j += mf) { var v = gh + j * fh; band(ctx, 0, v + fh - 0.95, w, v + fh - 0.1, sepC); }
+      if (cols && cpx > 10) for (i = 1; i < nc; i++) band(ctx, i * cw - 0.07, gh, i * cw + 0.07, gh + nf * fh, sepC);
+      if (!sepC) ctx.fill();
       if (gh > 0) { ctx.fillStyle = U.css(U.mix3(base, [0.15, 0.17, 0.2], 0.4, tmpc)); ctx.beginPath(); F.rect(ctx, 0.3, 0, w - 0.3, gh - 0.4); ctx.fill(); }
     } else if (style === 'mansion' && kind === 0) {
       /* ベランダ：白い手すり壁の帯と、住戸の仕切り */
       ctx.fillStyle = U.css(light.shade(b.c, nx, 0.25, nz, d, tmpc));
       ctx.beginPath();
       for (j = 0; j < nf; j += mf) { v = j * fh; F.rect(ctx, 0, v + 0.05, w, v + 1.15); }
-      for (i = 0; i <= nc; i += 1) F.rect(ctx, Math.max(0, i * cw - 0.18), 0, Math.min(w, i * cw + 0.18), nf * fh);
+      if (cols) for (i = 0; i <= nc; i += 1) F.rect(ctx, Math.max(0, i * cw - 0.18), 0, Math.min(w, i * cw + 0.18), nf * fh);
       F.rect(ctx, 0, nf * fh, w, h);
       ctx.fill();
     } else {
@@ -357,12 +425,27 @@
       ctx.fillStyle = U.css(glass);
       ctx.beginPath();
       var wi = style === 'ware' ? 0.35 : 0.24, wt = style === 'ware' ? 0.55 : 0.32;
-      for (j = 0; j < nf; j += mf) {
-        v = gh + j * fh;
-        if (style === 'ware' && j > 0 && j < nf - 1) continue;
-        for (i = 0; i < nc; i += mc) F.rect(ctx, i * cw + cw * wi, v + fh * wt, Math.min(w, (i + mc) * cw) - cw * wi, v + Math.min(mf, nf - j) * fh - fh * 0.18);
+      if (grid) {
+        /* 窓の格子：ガラスを1枚しいて、そのまわりと間に壁の帯（縦・横）を重ねる。四角の数が 列+階 ですむ。
+           近くて大きい面は、帯を1本ずつ塗る（1つの複雑な形より速い） */
+        var gu0 = cw * wi, gu1 = w - cw * wi, gv0 = gh + fh * wt, gv1 = gh + nf * fh - fh * 0.18;
+        F.rect(ctx, gu0, gv0, gu1, gv1); ctx.fill();
+        var sep = fpx > 12;
+        ctx.fillStyle = U.css(wall);
+        ctx.beginPath();
+        band(ctx, 0, 0, gu0, h, sep); band(ctx, gu1, 0, w, h, sep);
+        band(ctx, gu0, 0, gu1, gv0, sep); band(ctx, gu0, gv1, gu1, h, sep);
+        for (i = mc; i < nc; i += mc) band(ctx, i * cw - cw * wi, gv0, i * cw + cw * wi, gv1, sep);
+        for (j = mf; j < nf; j += mf) { v = gh + j * fh; band(ctx, gu0, v - fh * 0.18, gu1, v + fh * wt, sep); }
+        if (!sep) ctx.fill();
+      } else {
+        for (j = 0; j < nf; j += mf) {
+          v = gh + j * fh;
+          if (style === 'ware' && j > 0 && j < nf - 1) continue;
+          for (i = 0; i < nc; i += mc) F.rect(ctx, i * cw + cw * wi, v + fh * wt, Math.min(w, (i + mc) * cw) - cw * wi, v + Math.min(mf, nf - j) * fh - fh * 0.18);
+        }
+        ctx.fill();
       }
-      ctx.fill();
       if (gh > 0 && kind !== 2) {
         /* 1階の店：ガラスと日よけ */
         ctx.fillStyle = U.css(U.mix3(glass, [0.5, 0.48, 0.44], 0.3, tmpc));
@@ -395,17 +478,23 @@
       var pw = [], pc = [], pw2 = [], pc2 = [];
       var top = style === 'mansion' && kind === 0 ? 2.75 : fh - fh * 0.18, bot = style === 'mansion' && kind === 0 ? 1.15 : (style === 'curtain' ? 0.1 : fh * 0.32);
       var in0 = style === 'curtain' ? 0.08 : style === 'mansion' && kind === 0 ? 0.25 : cw * 0.24;
-      var step = style === 'mansion' ? 1 : mc;
+      var step = mc0, bk = [pw, pw2, pc, pc2];
+      /* 小さく見えるときは、となりあう同じ色の明かりを1つの四角にまとめる */
+      var merge = style === 'curtain' || cpx * step < 9;
       for (j = 0; j < nf; j += mf) {
         v = (style === 'mansion' && kind === 0 ? 0 : gh) + j * fh;
+        var runB = -1;
         for (i = 0; i < nc; i += step) {
           var hsh = U.hash(seed + i, j, 7);
           /* 夕方になるにつれて、1つずつ明かりがつく */
-          if (hsh > lit) continue;
+          if (hsh > lit) { runB = -1; continue; }
           var tOn = U.hash(seed + i, j, 3);
-          if (tOn > night * 1.25) continue;
-          var warm = U.hash(seed + i, j, 11) < b.warm, dim = U.hash(seed + i, j, 13) < 0.38;
-          (warm ? (dim ? pw2 : pw) : (dim ? pc2 : pc)).push(i * cw + in0, v + bot, Math.min(w, (i + step) * cw) - in0, v + Math.min(mf, nf - j) * fh - (fh - top));
+          if (tOn > night * 1.25) { runB = -1; continue; }
+          var bi = (U.hash(seed + i, j, 11) < b.warm ? 0 : 2) + (U.hash(seed + i, j, 13) < 0.38 ? 1 : 0), arr = bk[bi];
+          var u1 = Math.min(w, (i + step) * cw) - in0;
+          if (merge && runB === bi) arr[arr.length - 2] = u1;
+          else arr.push(i * cw + in0, v + bot, u1, v + Math.min(mf, nf - j) * fh - (fh - top));
+          runB = bi;
         }
       }
       var a = 0.85 + 0.15 * night;
@@ -416,6 +505,10 @@
       if (pc2.length) { ctx.fillStyle = light.emit(COOL2, d, 0.6, a); ctx.beginPath(); rects(ctx, pc2); ctx.fill(); }
       if (gh > 0 && kind !== 2) { ctx.fillStyle = light.emit(SHOP, d, 1, night * 0.95); ctx.beginPath(); F.rect(ctx, 0.5, 0.1, w - 0.5, gh - 1.1); ctx.fill(); }
     }
+  }
+  function band(ctx, u0, v0, u1, v1, sep) {
+    if (sep) { ctx.beginPath(); F.rect(ctx, u0, v0, u1, v1); ctx.fill(); }
+    else F.rect(ctx, u0, v0, u1, v1);
   }
   function rects(ctx, a) { for (var i = 0; i < a.length; i += 4) F.rect(ctx, a[i], a[i + 1], a[i + 2], a[i + 3]); }
 

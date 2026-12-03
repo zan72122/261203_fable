@@ -4,7 +4,7 @@
   var MR = g.MR, U = MR.U;
 
   /* ---------- 画面 ---------- */
-  var V = MR.view = { dpr: 1, W: 1, H: 1, quality: 1, maxPix: 2.6e6 };
+  var V = MR.view = { dpr: 1, W: 1, H: 1, quality: 1, maxPix: 2.2e6 };
   V.init = function (canvas) {
     V.canvas = canvas;
     V.ctx = canvas.getContext('2d', { alpha: false });

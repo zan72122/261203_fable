@@ -187,12 +187,14 @@
   function setQuality(q) { V.quality = q; lastAdapt = g.performance.now(); ft.length = 0; V.resize(); }
   function adapt(ms, now) {
     if (document.hidden) return;
-    ft.push(ms); if (ft.length > 120) ft.shift();
-    if (now - lastAdapt < 4000 || ft.length < 120) return;
-    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 8, avg = 0;
+    ft.push(ms); if (ft.length > 90) ft.shift();
+    if (now - lastAdapt < 2500 || ft.length < 90) return;
+    var a = ft.slice().sort(function (x, y) { return x - y; }), n = a.length - 6, avg = 0;
     for (var i = 0; i < n; i++) avg += a[i];
     avg /= n;
-    if (avg > 22 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(V.quality * 0.84); }
+    /* とても重いときは大きく下げる */
+    if (avg > 34 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(Math.max(0.5, V.quality * 0.7)); }
+    else if (avg > 22 && V.quality > 0.5) { ceil = V.quality * 0.95; setQuality(Math.max(0.5, V.quality * 0.84)); }
     else if (avg < 17.6 && V.quality < ceil - 0.01) setQuality(Math.min(ceil, V.quality * 1.1));
     else lastAdapt = now;
   }
